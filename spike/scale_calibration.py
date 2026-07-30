@@ -31,7 +31,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from pharma_layout.config.loader import load_config  # noqa: E402
+from pharma_layout.config.loader import load_config
 
 # Rough advance width as a fraction of font size, for a Helvetica-like stack.
 # Good to about 5% for mixed-case Latin text, which is all a sweep needs.
@@ -101,13 +101,13 @@ def main(path: Path) -> int:
         # to the inflation cap with the packed footprint as an absolute floor.
         W = (optimum / elong).sqrt()
         L = W * elong
-        if L * W > optimum * cap:
+        if optimum * cap < L * W:
             k = ((optimum * cap) / (L * W)).sqrt()
             L, W = L * k, W * k
         return L, W, optimum, len(recs)
 
     measured = []
-    for (op, _grade), recs in sorted(rooms.items()):
+    for _key, recs in sorted(rooms.items()):
         L, W, area, n = room_area(recs)
         names = []
         for r in recs:
@@ -131,32 +131,22 @@ def main(path: Path) -> int:
     print("  smallest 3 by area:")
     for m in measured[:3]:
         print(
-            f"    {float(m['L']):5.1f} x {float(m['W']):4.1f} m  {m['items']:2d} item(s)  {m['op'][:44]}"
+            f"    {float(m['L']):5.1f} x {float(m['W']):4.1f} m  "
+            f"{m['items']:2d} item(s)  {m['op'][:40]}"
         )
     print("  largest 3 by area:")
     for m in measured[-3:]:
         print(
-            f"    {float(m['L']):5.1f} x {float(m['W']):4.1f} m  {m['items']:2d} item(s)  {m['op'][:44]}"
+            f"    {float(m['L']):5.1f} x {float(m['W']):4.1f} m  "
+            f"{m['items']:2d} item(s)  {m['op'][:40]}"
         )
 
     # ---- what the card must hold -----------------------------------------
     line_h = float(cfg.decimal("card.detail_block_line_height"))
-    max_chars = cfg.integer("card.model_name_max_chars")
     pad = 8.0
     # Topline under the icon_and_label conformance choice: room tag, zone label,
     # grade badge, pressure icon, pressure label.
     zone_labels = list(cfg.mapping("zones.short_labels").values())
-    topline_min = (
-        text_w("R-99", 10, bold=True)
-        + 6
-        + text_w(min(zone_labels, key=len), 8.6)
-        + 6
-        + text_w("Grade B", 9, bold=True)
-        + 6
-        + 14
-        + text_w("AMB/NA", 8, bold=True)
-        + 2 * pad
-    )
     header_h = 15 + 14 + 12 + 10  # topline, room name, dims row, separators
 
     # The topline is the binding constraint, so cost it three ways: the two

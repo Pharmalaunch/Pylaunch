@@ -1,0 +1,367 @@
+"""The canonical Facility Data Model's entities.
+
+Every type here is a frozen, slotted dataclass holding only scalars and tuples.
+That is not stylistic. The determinism contract requires identical output from
+identical input, and the commonest way to break it is an unordered collection
+whose iteration order leaks into a register or a coordinate. A model that
+*cannot hold* a ``dict`` or ``set`` closes that hole structurally rather than by
+review, and ``tests/test_static_guards.py`` walks the field annotations to prove
+it stayed closed.
+
+Frozen dataclasses over pydantic: ingest has already validated and normalised
+everything by the time a model object exists, so runtime coercion would be dead
+weight and one more place representations could shift between library versions.
+``dataclasses.replace`` is also exactly the idiom the derive stages need, since
+each returns a new model rather than mutating one.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from decimal import Decimal
+
+from pharma_layout.model.dim import Dim
+from pharma_layout.model.enums import (
+    Confidence,
+    Edge,
+    FlowKind,
+    PressureRegime,
+    RoomKind,
+    RouteKind,
+    SiteSlot,
+    Zone,
+    ZoneClass,
+)
+from pharma_layout.model.geometry import Point, Polyline, Rect
+from pharma_layout.model.trace import RuleTrace
+
+__all__ = [
+    "Building",
+    "Corridor",
+    "Door",
+    "Equipment",
+    "FlowLeg",
+    "Placement",
+    "ProvenanceNote",
+    "Room",
+    "RoomKey",
+    "RoomRow",
+    "SharingDecision",
+    "SheetPlan",
+    "Shutter",
+    "SiteElement",
+    "SourceRecord",
+    "VehicleRoute",
+]
+
+
+@dataclass(frozen=True, slots=True)
+class SourceRecord:
+    """One normalised row of the Equipment Matrix.
+
+    ``sid`` is assigned at ingest in workbook row order and is stable for
+    unchanged input content. Every downstream value traces back to one or more
+    of these, which is what makes Appendix E auditable.
+    """
+
+    sid: str
+    row_index: int
+    drug: str
+    ingredient: str | None
+    option: str | None
+    stage: str
+    operation: str
+    process_seq: int
+    equipment_category: str
+    equipment_name: str
+    equipment_model: str | None
+    equipment_function: str | None
+    qty: int
+    qty_confidence: Confidence
+    utilities: tuple[str, ...]
+    cleanroom_grade_raw: str | None
+    hvac_classification_raw: str | None
+    differential_pressure_raw: str | None
+    compatibility_raw: str | None = None
+
+    @property
+    def display_equipment(self) -> str:
+        """Model and name joined, as the card's detail block shows them.
+
+        Where the model is genuinely absent the name stands alone -- never an
+        invented model value.
+        """
+        model = (self.equipment_model or "").strip()
+        return f"{model} {self.equipment_name}".strip() if model else self.equipment_name
+
+
+@dataclass(frozen=True, slots=True, order=True)
+class RoomKey:
+    """The room derivation key: normalised operation plus grade.
+
+    ``dedication_token`` is empty for a shared room and carries the product name
+    when the sharing policy splits one room per product. Including it in the
+    key -- and in the sort order -- is what lands the two dedicated copies of an
+    operation in adjacent positions rather than scattered across the sheet.
+    """
+
+    operation: str
+    grade: str
+    dedication_token: str = ""
+
+    def render(self) -> str:
+        base = f"{self.operation}|{self.grade}"
+        return f"{base}|{self.dedication_token}" if self.dedication_token else base
+
+
+@dataclass(frozen=True, slots=True)
+class CriterionResult:
+    """One sharing criterion evaluated for one pair of products."""
+
+    criterion_id: str
+    drug_a: str
+    drug_b: str
+    shared: bool
+    source: str
+    rule_id: str
+    rationale: str
+
+
+@dataclass(frozen=True, slots=True)
+class SharingDecision:
+    """Whether a multi-product room is shared, and which criterion decided.
+
+    Carrying the full per-pair result set rather than just the verdict is what
+    turns "why 51 rooms and not 39?" from a mystery into a register row.
+    """
+
+    shared: bool
+    confidence: Confidence
+    results: tuple[CriterionResult, ...]
+    rationale: str
+
+    @property
+    def deciding_criterion(self) -> str | None:
+        """The first criterion that forced dedication, if any."""
+        return next((r.criterion_id for r in self.results if not r.shared), None)
+
+
+@dataclass(frozen=True, slots=True)
+class PressureResolution:
+    """A room's pressure regime and where it came from.
+
+    ``regime is None`` means no sourced value -- distinct from ``AMBIENT_NA``,
+    which is a positive statement that none applies. The completeness gate acts
+    on the first and not the second, which is the difference between flagging a
+    genuine gap and flagging a third of the rows in a well-formed workbook.
+    """
+
+    regime: PressureRegime | None
+    source_sid: str | None
+    raw: str | None
+    trace: RuleTrace
+
+    @property
+    def is_sourced(self) -> bool:
+        return self.regime is not None
+
+
+@dataclass(frozen=True, slots=True)
+class IconAssignment:
+    """One watermark pictogram, one per equipment item."""
+
+    sid: str
+    category: str
+    recipe_id: str
+    colour: str
+    trace: RuleTrace
+
+
+@dataclass(frozen=True, slots=True)
+class Equipment:
+    """An Equipment Register row: one item in one room."""
+
+    sid: str
+    room_id: str
+    name: str
+    model: str | None
+    category: str
+    qty: int
+    qty_confidence: Confidence
+    dims: Dim
+    dims_confidence: Confidence
+    footprint_rule_id: str
+    drug: str
+
+
+@dataclass(frozen=True, slots=True)
+class ProvenanceNote:
+    """An assumption, derivation or open item raised during a run.
+
+    ``subjects`` names the rooms or records it applies to, so an appendix entry
+    points at something rather than describing a category of problem.
+    """
+
+    tag: Confidence
+    spec_ref: str
+    text: str
+    subjects: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class Room:
+    """A derived room: the central entity of the model."""
+
+    room_id: str
+    key: RoomKey
+    name: str
+    zone: Zone
+    zone_class: ZoneClass
+    background_class: ZoneClass | None
+    kind: RoomKind
+    drugs: tuple[str, ...]
+    sharing: SharingDecision | None
+    records: tuple[SourceRecord, ...]
+    dims: Dim
+    dims_confidence: Confidence
+    pressure: PressureResolution
+    icons: tuple[IconAssignment, ...]
+    confidence: Confidence
+    traces: tuple[RuleTrace, ...]
+    lead_process_seq: int | None = None
+    containment: bool = False
+    boundary: tuple[ZoneClass, ZoneClass] | None = None
+    serves: tuple[str, ...] = ()
+    provenance: tuple[ProvenanceNote, ...] = ()
+
+    @property
+    def has_equipment(self) -> bool:
+        return bool(self.records)
+
+    @property
+    def is_quarantined(self) -> bool:
+        """A CONFLICT room is withheld from the flow overlay and flagged.
+
+        Per the spec, a conflict halts release of the affected room only -- not
+        the package -- and is never resolved by silently preferring one source.
+        """
+        return self.confidence is Confidence.CONFLICT
+
+
+@dataclass(frozen=True, slots=True)
+class Door:
+    """One opening between a room and the corridor serving its row."""
+
+    room_id: str
+    corridor: int | None
+    peer_room_id: str | None
+    edge: Edge
+    hinge: Point
+    leaf_end: Point
+    arc_radius: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class Shutter:
+    """An exterior roller shutter where a truck route meets a wall."""
+
+    room_id: str
+    elevation: Edge
+    purpose: str
+    glyph: Rect
+
+
+@dataclass(frozen=True, slots=True)
+class Placement:
+    """Where one room sits on the sheet."""
+
+    room_id: str
+    rect: Rect
+    row: int
+    col: int
+    door: Door | None
+    shutter: Shutter | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Corridor:
+    number: int
+    role: str
+    band: Rect
+
+
+@dataclass(frozen=True, slots=True)
+class RoomRow:
+    number: int
+    room_ids: tuple[str, ...]
+    corridor: int
+    door_edge: Edge
+
+
+@dataclass(frozen=True, slots=True)
+class SiteElement:
+    slot: SiteSlot
+    index: int
+    name: str
+    pictogram_id: str
+    confidence: Confidence
+    rect: Rect
+
+
+@dataclass(frozen=True, slots=True)
+class VehicleRoute:
+    kind: RouteKind
+    polyline: Polyline
+    label: str
+    endpoint_room_id: str
+
+
+@dataclass(frozen=True, slots=True)
+class FlowLeg:
+    """One leg of the material or personnel trace.
+
+    Discrete legs rather than a single polyline: the spec requires each to carry
+    its own arrowhead and its own visible exit and entry points, so a reviewer
+    can identify a leg's endpoints without tracing the whole route.
+    """
+
+    kind: FlowKind
+    ordinal: int
+    from_room_id: str
+    to_room_id: str
+    polyline: Polyline
+    exit_point: Point
+    entry_point: Point
+
+
+@dataclass(frozen=True, slots=True)
+class Building:
+    building_id: str
+    seq: int
+    envelope: Rect
+    rows: tuple[RoomRow, ...]
+    corridors: tuple[Corridor, ...]
+    placements: tuple[Placement, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class SheetPlan:
+    sheet_id: str
+    index: int
+    kind: str
+    building_id: str | None
+    room_ids: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class RoleTags:
+    """Rooms the vehicle routes connect to.
+
+    Detected from operation text every run. The spec forbids ever hardcoding a
+    room id as a route endpoint, and ``None`` here means no route is drawn and a
+    gap is recorded -- never a guessed room.
+    """
+
+    material_reception: str | None = None
+    terminus: str | None = None
+    internal_dispatch: str | None = None

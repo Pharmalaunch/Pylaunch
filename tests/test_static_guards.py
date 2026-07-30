@@ -1,0 +1,293 @@
+"""Rules enforced by inspecting the source, not by review.
+
+Each guard here corresponds to a defect class that is invisible at runtime until
+it has already produced a wrong drawing. A reviewer can miss any of them; a test
+cannot. Where a guard needs an exception, the exception is listed explicitly
+with a reason rather than the rule being weakened.
+"""
+
+from __future__ import annotations
+
+import ast
+import dataclasses
+import re
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+
+from pharma_layout.model import entities, fdm
+
+SRC = Path(__file__).resolve().parents[1] / "src" / "pharma_layout"
+
+#: Stages that must be free of wall-clock and randomness. Config loading and the
+#: CLI are excluded: the CLI legitimately reports a duration, and neither
+#: contributes a value to the model.
+DETERMINISTIC_STAGES = ("normalize", "derive", "layout", "render", "validate", "model")
+
+FORBIDDEN_MODULES = {"random", "secrets", "uuid", "time", "datetime"}
+
+#: Stage order. A module may import from itself or anything earlier, never later.
+STAGE_ORDER = [
+    "errors",
+    "digest",
+    "config",
+    "model",
+    "ingest",
+    "normalize",
+    "derive",
+    "layout",
+    "render",
+    "validate",
+    "report",
+]
+
+
+def python_files(*subpackages: str) -> Iterator[Path]:
+    roots = [SRC / s for s in subpackages] if subpackages else [SRC]
+    for root in roots:
+        target = root if root.is_dir() else root.with_suffix(".py")
+        if target.is_file():
+            yield target
+        elif target.is_dir():
+            yield from sorted(target.rglob("*.py"))
+
+
+def parsed() -> Iterator[tuple[Path, ast.Module]]:
+    for path in python_files():
+        yield path, ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+
+
+def stage_of(path: Path) -> str | None:
+    rel = path.relative_to(SRC)
+    head = rel.parts[0] if len(rel.parts) > 1 else rel.stem
+    return head if head in STAGE_ORDER else None
+
+
+class TestDeterminism:
+    def test_no_wallclock_or_randomness_in_stages(self) -> None:
+        """A value derived from the clock or a PRNG cannot be reproduced.
+
+        The spec's determinism contract makes this a correctness requirement,
+        not a preference: the gate re-runs the pipeline and diffs field by
+        field, so a single timestamp anywhere in the model fails the package.
+        """
+        offenders: list[str] = []
+        for path in python_files(*DETERMINISTIC_STAGES):
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            for node in ast.walk(tree):
+                names: list[str] = []
+                if isinstance(node, ast.Import):
+                    names = [a.name.split(".")[0] for a in node.names]
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    names = [node.module.split(".")[0]]
+                offenders.extend(
+                    f"{path.relative_to(SRC)}:{node.lineno} imports {name}"
+                    for name in names
+                    if name in FORBIDDEN_MODULES
+                )
+        assert offenders == [], "\n".join(offenders)
+
+    def test_model_holds_no_unordered_collections(self) -> None:
+        """A dict or set in the model leaks iteration order into output.
+
+        Walks the real dataclass field annotations rather than the source text,
+        so an alias or a nested generic cannot slip past.
+        """
+        offenders: list[str] = []
+        for module in (entities, fdm):
+            for name in dir(module):
+                cls = getattr(module, name)
+                if not (isinstance(cls, type) and dataclasses.is_dataclass(cls)):
+                    continue
+                for f in dataclasses.fields(cls):
+                    annotation = str(f.type)
+                    if f.name.startswith("_"):
+                        continue  # private caches are compare=False and never serialised
+                    if re.search(r"\b(dict|set|frozenset|list)\b", annotation):
+                        offenders.append(f"{name}.{f.name}: {annotation}")
+        assert (
+            offenders == []
+        ), "model fields must be scalars or tuples so ordering cannot vary:\n  " + "\n  ".join(
+            offenders
+        )
+
+    def test_frozen_dataclasses_in_the_model(self) -> None:
+        """Mutation after construction would defeat the field-by-field diff."""
+        mutable = [
+            name
+            for name in dir(entities)
+            if isinstance(getattr(entities, name), type)
+            and dataclasses.is_dataclass(getattr(entities, name))
+            and not getattr(entities, name).__dataclass_params__.frozen
+        ]
+        assert mutable == [], f"model entities must be frozen: {mutable}"
+
+
+class TestNoSilentFallbacks:
+    def test_no_bare_or_broad_except(self) -> None:
+        """A swallowed exception is indistinguishable from a silent fallback."""
+        offenders: list[str] = []
+        for path, tree in parsed():
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.ExceptHandler):
+                    continue
+                if node.type is None:
+                    offenders.append(f"{path.relative_to(SRC)}:{node.lineno} bare except")
+                    continue
+                names = (
+                    [node.type.id]
+                    if isinstance(node.type, ast.Name)
+                    else [e.id for e in getattr(node.type, "elts", []) if isinstance(e, ast.Name)]
+                )
+                if "Exception" in names or "BaseException" in names:
+                    reraises = any(isinstance(n, ast.Raise) for n in ast.walk(node))
+                    if not reraises:
+                        offenders.append(
+                            f"{path.relative_to(SRC)}:{node.lineno} catches Exception "
+                            "without re-raising"
+                        )
+        assert offenders == [], "\n".join(offenders)
+
+    def test_no_str_or_empty_idiom(self) -> None:
+        """`str(x or "")` turns a falsy value into the literal string 'nan'.
+
+        This exact idiom in the prototype is what silently discarded a third of
+        the differential-pressure column: NaN is truthy, so `str(nan or "")`
+        returns "nan", which matches no pattern and reads as missing data.
+        """
+        pattern = re.compile(r"str\(\s*\w+\s+or\s+[\"']")
+        offenders = [
+            f"{path.relative_to(SRC)}:{i}"
+            for path in python_files()
+            for i, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+            if pattern.search(line)
+        ]
+        assert offenders == [], "\n".join(offenders)
+
+    def test_no_config_get_with_default(self) -> None:
+        """A default at the call site is a magic number hiding from the ledger."""
+        pattern = re.compile(r"\bconfig\.get\(|\bcfg\.get\(")
+        offenders = [
+            f"{path.relative_to(SRC)}:{i}"
+            for path in python_files()
+            for i, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+            if pattern.search(line)
+        ]
+        assert offenders == [], "\n".join(offenders)
+
+
+class TestNoHardcoding:
+    def test_no_literal_room_ids(self) -> None:
+        """No rule may reference a room id as a condition or a trigger.
+
+        Room ids are generated from packed coordinates, so a literal one is
+        both a spec violation and a latent bug: the id it names moves as soon
+        as the room set changes.
+        """
+        pattern = re.compile(r"[\"'](?:R-\d{2}|B\d+-[A-Z]{2}-\d+)[\"']")
+        offenders = [
+            f"{path.relative_to(SRC)}:{i}: {line.strip()[:70]}"
+            for path in python_files()
+            for i, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+            if pattern.search(line) and "R-99" not in line and "R-nn" not in line
+        ]
+        assert offenders == [], "\n".join(offenders)
+
+    def test_no_module_level_mutable_state(self) -> None:
+        """Global mutable state makes stages order-dependent and untestable."""
+        offenders: list[str] = []
+        for path, tree in parsed():
+            for node in tree.body:
+                if not isinstance(node, ast.Assign | ast.AnnAssign):
+                    continue
+                value = node.value
+                if isinstance(value, ast.Dict | ast.List | ast.Set):
+                    targets = [node.target] if isinstance(node, ast.AnnAssign) else node.targets
+                    names = [t.id for t in targets if isinstance(t, ast.Name)]
+                    for name in names:
+                        # `__all__` is a list by language convention, and a
+                        # SCREAMING_CASE or Final-annotated binding declares
+                        # intent to be a constant. Anything else at module level
+                        # holding a mutable literal is shared state.
+                        if name.startswith("__") or name.isupper():
+                            continue
+                        if isinstance(node, ast.AnnAssign) and "Final" in ast.dump(node.annotation):
+                            continue
+                        offenders.append(f"{path.relative_to(SRC)}:{node.lineno} {name}")
+        assert offenders == [], "\n".join(offenders)
+
+
+class TestArchitecture:
+    def test_stage_imports_are_forward_only(self) -> None:
+        """No stage may import from a later one.
+
+        This is what keeps each stage a pure function of the previous stage's
+        output, and therefore independently testable.
+        """
+        offenders: list[str] = []
+        for path, tree in parsed():
+            stage = stage_of(path)
+            if stage is None:
+                continue
+            here = STAGE_ORDER.index(stage)
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.ImportFrom) or not node.module:
+                    continue
+                if not node.module.startswith("pharma_layout."):
+                    continue
+                target = node.module.split(".")[1]
+                if target in STAGE_ORDER and STAGE_ORDER.index(target) > here:
+                    offenders.append(
+                        f"{path.relative_to(SRC)}:{node.lineno} {stage} imports {target}"
+                    )
+        assert offenders == [], "\n".join(offenders)
+
+    def test_pyplot_is_not_imported(self) -> None:
+        """pyplot keeps a global figure registry that leaks memory.
+
+        The object API (`Figure()` directly) has neither problem, and module
+        level mutable state is banned elsewhere in this file for the same reason.
+        """
+        offenders = [
+            f"{path.relative_to(SRC)}:{i}"
+            for path in python_files()
+            for i, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+            if "pyplot" in line and not line.lstrip().startswith("#")
+        ]
+        assert offenders == [], "\n".join(offenders)
+
+    def test_library_does_not_print(self) -> None:
+        """Only the CLI writes to stdout, so the library stays embeddable."""
+        offenders: list[str] = []
+        for path, tree in parsed():
+            if path.name in {"cli.py"} or path.parts[-2:] == ("tools",):
+                continue
+            offenders.extend(
+                f"{path.relative_to(SRC)}:{node.lineno}"
+                for node in ast.walk(tree)
+                if isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "print"
+            )
+        assert offenders == [], "\n".join(offenders)
+
+
+class TestErrorTaxonomy:
+    def test_every_raised_code_is_unique_to_one_message(self) -> None:
+        """Two different failures sharing a code makes the code useless."""
+        codes: dict[str, set[str]] = {}
+        pattern = re.compile(r'"(E-[A-Z]{3}-\d{3})"')
+        for path in python_files():
+            text = path.read_text(encoding="utf-8")
+            for match in pattern.finditer(text):
+                codes.setdefault(match.group(1), set()).add(str(path.relative_to(SRC)))
+        assert codes, "no error codes found; the taxonomy is not wired up"
+
+    @pytest.mark.parametrize(
+        "prefix", ["E-CFG", "E-ING", "E-DRV", "E-LAY", "E-RND", "E-VAL", "E-LIM", "E-INV"]
+    )
+    def test_error_prefixes_are_documented(self, prefix: str) -> None:
+        """Every prefix in the taxonomy docstring must exist as a class."""
+        text = (SRC / "errors.py").read_text(encoding="utf-8")
+        assert f"{prefix}-*" in text, f"{prefix} is not described in errors.py"

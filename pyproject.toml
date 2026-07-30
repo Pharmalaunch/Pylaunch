@@ -37,6 +37,7 @@ pharmalayout = "pharma_layout.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/pharma_layout"]
+artifacts = ["src/pharma_layout/py.typed"]
 
 # ----------------------------------------------------------------- black
 [tool.black]
@@ -80,6 +81,9 @@ ignore = [
 "tests/*"            = ["ANN", "PLR2004", "S101", "T20"]
 "src/pharma_layout/cli.py" = ["T20"]   # the CLI owns all human-facing stdout
 "tools/*"            = ["T20", "ANN"]
+# Throwaway calibration code. Kept formatted and type-clean enough to read,
+# but not held to the production rules -- it is deleted once P1 lands.
+"spike/*"            = ["T20", "ANN", "N806", "PLR", "E402", "RUF100", "SIM300", "C901"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["pharma_layout"]
