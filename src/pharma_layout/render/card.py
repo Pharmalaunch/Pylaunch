@@ -84,6 +84,10 @@ CARD_LAYERS: Final[frozenset[str]] = frozenset(
 #: :data:`~pharma_layout.layout.cells.ITEM_MARK`, which lives with the sizer
 #: because the wrap has to account for its width.
 _ROOM_MARK: Final = "⬚ "
+#: How much of its own slot one watermark icon fills. The remainder is the air
+#: between stacked icons, which is what keeps two of them reading as two
+#: machines rather than one tall one.
+_WATERMARK_FILL: Final = Decimal("0.86")
 
 
 def _baseline(top: Units, size: Decimal, band: Units) -> Units:
@@ -127,6 +131,7 @@ class CardPainter:
     sizes: tuple[tuple[str, Decimal], ...]
     watermark_ratio: Decimal
     watermark_opacity: Decimal
+    watermark_aspect: Decimal
     radius: Decimal
     shadow_offset: Decimal
     shadow_opacity: Decimal
@@ -166,6 +171,7 @@ class CardPainter:
             ),
             watermark_ratio=config.decimal("card.watermark.footprint_ratio"),
             watermark_opacity=config.decimal("card.watermark.opacity"),
+            watermark_aspect=config.decimal("card.watermark.max_aspect"),
             radius=config.decimal("card.corner_radius_units"),
             shadow_offset=config.decimal("card.shadow_offset_units"),
             shadow_opacity=config.decimal("card.shadow_opacity"),
@@ -299,7 +305,9 @@ class CardPainter:
         colours = dict(self.icon_colours)
         drawn = 0
         for slot, icon in zip(
-            stacked(area, len(room.icons), Decimal("0.86")), room.icons, strict=True
+            stacked(area, len(room.icons), _WATERMARK_FILL, self.watermark_aspect),
+            room.icons,
+            strict=True,
         ):
             parts = self.icons.build(icon.recipe_id, slot)
             drawn += len(parts)

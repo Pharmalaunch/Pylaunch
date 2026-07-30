@@ -23,7 +23,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Any
+from typing import Any, Final
 
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.errors import RenderError
@@ -35,6 +35,15 @@ __all__ = ["Primitive", "RecipeBook", "emit"]
 
 #: A pictogram needs at least this many primitives to be one.
 MIN_PRIMITIVES = 2
+
+#: Which field moves a shape along each axis. A rect and a path are placed by
+#: their leading corner; a circle and an ellipse by their centre.
+_OFFSET_KEYS: Final[Mapping[str, tuple[str, str]]] = {
+    "rect": ("x", "y"),
+    "path": ("x", "y"),
+    "circle": ("cx", "cy"),
+    "ellipse": ("cx", "cy"),
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,16 +120,35 @@ class RecipeBook:
         return [self._shape(shape, part, box)]
 
     def _repeat(self, part: Mapping[str, Any], box: Rect) -> list[Primitive]:
-        """A row of identical primitives -- rollers, nozzle heads, shelf slats."""
+        """A row of identical primitives -- rollers, nozzle heads, shelf slats.
+
+        The offset lands on a different field per shape, and getting that wrong
+        is silent: the depyrogenation tunnel's three chevrons were being moved
+        by ``cx``, which :meth:`_path` does not read, so all three drew on top
+        of one another at the left edge and the tunnel rendered as a blank
+        panel with a single tick beside it. The count was right, the primitive
+        floor was satisfied, and the watermark carried nothing. Hence the
+        table, and hence an unknown shape raising rather than taking a default
+        that happens to be wrong for it.
+        """
         count = int(part.get("count", MIN_PRIMITIVES))
         axis = str(part.get("axis", "x"))
         start = _frac(part, "start", Decimal(0))
         step = _frac(part, "step", Decimal("0.2"))
         inner = dict(part["part"])
         shape = str(inner["shape"])
-        # A repeated rect is positioned by its leading edge and a repeated
-        # circle by its centre, so the offset lands on a different key.
-        key = ("x" if axis == "x" else "y") if shape == "rect" else ("cx" if axis == "x" else "cy")
+        try:
+            keys = _OFFSET_KEYS[shape]
+        except KeyError:
+            raise RenderError(
+                "E-RND-010",
+                f"A repeat cannot position a {shape!r}: no offset field is known for it.",
+                remediation=f"Repeatable shapes are {', '.join(sorted(_OFFSET_KEYS))}. "
+                "Adding one means saying which field moves it, because a shape moved by a "
+                "field it does not read draws every copy in the same place.",
+                context={"shape": shape},
+            ) from None
+        key = keys[0] if axis == "x" else keys[1]
         out: list[Primitive] = []
         for index in range(count):
             moved = dict(inner)
@@ -283,15 +311,7 @@ def _xy(rect: Rect) -> tuple[tuple[str, str], ...]:
     )
 
 
-#: Widest an icon may be relative to its own height. Beyond this a glyph built
-#: for a roughly square slot reads as a smear rather than a machine. Most of
-#: these *are* wide -- a conveyor, a tunnel, a filling line -- so the cap sits
-#: above square rather than near it; it exists to stop a stretch, not to force
-#: one.
-_MAX_ASPECT = Decimal("2.2")
-
-
-def stacked(box: Rect, count: int, ratio: Decimal) -> tuple[Rect, ...]:
+def stacked(box: Rect, count: int, ratio: Decimal, max_aspect: Decimal) -> tuple[Rect, ...]:
     """One slot per icon, stacked vertically and centred.
 
     §13a is specific about the arrangement: one icon per line, in the same
@@ -301,13 +321,18 @@ def stacked(box: Rect, count: int, ratio: Decimal) -> tuple[Rect, ...]:
     lands under the equipment text.
 
     Each slot keeps a sane aspect: a glyph drawn for a squarish box stretched
-    across a wide card stops looking like the machine it depicts.
+    across a wide card stops looking like the machine it depicts. ``max_aspect``
+    is what bounds it, and on a two-item room it is usually the binding
+    constraint rather than the card's width -- two icons halve the band's
+    height, and the width follows the height. Most of these machines genuinely
+    are long, so the cap sits well above square: it exists to stop a stretch,
+    not to force one.
     """
     if count <= 0:
         return ()
     slot_h = box.height / count
     height = slot_h * ratio
-    width = min(box.width * ratio, height * _MAX_ASPECT)
+    width = min(box.width * ratio, height * max_aspect)
     left = box.x + (box.width - width) / 2
     return tuple(
         Rect(left, box.y + slot_h * index + (slot_h - height) / 2, width, height)

@@ -330,6 +330,25 @@ class TestCardPresentation:
             for name in book.recipes:
                 assert len(book.build(name, square)) >= 2, f"{path}:{name}"
 
+    def test_no_recipe_draws_two_primitives_on_top_of_each_other(self, ctx: RunContext) -> None:
+        """The count is not the check; distinct positions are.
+
+        The depyrogenation tunnel repeated a chevron three times along x, and a
+        repeated *path* was moved by `cx`, which the path builder never reads.
+        All three drew at the left edge, so the glyph passed the two-primitive
+        floor, reported ten primitives, and rendered as a blank green panel.
+        Coincident duplicates are what that failure looks like from outside.
+        """
+        for path, fallback in (
+            ("icons.recipes", "icons.fallback_recipe"),
+            ("icons.site_recipes", "icons.site_fallback_recipe"),
+        ):
+            book = RecipeBook.from_config(ctx.config, path, fallback)
+            box = Rect(u(0), u(0), u(120), u(48))
+            for name in book.recipes:
+                drawn = [(p.kind, p.attrs) for p in book.build(name, box)]
+                assert len(set(drawn)) == len(drawn), f"{path}:{name} draws a shape twice over"
+
     def test_the_schedule_carries_every_register_item_exactly_once(self, run, ctx) -> None:
         """The detail block left the card; it must not have left the drawing."""
         rows = SchedulePainter.rows(run.model.rooms, run.model.equipment, ctx.formatter)

@@ -1093,6 +1093,7 @@
             "footprint_ratio",
             "fill_mode",
             "opacity",
+            "max_aspect",
             "order"
           ],
           "additionalProperties": false,
@@ -1121,7 +1122,12 @@
               "type": "number",
               "minimum": 0.22,
               "maximum": 0.3,
-              "description": "Bounded by the spec so the watermark stays visible without failing the contrast gate."
+              "description": "Bounded by the spec so the watermark stays visible without failing the contrast gate. The ceiling is the spec's, not a preference: a watermark that wants more presence gets it from `max_aspect` and from a recipe with more in it, not from ink the contrast gate has to absorb."
+            },
+            "max_aspect": {
+              "type": "number",
+              "minimum": 1,
+              "description": "Widest an icon may be drawn relative to its own height. On a two-item room this is usually what bounds the glyph rather than the card: two icons halve the band's height and the width follows it, so at 2.2 a filling line occupied a third of the width available to it. These machines are genuinely long -- a conveyor, a depyrogenation tunnel, a filling line -- so the cap sits well above square. It exists to stop a squarish glyph being smeared across a wide card, not to keep a long one short."
             },
             "order": {
               "enum": [

@@ -1278,6 +1278,15 @@
       "rationale": "Geometry and type scale for the zone-run header, none of which the spec supplies because the spec does not describe the element. header_height_units is a floor rather than the height: the widest zone label is 177 units of type and the narrowest run is a single 180-unit card, so the depth is measured from the label's own wrap and the deepest header sets the depth for its whole row, which keeps the tops of the cards in a row on one line. Where the run is too narrow to carry both, the stage note gives way and the zone name takes the width -- the name is the field §13a asks for and the Legend carries the sequence in full, so the note is the affordable loss and shortening the name is not.",
       "evidence": null,
       "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-143",
+      "key": "card.watermark.max_aspect",
+      "tag": "ASSUMED",
+      "spec_ref": "7f, 13a",
+      "rationale": "How wide an equipment pictogram may be drawn relative to its own height. Not a spec value; the spec bounds the watermark's opacity and its footprint ratio but says nothing about proportion. It was an unexposed constant at 2.2, where it silently became the binding constraint on any two-item room -- two icons halve the band's height and the width follows it, so a filling line drew across a third of the space available to it. Raised to 3.0 and exposed, because these machines are genuinely long and the cap exists to stop a squarish glyph being smeared across a wide card rather than to keep a long one short. Watermark presence was raised here and in the recipes rather than through opacity, whose ceiling the spec sets.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
     }
   ]
 }
