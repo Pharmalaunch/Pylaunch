@@ -12,7 +12,7 @@ from collections.abc import Sequence
 
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.layout.grid import corridor_count, door_edge
-from pharma_layout.layout.spatial import overlapping
+from pharma_layout.layout.spatial import RectIndex, overlapping
 from pharma_layout.model.dim import DimFormatter
 from pharma_layout.model.enums import FlowKind, RoomKind, Severity
 from pharma_layout.model.fdm import FacilityDataModel
@@ -183,8 +183,8 @@ def scale_performance(ctx: GateContext) -> Sequence[Evidence]:
     title="Route / Boundary Overlap",
     spec_ref="§7b, §7g, §8b, §20",
     severity=Severity.BLOCKING,
-    narrative="{segments_tested} line segments were tested against {obstacles} room cards and "
-    "site boxes; {intersections} pass through one.",
+    narrative="{segments_tested} line segments were tested against {obstacles} room cards, "
+    "site boxes and shutters; {intersections} pass through one.",
 )
 def route_boundary_overlap(ctx: GateContext) -> Sequence[Evidence]:
     """No route, flow leg or boundary line may cross a card or a site box.
@@ -210,12 +210,19 @@ def route_boundary_overlap(ctx: GateContext) -> Sequence[Evidence]:
     if not lines:
         return ()
 
-    obstacles = tuple(p.rect for p in model.placements()) + tuple(e.rect for e in model.site)
-    offenders = sorted({label for label, line in lines if line.enters_any(obstacles)})
+    # Room cards, site boxes and shutter glyphs. A route terminates *at* its own
+    # shutter's outer face rather than inside it, so including shutters costs
+    # the legitimate routes nothing and catches a trace drawn across one.
+    obstacles = RectIndex.of(
+        tuple(p.rect for p in model.placements())
+        + tuple(e.rect for e in model.site)
+        + tuple(p.shutter.glyph for p in model.placements() if p.shutter is not None)
+    )
+    offenders = sorted({label for label, line in lines if obstacles.crossed_by(line)})
     segments = sum(len(line.segments()) for _, line in lines)
     return (
         Evidence("segments_tested", str(segments), str(segments)),
-        Evidence("obstacles", str(len(obstacles)), str(len(obstacles))),
+        Evidence("obstacles", str(len(obstacles.rects)), str(len(obstacles.rects))),
         Evidence("intersections", str(len(offenders)), "0", tuple(offenders)),
     )
 

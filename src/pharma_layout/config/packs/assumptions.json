@@ -906,7 +906,7 @@
       "key": "layout.sheet_margin_units",
       "tag": "ASSUMED",
       "spec_ref": "7a, 24",
-      "rationale": "The placement formula calls this zone_pad and gives no value. It is also the exterior space the perimeter truck routes and the site boundary line run through, so it cannot be zero.",
+      "rationale": "The placement formula calls this zone_pad and gives no value. It is also the exterior space three separate line conventions run through -- the site boundary, the truck routes, and the flow traces transiting between corridors on different rows -- and none of them may share a lane with another. Set wide enough that all three fit with visible separation at the line weights in use; at 48 the personnel trace ran three units from the outbound truck route, which at their stroke widths reads as one line.",
       "evidence": null,
       "review_status": "pending_reviewer"
     },
@@ -1023,7 +1023,7 @@
       "key": "layout.flow_transit_offset_units",
       "tag": "ASSUMED",
       "spec_ref": "7g, 24",
-      "rationale": "How far outside the building envelope a flow trace turns when it transits between corridors on different Room Rows. Section 7g requires the transit run past the outer edge of the last room in the row and makes it the only permitted route between corridors, but supplies no distance. Set inside the truck-route lane so a flow trace and a vehicle route never share a line and the two conventions stay separable.",
+      "rationale": "Centre of the pair of lanes a flow trace turns through when it transits between corridors on different Room Rows. Section 7g requires the transit run past the outer edge of the last room in the row and makes it the only permitted route between corridors, but supplies no distance. The right margin carries four things at fixed offsets from the building edge: the shutter face at ten units, the material trace at twenty-one, the personnel trace at thirty-nine and the truck route at sixty. The first of those is the binding one -- an earlier value of twelve put the material lane three units out, inside a shutter glyph whenever the dispatch room happened to sit flush with the widest row, and drew two flow legs across a roller door.",
       "evidence": null,
       "review_status": "pending_reviewer"
     },

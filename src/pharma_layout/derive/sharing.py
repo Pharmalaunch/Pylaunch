@@ -46,6 +46,7 @@ __all__ = [
     "IMPLEMENTED_TESTS",
     "Criterion",
     "DrugFacts",
+    "PairMatrix",
     "SharingPolicy",
     "presumption_notes",
 ]
@@ -99,6 +100,21 @@ class DrugFacts:
         """The distinct non-empty values this product declares for a field."""
         seen = {slug(getattr(record, field)) for record in self.records}
         return tuple(sorted(v for v in seen if v))
+
+
+@dataclass(frozen=True, slots=True)
+class PairMatrix:
+    """Every criterion evaluated for every pair, computed once per room."""
+
+    drugs: tuple[str, ...]
+    by_pair: Mapping[tuple[str, str], tuple[CriterionResult, ...]]
+
+    def results(self) -> tuple[CriterionResult, ...]:
+        return tuple(r for pair in sorted(self.by_pair) for r in self.by_pair[pair])
+
+    def may_share(self, a: str, b: str) -> bool:
+        found = self.by_pair.get((a, b)) or self.by_pair.get((b, a))
+        return all(r.shared for r in found) if found else True
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,24 +188,57 @@ class SharingPolicy:
 
     # ------------------------------------------------------------- evaluation
 
-    def decide(self, facts: Sequence[DrugFacts], zone_class: ZoneClass) -> SharingDecision:
-        """Evaluate every criterion for every pair of contributing products."""
-        ordered = sorted(facts, key=lambda f: f.drug)
-        results: list[CriterionResult] = []
-        for i, left in enumerate(ordered):
-            for right in ordered[i + 1 :]:
-                results.extend(self._pair(left, right, zone_class))
+    def evaluate(self, facts: Sequence[DrugFacts], zone_class: ZoneClass) -> PairMatrix:
+        """Every criterion for every pair, computed once.
 
-        shared = all(r.shared for r in results)
-        return SharingDecision(
-            shared=shared,
-            confidence=self._confidence(tuple(results)),
-            results=tuple(results),
-            rationale=self._rationale(tuple(results), shared=shared, drugs=len(ordered)),
+        The decision and the partition both need this, and computing it twice
+        was doubling the cost of the most expensive step in derive.
+        """
+        ordered = sorted(facts, key=lambda f: f.drug)
+        return PairMatrix(
+            drugs=tuple(f.drug for f in ordered),
+            by_pair={
+                (left.drug, right.drug): self._pair(left, right, zone_class)
+                for i, left in enumerate(ordered)
+                for right in ordered[i + 1 :]
+            },
         )
 
+    def decide(
+        self, facts: Sequence[DrugFacts], zone_class: ZoneClass, matrix: PairMatrix | None = None
+    ) -> SharingDecision:
+        """The verdict, with one representative result per criterion."""
+        matrix = matrix if matrix is not None else self.evaluate(facts, zone_class)
+        every = matrix.results()
+        shared = all(r.shared for r in every)
+        summary = self._summarise(every)
+        return SharingDecision(
+            shared=shared,
+            confidence=self._confidence(summary),
+            results=summary,
+            rationale=self._rationale(summary, shared=shared, drugs=len(matrix.drugs)),
+            pairs_evaluated=max(1, len(matrix.by_pair)),
+        )
+
+    def _summarise(self, results: Sequence[CriterionResult]) -> tuple[CriterionResult, ...]:
+        """One result per criterion: the failing pair, or any pair if none failed.
+
+        Pairs that agree are interchangeable as evidence, and a register listing
+        all of them for two hundred products is unreadable rather than thorough.
+        The first failure is kept because it is the one that decided the room.
+        """
+        chosen: dict[str, CriterionResult] = {}
+        for result in results:
+            held = chosen.get(result.criterion_id)
+            if held is None or (held.shared and not result.shared):
+                chosen[result.criterion_id] = result
+        return tuple(chosen[c.id] for c in self.criteria if c.id in chosen)
+
     def groups(
-        self, facts: Sequence[DrugFacts], zone_class: ZoneClass
+        self,
+        facts: Sequence[DrugFacts],
+        zone_class: ZoneClass,
+        matrix: PairMatrix | None = None,
     ) -> tuple[tuple[str, ...], ...]:
         """Partition products into groups that may share one room.
 
@@ -199,24 +248,15 @@ class SharingPolicy:
         minimal, which is registered as an assumption rather than presented as
         an optimum.
         """
-        ordered = sorted(facts, key=lambda f: f.drug)
-        compatible = {
-            (left.drug, right.drug): all(r.shared for r in self._pair(left, right, zone_class))
-            for i, left in enumerate(ordered)
-            for right in ordered[i + 1 :]
-        }
-
-        def may_share(a: str, b: str) -> bool:
-            return compatible[(a, b)] if (a, b) in compatible else compatible[(b, a)]
-
+        matrix = matrix if matrix is not None else self.evaluate(facts, zone_class)
         cover: list[list[str]] = []
-        for entry in ordered:
+        for drug in matrix.drugs:
             for group in cover:
-                if all(may_share(member, entry.drug) for member in group):
-                    group.append(entry.drug)
+                if all(matrix.may_share(member, drug) for member in group):
+                    group.append(drug)
                     break
             else:
-                cover.append([entry.drug])
+                cover.append([drug])
         return tuple(tuple(group) for group in cover)
 
     # ----------------------------------------------------------------- detail
@@ -494,10 +534,16 @@ def presumption_notes(
     wants the list of rooms in front of them at once.
     """
     by_id: dict[str, list[str]] = {}
+    seen: dict[str, set[str]] = {}
     for room_id, decision in decisions:
         for result in decision.results:
-            if result.source == SOURCE_PRESUMED:
-                rooms = by_id.setdefault(result.criterion_id, [])
-                if room_id not in rooms:
-                    rooms.append(room_id)
+            if result.source != SOURCE_PRESUMED:
+                continue
+            # Membership through a set, not a list scan. With the per-pair
+            # results this walked ten million entries and rescanned a growing
+            # list for each; the list is kept alongside only for stable order.
+            known = seen.setdefault(result.criterion_id, set())
+            if room_id not in known:
+                known.add(room_id)
+                by_id.setdefault(result.criterion_id, []).append(room_id)
     return tuple((c, tuple(by_id[c.id])) for c in criteria if c.report and c.id in by_id)

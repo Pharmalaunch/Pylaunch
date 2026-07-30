@@ -33,6 +33,7 @@ from decimal import Decimal
 
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.layout.site import SiteStrips
+from pharma_layout.layout.spatial import RectIndex
 from pharma_layout.model.entities import Placement, ProvenanceNote, RoleTags, Shutter, VehicleRoute
 from pharma_layout.model.enums import Confidence, Edge, RouteKind
 from pharma_layout.model.geometry import Point, Polyline, Rect
@@ -131,9 +132,8 @@ class RouteBuilder:
         for job in jobs:
             # A route leaves its own site box, so that box is not an obstacle to
             # it -- but every other one is, which §7b names alongside the rooms.
-            obstacles = (
-                *cards,
-                *(e.rect for e in strips.all if e.name != job.origin_name),
+            obstacles = RectIndex.of(
+                (*cards, *(e.rect for e in strips.all if e.name != job.origin_name))
             )
             route, placement, note = self._one(job, by_room, strips, envelope, obstacles)
             if route is not None:
@@ -157,7 +157,7 @@ class RouteBuilder:
         by_room: dict[str, Placement],
         strips: SiteStrips,
         envelope: Rect,
-        obstacles: tuple[Rect, ...],
+        obstacles: RectIndex,
     ) -> tuple[VehicleRoute | None, Placement | None, ProvenanceNote | None]:
         if job.room_id is None:
             return (
@@ -234,7 +234,7 @@ class RouteBuilder:
         shutter: Rect,
         elevation: Edge,
         envelope: Rect,
-        obstacles: tuple[Rect, ...],
+        obstacles: RectIndex,
     ) -> tuple[Polyline, bool]:
         """Out of the court, across to the side lane, down it, in to the shutter.
 
@@ -265,7 +265,7 @@ class RouteBuilder:
             target,
         )
         full = Polyline(points)
-        if not full.enters_any(obstacles):
+        if not obstacles.crossed_by(full):
             return full, False
 
         # Keep the clear prefix rather than the crossing whole. The perimeter

@@ -18,15 +18,18 @@ assertion in the test suite rather than a paragraph in a document.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
+from typing import Any
 
 import numpy as np
 from scipy.spatial import cKDTree
 
 from pharma_layout.model.entities import Placement
+from pharma_layout.model.geometry import EPSILON, Polyline, Rect
 
-__all__ = ["OverlapScan", "overlapping"]
+__all__ = ["OverlapScan", "RectIndex", "overlapping"]
 
 #: Below two cards there is no pair to test.
 _MIN_PAIR = 2
@@ -75,3 +78,62 @@ def overlapping(placements: tuple[Placement, ...]) -> OverlapScan:
         comparisons=len(candidates),
         cards=len(placements),
     )
+
+
+@dataclass(frozen=True, slots=True)
+class RectIndex:
+    """Obstacles, queryable by a line rather than one at a time.
+
+    Every line this drawing carries -- two truck routes, the site boundary, and
+    one flow leg per step of the manufacturing sequence -- has to be tested
+    against every room card and shutter. Done directly that is
+    ``lines x rects x segments`` exact intersections in ``Decimal``, which at
+    four hundred rooms already costs more than the rest of layout put together
+    and grows as the square of the facility.
+
+    The broad phase is a vectorised axis-aligned rejection in float, which is
+    sound because it only ever *widens*: the query box is padded by the same
+    epsilon the exact test insets by, so a rect the exact test would accept can
+    never be excluded here. Everything that survives is decided in ``Decimal``
+    by the same kernel as before, so the verdict is identical -- only the
+    number of times it is computed changes.
+    """
+
+    rects: tuple[Rect, ...]
+    _x0: Any
+    _y0: Any
+    _x1: Any
+    _y1: Any
+
+    @classmethod
+    def of(cls, rects: Sequence[Rect]) -> RectIndex:
+        boxes = np.array(
+            [
+                [
+                    float(r.x.value),
+                    float(r.y.value),
+                    float(r.right.value),
+                    float(r.bottom.value),
+                ]
+                for r in rects
+            ],
+            dtype=float,
+        ).reshape(-1, 4)
+        return cls(tuple(rects), boxes[:, 0], boxes[:, 1], boxes[:, 2], boxes[:, 3])
+
+    def crossed_by(self, line: Polyline) -> bool:
+        """Whether any segment passes through the interior of any obstacle."""
+        if not self.rects:
+            return False
+        pad = float(EPSILON.value)
+        for segment in line.segments():
+            ax, bx = float(segment.a.x.value), float(segment.b.x.value)
+            ay, by = float(segment.a.y.value), float(segment.b.y.value)
+            lo_x, hi_x = min(ax, bx) - pad, max(ax, bx) + pad
+            lo_y, hi_y = min(ay, by) - pad, max(ay, by) + pad
+            near = np.nonzero(
+                (self._x0 <= hi_x) & (self._x1 >= lo_x) & (self._y0 <= hi_y) & (self._y1 >= lo_y)
+            )[0]
+            if any(segment.enters(self.rects[int(i)]) for i in near):
+                return True
+        return False

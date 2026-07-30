@@ -41,15 +41,6 @@ def report() -> VocabularyReport:
 
 
 @pytest.fixture(scope="module")
-def real() -> Path:
-    """The supplied workbook, skipped where it is not on this machine."""
-    path = Path.home() / "Downloads" / "_Equipment_Matrix.xlsx"
-    if not path.is_file():
-        pytest.skip(f"the supplied Equipment Matrix is not at {path}")
-    return path
-
-
-@pytest.fixture(scope="module")
 def parts(cfg):
     attrs = AttributeResolver.from_config(cfg)
     return attrs, DimensionResolver.from_config(cfg)

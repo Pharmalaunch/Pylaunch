@@ -8,8 +8,11 @@ sheet reads in.
 
 from __future__ import annotations
 
+import random
+import time
 from dataclasses import replace
 from decimal import Decimal
+from itertools import combinations, pairwise
 from pathlib import Path
 
 import pytest
@@ -24,7 +27,7 @@ from pharma_layout.layout.routes import RouteBuilder
 from pharma_layout.layout.rows import GapRule, RowPlanner, reception_jumps_a_change_room
 from pharma_layout.layout.sheets import KIND_CAMPUS, KIND_LEGEND_INDEX, SheetPlanner
 from pharma_layout.layout.site import SiteBuilder
-from pharma_layout.layout.spatial import overlapping
+from pharma_layout.layout.spatial import RectIndex, overlapping
 from pharma_layout.model.entities import Placement, RoleTags
 from pharma_layout.model.enums import (
     Confidence,
@@ -35,9 +38,10 @@ from pharma_layout.model.enums import (
     SiteSlot,
     ZoneClass,
 )
-from pharma_layout.model.geometry import Rect, u
+from pharma_layout.model.geometry import Point, Polyline, Rect, u
 from pharma_layout.model.units import Scale, Units
 from pharma_layout.pipeline import RunContext, extract, normalize
+from tests.conftest import write_matrix
 from tests.helpers import record, room
 
 CNC = ZoneClass.UNCLASSIFIED_CNC
@@ -83,14 +87,11 @@ def placed(rows=THREE_ROWS, **kwargs):
 
 
 @pytest.fixture(scope="module")
-def real_model(tmp_path_factory):
-    """The supplied workbook, placed. Skipped where it is not on this machine."""
-    path = Path.home() / "Downloads" / "_Equipment_Matrix.xlsx"
-    if not path.is_file():
-        pytest.skip(f"the supplied Equipment Matrix is not at {path}")
+def real_model(real: Path, tmp_path_factory):
+    """The supplied workbook, placed."""
     config = load_config()
     ctx = RunContext.build(config, tmp_path_factory.mktemp("real"))
-    records = normalize(extract(path, ctx), ctx)
+    records = normalize(extract(real, ctx), ctx)
     derived = build_facility(records, config, input_digest="t")
     return build_layout(derived, config, ctx.scale).model
 
@@ -816,3 +817,516 @@ class TestFlowOverlay:
         model = placed(set_overrides=["change_rooms.enabled=false"])
         assert not [f for f in model.flows if f.kind is FlowKind.PERSONNEL]
         assert any("no gowning transition" in n.text for n in model.open_items)
+
+
+class TestPinnedPairGeometry:
+    """Pinning overrides position, never geometry.
+
+    This is the one path where an over-wide card would go unnoticed: the pair
+    lands on a row of its own, so there is nothing beside it for the overlap
+    gate to catch it against.
+    """
+
+    def test_a_pinned_card_wider_than_the_row_is_refused(self, cfg) -> None:
+        planner = RowPlanner.from_config(cfg)
+        with pytest.raises(LayoutError) as exc:
+            planner.plan(
+                (cell("R-01", 4000), cell("R-02", 200)),
+                RoleTags(terminus="R-01", internal_dispatch="R-02"),
+            )
+        assert exc.value.code == "E-LAY-001"
+
+    def test_a_pair_that_cannot_share_a_row_is_refused(self, cfg) -> None:
+        """§10 keeps them adjacent and §7d ends the row after them; if they do
+        not fit together, no arrangement satisfies both."""
+        planner = RowPlanner.from_config(cfg)
+        with pytest.raises(LayoutError) as exc:
+            planner.plan(
+                (cell("R-01", 200), cell("R-02", 1200), cell("R-03", 1200)),
+                RoleTags(terminus="R-02", internal_dispatch="R-03"),
+            )
+        assert exc.value.code == "E-LAY-006"
+        assert "layout.usable_row_width_units" in (exc.value.remediation or "")
+
+    def test_a_pair_that_does_fit_is_placed(self, cfg) -> None:
+        planner = RowPlanner.from_config(cfg)
+        rows = planner.plan(
+            (cell("R-01", 200), cell("R-02", 700), cell("R-03", 700)),
+            RoleTags(terminus="R-02", internal_dispatch="R-03"),
+        )
+        # All three fit, so the pair simply ends the row it was already in.
+        assert [c.room_id for c in rows[-1].cells][-2:] == ["R-02", "R-03"]
+        assert rows[-1].terminated_by == "forced_after_internal_dispatch"
+
+    def test_no_row_ever_exceeds_the_usable_width(self, cfg) -> None:
+        gap = GapRule.from_config(cfg)
+        limit = cfg.decimal("layout.usable_row_width_units")
+        model = placed()
+        by_row: dict[int, list] = {}
+        for p in model.buildings[0].placements:
+            by_row.setdefault(p.row, []).append(p)
+        for ps in by_row.values():
+            span = max(p.rect.right.value for p in ps) - min(p.rect.x.value for p in ps)
+            assert span <= limit
+        assert gap
+
+
+class TestNothingSharesSpace:
+    """Overlap checks the packing does not perform, run against the finished model."""
+
+    def test_no_card_sits_on_a_corridor_band(self) -> None:
+        model = placed()
+        bands = [c.band for c in model.buildings[0].corridors]
+        for p in model.buildings[0].placements:
+            assert not any(p.rect.overlaps(b) for b in bands)
+
+    def test_no_card_sits_on_a_site_box(self) -> None:
+        model = placed()
+        boxes = [e.rect for e in model.site]
+        for p in model.buildings[0].placements:
+            assert not any(p.rect.overlaps(b) for b in boxes)
+
+    def test_no_shutter_sits_on_any_card(self) -> None:
+        """Not just its own room's -- a shutter projects into the margin, and a
+        neighbouring row's card must not be there."""
+        model = placed()
+        cards = [p.rect for p in model.buildings[0].placements]
+        for p in model.buildings[0].placements:
+            if p.shutter is not None:
+                assert not any(p.shutter.glyph.overlaps(c) for c in cards)
+
+    def test_a_truck_route_never_enters_a_corridor(self) -> None:
+        """§7b: the perimeter only, never through interior circulation."""
+        model = placed()
+        bands = tuple(c.band for c in model.buildings[0].corridors)
+        for route in model.routes:
+            assert not route.polyline.enters_any(bands)
+
+    def test_the_three_line_conventions_keep_separate_lanes(self) -> None:
+        """Boundary, truck routes and flow transits all run the outer margin.
+
+        At the stroke widths in use, two lanes closer than about eight units
+        read as one line -- which defeats the point of giving each convention
+        its own colour.
+        """
+        model = placed()
+        envelope = model.buildings[0].envelope
+        lanes: dict[str, set] = {}
+        for route in model.routes:
+            for point in route.polyline.points:
+                if point.x.value > envelope.right.value:
+                    lanes.setdefault("truck", set()).add(point.x.value)
+        for leg in model.flows:
+            for point in leg.polyline.points:
+                if point.x.value > envelope.right.value:
+                    lanes.setdefault(leg.kind.value, set()).add(point.x.value)
+
+        values = sorted((x, name) for name, xs in lanes.items() for x in xs)
+        for (x, a), (y, b) in pairwise(values):
+            if a != b:
+                assert y - x >= 8, f"{a} and {b} lanes are {y - x} units apart"
+
+    def test_the_boundary_stays_outside_every_route(self) -> None:
+        """A truck route drawn beyond the property line would be off the plot."""
+        model = placed()
+        assert model.site_boundary is not None
+        left = min(p.x.value for p in model.site_boundary.points)
+        right = max(p.x.value for p in model.site_boundary.points)
+        for route in model.routes:
+            for point in route.polyline.points:
+                assert left <= point.x.value <= right
+
+
+class TestSpatialIndexAgreesWithBruteForce:
+    """The index is only worth having if it says what the pairwise scan says."""
+
+    @staticmethod
+    def _cards(rng: random.Random, count: int) -> tuple[Placement, ...]:
+        return tuple(
+            Placement(
+                room_id=f"R-{i:03d}",
+                # Deliberately anisotropic: a set of very wide and very tall
+                # rectangles is what stresses a radius-based broad phase.
+                rect=Rect(
+                    u(rng.randint(0, 800)),
+                    u(rng.randint(0, 800)),
+                    u(rng.choice([rng.randint(20, 60), rng.randint(300, 400)])),
+                    u(rng.choice([rng.randint(20, 60), rng.randint(300, 400)])),
+                ),
+                row=1,
+                col=i,
+                door=None,
+            )
+            for i in range(count)
+        )
+
+    def test_two_hundred_random_sets_agree(self) -> None:
+        rng = random.Random(7)
+        for _ in range(200):
+            cards = self._cards(rng, rng.randint(2, 25))
+            truth = {
+                tuple(sorted((a.room_id, b.room_id)))
+                for a, b in combinations(cards, 2)
+                if a.rect.overlaps(b.rect)
+            }
+            assert set(overlapping(cards).pairs) == truth
+
+    def test_the_broad_phase_excludes_most_pairs(self) -> None:
+        """If it excluded nothing it would be a pairwise scan with extra steps."""
+        rng = random.Random(11)
+        cards = tuple(
+            Placement(
+                room_id=f"R-{i:04d}",
+                rect=Rect(u(i % 50 * 250), u(i // 50 * 250), u(180), u(180)),
+                row=i // 50,
+                col=i % 50,
+                door=None,
+            )
+            for i in range(1000)
+        )
+        scan = overlapping(cards)
+        assert scan.clean
+        assert scan.comparisons < len(cards) * (len(cards) - 1) // 20
+        assert rng
+
+
+class TestMarginLanes:
+    """Four conventions share the right margin at fixed offsets.
+
+    Shutter face, material trace, personnel trace, truck route -- in that order
+    outward. The shutter is the binding one: it projects from the building edge
+    by its own depth, and a transit lane inside that depth crosses it whenever
+    the dispatch room happens to sit flush with the widest row.
+    """
+
+    @staticmethod
+    def _lines(model):
+        return (
+            *((f"flow {leg.kind.value}", leg.polyline) for leg in model.flows),
+            *((f"route {r.kind.value}", r.polyline) for r in model.routes),
+        )
+
+    @pytest.mark.parametrize(
+        "overrides",
+        [
+            [],
+            ["layout.max_rooms_per_row=4"],
+            ["layout.usable_row_width_units=2448.0"],
+            ["layout.max_rooms_per_row=3", "layout.usable_row_width_units=900.0"],
+            ["card.height_mode=scaled"],
+            ["layout.units_per_metre=60.0"],
+        ],
+    )
+    def test_no_line_is_ever_drawn_across_a_shutter(self, overrides) -> None:
+        """The defect this class exists for: at a four-room cap the dispatch
+        card sits flush with the envelope edge and its shutter reaches into the
+        transit lane."""
+        model = placed(set_overrides=overrides)
+        shutters = tuple(
+            p.shutter.glyph for p in model.buildings[0].placements if p.shutter is not None
+        )
+        assert shutters
+        for label, line in self._lines(model):
+            assert not line.enters_any(shutters), label
+
+    def test_a_route_still_reaches_its_own_shutter(self) -> None:
+        """Terminating at the outer face is not entering it."""
+        model = placed()
+        by_room = {p.room_id: p for p in model.buildings[0].placements}
+        for route in model.routes:
+            shutter = by_room[route.endpoint_room_id].shutter
+            assert shutter is not None
+            end = route.polyline.end
+            assert end.x in (shutter.glyph.x, shutter.glyph.right)
+
+    def test_the_lanes_stay_in_their_declared_order(self) -> None:
+        model = placed()
+        right = model.buildings[0].envelope.right.value
+        placements = model.buildings[0].placements
+        shutter_face = max(
+            (p.shutter.glyph.right.value for p in placements if p.shutter is not None),
+            default=right,
+        )
+        material = min(
+            p.x.value
+            for leg in model.flows
+            if leg.kind is FlowKind.MATERIAL
+            for p in leg.polyline.points
+            if p.x.value > right
+        )
+        truck = max(p.x.value for r in model.routes for p in r.polyline.points if p.x.value > right)
+        assert shutter_face <= right + 10
+        assert material > shutter_face
+        assert truck > material
+
+
+#: Configurations the geometry invariants must hold under. Each one reaches a
+#: branch the default never does; the shutter-crossing defect lived in the
+#: four-room cap and was invisible at every other setting.
+SWEEP: tuple[tuple[str, dict], ...] = (
+    ("default", {}),
+    ("scaled heights", {"set_overrides": ["card.height_mode=scaled"]}),
+    ("permissive sharing", {"sharing_policy": "permissive-shared"}),
+    ("directed boundaries", {"set_overrides": ["change_rooms.boundary_key=directed"]}),
+    ("airlock takes upper class", {"set_overrides": ["change_rooms.class_from=higher"]}),
+    ("no change rooms", {"set_overrides": ["change_rooms.enabled=false"]}),
+    ("no internal dispatch", {"set_overrides": ["dispatch.generate_internal=false"]}),
+    ("synonyms merged", {"set_overrides": ["operation_synonyms.enabled=true"]}),
+    ("narrow rows", {"set_overrides": ["layout.usable_row_width_units=1500.0"]}),
+    ("wide rows", {"set_overrides": ["layout.usable_row_width_units=2448.0"]}),
+    ("four-room cap", {"set_overrides": ["layout.max_rooms_per_row=4"]}),
+    (
+        "three-room cap, narrow",
+        {"set_overrides": ["layout.max_rooms_per_row=3", "layout.usable_row_width_units=900.0"]},
+    ),
+    ("coarse scale", {"set_overrides": ["layout.units_per_metre=30.0"]}),
+    ("fine scale", {"set_overrides": ["layout.units_per_metre=60.0"]}),
+    ("no refinement", {"set_overrides": ["layout.phase2_passes=0"]}),
+    ("wide margin", {"set_overrides": ["layout.sheet_margin_units=200.0"]}),
+    ("no row gap", {"set_overrides": ["layout.row_gap_units=0.0"]}),
+    (
+        "scaled heights, four-room cap",
+        {"set_overrides": ["card.height_mode=scaled", "layout.max_rooms_per_row=4"]},
+    ),
+)
+
+
+class TestGeometryHoldsAcrossConfigurations:
+    """Every spatial invariant, under every configuration that changes shape.
+
+    A sweep rather than a case: the interesting failures are the ones that only
+    appear when two settings interact, and no single default exercises them.
+    """
+
+    @staticmethod
+    def _placed(real: Path, overrides: dict):
+        config = load_config(**overrides)
+        ctx = RunContext.build(config, Path("/tmp"))
+        records = normalize(extract(real, ctx), ctx)
+        derived = build_facility(records, config, input_digest="t")
+        return build_layout(derived, config, ctx.scale).model
+
+    @pytest.mark.parametrize(("label", "overrides"), SWEEP, ids=[s[0] for s in SWEEP])
+    def test_nothing_overlaps_and_no_line_crosses_anything(
+        self, real: Path, label: str, overrides: dict
+    ) -> None:
+        model = self._placed(real, overrides)
+        model.invariants()
+        building = model.buildings[0]
+        cards = [p.rect for p in building.placements]
+        bands = [c.band for c in building.corridors]
+        boxes = [e.rect for e in model.site]
+        shutters = [p.shutter.glyph for p in building.placements if p.shutter is not None]
+
+        for a, b in combinations(cards, 2):
+            assert not a.overlaps(b), label
+        for a, b in combinations(bands, 2):
+            assert not a.overlaps(b), label
+        for a, b in combinations(boxes, 2):
+            assert not a.overlaps(b), label
+        for card in cards:
+            assert not any(card.overlaps(band) for band in bands), label
+            assert not any(card.overlaps(box) for box in boxes), label
+        for glyph in shutters:
+            assert not any(glyph.overlaps(card) for card in cards), label
+            assert not any(glyph.overlaps(band) for band in bands), label
+
+        obstacles = tuple(cards) + tuple(boxes) + tuple(shutters)
+        for line in (
+            *(r.polyline for r in model.routes),
+            *(f.polyline for f in model.flows),
+            *([model.site_boundary] if model.site_boundary else []),
+        ):
+            assert not line.enters_any(obstacles), label
+
+    @pytest.mark.parametrize(("label", "overrides"), SWEEP, ids=[s[0] for s in SWEEP])
+    def test_every_room_is_placed_doored_and_within_its_row(
+        self, real: Path, label: str, overrides: dict
+    ) -> None:
+        model = self._placed(real, overrides)
+        config = load_config(**overrides)
+        building = model.buildings[0]
+        by_room = {p.room_id: p for p in building.placements}
+        assert set(by_room) == {r.room_id for r in model.rooms}, label
+
+        for placement in building.placements:
+            assert placement.door is not None, label
+            assert placement.door.edge is door_edge(placement.row - 1), label
+
+        assert len(building.corridors) == corridor_count(len(building.rows)), label
+        limit = config.decimal("layout.usable_row_width_units")
+        cap = config.integer("layout.max_rooms_per_row")
+        for row in building.rows:
+            rects = [by_room[rid].rect for rid in row.room_ids]
+            span = max(r.right.value for r in rects) - min(r.x.value for r in rects)
+            assert span <= limit, f"{label}: row {row.number}"
+            assert len(row.room_ids) <= cap, f"{label}: row {row.number}"
+
+    @pytest.mark.parametrize(("label", "overrides"), SWEEP, ids=[s[0] for s in SWEEP])
+    def test_placing_twice_gives_identical_geometry(
+        self, real: Path, label: str, overrides: dict
+    ) -> None:
+        first, second = self._placed(real, overrides), self._placed(real, overrides)
+        assert first.buildings == second.buildings, label
+        assert first.flows == second.flows, label
+
+
+class TestScale:
+    """The 200-product case is a stated requirement, not a stress test.
+
+    Kept at a size that runs in seconds but still crosses both scale
+    thresholds -- composite numbering above 75 rooms, a multi-sheet set above
+    60 -- because those two branches have no other coverage.
+    """
+
+    @classmethod
+    def _matrix(cls, path: Path, products: int) -> Path:
+        steps = (
+            (
+                "Raw Material Receipt",
+                "Goods Receipt & Verification",
+                10,
+                "Goods Receipt Station",
+                "Unclassified / Controlled-Not-Classified (CNC)",
+                "CNC - Ventilated",
+            ),
+            (
+                "Sampling",
+                "Raw Material / API Sampling",
+                20,
+                "Sampling Booth",
+                "Grade A (local zone) with Grade B background",
+                "ISO 5 (Grade A) within ISO 7 (Grade B) background",
+            ),
+            (
+                "Filling",
+                "Aseptic Liquid Filling",
+                60,
+                "Liquid Filling Line",
+                "Grade A (local zone) with Grade B background",
+                "ISO 5 (Grade A) within ISO 7 (Grade B) background",
+            ),
+            (
+                "Capping",
+                "Capping / Crimping",
+                80,
+                "Capping Machine",
+                "Grade A (local zone) with Grade B background",
+                "ISO 5 (Grade A) within ISO 7 (Grade B) background",
+            ),
+            (
+                "Inspection/Testing",
+                "Quality/Defect Inspection",
+                90,
+                "Inspection Machine",
+                "Grade C/D (support area)",
+                "ISO 8 (Grade D) support area",
+            ),
+            (
+                "Finished Goods",
+                "Controlled Storage (Post-Release)",
+                120,
+                "Storage Rack",
+                "Unclassified / Controlled-Not-Classified (CNC)",
+                "CNC - Ventilated",
+            ),
+        )
+        rows = [
+            {
+                "Drug Name": f"Product {d:03d} 10 mg",
+                "Ingredient": f"API-{d:03d}",
+                "Manufacturing Stage": stage,
+                "Manufacturing Operation": operation,
+                "Process Sequence Number": str(seq),
+                "Equipment Category": category,
+                "Equipment Name": category,
+                "Equipment Model Name": f"M{d:03d}",
+                "Number of Equipment Required": "1",
+                "Utility Requirements": "Electrical Power, HVAC",
+                "HVAC Classification": hvac,
+                "Cleanroom Grade": grade,
+                "Differential Pressure Requirement": "Positive, cascading",
+            }
+            for d in range(products)
+            for stage, operation, seq, category, grade, hvac in steps
+        ]
+        return write_matrix(path, rows)
+
+    @pytest.fixture(scope="class")
+    @classmethod
+    def big(cls, tmp_path_factory):
+        path = cls._matrix(tmp_path_factory.mktemp("scale") / "big.xlsx", 80)
+        config = load_config()
+        ctx = RunContext.build(config, tmp_path_factory.mktemp("out"))
+        records = normalize(extract(path, ctx), ctx)
+        started = time.monotonic()
+        model = build_layout(
+            build_facility(records, config, input_digest="t"), config, ctx.scale
+        ).model
+        return model, time.monotonic() - started
+
+    def test_a_large_facility_places_in_bounded_time(self, big) -> None:
+        """Flow routing was quadratic in the room count until the obstacle test
+        got a broad phase; at four hundred rooms it dominated the whole stage."""
+        model, elapsed = big
+        assert len(model.rooms) > 300
+        assert elapsed < 5
+
+    def test_the_geometry_still_holds_at_scale(self, big) -> None:
+        model, _ = big
+        model.invariants()
+        assert overlapping(model.buildings[0].placements).clean
+
+    def test_composite_numbering_takes_over_above_the_threshold(self, big) -> None:
+        """§9's 75-room threshold, which the supplied facility never reaches."""
+        model, _ = big
+        assert model.numbering_scheme == "composite"
+        assert all("-" in r.room_id for r in model.rooms)
+        codes = {r.room_id.split("-")[1] for r in model.rooms}
+        assert codes <= set(dict(model.zone_codes).values())
+
+    def test_the_sheet_set_splits_above_its_own_threshold(self, big) -> None:
+        """§18a's 60 rooms -- a different constant from §9's 75."""
+        model, _ = big
+        kinds = [s.kind for s in model.sheets]
+        assert kinds == ["campus", "floor_plan", "legend_index"]
+
+    def test_no_line_crosses_anything_at_scale(self, big) -> None:
+        model, _ = big
+        obstacles = RectIndex.of(
+            tuple(p.rect for p in model.buildings[0].placements)
+            + tuple(e.rect for e in model.site)
+            + tuple(p.shutter.glyph for p in model.buildings[0].placements if p.shutter is not None)
+        )
+        for line in (
+            *(r.polyline for r in model.routes),
+            *(f.polyline for f in model.flows),
+        ):
+            assert not obstacles.crossed_by(line)
+
+
+class TestRectIndexAgreesWithTheNaiveTest:
+    def test_random_lines_and_rectangles(self) -> None:
+        """The index may only ever widen the candidate set, never narrow it."""
+        rng = random.Random(3)
+        for _ in range(400):
+            rects = tuple(
+                Rect(
+                    u(rng.randint(0, 400)),
+                    u(rng.randint(0, 400)),
+                    u(rng.randint(5, 120)),
+                    u(rng.randint(5, 120)),
+                )
+                for _ in range(rng.randint(1, 12))
+            )
+            line = Polyline(
+                tuple(
+                    Point(u(rng.randint(0, 500)), u(rng.randint(0, 500)))
+                    for _ in range(rng.randint(2, 6))
+                )
+            )
+            assert RectIndex.of(rects).crossed_by(line) == line.enters_any(rects)
+
+    def test_an_empty_index_is_crossed_by_nothing(self) -> None:
+        line = Polyline((Point(u(0), u(0)), Point(u(100), u(100))))
+        assert not RectIndex.of(()).crossed_by(line)

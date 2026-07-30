@@ -200,27 +200,62 @@ class RowPlanner:
     def _place_pinned(
         self, pinned: Sequence[Cell], current: list[Cell], rows: list[PlannedRow]
     ) -> tuple[list[Cell], list[PlannedRow]]:
-        """Append the pinned pair, then force the row to end."""
+        """Append the pinned pair, then force the row to end.
+
+        The pair is subject to the same width limits as any other card. Pinning
+        overrides *position*, not geometry -- and it is the one path where an
+        over-wide card would go unnoticed, because the row it lands on has
+        nothing else in it for the overlap gate to catch it against.
+        """
+        for cell in pinned:
+            self._check_fits_alone(cell)
+
         candidate = [*current, *pinned]
-        overflows = (
-            self.gap.run_width(candidate).value > self.usable_width.value
-            or len(candidate) > self.max_rooms
-        )
-        if current and overflows and self.pinned_pair_overflow == "new_row":
+        if current and self._overflows(candidate) and self.pinned_pair_overflow == "new_row":
             rows.append(self._row(len(rows) + 1, current, "pinned_pair_overflow"))
             candidate = list(pinned)
+        self._check_pair_placeable(candidate, pinned)
 
         if self.force_row_end_after_dispatch:
             rows.append(self._row(len(rows) + 1, candidate, "forced_after_internal_dispatch"))
             return [], rows
         return candidate, rows
 
+    def _overflows(self, cells: Sequence[Cell]) -> bool:
+        return (
+            self.gap.run_width(cells).value > self.usable_width.value or len(cells) > self.max_rooms
+        )
+
+    def _check_pair_placeable(self, candidate: Sequence[Cell], pinned: Sequence[Cell]) -> None:
+        """Refuse a pinned pair that cannot sit on a row of its own.
+
+        Two rules meet here and can contradict: §10 keeps the terminus and
+        Internal Dispatch adjacent, and §7d ends the row after them. If the two
+        together exceed the usable row width there is no arrangement that
+        satisfies both, and silently overflowing would push the outbound shutter
+        outside the building envelope it is supposed to sit on.
+        """
+        if self.pinned_pair_overflow != "new_row" or not self._overflows(candidate):
+            return
+        names = " + ".join(c.room_id for c in pinned)
+        raise LayoutError(
+            "E-LAY-006",
+            f"The finished-goods pair ({names}) needs "
+            f"{self.gap.run_width(pinned)} units on a row of its own, more than the usable row "
+            f"width of {self.usable_width}.",
+            remediation="The two rooms must stay adjacent and end their row, so neither can be "
+            "moved. Lower `layout.units_per_metre` or raise `layout.usable_row_width_units`.",
+            context={
+                "pair": names,
+                "pair_width": str(self.gap.run_width(pinned)),
+                "usable_row_width": str(self.usable_width),
+            },
+        )
+
     # ------------------------------------------------------------------ wrap
 
     def _fits(self, current: Sequence[Cell], cell: Cell) -> bool:
-        if len(current) >= self.max_rooms:
-            return False
-        return self.gap.run_width([*current, cell]).value <= self.usable_width.value
+        return not self._overflows([*current, cell])
 
     def _limit_reached(self, current: Sequence[Cell], cell: Cell) -> str:
         """Which of the two limits ended the row.

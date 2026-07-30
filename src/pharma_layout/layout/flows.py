@@ -39,6 +39,7 @@ from dataclasses import dataclass
 from itertools import pairwise
 
 from pharma_layout.config.resolved import ResolvedConfig
+from pharma_layout.layout.spatial import RectIndex
 from pharma_layout.model.entities import (
     Corridor,
     FlowLeg,
@@ -90,7 +91,14 @@ class FlowBuilder:
     ) -> FlowResult:
         placed = {p.room_id: p for p in placements}
         bands = {c.number: c for c in corridors}
-        obstacles = tuple(p.rect for p in placements)
+        # Shutters project into the margin the transit lanes run through. They
+        # are obstacles as much as the cards are: a trace drawn across a roller
+        # door reads as an opening that is not there. The lane offsets are set
+        # to clear them, and this is the guard for the day one is retuned.
+        obstacles = RectIndex.of(
+            tuple(p.rect for p in placements)
+            + tuple(p.shutter.glyph for p in placements if p.shutter is not None)
+        )
 
         legs: list[FlowLeg] = []
         notes: list[ProvenanceNote] = []
@@ -201,7 +209,7 @@ class FlowBuilder:
         placed: Mapping[str, Placement],
         bands: Mapping[int, Corridor],
         envelope: Rect,
-        obstacles: tuple[Rect, ...],
+        obstacles: RectIndex,
     ) -> tuple[list[FlowLeg], list[str]]:
         legs: list[FlowLeg] = []
         skipped: list[str] = []
@@ -214,7 +222,7 @@ class FlowBuilder:
                 continue
             assert a is not None and b is not None
             polyline = self._route(kind, a, b, bands=bands, envelope=envelope)
-            if polyline.enters_any(obstacles):
+            if obstacles.crossed_by(polyline):
                 skipped.append(f"{sender}->{receiver}")
                 continue
             ordinal += 1

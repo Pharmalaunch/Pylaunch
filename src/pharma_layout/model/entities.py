@@ -131,14 +131,22 @@ class CriterionResult:
 class SharingDecision:
     """Whether a multi-product room is shared, and which criterion decided.
 
-    Carrying the full per-pair result set rather than just the verdict is what
-    turns "why 51 rooms and not 39?" from a mystery into a register row.
+    Carrying the criteria rather than just the verdict is what turns "why 51
+    rooms and not 39?" from a mystery into a register row.
+
+    ``results`` holds **one representative per criterion**, not one per pair --
+    the failing pair where a criterion failed, otherwise any pair, since they
+    all agree. Every pair is still evaluated to reach the verdict;
+    ``pairs_evaluated`` records how many. Two hundred products make 19,900
+    pairs and 119,400 per-pair records, which no reviewer can read and which
+    turn any walk over the register into a quadratic scan.
     """
 
     shared: bool
     confidence: Confidence
     results: tuple[CriterionResult, ...]
     rationale: str
+    pairs_evaluated: int = 1
 
     @property
     def deciding_criterion(self) -> str | None:

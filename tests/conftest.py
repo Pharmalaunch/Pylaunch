@@ -77,6 +77,20 @@ def write_matrix(path: Path, rows: list[dict[str, str]] | None = None) -> Path:
     return path
 
 
+@pytest.fixture(scope="session")
+def real() -> Path:
+    """The supplied Equipment Matrix, skipped where it is not on this machine.
+
+    The fixture workbook is three rows and cannot exercise row wrapping, pinning
+    or inter-row flow transit. Those need a facility with real proportions, so
+    the geometry sweep runs against the real file and skips without it.
+    """
+    path = Path.home() / "Downloads" / "_Equipment_Matrix.xlsx"
+    if not path.is_file():
+        pytest.skip(f"the supplied Equipment Matrix is not at {path}")
+    return path
+
+
 @pytest.fixture
 def matrix(tmp_path: Path) -> Path:
     """A three-row Equipment Matrix: reception, aseptic filling, FG storage."""

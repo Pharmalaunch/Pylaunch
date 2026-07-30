@@ -288,8 +288,9 @@ class RoomDeriver:
                 self._build(group, classification, facts, decision=None, token="", report=report),
             )
 
-        decision = self.policy.decide(facts, classification.zone_class)
-        cover = self.policy.groups(facts, classification.zone_class)
+        matrix = self.policy.evaluate(facts, classification.zone_class)
+        decision = self.policy.decide(facts, classification.zone_class, matrix)
+        cover = self.policy.groups(facts, classification.zone_class, matrix)
         if len(cover) == 1:
             return (
                 self._build(
