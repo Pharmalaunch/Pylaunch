@@ -1021,3 +1021,73 @@ class TestP3GatesCanFail:
         broken = replace(run.model, rooms=plain, flows=(), roles=RoleTags())
         report = self._report(broken, run.sheets, ctx)
         assert self._status(report, "G21_FLOW_OVERLAY") is GateStatus.NOT_APPLICABLE
+
+
+class TestSheetSet:
+    """§18a: above the split threshold File 2 becomes a set of pages."""
+
+    def _split(self, tmp_path: Path, matrix: Path):
+        """A run whose room count crosses the split threshold."""
+        config = load_config(set_overrides=["sheets.split_threshold_rooms=1"])
+        return generate(matrix, RunContext.build(config, tmp_path / "set"))
+
+    def test_below_the_threshold_it_stays_one_page(self, run) -> None:
+        assert len(run.model.sheets) == len(run.sheets) == 1
+        assert run.model.sheets[0].kind == "single"
+
+    def test_the_planned_set_is_the_drawn_set(self, tmp_path: Path, matrix: Path) -> None:
+        """The gap G26 was written for: a plan of three, a package of one."""
+        result = self._split(tmp_path, matrix)
+        assert [p.kind for p in result.model.sheets] == [
+            "campus",
+            "floor_plan",
+            "legend_index",
+        ]
+        assert [s.sheet_id for s in result.sheets] == [p.sheet_id for p in result.model.sheets]
+        assert result.validation.passed, [r.gate_id for r in result.validation.blocking]
+
+    def test_the_set_is_one_file_not_three(self, tmp_path: Path, matrix: Path) -> None:
+        """§18a is explicit: each is a page inside the single File 2 output."""
+        result = self._split(tmp_path, matrix)
+        assert len({s.path for s in result.sheets}) == 1
+        assert len([p for p in result.artifacts if p.suffix == ".svg"]) == 1
+
+    def test_every_page_carries_its_own_furniture(self, tmp_path: Path, matrix: Path) -> None:
+        """§20 wants the banner, north arrow and scale bar on every split sheet."""
+        result = self._split(tmp_path, matrix)
+        for sheet in result.sheets:
+            roles = {e.role for e in sheet.ledger}
+            for required in ("BANNER", "BANNER_TITLE", "NORTH", "SCALE_BAR"):
+                assert required in roles, f"{sheet.sheet_id} has no {required}"
+
+    def test_the_pages_do_not_overlap_in_the_file(self, tmp_path: Path, matrix: Path) -> None:
+        """They stack, so a page whose depth was under-measured lands on the next.
+
+        The banner is 248 units of wrapped product names on a fifty-product
+        run; leaving it out of a page's depth put the scale bar through the
+        last zone band.
+        """
+        result = self._split(tmp_path, matrix)
+        spans = []
+        for sheet in result.sheets:
+            boxes = [e.rect for e in sheet.ledger]
+            spans.append((min(b.y.value for b in boxes), max(b.bottom.value for b in boxes)))
+        for (_, ends), (starts, _) in pairwise(spans):
+            assert starts >= ends, f"page content overlaps: {ends} then {starts}"
+
+    def test_the_index_names_every_room_and_its_sheet(self, tmp_path: Path, matrix: Path) -> None:
+        """The one thing a set owes a reader that a single sheet does not."""
+        result = self._split(tmp_path, matrix)
+        index = next(s for s in result.sheets if s.sheet_id == result.model.sheets[-1].sheet_id)
+        listed = {e.owner_id for e in index.ledger if e.role == "INDEX_CELL" and e.owner_id}
+        assert listed == {r.room_id for r in result.model.rooms}
+        floor_plan = result.model.sheets[1].sheet_id
+        cells = [e.text for e in index.ledger if e.role == "INDEX_CELL"]
+        assert floor_plan in cells, "each room must be pointed at the page it is drawn on"
+
+    def test_the_campus_page_covers_every_zone(self, tmp_path: Path, matrix: Path) -> None:
+        """A zone missing from the overview is a zone a reader cannot find."""
+        result = self._split(tmp_path, matrix)
+        campus = next(s for s in result.sheets if s.sheet_id == result.model.sheets[0].sheet_id)
+        named = {e.owner_id for e in campus.ledger if e.role == "CAMPUS_ZONE"}
+        assert named == {r.zone for r in result.model.rooms}

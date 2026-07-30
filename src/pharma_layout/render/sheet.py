@@ -26,6 +26,7 @@ from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.errors import RenderError
 from pharma_layout.layout.cells import CellSizer, baseline, line_box
 from pharma_layout.layout.plan import item_dimensions
+from pharma_layout.layout.sheets import KIND_CAMPUS, KIND_LEGEND_INDEX
 from pharma_layout.metrics import FontMetrics, metrics_for
 from pharma_layout.model.dim import DimFormatter
 from pharma_layout.model.entities import (
@@ -33,6 +34,7 @@ from pharma_layout.model.entities import (
     Corridor,
     Door,
     FlowLeg,
+    SheetPlan,
     Shutter,
     SiteElement,
     VehicleRoute,
@@ -44,6 +46,13 @@ from pharma_layout.model.units import Scale, Units
 from pharma_layout.render.canvas import Canvas, RenderedSheet
 from pharma_layout.render.card import CardPainter, CardStyle
 from pharma_layout.render.legend import Drawn, LegendPainter, LegendStyle
+from pharma_layout.render.pages import (
+    PageStyle,
+    campus_depth,
+    index_depth,
+    paint_campus,
+    paint_index,
+)
 from pharma_layout.render.recipes import RecipeBook, emit
 from pharma_layout.render.schedule import Row, SchedulePainter, ScheduleStyle
 from pharma_layout.render.zones import ZoneRunPainter, ZoneRunStyle, ZoneSpine
@@ -53,6 +62,10 @@ __all__ = ["SheetStyle", "render_sheets"]
 _PAD = Units(Decimal(28))
 #: Depth of the strip below the legend, which carries the graphic scale bar.
 _FOOTER_H = Units(Decimal(64))
+#: Clear paper between two pages of a split File 2, with the page rule in it.
+_PAGE_GAP = Units(Decimal(72))
+#: Below this many pages there is no set, so nothing needs numbering.
+_A_SET: Final = 2
 #: Title block. The depth is summed from these rather than fixed, so the band
 #: grows to hold what it carries instead of the lines closing up on each other.
 _BANNER_INSET = Units(Decimal(20))
@@ -160,10 +173,20 @@ def render_sheets(
     width = extent.right + _PAD
     banner = _BannerBox.measure(model, metrics, width)
     shift = banner.band.bottom + _PAD
-    height = extent.bottom + shift + _FOOTER_H
+    plan_depth = extent.bottom + shift + _FOOTER_H
+
+    # Every planned page is measured before any is painted: they share one file
+    # stacked vertically, and the canvas has to know the total before the first
+    # glyph lands. §18a makes File 2 a set past the split threshold and is
+    # explicit that each is a page inside the one output, never a separate file.
+    plans = model.sheets or (
+        SheetPlan(sheet_id="S01", index=1, kind="single", building_id=None, room_ids=()),
+    )
+    depths = tuple(_page_depth(plan, model, plan_depth, banner.band.bottom) for plan in plans)
+    height = sum(depths, Units(Decimal(0))) + _PAGE_GAP * Decimal(len(plans) - 1)
 
     canvas = Canvas(
-        sheet_id="S01",
+        sheet_id=plans[0].sheet_id,
         width=width,
         height=height,
         max_bytes=config.integer("limits.max_svg_bytes"),
@@ -196,10 +219,158 @@ def render_sheets(
     legend = LegendPainter.from_config(config, metrics) if config.flag("legend.enabled") else None
 
     _embed_font(canvas, config)
-    _banner(canvas, config=config, style=style, metrics=metrics, box=banner)
-    _north_arrow(canvas, style=style, width=width, banner=banner.band.bottom)
-    _scale_bar(canvas, style=style, metrics=metrics, height=height, scale=scale)
 
+    page_style = PageStyle(
+        ink=style.ink,
+        ink_soft=style.ink_soft,
+        ink_muted=style.ink_muted,
+        paper=style.paper,
+        card_paper=style.card_paper,
+        band=style.corridor_fill,
+        boundary=style.boundary,
+        sans=style.sans,
+        serif=style.serif,
+    )
+    rendered: list[RenderedSheet] = []
+    marks: list[int] = []
+    top = Units(Decimal(0))
+
+    for plan, depth in zip(plans, depths, strict=True):
+        marks.append(len(canvas.ledger))
+        # Furniture first, and from one place. §20 requires the banner, north
+        # arrow and scale bar on every sheet including every split sheet, and a
+        # page that painted its own could forget one.
+        _banner(canvas, config=config, style=style, metrics=metrics, box=banner.at(top))
+        _north_arrow(canvas, style=style, width=width, banner=top + banner.band.bottom)
+        _scale_bar(canvas, style=style, metrics=metrics, height=top + depth, scale=scale)
+        _page_mark(canvas, plan, len(plans), style=style, metrics=metrics, width=width, top=top)
+        if plan.kind == KIND_CAMPUS:
+            paint_campus(
+                canvas,
+                model,
+                style=page_style,
+                metrics=metrics,
+                spine=ZoneSpine.from_config(config),
+                tint=config.decimal("zone_runs.tint_opacity"),
+                top=top + banner.band.bottom,
+                width=width,
+            )
+        elif plan.kind == KIND_LEGEND_INDEX:
+            paint_index(
+                canvas,
+                model,
+                plans,
+                style=page_style,
+                metrics=metrics,
+                top=top + banner.band.bottom,
+                width=width,
+            )
+        else:
+            _floor_plan(
+                canvas,
+                model,
+                building,
+                config=config,
+                style=style,
+                metrics=metrics,
+                card=card,
+                legend=legend,
+                shift=top + shift,
+            )
+        top = top + depth + _PAGE_GAP
+
+    path = out_dir / str(config.text("output.file2_name"))
+    with path.open("w", encoding="utf-8", newline="\n") as handle:
+        written = canvas.write(handle, background=style.paper)
+
+    ledger = canvas.ledger
+    bounds = [*marks, len(ledger)]
+    for index, (plan, depth) in enumerate(zip(plans, depths, strict=True)):
+        rendered.append(
+            RenderedSheet(
+                sheet_id=plan.sheet_id,
+                index=plan.index,
+                width=width,
+                height=depth,
+                path=str(path),
+                byte_count=written if index == 0 else 0,
+                ledger=ledger[bounds[index] : bounds[index + 1]],
+            )
+        )
+    return tuple(rendered)
+
+
+def _page_depth(
+    plan: SheetPlan, model: FacilityDataModel, floor_plan: Units, banner: Units
+) -> Units:
+    """How deep one page of the set is, title block and scale-bar strip included.
+
+    The body depths the page modules report start below the banner and end
+    above the footer, because that is the space they are handed to paint in.
+    The *page* is that plus both, and forgetting either is not subtle: the
+    banner on a fifty-product run is 248 units of wrapped product names, and
+    leaving it out of the sum put the scale bar through the last zone band.
+    """
+    if plan.kind == KIND_CAMPUS:
+        return banner + campus_depth(model) + _FOOTER_H
+    if plan.kind == KIND_LEGEND_INDEX:
+        return banner + index_depth(model) + _FOOTER_H
+    return floor_plan
+
+
+def _page_mark(
+    canvas: Canvas,
+    plan: SheetPlan,
+    total: int,
+    *,
+    style: SheetStyle,
+    metrics: FontMetrics,
+    width: Units,
+    top: Units,
+) -> None:
+    """Which page of the set this is, and a rule where the previous one ended.
+
+    One file carrying three pages needs to say where each begins, or a reader
+    scrolling through a drawing nine metres long cannot tell a new sheet from
+    more of the last one.
+    """
+    if total < _A_SET:
+        return
+    text = f"Sheet {plan.index} of {total}"
+    canvas.text(
+        "PAGE_NUMBER",
+        Point(width - _PAD, top + _BANNER_INSET - Units(Decimal(6))),
+        text,
+        layer="TITLE",
+        size=Decimal(9),
+        fill=style.ink_muted,
+        family=style.sans,
+        anchor="end",
+        advance=metrics.advance(text, Decimal(9)),
+    )
+    if plan.index > 1:
+        canvas.rect(
+            "PAGE_BREAK",
+            Rect(_PAD, top - _PAGE_GAP / Decimal(2), width - _PAD * Decimal(2), Units(Decimal(1))),
+            layer="SHEET",
+            fill=style.ink_soft,
+            stroke="none",
+        )
+
+
+def _floor_plan(
+    canvas: Canvas,
+    model: FacilityDataModel,
+    building: Building,
+    *,
+    config: ResolvedConfig,
+    style: SheetStyle,
+    metrics: FontMetrics,
+    card: CardPainter,
+    legend: LegendPainter | None,
+    shift: Units,
+) -> None:
+    """The floor plan itself: site, corridors, cards, schedule and legend."""
     if model.site_boundary is not None:
         _boundary(canvas, model.site_boundary, shift, style=style, metrics=metrics)
 
@@ -283,22 +454,6 @@ def render_sheets(
                 corridor_stroke=style.corridor_stroke,
             ),
         )
-
-    path = out_dir / str(config.text("output.file2_name"))
-    with path.open("w", encoding="utf-8", newline="\n") as handle:
-        written = canvas.write(handle, background=style.paper)
-
-    return (
-        RenderedSheet(
-            sheet_id=canvas.sheet_id,
-            index=1,
-            width=width,
-            height=height,
-            path=str(path),
-            byte_count=written,
-            ledger=canvas.ledger,
-        ),
-    )
 
 
 def _upper(config: ResolvedConfig, metrics: FontMetrics) -> bool:
@@ -484,6 +639,25 @@ class _BannerBox:
     sub_baselines: tuple[Units, ...]
     note_baseline: Units
     pill: Rect
+
+    def at(self, top: Units) -> _BannerBox:
+        """The same block, measured for a page whose top edge is ``top``.
+
+        Every page of a split File 2 carries the title block, and they are all
+        in one file at different offsets. Shifting the measured box is what
+        keeps one measurement behind all three rather than three walks that
+        could drift.
+        """
+        if not top.value:
+            return self
+        return _BannerBox(
+            band=_shifted(self.band, top),
+            title_baseline=self.title_baseline + top,
+            sub_lines=self.sub_lines,
+            sub_baselines=tuple(at + top for at in self.sub_baselines),
+            note_baseline=self.note_baseline + top,
+            pill=_shifted(self.pill, top),
+        )
 
     @property
     def stamp_baseline(self) -> Units:

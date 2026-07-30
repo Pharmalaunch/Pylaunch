@@ -25,8 +25,9 @@ import pytest
 from pharma_layout.app import PAGE, Session, _Handler, _safe_stem
 from pharma_layout.config.loader import load_config
 from pharma_layout.launch import output_dir
-from pharma_layout.model.enums import Confidence
-from pharma_layout.pipeline import RunContext, generate
+from pharma_layout.model.enums import Confidence, GateStatus, Severity
+from pharma_layout.pipeline import RunContext, _downgrades, generate
+from pharma_layout.validate.gate import Evidence, GateResult, ValidationReport
 from tests.conftest import DEFAULT_ROWS, write_matrix
 
 
@@ -613,21 +614,49 @@ class TestGateOverride:
         status, answer = run_with(server, prepared["token"], allow_fail=["G99_NOT_A_GATE"])
         assert status == 400 and "G99_NOT_A_GATE" in answer["error"]
 
-    def test_the_override_is_recorded_not_just_applied(self, tmp_path: Path, matrix: Path) -> None:
+    def _failed(self, gate_id: str) -> ValidationReport:
+        """A report in which one gate failed, so the recording rule can be asked.
+
+        Constructed rather than provoked. Which gate a given config can still
+        break is a moving target -- this test used to force G26 by lowering the
+        split threshold, and G26 stopped being breakable the day the two
+        missing sheets got built. What is under test is the rule, not the gate.
+        """
+        return ValidationReport(
+            results=(
+                GateResult(
+                    gate_id=gate_id,
+                    title="Sheet Set Delivery",
+                    spec_ref="§18a",
+                    status=GateStatus.FAIL,
+                    severity=Severity.ADVISORY,
+                    evidence=(Evidence("drawn", "1", "3"),),
+                    narrative="drawn: 1 (expected 3)",
+                ),
+            )
+        )
+
+    def test_the_override_is_recorded_not_just_applied(self, tmp_path: Path) -> None:
         """The CLI has always claimed this; nothing recorded it until now.
 
         A flag reachable only from a terminal hid the gap -- the operator
         typing it is the operator reading the summary. A page offering the same
         button to somebody who typed nothing does not.
         """
-        config = load_config(set_overrides=["sheets.split_threshold_rooms=1"])
-        ctx = RunContext.build(config, tmp_path / "over", allow_fail=["G26_SHEET_SET_DELIVERY"])
-        result = generate(matrix, ctx)
-        assert result.validation.passed, "the downgrade should unblock the run"
-        recorded = [n for n in result.model.open_items if "downgraded to advisory" in n.text]
-        assert recorded, "a gate shipped past must leave a trace"
-        assert "G26_SHEET_SET_DELIVERY" in recorded[0].text
-        assert recorded[0].tag is Confidence.CONFLICT
+        ctx = RunContext.build(
+            load_config(), tmp_path / "over", allow_fail=["G26_SHEET_SET_DELIVERY"]
+        )
+        notes = _downgrades(self._failed("G26_SHEET_SET_DELIVERY"), ctx)
+        assert len(notes) == 1
+        assert notes[0].tag is Confidence.CONFLICT
+        assert "G26_SHEET_SET_DELIVERY" in notes[0].text
+        assert "downgraded to advisory" in notes[0].text
+        assert "drawn: 1 (expected 3)" in notes[0].text, "the gate's objection travels with it"
+
+    def test_a_gate_nobody_waived_is_not_recorded(self, tmp_path: Path) -> None:
+        """Only what was actually overridden, not every gate that failed."""
+        ctx = RunContext.build(load_config(), tmp_path / "none")
+        assert _downgrades(self._failed("G26_SHEET_SET_DELIVERY"), ctx) == ()
 
     def test_a_gate_that_passes_is_not_recorded_as_overridden(
         self, tmp_path: Path, matrix: Path

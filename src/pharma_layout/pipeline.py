@@ -137,38 +137,24 @@ def derive(
 def layout(model: FacilityDataModel, ctx: RunContext) -> FacilityDataModel:
     """Place every room, renumber from the packed coordinates, plan the sheets."""
     placed = build_layout(model, ctx.config, ctx.scale).model
-    return replace(placed, open_items=(*placed.open_items, *_undelivered(placed, ctx)))
+    return replace(placed, open_items=(*placed.open_items, *_undelivered(ctx)))
 
 
-def _undelivered(model: FacilityDataModel, ctx: RunContext) -> tuple[ProvenanceNote, ...]:
+def _undelivered(ctx: RunContext) -> tuple[ProvenanceNote, ...]:
     """What this run does not produce, derived rather than recited.
 
     The note this replaces was a sentence written when the card carried three
     fields, and it went on being printed after the badge, the pressure regime,
     the equipment block and the watermark were built and the legend was drawn.
-    A reader was told four present fields were absent -- and, because the
-    sentence was fixed text, was not told about the one thing genuinely
-    missing: above sixty rooms §18a plans a three-sheet set and the renderer
-    draws one of them.
+    A reader was told four present fields were absent.
 
-    A disclosure that is out of date is worse than none. Someone acts on it.
-    So each clause is now a question asked of the model at the moment it is
-    written, and a clause disappears when the thing it names gets built.
+    A disclosure that is out of date is worse than none, because someone acts
+    on it. So each clause is a question asked at the moment it is written, and
+    a clause disappears when the thing it names gets built -- which the §18a
+    sheet-set clause just did: it said only the floor plan was drawn, and all
+    three pages now are.
     """
     notes: list[ProvenanceNote] = []
-    planned = len(model.sheets)
-    if planned > 1:
-        notes.append(
-            ProvenanceNote(
-                Confidence.ASSUMED,
-                "18a",
-                f"§18a makes File 2 a set of {planned} sheets at this room count -- a campus "
-                "block diagram, a floor plan per building and a legend/index -- and only the "
-                "floor plan is drawn. G26_SHEET_SET_DELIVERY fails the run rather than letting "
-                "the package be read as complete.",
-                subjects=tuple(plan.kind for plan in model.sheets),
-            )
-        )
     asked = {str(x) for x in ctx.config.seq("output.emit")}
     absent = sorted(asked - EMITTABLE)
     if absent:
@@ -262,7 +248,13 @@ def report(
         path.write_text(canonical_json(validation.summary(), indent=2) + "\n", encoding="utf-8")
         written.append(path)
 
-    written.extend(Path(s.path) for s in sheets)
+    # One path per file, not per sheet. A split File 2 is three pages inside
+    # one artifact, so three RenderedSheets name the same path and listing it
+    # three times would report a package of five files that has three.
+    for sheet in sheets:
+        path = Path(sheet.path)
+        if path not in written:
+            written.append(path)
     return tuple(written)
 
 
