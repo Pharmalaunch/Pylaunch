@@ -147,10 +147,11 @@ def layout(model: FacilityDataModel, ctx: RunContext) -> FacilityDataModel:
             *placed.open_items,
             ProvenanceNote(
                 Confidence.ASSUMED,
-                "7g",
-                "The material and personnel flow overlay is not yet drawn in this build. Room "
-                "placement, corridors, doors, numbering, the site strips, the vehicle routes and "
-                "the exterior shutters are.",
+                "13a, 18b, 18c",
+                "The room card is not yet the full four-line layout: it carries the room number, "
+                "name and dimensions, but not the zone class badge, the pressure regime icon and "
+                "label, the equipment detail block or the equipment watermark. The legend and "
+                "File 1 are not yet generated.",
             ),
         ),
     )

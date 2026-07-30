@@ -659,6 +659,12 @@
     },
     "flow_offset_from_centreline": 9.0,
     "inter_row_transit": "side_margin",
+    "flow_transit_offset_units": 12.0,
+    "personnel_exit_zones": [
+      "Capping",
+      "Inspection & Primary Packaging",
+      "Secondary Packaging"
+    ],
     "flat_id_threshold": 75,
     "corridor_door_threshold": 45.0
   },

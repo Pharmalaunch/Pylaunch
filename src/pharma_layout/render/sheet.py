@@ -27,12 +27,13 @@ from pharma_layout.model.entities import (
     Building,
     Corridor,
     Door,
+    FlowLeg,
     Room,
     Shutter,
     SiteElement,
     VehicleRoute,
 )
-from pharma_layout.model.enums import Edge, SiteSlot
+from pharma_layout.model.enums import Edge, FlowKind, SiteSlot
 from pharma_layout.model.fdm import FacilityDataModel
 from pharma_layout.model.geometry import Point, Polyline, Rect
 from pharma_layout.model.units import Scale, Units
@@ -69,6 +70,8 @@ class SheetStyle:
     site_stroke: str = "#8f957c"
     boundary: str = "#8a8272"
     route: str = "#6b4423"
+    material_flow: str = "#2f5f9e"
+    personnel_flow: str = "#3f7d43"
     shutter_fill: str = "#c9c2b2"
     sans: str = "'Segoe UI',Arial,sans-serif"
     serif: str = "Georgia,'Times New Roman',serif"
@@ -127,6 +130,9 @@ def render_sheets(
 
     for corridor in building.corridors:
         _corridor(canvas, corridor, shift, style=style, metrics=metrics, config=config)
+
+    for leg in model.flows:
+        _flow_leg(canvas, leg, shift, style=style)
 
     for placement in building.placements:
         _card(
@@ -478,6 +484,68 @@ def _shutter(canvas: Canvas, shutter: Shutter, shift: Units, *, style: SheetStyl
             fill="none",
             owner_id=shutter.room_id,
         )
+
+
+def _flow_leg(canvas: Canvas, leg: FlowLeg, shift: Units, *, style: SheetStyle) -> None:
+    """One room-to-room leg, with its own exit mark and its own arrowhead.
+
+    Discrete rather than continuous, so a reader can tell which room each line
+    leaves and which it enters. The exit is an open circle and the entry a solid
+    head -- two different marks, because "visually distinct from each other on
+    every leg" is the requirement, not merely "both present".
+    """
+    colour = style.material_flow if leg.kind is FlowKind.MATERIAL else style.personnel_flow
+    owner = f"{leg.kind.value}-{leg.ordinal}"
+    canvas.path(
+        "FLOW_LEG",
+        _polyline_d(leg.polyline, shift),
+        _shifted(leg.polyline.bounds(), shift),
+        layer="FLOW",
+        stroke=colour,
+        stroke_width=Decimal("2.2"),
+        fill="none",
+        owner_id=owner,
+    )
+
+    start = Point(leg.exit_point.x, leg.exit_point.y + shift)
+    radius = Decimal("3.4")
+    canvas.path(
+        "FLOW_EXIT",
+        f"M{start.x.value - radius},{start.y.value} "
+        f"a{radius},{radius} 0 1 0 {radius * 2},0 "
+        f"a{radius},{radius} 0 1 0 {-radius * 2},0",
+        Rect(
+            start.x - Units(radius),
+            start.y - Units(radius),
+            Units(radius * 2),
+            Units(radius * 2),
+        ),
+        layer="FLOW",
+        stroke=colour,
+        stroke_width=Decimal("1.4"),
+        fill=style.paper,
+        owner_id=owner,
+    )
+
+    tip = Point(leg.entry_point.x, leg.entry_point.y + shift)
+    before = leg.polyline.points[-2]
+    head = Decimal(8)
+    # The final approach is always vertical into the door, so the head points
+    # along it; a horizontal last leg would mean the door sits on a side wall,
+    # which §7e never produces.
+    facing = Decimal(1) if before.y.value < leg.entry_point.y.value else Decimal(-1)
+    canvas.path(
+        "FLOW_ARROW",
+        f"M{tip.x.value},{tip.y.value} "
+        f"L{tip.x.value - head / 2},{tip.y.value - facing * head} "
+        f"L{tip.x.value + head / 2},{tip.y.value - facing * head} Z",
+        Rect(tip.x - Units(head), tip.y - Units(head), Units(head * 2), Units(head * 2)),
+        layer="FLOW",
+        stroke=colour,
+        stroke_width=Decimal("0.8"),
+        fill=colour,
+        owner_id=owner,
+    )
 
 
 def _card(

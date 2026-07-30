@@ -7,13 +7,14 @@ success.
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Sequence
 
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.layout.grid import corridor_count, door_edge
 from pharma_layout.layout.spatial import overlapping
 from pharma_layout.model.dim import DimFormatter
-from pharma_layout.model.enums import RoomKind, Severity
+from pharma_layout.model.enums import FlowKind, RoomKind, Severity
 from pharma_layout.model.fdm import FacilityDataModel
 from pharma_layout.render.canvas import RenderedSheet
 from pharma_layout.validate.gate import Evidence, GateContext, gate
@@ -352,4 +353,62 @@ def row_occupancy(ctx: GateContext) -> Sequence[Evidence]:
         Evidence("widest", str(widest), str(widest)),
         Evidence("cap", str(cap), str(cap)),
         Evidence("over_cap", str(len(over)), "0", tuple(over)),
+    )
+
+
+@gate(
+    id="G21_FLOW_OVERLAY",
+    title="Flow Overlay Routing",
+    spec_ref="§7g, §20",
+    severity=Severity.BLOCKING,
+    narrative="{material_legs} material legs and {personnel_legs} personnel legs are drawn as "
+    "discrete arrows; {missing_traces} required trace(s) are absent and {shared_endpoints} legs "
+    "fail to distinguish their exit from their entry.",
+)
+def flow_overlay(ctx: GateContext) -> Sequence[Evidence]:
+    """Both traces exist wherever their rooms do, as discrete legs.
+
+    The spec's own framing is what this checks: a sheet showing doors, corridors
+    and vehicle routes but no flow traces fails regardless of how well the rest
+    of it renders. So the requirement is conditional on the rooms rather than on
+    the drawing -- a facility with a Material Reception and an Internal Dispatch
+    room owes a material trace, and one with a change room owes a personnel one.
+
+    Also checks that each leg's exit and entry are actually different points.
+    A leg whose two ends coincide is drawn, passes an intersection test, and
+    tells a reviewer nothing about direction.
+    """
+    model = _model(ctx)
+    if not model.rooms:
+        return ()
+
+    owed: list[str] = []
+    if model.roles.material_reception and model.roles.internal_dispatch:
+        owed.append(FlowKind.MATERIAL.value)
+    if any(r.kind is RoomKind.CHANGE for r in model.rooms):
+        owed.append(FlowKind.PERSONNEL.value)
+    if not owed:
+        return ()
+
+    drawn = {leg.kind.value for leg in model.flows}
+    missing = sorted(set(owed) - drawn)
+    coincident = sorted(
+        f"{leg.kind.value}#{leg.ordinal}"
+        for leg in model.flows
+        if leg.exit_point == leg.entry_point
+    )
+    counts = Counter(leg.kind for leg in model.flows)
+    return (
+        Evidence(
+            "material_legs",
+            str(counts[FlowKind.MATERIAL]),
+            str(counts[FlowKind.MATERIAL]),
+        ),
+        Evidence(
+            "personnel_legs",
+            str(counts[FlowKind.PERSONNEL]),
+            str(counts[FlowKind.PERSONNEL]),
+        ),
+        Evidence("missing_traces", str(len(missing)), "0", tuple(missing)),
+        Evidence("shared_endpoints", str(len(coincident)), "0", tuple(coincident)),
     )

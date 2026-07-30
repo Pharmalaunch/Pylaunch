@@ -857,7 +857,9 @@
         "sheet_margin_units",
         "corridor_width_m",
         "door_leaf_m",
-        "phase2_weights"
+        "phase2_weights",
+        "flow_transit_offset_units",
+        "personnel_exit_zones"
       ],
       "additionalProperties": false,
       "properties": {
@@ -956,6 +958,17 @@
             "direct"
           ],
           "description": "How a flow leg crosses between Room Rows. side_margin runs past the row's outer edge; direct would cut across cards."
+        },
+        "flow_transit_offset_units": {
+          "$ref": "#/$defs/positive",
+          "description": "How far outside the building envelope a flow trace turns when it transits between corridors on different Room Rows. Inside the truck-route lane, so a flow and a vehicle route never share a line."
+        },
+        "personnel_exit_zones": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Where the personnel trace ends after descending back through the change rooms. \u00a77g says it heads toward Capping and Packaging without naming a room; the first of these zones that the run actually contains supplies the terminating room."
         },
         "flat_id_threshold": {
           "type": "integer",

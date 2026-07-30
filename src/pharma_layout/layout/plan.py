@@ -27,6 +27,7 @@ from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.derive.numbering import Numbering
 from pharma_layout.errors import LayoutError
 from pharma_layout.layout.cells import CellSizer
+from pharma_layout.layout.flows import FlowBuilder
 from pharma_layout.layout.grid import Grid, GridBuilder
 from pharma_layout.layout.refine import RefinementReport, Refiner, material_sequence
 from pharma_layout.layout.routes import RouteBuilder
@@ -37,6 +38,7 @@ from pharma_layout.layout.spatial import overlapping
 from pharma_layout.model.entities import (
     Building,
     Door,
+    FlowLeg,
     Placement,
     ProvenanceNote,
     RoleTags,
@@ -93,6 +95,11 @@ def build_layout(model: FacilityDataModel, config: ResolvedConfig, scale: Scale)
     routes = tuple(replace(r, endpoint_room_id=mapping[r.endpoint_room_id]) for r in routed.routes)
     notes = tuple(_renamed_note(n, mapping) for n in routed.notes)
 
+    # Last, because a leg names two rooms and the ids only settle at renumbering.
+    flows = FlowBuilder.from_config(config).build(
+        model.rooms, grid.placements, grid.corridors, model.roles, grid.envelope
+    )
+
     sheets = SheetPlanner.from_config(config).plan(model.rooms, buildings=1)
     building = Building(
         building_id=_BUILDING_ID,
@@ -108,8 +115,9 @@ def build_layout(model: FacilityDataModel, config: ResolvedConfig, scale: Scale)
         buildings=(building,),
         site=strips.all,
         routes=routes,
+        flows=flows.legs,
         site_boundary=boundary_polyline(
-            _sheet_rect(grid.envelope, strips.boxes(), routes, margin),
+            _sheet_rect(grid.envelope, strips.boxes(), routes, flows.legs, margin),
             Units(config.decimal("site.boundary_offset_units")),
         ),
         sheets=sheets,
@@ -126,6 +134,7 @@ def build_layout(model: FacilityDataModel, config: ResolvedConfig, scale: Scale)
             *model.open_items,
             *_displacement_note(displaced, model.roles),
             *notes,
+            *flows.notes,
         ),
     )
     placed.invariants()
@@ -206,14 +215,18 @@ def _renamed_note(note: ProvenanceNote, mapping: Mapping[str, str]) -> Provenanc
 
 
 def _sheet_rect(
-    envelope: Rect, boxes: Sequence[Rect], routes: Sequence[VehicleRoute], margin: Units
+    envelope: Rect,
+    boxes: Sequence[Rect],
+    routes: Sequence[VehicleRoute],
+    flows: Sequence[FlowLeg],
+    margin: Units,
 ) -> Rect:
     """The plot: everything drawn, plus a margin for the boundary line to run in."""
     extent = envelope
     for box in boxes:
         extent = extent.union(box)
-    for route in routes:
-        extent = extent.union(route.polyline.bounds())
+    for line in (*(r.polyline for r in routes), *(f.polyline for f in flows)):
+        extent = extent.union(line.bounds())
     origin = Units(Decimal(0))
     return Rect(origin, origin, extent.right + margin, extent.bottom + margin)
 

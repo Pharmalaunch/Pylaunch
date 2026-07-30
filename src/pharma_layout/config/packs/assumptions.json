@@ -1017,6 +1017,24 @@
       "rationale": "The Exterior Access and Shutter Register states both Shutter Purpose values verbatim.",
       "evidence": null,
       "review_status": "spec_stated"
+    },
+    {
+      "id": "A-114",
+      "key": "layout.flow_transit_offset_units",
+      "tag": "ASSUMED",
+      "spec_ref": "7g, 24",
+      "rationale": "How far outside the building envelope a flow trace turns when it transits between corridors on different Room Rows. Section 7g requires the transit run past the outer edge of the last room in the row and makes it the only permitted route between corridors, but supplies no distance. Set inside the truck-route lane so a flow trace and a vehicle route never share a line and the two conventions stay separable.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-115",
+      "key": "layout.personnel_exit_zones",
+      "tag": "ASSUMED",
+      "spec_ref": "7g",
+      "rationale": "The personnel trace descends back through the change rooms toward Capping and Packaging, which section 7g names as a direction rather than as a room. The first of these zones the run actually contains supplies the terminating room, in the order listed. A run containing none of them ends the trace at the last change room rather than at an invented destination.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
     }
   ]
 }

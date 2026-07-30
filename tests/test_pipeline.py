@@ -21,7 +21,7 @@ import pytest
 from pharma_layout.config.loader import load_config
 from pharma_layout.errors import DeriveError
 from pharma_layout.model.dim import Dim
-from pharma_layout.model.entities import Building, Placement, RoomKind
+from pharma_layout.model.entities import Building, Placement, RoleTags, RoomKind
 from pharma_layout.model.enums import Edge, GateStatus, Severity
 from pharma_layout.model.geometry import Point, Polyline, Rect, u
 from pharma_layout.model.units import Metres
@@ -79,8 +79,9 @@ class TestEndToEnd:
         same as a facility that needed none.
         """
         text = " ".join(n.text.lower() for n in run.model.open_items)
-        assert "not yet drawn" in text
-        assert "flow overlay" in text
+        assert "not yet" in text
+        for missing in ("equipment detail block", "watermark", "legend"):
+            assert missing in text
 
 
 class TestDeterminism:
@@ -226,6 +227,7 @@ class TestGatesCanFail:
             "G05_DOOR_COVERAGE",
             "G07_CORRIDOR_SEQUENCING",
             "G09_EXTERIOR_SHUTTER",
+            "G21_FLOW_OVERLAY",
             "G24_ROW_OCCUPANCY",
             "G11_TRACEABILITY",
             "G16_WATERMARK_LEGIBILITY",
@@ -354,3 +356,25 @@ class TestP3GatesCanFail:
         )
         report = self._report(broken, run.sheets, ctx)
         assert self._status(report, "G24_ROW_OCCUPANCY") is GateStatus.FAIL
+
+    def test_flow_gate_catches_a_missing_trace(self, run, ctx: RunContext) -> None:
+        """A sheet with doors and routes but no traces fails, however well the
+        rest of it renders -- which is the spec's own framing."""
+        broken = replace(run.model, flows=())
+        report = self._report(broken, run.sheets, ctx)
+        assert self._status(report, "G21_FLOW_OVERLAY") is GateStatus.FAIL
+
+    def test_flow_gate_catches_a_leg_whose_ends_coincide(self, run, ctx: RunContext) -> None:
+        """Such a leg draws, passes an intersection test, and shows no direction."""
+        leg = run.model.flows[0]
+        collapsed = replace(leg, entry_point=leg.exit_point)
+        broken = replace(run.model, flows=(collapsed, *run.model.flows[1:]))
+        report = self._report(broken, run.sheets, ctx)
+        assert self._status(report, "G21_FLOW_OVERLAY") is GateStatus.FAIL
+
+    def test_flow_gate_is_not_applicable_without_the_rooms(self, run, ctx: RunContext) -> None:
+        """A facility with no change rooms and no dispatch owes no trace."""
+        plain = tuple(replace(r, kind=RoomKind.MATRIX) for r in run.model.rooms)
+        broken = replace(run.model, rooms=plain, flows=(), roles=RoleTags())
+        report = self._report(broken, run.sheets, ctx)
+        assert self._status(report, "G21_FLOW_OVERLAY") is GateStatus.NOT_APPLICABLE

@@ -26,7 +26,15 @@ from pharma_layout.layout.sheets import KIND_CAMPUS, KIND_LEGEND_INDEX, SheetPla
 from pharma_layout.layout.site import SiteBuilder
 from pharma_layout.layout.spatial import overlapping
 from pharma_layout.model.entities import Placement, RoleTags
-from pharma_layout.model.enums import Confidence, Edge, RoomKind, RouteKind, SiteSlot, ZoneClass
+from pharma_layout.model.enums import (
+    Confidence,
+    Edge,
+    FlowKind,
+    RoomKind,
+    RouteKind,
+    SiteSlot,
+    ZoneClass,
+)
 from pharma_layout.model.geometry import Rect, u
 from pharma_layout.model.units import Scale, Units
 from pharma_layout.pipeline import RunContext, extract, normalize
@@ -683,3 +691,128 @@ class TestHeightMode:
         ]
         assert uniform.buildings[0].envelope.height < scaled.buildings[0].envelope.height
         assert uniform.buildings[0].envelope.width == scaled.buildings[0].envelope.width
+
+
+class TestFlowOverlay:
+    def test_both_traces_are_drawn(self) -> None:
+        kinds = {leg.kind for leg in placed().flows}
+        assert kinds == {FlowKind.MATERIAL, FlowKind.PERSONNEL}
+
+    def test_material_follows_ascending_process_sequence(self) -> None:
+        model = placed()
+        legs = [f for f in model.flows if f.kind is FlowKind.MATERIAL]
+        chain = [legs[0].from_room_id, *[f.to_room_id for f in legs]]
+        seqs = [
+            model.room(rid).lead_process_seq
+            for rid in chain
+            if model.room(rid).lead_process_seq is not None
+        ]
+        assert seqs == sorted(seqs)
+
+    def test_material_runs_from_reception_to_dispatch(self) -> None:
+        model = placed()
+        legs = [f for f in model.flows if f.kind is FlowKind.MATERIAL]
+        assert legs[0].from_room_id == model.roles.material_reception
+        assert legs[-1].to_room_id == model.roles.internal_dispatch
+
+    def test_personnel_goes_up_the_grades_and_back_down(self) -> None:
+        """In through the change rooms ascending, out through the same descending."""
+        model = placed()
+        legs = [f for f in model.flows if f.kind is FlowKind.PERSONNEL]
+        chain = [legs[0].from_room_id, *[f.to_room_id for f in legs]]
+        changes = [rid for rid in chain if model.room(rid).kind is RoomKind.CHANGE]
+        half = len(changes) // 2
+        assert changes[:half] == list(reversed(changes[half:]))
+        classes = [int(model.room(rid).zone_class) for rid in changes[:half]]
+        assert classes == sorted(classes)
+
+    def test_personnel_reaches_the_cleanest_room(self) -> None:
+        model = placed()
+        legs = [f for f in model.flows if f.kind is FlowKind.PERSONNEL]
+        chain = {legs[0].from_room_id, *[f.to_room_id for f in legs]}
+        cleanest = max(int(model.room(rid).zone_class) for rid in chain)
+        assert cleanest == max(int(r.zone_class) for r in model.rooms)
+
+    def test_personnel_starts_at_reception(self) -> None:
+        model = placed()
+        legs = [f for f in model.flows if f.kind is FlowKind.PERSONNEL]
+        assert legs[0].from_room_id == model.roles.material_reception
+
+    def test_no_leg_crosses_a_card_or_a_site_box(self) -> None:
+        model = placed()
+        obstacles = tuple(p.rect for p in model.buildings[0].placements) + tuple(
+            e.rect for e in model.site
+        )
+        for leg in model.flows:
+            assert not leg.polyline.enters_any(obstacles)
+
+    def test_no_leg_runs_diagonally(self) -> None:
+        """A diagonal is precisely what the side-margin transit rule forbids."""
+        for leg in placed().flows:
+            for segment in leg.polyline.segments():
+                assert segment.a.x == segment.b.x or segment.a.y == segment.b.y
+
+    def test_every_leg_has_distinct_ends(self) -> None:
+        """Both points are rendered, and a reader must be able to tell them apart."""
+        for leg in placed().flows:
+            assert leg.exit_point != leg.entry_point
+
+    def test_legs_are_discrete_not_one_polyline(self) -> None:
+        """Each leg is its own arrow; a single path would answer no question."""
+        model = placed()
+        material = [f for f in model.flows if f.kind is FlowKind.MATERIAL]
+        assert len(material) > 1
+        assert [f.ordinal for f in material] == list(range(1, len(material) + 1))
+
+    def test_the_offset_is_taken_from_the_corridor_centreline(self, cfg) -> None:
+        """The spec's own anti-bug clause: measuring from the door's edge would
+        push the line into the room on every second row, since half the doors
+        face up and half face down."""
+        model = placed()
+        offset = cfg.decimal("layout.flow_offset_from_centreline")
+        bands = {c.number: c for c in model.buildings[0].corridors}
+        by_room = {p.room_id: p for p in model.buildings[0].placements}
+        checked = 0
+        for leg in model.flows:
+            door = by_room[leg.from_room_id].door
+            assert door is not None and door.corridor is not None
+            centre = bands[door.corridor].band.centre.y.value
+            sign = -1 if leg.kind is FlowKind.MATERIAL else 1
+            # The second vertex is where the leg meets its corridor lane.
+            assert leg.polyline.points[1].y.value == centre + sign * offset
+            checked += 1
+        assert checked == len(model.flows)
+
+    def test_a_cross_row_leg_transits_outside_the_envelope(self) -> None:
+        """The only permitted route between corridors on different rows."""
+        model = placed()
+        right = model.buildings[0].envelope.right.value
+        bands = {c.number: c for c in model.buildings[0].corridors}
+        by_room = {p.room_id: p for p in model.buildings[0].placements}
+        crossing = [
+            leg
+            for leg in model.flows
+            if by_room[leg.from_room_id].door.corridor != by_room[leg.to_room_id].door.corridor
+        ]
+        assert crossing
+        for leg in crossing:
+            assert max(p.x.value for p in leg.polyline.points) > right
+        assert bands
+
+    def test_a_same_corridor_leg_stays_inside(self) -> None:
+        model = placed()
+        right = model.buildings[0].envelope.right.value
+        by_room = {p.room_id: p for p in model.buildings[0].placements}
+        inside = [
+            leg
+            for leg in model.flows
+            if by_room[leg.from_room_id].door.corridor == by_room[leg.to_room_id].door.corridor
+        ]
+        assert inside
+        for leg in inside:
+            assert max(p.x.value for p in leg.polyline.points) <= right
+
+    def test_a_facility_with_no_change_rooms_draws_no_personnel_trace(self) -> None:
+        model = placed(set_overrides=["change_rooms.enabled=false"])
+        assert not [f for f in model.flows if f.kind is FlowKind.PERSONNEL]
+        assert any("no gowning transition" in n.text for n in model.open_items)
