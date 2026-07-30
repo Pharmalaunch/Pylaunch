@@ -2259,22 +2259,22 @@
       {
         "key": "room",
         "title": "ROOM",
-        "width_fraction": 0.09
+        "width_fraction": 0.085
       },
       {
         "key": "item",
         "title": "EQUIPMENT (MODEL AND NAME)",
-        "width_fraction": 0.5
+        "width_fraction": 0.6
       },
       {
         "key": "dims",
         "title": "L x W",
-        "width_fraction": 0.14
+        "width_fraction": 0.08
       },
       {
         "key": "drug",
         "title": "PRODUCT",
-        "width_fraction": 0.27
+        "width_fraction": 0.235
       }
     ]
   }
