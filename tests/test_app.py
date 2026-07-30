@@ -166,6 +166,23 @@ class TestPage:
             assert marker in PAGE, marker
         assert "a.className = 'exact';" in PAGE, "artifact names must keep their real case"
 
+    def test_the_settings_groups_open_one_at_a_time(self) -> None:
+        """Four expanded panels are taller than the column they sit in.
+
+        The reader then loses which group a control belonged to as soon as its
+        heading scrolls away, so opening one closes the rest. Written in script
+        rather than with the `name` attribute the HTML spec added for exactly
+        this, because that is recent enough that a browser here may not have
+        it -- and the failure would be silent: four open panels, which is
+        indistinguishable from nobody having asked for an accordion.
+        """
+        assert "box.addEventListener('toggle'" in PAGE
+        assert "other.open = false" in PAGE
+        assert "details.group" in PAGE, "the sweep must be scoped to the group panels"
+        # Not the nested "why this default" disclosures, which are inside a
+        # group and must stay independent of it.
+        assert "el('details', 'why')" in PAGE
+
     def test_only_the_floor_plan_view_scrolls(self) -> None:
         """The app fills the viewport; a long list scrolls inside its own box.
 

@@ -445,6 +445,23 @@ function render(d) {
     const body = el('div', 'body');
     g.controls.forEach(c => body.append(control(c)));
     box.append(sum, body);
+
+    // One section open at a time. Four of them expanded at once is taller than
+    // the column, so the reader loses which group a control belonged to as
+    // soon as its heading scrolls away. Done in script rather than with the
+    // `name` attribute the HTML spec added for this, because that is recent
+    // enough that a browser here may not have it -- and silently getting four
+    // open panels is exactly the failure it would look like.
+    box.addEventListener('toggle', () => {
+      if (!box.open) return;
+      for (const other of groups.querySelectorAll('details.group')) {
+        if (other !== box) other.open = false;
+      }
+      // Everything above it just collapsed, so the heading the reader clicked
+      // has moved. Put it back under the cursor rather than leaving them
+      // looking at the middle of a section they did not choose.
+      sum.scrollIntoView({ block: 'nearest' });
+    });
     groups.append(box);
   });
   mark();
