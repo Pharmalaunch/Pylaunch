@@ -687,7 +687,7 @@
       "one_icon_per": "item",
       "footprint_ratio": 0.85,
       "fill_mode": "always_fill",
-      "opacity": 0.28,
+      "opacity": 0.3,
       "order": "room_then_sid"
     },
     "identity_row_overflow": "badge_to_own_line",
@@ -730,7 +730,10 @@
       "NEUTRAL": "bar_level",
       "NEGATIVE": "arrow_in",
       "AMBIENT_NA": "dash_open"
-    }
+    },
+    "equipment_block": "schedule",
+    "equipment_summary_template": "{n} equipment item{s} — see Equipment Schedule",
+    "equipment_summary_empty": "no equipment linked in the Equipment Register"
   },
   "palette": {
     "paper": "#FAF6EF",
@@ -2239,6 +2242,40 @@
       "Card fill and border encode Zone Class. Card width is proportional to the room's L x W; card height is uniform, and grows only where the equipment detail block needs the room.",
       "The door symbol is a generic schematic adjacency convention, not a validated door schedule. Corridor positions, site parcels and the property line are illustrative and not surveyed.",
       "Dimensions and equipment shown here are reproduced from the Room and Equipment Registers in File 1, which remain the authoritative source for every value on this drawing."
+    ]
+  },
+  "schedule": {
+    "enabled": true,
+    "title": "EQUIPMENT SCHEDULE",
+    "subtitle": "Every item the Equipment Register links to a room (§13a, §13b). Reproduced verbatim; File 1 remains authoritative.",
+    "gap_units": 32.0,
+    "column_count": 2,
+    "row_height_units": 15.0,
+    "header_height_units": 26.0,
+    "text_size": 8.4,
+    "heading_size": 9.5,
+    "title_size": 15.0,
+    "columns": [
+      {
+        "key": "room",
+        "title": "ROOM",
+        "width_fraction": 0.09
+      },
+      {
+        "key": "item",
+        "title": "EQUIPMENT (MODEL AND NAME)",
+        "width_fraction": 0.5
+      },
+      {
+        "key": "dims",
+        "title": "L x W",
+        "width_fraction": 0.14
+      },
+      {
+        "key": "drug",
+        "title": "PRODUCT",
+        "width_fraction": 0.27
+      }
     ]
   }
 }

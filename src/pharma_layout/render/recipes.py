@@ -284,8 +284,11 @@ def _xy(rect: Rect) -> tuple[tuple[str, str], ...]:
 
 
 #: Widest an icon may be relative to its own height. Beyond this a glyph built
-#: for a roughly square slot reads as a smear rather than a machine.
-_MAX_ASPECT = Decimal("1.6")
+#: for a roughly square slot reads as a smear rather than a machine. Most of
+#: these *are* wide -- a conveyor, a tunnel, a filling line -- so the cap sits
+#: above square rather than near it; it exists to stop a stretch, not to force
+#: one.
+_MAX_ASPECT = Decimal("2.2")
 
 
 def stacked(box: Rect, count: int, ratio: Decimal) -> tuple[Rect, ...]:

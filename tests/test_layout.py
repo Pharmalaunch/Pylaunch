@@ -119,15 +119,40 @@ class TestCellSizing:
         tiny = replace(tiny, dims=replace(tiny.dims, length=tiny.dims.length * Decimal("0.1")))
         assert sizer.size(tiny, NO_DIMS).width == sizer.min_width
 
-    def test_height_grows_with_the_equipment_block_and_width_does_not(self, cfg, scale) -> None:
-        """§13a extends only the height; width encodes the real footprint."""
-        sizer = CellSizer.from_config(cfg, scale)
+    def test_height_grows_with_the_equipment_block_and_width_does_not(self, scale) -> None:
+        """§13a extends only the height; width encodes the real footprint.
+
+        Under `equipment_block=on_card`, which is the clause's literal reading.
+        With the block in the Equipment Schedule the card no longer carries the
+        items, so there is nothing on it to grow -- that is the whole point of
+        moving it, and it is the next test.
+        """
+        config = load_config(set_overrides=["card.equipment_block=on_card"])
+        sizer = CellSizer.from_config(config, scale)
         bare = room("R-01", CNC)
         loaded = replace(bare, records=tuple(record(sid=f"EM-{i:04d}") for i in range(30)))
         assert sizer.size(loaded, NO_DIMS).height > sizer.size(bare, NO_DIMS).height
         assert sizer.size(loaded, NO_DIMS).width == sizer.size(bare, NO_DIMS).width
 
-    def test_the_content_formula_is_summed_from_the_bands(self, cfg, scale) -> None:
+    def test_the_schedule_takes_the_card_back_to_one_line(self, cfg, scale) -> None:
+        """A room with forty items and one with none get the same card.
+
+        The detail block is in the Equipment Schedule, so what the card carries
+        is a count and a pointer -- one line either way. This is what buys the
+        space the room's own identity and its pictogram were being squeezed out
+        of.
+        """
+        sizer = CellSizer.from_config(cfg, scale)
+        bare = room("R-01", CNC)
+        loaded = replace(bare, records=tuple(record(sid=f"EM-{i:04d}") for i in range(40)))
+        assert sizer.size(loaded, NO_DIMS).height == sizer.size(bare, NO_DIMS).height
+        assert not sizer.bands(loaded, sizer.width_of(loaded), NO_DIMS).items
+        # ...and it still says how many, so an empty room is not mistaken for a
+        # room whose contents moved.
+        assert "40" in sizer.summary_of(loaded)
+        assert "Schedule" not in sizer.summary_of(bare)
+
+    def test_the_content_formula_is_summed_from_the_bands(self, scale) -> None:
         """Every band the card draws, and one line per item on top of them.
 
         The header used to be a single measured constant, which meant a change
@@ -135,7 +160,8 @@ class TestCellSizing:
         reserved. It is summed from the type scale now, so this states the sum
         rather than restating a number.
         """
-        sizer = CellSizer.from_config(cfg, scale)
+        config = load_config(set_overrides=["card.equipment_block=on_card"])
+        sizer = CellSizer.from_config(config, scale)
         bare = room("R-01", CNC, name="Short")
         width = sizer.width_of(bare)
         bands = sizer.bands(bare, width, NO_DIMS)
@@ -743,8 +769,11 @@ class TestHeightMode:
         assert sizer.size(small, NO_DIMS).width < sizer.size(big, NO_DIMS).width
 
     def test_uniform_height_is_a_floor_not_a_cap(self) -> None:
-        """§13a forbids capping the equipment block, so a full card still grows."""
-        config = load_config()
+        """§13a forbids capping the equipment block, so a full card still grows.
+
+        Checked with the block on the card, which is where it can grow.
+        """
+        config = load_config(set_overrides=["card.equipment_block=on_card"])
         sizer = CellSizer.from_config(config, Scale(config.decimal("layout.units_per_metre")))
         bare = room("R-01", CNC)
         loaded = replace(bare, records=tuple(record(sid=f"EM-{i:04d}") for i in range(40)))

@@ -31,6 +31,7 @@
     "registers",
     "ingest",
     "operation_synonyms",
+    "schedule",
     "legend"
   ],
   "additionalProperties": false,
@@ -999,6 +1000,9 @@
         "model_name_max_chars",
         "equipment_item_cap",
         "watermark",
+        "equipment_block",
+        "equipment_summary_template",
+        "equipment_summary_empty",
         "identity_row_overflow",
         "pressure_unstated_label",
         "pressure_unstated_icon",
@@ -1184,6 +1188,21 @@
         "pressure_unstated_icon": {
           "type": "string",
           "description": "Icon recipe for the same case. Distinct from every regime glyph so a reader cannot mistake `no requirement stated` for a stated one."
+        },
+        "equipment_block": {
+          "enum": [
+            "schedule",
+            "on_card"
+          ],
+          "description": "Where the §13a equipment detail block is drawn. `on_card` is the clause's literal reading: every linked item on its own line inside the room card. `schedule` moves the same lines, unabridged, to an Equipment Schedule table on the same sheet, and leaves the card carrying a count and a pointer. Every item still appears on the drawing under both; what changes is where a reader finds it, and how much of the card is left for the room itself. A-136 records the reading taken."
+        },
+        "equipment_summary_template": {
+          "type": "string",
+          "description": "The card's one line about its equipment when the block is in the Schedule. `{n}` is the item count and `{s}` a plural suffix. A card that simply omitted the block would leave an empty room indistinguishable from one whose contents moved."
+        },
+        "equipment_summary_empty": {
+          "type": "string",
+          "description": "What a room with no linked equipment says in place of the count. `0 equipment items - see Equipment Schedule` points a reader at a table that has nothing for them; this states the fact instead."
         }
       }
     },
@@ -2350,6 +2369,102 @@
         }
       },
       "description": "The bordered legend box at the foot of every File 2 sheet, spanning the room-grid width below the Bottom Utility Row."
+    },
+    "schedule": {
+      "type": "object",
+      "description": "The Equipment Schedule: a table on the sheet carrying every Equipment Register item linked to a room. Present so the detail block can leave the card without leaving the drawing -- a printed sheet, a PDF export and a sheet embedded in File 1 all still carry every item, which no amount of interactivity would give them.",
+      "required": [
+        "enabled",
+        "title",
+        "subtitle",
+        "gap_units",
+        "column_count",
+        "row_height_units",
+        "header_height_units",
+        "text_size",
+        "heading_size",
+        "title_size",
+        "columns"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "§13a needs the detail block somewhere; off is only valid with `card.equipment_block` set to `on_card`."
+        },
+        "title": {
+          "type": "string",
+          "description": "Heading on the schedule box."
+        },
+        "subtitle": {
+          "type": "string",
+          "description": "One line stating what the table is and that File 1 remains authoritative."
+        },
+        "gap_units": {
+          "$ref": "#/$defs/nonNegative",
+          "description": "Gap between the room grid and the schedule."
+        },
+        "column_count": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "How many table columns the rows flow through, so a long schedule stays a readable height instead of a single tall list."
+        },
+        "row_height_units": {
+          "$ref": "#/$defs/positive",
+          "description": "Vertical pitch of one schedule row."
+        },
+        "header_height_units": {
+          "$ref": "#/$defs/positive",
+          "description": "Depth of the column-header band."
+        },
+        "text_size": {
+          "$ref": "#/$defs/positive",
+          "description": "Type size for a schedule row."
+        },
+        "heading_size": {
+          "$ref": "#/$defs/positive",
+          "description": "Type size for a column header."
+        },
+        "title_size": {
+          "$ref": "#/$defs/positive",
+          "description": "Type size for the schedule heading."
+        },
+        "columns": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "key",
+              "title",
+              "width_fraction"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "enum": [
+                  "room",
+                  "item",
+                  "dims",
+                  "drug"
+                ],
+                "description": "Which value the column carries."
+              },
+              "title": {
+                "type": "string",
+                "description": "Column header text."
+              },
+              "width_fraction": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 1,
+                "description": "Share of the table column's width. The fractions are normalised, so they need not sum to exactly one."
+              }
+            }
+          },
+          "description": "The columns, in order. Widths are fractions so the table reflows with the sheet rather than being pinned to one facility's longest name."
+        }
+      }
     }
   }
 }

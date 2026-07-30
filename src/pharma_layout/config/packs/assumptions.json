@@ -1215,6 +1215,42 @@
       "rationale": "Tracking on the zone line, which is set in spaced capitals so it reads as a category heading rather than as a second room name. The value is passed into the wrap measurement rather than applied after it: tracking adds about a character of width every twenty, so wrapping the untracked string and drawing the tracked one overflows the card by exactly what the tracking added.",
       "evidence": null,
       "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-136",
+      "key": "card.equipment_block",
+      "tag": "CONFLICT",
+      "spec_ref": "13a, 18c",
+      "rationale": "Section 13a puts the equipment detail block inside the room card. Read literally that is where every item goes, and on the supplied matrix it is most of the card: a room with two items spends four lines on their names, the longest label runs to 159 characters, and what remains is too thin for the room's own identity or for the pictogram section 13a separately requires be clearly visible. The block moves to an Equipment Schedule on the same sheet. Nothing is dropped and nothing is shortened -- the schedule carries the same lines, unabridged, with the room each belongs to -- so every item is still on the drawing and section 13a's substantive requirements, no item cap and no plus-N-more shorthand, are untouched. What changes is where a reader finds it. A drawing set does this with doors and rooms already; the plan carries the tag and the schedule carries the detail. Set this key to on_card to restore the literal reading.",
+      "evidence": "observed on the supplied matrix: 49 items across 40 rooms",
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-137",
+      "key": "card.equipment_summary_template",
+      "tag": "ASSUMED",
+      "spec_ref": "13a",
+      "rationale": "The card's one line about its equipment once the block is in the Schedule. A card that simply omitted the block would leave a room with no equipment indistinguishable from one whose contents had moved, so the count is stated and the Schedule named.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-138",
+      "key": "card.equipment_summary_empty",
+      "tag": "ASSUMED",
+      "spec_ref": "13a",
+      "rationale": "What a room with no linked equipment says instead of a count of zero. Pointing a reader at a table that holds nothing for them is worse than stating the fact.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-139",
+      "key": "schedule",
+      "tag": "ASSUMED",
+      "spec_ref": "13a, 13b, 18c",
+      "rationale": "Geometry, type scale and column set for the Equipment Schedule, none of which the spec supplies because the spec does not describe the table. Rows are driven by the rooms rather than by the equipment table, so the schedule cannot list an item belonging to no room on the drawing; they carry the room, the model-and-name run verbatim, the register's dimensions and the product. Equipment names wrap rather than being cut, and the rows are dealt into columns balanced by height rather than by count, because once names wrap an even count leaves one column visibly deeper.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
     }
   ]
 }

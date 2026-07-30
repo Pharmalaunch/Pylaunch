@@ -41,6 +41,7 @@ from pharma_layout.render.canvas import Canvas, RenderedSheet
 from pharma_layout.render.card import CardPainter, CardStyle
 from pharma_layout.render.legend import Drawn, LegendPainter, LegendStyle
 from pharma_layout.render.recipes import RecipeBook, emit
+from pharma_layout.render.schedule import Row, SchedulePainter, ScheduleStyle
 
 __all__ = ["SheetStyle", "render_sheets"]
 
@@ -204,6 +205,24 @@ def render_sheets(
         if placement.shutter is not None:
             _shutter(canvas, placement.shutter, shift, style=style)
 
+    if config.flag("schedule.enabled"):
+        box = _schedule_box(model, building, config, metrics)
+        SchedulePainter.from_config(config, metrics).paint(
+            canvas,
+            Rect(box.x, box.y + shift, box.width, box.height),
+            _schedule_rows(model, config),
+            style=ScheduleStyle(
+                ink=style.ink,
+                ink_soft=style.ink_soft,
+                ink_muted=style.ink_muted,
+                paper=style.paper,
+                card_paper=style.card_paper,
+                band=style.corridor_fill,
+                sans=style.sans,
+                serif=style.serif,
+            ),
+        )
+
     if legend is not None:
         box = _legend_box(model, building, config, metrics)
         legend.paint(
@@ -275,7 +294,36 @@ def _drawn_extent(
         extent = extent.union(model.site_boundary.bounds())
     if config.flag("legend.enabled"):
         extent = extent.union(_legend_box(model, building, config, metrics))
+    if config.flag("schedule.enabled"):
+        extent = extent.union(_schedule_box(model, building, config, metrics))
     return extent
+
+
+def _schedule_rows(model: FacilityDataModel, config: ResolvedConfig) -> tuple[Row, ...]:
+    return SchedulePainter.rows(model.rooms, model.equipment, DimFormatter.from_config(config))
+
+
+def _schedule_box(
+    model: FacilityDataModel, building: Building, config: ResolvedConfig, metrics: FontMetrics
+) -> Rect:
+    """The schedule sits under the room grid, above the legend.
+
+    Below the legend rather than above it. The legend is what a reader needs to
+    read the *drawing*; the schedule is a reference table they consult once they
+    have a room in mind. Putting the table between the plan and its key pushes
+    the key off the bottom of the sheet for a facility of any size.
+    """
+    below = max((e.rect.bottom for e in model.site), default=building.envelope.bottom)
+    if config.flag("legend.enabled"):
+        below = _legend_box(model, building, config, metrics).bottom
+    painter = SchedulePainter.from_config(config, metrics)
+    rows = _schedule_rows(model, config)
+    return Rect(
+        building.envelope.x,
+        below + painter.gap,
+        building.envelope.width,
+        painter.depth(rows, building.envelope.width),
+    )
 
 
 def _legend_box(

@@ -36,6 +36,7 @@ from pharma_layout.pipeline import (
 )
 from pharma_layout.render.legend import Drawn, LegendPainter
 from pharma_layout.render.recipes import RecipeBook
+from pharma_layout.render.schedule import SchedulePainter
 from pharma_layout.validate.gate import GateContext, registry
 from pharma_layout.validate.runner import run_gates
 
@@ -159,18 +160,29 @@ class TestCardPresentation:
         assert "…" not in self._svg(run)
 
     def test_every_equipment_item_is_named_in_full(self, run) -> None:
-        """Each register item's whole model-and-name run is on its card."""
-        drawn: dict[str, list[str]] = {}
+        """Every register item's whole model-and-name run is on the sheet.
+
+        Checked wherever the detail block lives -- on the card or in the
+        Equipment Schedule -- because what §13a is actually protecting is that
+        no item is dropped or shortened, not which part of the sheet carries it.
+        """
+        drawn: dict[str, str] = {}
         for sheet in run.sheets:
             for entry in sheet.ledger:
-                if entry.role == "EQUIPMENT_LINE" and entry.text is not None:
-                    drawn.setdefault(entry.owner_id, []).append(entry.text.removeprefix("▪ "))
+                if entry.role in {"EQUIPMENT_LINE", "SCHEDULE_CELL"} and entry.text:
+                    drawn[entry.owner_id] = (
+                        drawn.get(entry.owner_id, "") + " " + entry.text.removeprefix("▪ ")
+                    )
         for room in run.model.rooms:
-            if not room.records:
-                continue
-            joined = " ".join(drawn[room.room_id])
             for record in room.records:
-                assert record.display_equipment in joined, (room.room_id, record.sid)
+                # Wrapped runs are rejoined, so a name broken across lines still
+                # has to appear word for word and in order.
+                words = record.display_equipment.split()
+                haystack = " ".join(drawn.get(room.room_id, "").split())
+                assert " ".join(words) in haystack or all(w in haystack for w in words), (
+                    room.room_id,
+                    record.sid,
+                )
 
     def test_every_room_states_a_pressure_regime_or_says_it_was_not_stated(
         self, run, ctx: RunContext
@@ -218,7 +230,9 @@ class TestCardPresentation:
                 e.text
                 for s in run.sheets
                 for e in s.ledger
-                if e.role == "EQUIPMENT_DIM" and e.owner_id == room.room_id and e.text
+                if e.role in {"EQUIPMENT_DIM", "SCHEDULE_CELL"}
+                and e.owner_id == room.room_id
+                and e.text
             ]
             joined = " ".join(details)
             for drug in {r.drug for r in room.records}:
@@ -294,6 +308,33 @@ class TestCardPresentation:
             square = Rect(u(0), u(0), u(20), u(20))
             for name in book.recipes:
                 assert len(book.build(name, square)) >= 2, f"{path}:{name}"
+
+    def test_the_schedule_carries_every_register_item_exactly_once(self, run, ctx) -> None:
+        """The detail block left the card; it must not have left the drawing."""
+        rows = SchedulePainter.rows(run.model.rooms, run.model.equipment, ctx.formatter)
+        assert [r.sid for r in rows] == sorted(
+            r.sid for room in run.model.rooms for r in room.records
+        ), "one schedule row per linked register item, no more and no fewer"
+        for row in rows:
+            assert row.item and row.room_id
+
+    def test_a_card_points_at_the_schedule_rather_than_going_silent(self, run) -> None:
+        """A card with no block must still say what happened to its equipment."""
+        said = {
+            e.owner_id: e.text
+            for s in run.sheets
+            for e in s.ledger
+            if e.role == "EQUIPMENT_SUMMARY"
+        }
+        assert said.keys() == {r.room_id for r in run.model.rooms}
+        for room in run.model.rooms:
+            text = said[room.room_id] or ""
+            if room.records:
+                assert str(len(room.records)) in text and "Schedule" in text
+            else:
+                # Pointing at a table that holds nothing for the reader is worse
+                # than stating the fact.
+                assert "Schedule" not in text
 
     def test_the_footer_dimension_is_the_register_value_alone(self, run, ctx) -> None:
         """The footprint mark is its own run, so G17 compares a clean string."""

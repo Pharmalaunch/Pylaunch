@@ -533,6 +533,18 @@ class CardPainter:
         indent = left + Units(ITEM_INDENT)
         cursor = box.y + bands.items_top
 
+        if bands.summary:
+            self._item_line(
+                canvas,
+                _ITEM_MARK + bands.summary,
+                Point(left, _baseline(cursor, size, band)),
+                role="EQUIPMENT_SUMMARY",
+                fill=self.style.ink_soft,
+                size=size,
+                owner_id=room.room_id,
+            )
+            cursor = cursor + band
+
         for item in bands.items:
             for index, line in enumerate(item.name):
                 text = _ITEM_MARK + line if index == 0 else line

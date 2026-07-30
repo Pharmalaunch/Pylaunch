@@ -131,6 +131,9 @@ class CardBands:
     rule_y: Units
     items: tuple[ItemLines, ...]
     items_top: Units
+    #: One line pointing at the Equipment Schedule, where the detail block lives
+    #: on the sheet rather than on the card. Empty when the block is on the card.
+    summary: str
     height: Units
 
 
@@ -154,6 +157,9 @@ class CellSizer:
     name_size: Decimal
     dedication_size: Decimal
     item_size: Decimal
+    on_card: bool
+    summary_template: str
+    summary_empty: str
     item_max_chars: int | None
     qualify_duplicates: bool
     qualifier_max_chars: int | None
@@ -186,6 +192,9 @@ class CellSizer:
             name_size=config.decimal("card.text.name_size"),
             dedication_size=config.decimal("card.text.equipment_size"),
             item_size=config.decimal("card.text.equipment_size"),
+            on_card=config.text("card.equipment_block") == "on_card",
+            summary_template=config.text("card.equipment_summary_template"),
+            summary_empty=config.text("card.equipment_summary_empty"),
             # `forbid` is the detail-block gate's reading of the conflict §13a
             # opens: no ellipsis anywhere in the block, so nothing is shortened
             # and a long label wraps. `allow` follows §13a's thirty-character
@@ -289,6 +298,18 @@ class CellSizer:
             f"for {token}", self.dedication_size, self.inner_width(width).value
         )
 
+    def summary_of(self, room: Room) -> str:
+        """The card's one line about its equipment, when the block is elsewhere.
+
+        A card that simply omits the block leaves a reader unable to tell an
+        empty room from one whose contents were moved, so the count is stated
+        and the Schedule is named. A room with no equipment says so.
+        """
+        count = len(room.records)
+        if not count:
+            return self.summary_empty
+        return self.summary_template.format(n=count, s="" if count == 1 else "s")
+
     def item_lines(
         self, room: Room, width: Units, item_dims: Mapping[str, str]
     ) -> tuple[ItemLines, ...]:
@@ -370,8 +391,11 @@ class CellSizer:
         cursor = cursor + self.rule_gap
 
         items_top = cursor
-        items = self.item_lines(room, width, item_dims)
+        items = self.item_lines(room, width, item_dims) if self.on_card else ()
+        summary = "" if self.on_card else self.summary_of(room)
         cursor = cursor + self.line_height * sum(item.count for item in items)
+        if summary:
+            cursor = cursor + self.line_height
 
         return CardBands(
             tag_top=tag_top,
@@ -386,6 +410,7 @@ class CellSizer:
             rule_y=rule_y,
             items=items,
             items_top=items_top,
+            summary=summary,
             height=cursor + self.footer + self.pad,
         )
 
