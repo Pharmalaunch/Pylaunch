@@ -8,8 +8,11 @@ glyphs confirms the drawing is right.
 
 from __future__ import annotations
 
+from collections import defaultdict
 from collections.abc import Sequence
 from decimal import Decimal
+from itertools import pairwise
+from typing import Any, Final
 
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.model.enums import Severity
@@ -34,6 +37,10 @@ _MIN_PRIMITIVES = 2
 #: reader or a plotter resolves -- so it absorbs rounding without absorbing a
 #: defect. The overrun this gate was written for was twelve and a half.
 _CONTAINMENT_TOLERANCE = Decimal("0.5")
+
+#: Text the Equipment Schedule sets inside its table, headings included -- a
+#: heading overruns its column exactly as a value does.
+_SCHEDULE_TEXT: Final[frozenset[str]] = frozenset({"SCHEDULE_CELL", "SCHEDULE_HEADING"})
 
 
 def _sheets(ctx: GateContext) -> tuple[RenderedSheet, ...]:
@@ -220,6 +227,68 @@ def card_containment(ctx: GateContext) -> Sequence[Evidence]:
         Evidence("cards", str(cards), str(cards)),
         Evidence("glyphs_checked", str(checked), str(checked)),
         Evidence("escaped", str(len(escaped)), "0", tuple(sorted(escaped))),
+    )
+
+
+@gate(
+    id="G23_SCHEDULE_CONTAINMENT",
+    title="Equipment Schedule Containment",
+    spec_ref="§13a, §13b, §20",
+    severity=Severity.BLOCKING,
+    narrative="{cells} schedule cell(s) sit inside the table; {escaped} run past its "
+    "edge and {collisions} run into the cell beside them.",
+)
+def schedule_containment(ctx: GateContext) -> Sequence[Evidence]:
+    """No schedule cell leaves the table or reaches the next column.
+
+    The same defect as the card's, in the other table, found the same way and
+    missed for the same reason. Only the equipment column was wrapped, on the
+    reasoning that the rest are short -- true of a room id and a dimension
+    pair, and not true at all of a product name. A matrix whose products are
+    called ``PANTOPRAZOLE SODIUM. Intravenous injection 40 mg`` put thirteen
+    cells through the right-hand rule and out of the table, and every gate
+    passed, because none of them looked at the schedule.
+
+    Measured the way a reader sees it rather than against inferred column
+    boundaries: does a cell leave the box, and does it reach the next cell on
+    its own line. Both are properties of the emitted glyphs, so a column
+    re-proportioned in config is checked without the check being told.
+    """
+    sheets = _sheets(ctx)
+    if not sheets:
+        return ()
+
+    cells = [e for s in sheets for e in s.ledger if e.role in _SCHEDULE_TEXT]
+    boxes = [e.rect for s in sheets for e in s.ledger if e.role == "SCHEDULE_BOX"]
+    if not cells or not boxes:
+        return ()
+
+    right = max(box.right.value for box in boxes)
+    escaped = [
+        f"{cell.role} {(cell.text or '')[:40]!r}: "
+        f"{(cell.rect.right.value - right).quantize(Decimal('0.1'))} past the table"
+        for cell in cells
+        if cell.rect.right.value > right + _CONTAINMENT_TOLERANCE
+    ]
+
+    lines: dict[Decimal, list[Any]] = defaultdict(list)
+    for cell in cells:
+        lines[cell.rect.y.value.quantize(Decimal(1))].append(cell)
+    collisions: list[str] = []
+    for row in lines.values():
+        row.sort(key=lambda c: c.rect.x.value)
+        for left, following in pairwise(row):
+            over = left.rect.right.value - following.rect.x.value
+            if over > _CONTAINMENT_TOLERANCE:
+                collisions.append(
+                    f"{(left.text or '')[:34]!r} overruns {(following.text or '')[:24]!r} "
+                    f"by {over.quantize(Decimal('0.1'))}"
+                )
+
+    return (
+        Evidence("cells", str(len(cells)), str(len(cells))),
+        Evidence("escaped", str(len(escaped)), "0", tuple(sorted(escaped))),
+        Evidence("collisions", str(len(collisions)), "0", tuple(sorted(collisions))),
     )
 
 

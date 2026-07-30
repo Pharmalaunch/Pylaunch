@@ -642,6 +642,29 @@ class TestGatesCanFail:
         report = self._report(broken, run.sheets, ctx)
         assert self._status(report, "G22_ZONE_RUN_COVERAGE") is GateStatus.FAIL
 
+    def test_schedule_gate_catches_a_cell_that_leaves_its_column(
+        self, run, ctx: RunContext
+    ) -> None:
+        """The defect this gate exists for: a column nobody measured.
+
+        Widening a cell in the ledger reproduces what an unwrapped product name
+        did -- through its own rule, into the next column, and out of the table.
+        """
+        spilled = tuple(
+            replace(e, rect=Rect(e.rect.x, e.rect.y, e.rect.width + u(900), e.rect.height))
+            if e.role == "SCHEDULE_CELL"
+            else e
+            for e in run.sheets[0].ledger
+        )
+        report = self._report(run.model, (replace(run.sheets[0], ledger=spilled),), ctx)
+        assert self._status(report, "G23_SCHEDULE_CONTAINMENT") is GateStatus.FAIL
+
+    def test_schedule_gate_passes_on_the_table_as_drawn(self, run, ctx: RunContext) -> None:
+        """And it is not vacuous: the sheet has a schedule, and it fits."""
+        assert [e for e in run.sheets[0].ledger if e.role == "SCHEDULE_CELL"]
+        report = self._report(run.model, run.sheets, ctx)
+        assert self._status(report, "G23_SCHEDULE_CONTAINMENT") is GateStatus.PASS
+
     def test_a_crashing_gate_reads_as_failure_not_success(self, run, ctx: RunContext) -> None:
         """The most dangerous failure mode: a check that errors and is ignored."""
         check = registry.get("G11_TRACEABILITY")
@@ -669,6 +692,7 @@ class TestGatesCanFail:
             "G19_CARD_CONTAINMENT",
             "G20_ILLUSTRATED_PRESENTATION",
             "G22_ZONE_RUN_COVERAGE",
+            "G23_SCHEDULE_CONTAINMENT",
         }
         # Advisory reporting gates measure rather than assert, so they have no
         # failing case by construction; they are named here deliberately.

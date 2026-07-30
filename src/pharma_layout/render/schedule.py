@@ -229,22 +229,39 @@ class SchedulePainter:
             self.columns
         )
 
-    def _lines_of(self, row: Row, table_w: Units) -> tuple[str, ...]:
-        """The equipment name, wrapped to its column. Never cut.
+    def _cells_of(self, row: Row, table_w: Units) -> tuple[tuple[str, ...], ...]:
+        """Every column of one row, each wrapped to its own width. Nothing cut.
 
-        The longest label this matrix carries is 159 characters. A cell that
-        held one line would have to shorten it, and shortening it is what put
-        four rooms on the sheet with two equipment lines reading identically --
-        the whole reason the block was rewritten. So the row gets taller.
+        Every column, not just the equipment name. Only that one was wrapped
+        before, on the reasoning that the others are short -- which holds for a
+        room id and a dimension pair and does not hold at all for a product
+        name. On a matrix whose products are called ``PANTOPRAZOLE SODIUM.
+        Intravenous injection 40 mg`` the drug column ran through its own rule
+        and out past the edge of the table, because nothing measured it.
+
+        The longest equipment label a matrix has produced here is 159
+        characters. A cell that held one line would have to shorten it, and
+        shortening it is what put four rooms on the sheet with two equipment
+        lines reading identically -- the whole reason the block was rewritten.
+        So the row gets taller instead.
         """
-        limit = self._widths(table_w)[self._item_column()] - Units(_CELL_PAD) * 2
-        return self.metrics.wrap(row.item, self.text_size, limit.value) or ("",)
+        return tuple(
+            self.metrics.wrap(
+                row.value(key),
+                self.text_size,
+                (width - Units(_CELL_PAD) * 2).value,
+                bold=key == "room",
+            )
+            or ("",)
+            for (key, _, _), width in zip(self.keys, self._widths(table_w), strict=True)
+        )
 
-    def _item_column(self) -> int:
-        return next((i for i, (k, _, _) in enumerate(self.keys) if k == "item"), 0)
+    def _lines_in(self, row: Row, table_w: Units) -> int:
+        """How many lines deep the row is: whichever column needs the most."""
+        return max(len(lines) for lines in self._cells_of(row, table_w))
 
     def _height_of(self, rows: tuple[Row, ...], table_w: Units) -> Units:
-        return self.row_height * sum(len(self._lines_of(r, table_w)) for r in rows)
+        return self.row_height * sum(self._lines_in(r, table_w) for r in rows)
 
     def _split(self, rows: tuple[Row, ...], table_w: Units) -> tuple[tuple[Row, ...], ...]:
         """Rows dealt into columns balanced by height rather than by count.
@@ -258,7 +275,7 @@ class SchedulePainter:
         chunks: list[list[Row]] = [[]]
         used = Decimal(0)
         for row in rows:
-            tall = self.row_height.value * len(self._lines_of(row, table_w))
+            tall = self.row_height.value * self._lines_in(row, table_w)
             if used + tall / 2 > target and len(chunks) < self.columns:
                 chunks.append([])
                 used = Decimal(0)
@@ -333,8 +350,8 @@ class SchedulePainter:
 
         y = header
         for index, row in enumerate(rows):
-            lines = self._lines_of(row, box.width)
-            tall = self.row_height * len(lines)
+            cells = self._cells_of(row, box.width)
+            tall = self.row_height * max(len(lines) for lines in cells)
             # A banded background rather than a rule per row: at this pitch a
             # rule between every pair of rows is more ink than the rows carry.
             if index % 2 == 0:
@@ -348,14 +365,16 @@ class SchedulePainter:
                 )
             baseline = _centre(y, self.text_size, self.row_height)
             x = box.x
-            for (key, _, _), width in zip(self.keys, widths, strict=True):
-                runs = lines if key == "item" else (row.value(key),)
+            for (key, _, _), width, runs in zip(self.keys, widths, cells, strict=True):
                 for offset, run in enumerate(runs):
                     canvas.text(
                         "SCHEDULE_CELL",
-                        Point(
-                            x + Units(_CELL_PAD) / Decimal(2), baseline + self.row_height * offset
-                        ),
+                        # The full cell pad, matching what the wrap limit gave
+                        # up. Insetting the text by half of what was reserved
+                        # left every column sitting closer to its own rule than
+                        # to the next, which is the crowding a reader sees
+                        # before they notice the overflow.
+                        Point(x + Units(_CELL_PAD), baseline + self.row_height * offset),
                         run,
                         layer="LEGEND",
                         size=self.text_size,
