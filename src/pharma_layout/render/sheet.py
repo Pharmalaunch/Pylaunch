@@ -24,7 +24,7 @@ from typing import Final
 
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.errors import RenderError
-from pharma_layout.layout.cells import CellSizer
+from pharma_layout.layout.cells import CellSizer, baseline, line_box
 from pharma_layout.layout.plan import item_dimensions
 from pharma_layout.metrics import FontMetrics, metrics_for
 from pharma_layout.model.dim import DimFormatter
@@ -53,12 +53,25 @@ __all__ = ["SheetStyle", "render_sheets"]
 _PAD = Units(Decimal(28))
 #: Depth of the strip below the legend, which carries the graphic scale bar.
 _FOOTER_H = Units(Decimal(64))
-#: Title block: base depth for a one-line product run, and what each further
-#: line of that run adds. The banner grows rather than the products being cut.
-_BANNER_BASE = Units(Decimal(96))
-_BANNER_LINE = Units(Decimal(15))
+#: Title block. The depth is summed from these rather than fixed, so the band
+#: grows to hold what it carries instead of the lines closing up on each other.
 _BANNER_INSET = Units(Decimal(20))
 _BANNER_LEFT = Units(Decimal(26))
+#: Clear space inside the band above the title and below the note, and between
+#: each of the three blocks. Equal top and bottom: the band was padded 19 above
+#: and 12 below, which reads as type sliding off the foot of its own block.
+_BANNER_PAD: Final = Decimal(14)
+_BANNER_GAP: Final = Decimal(5)
+_BANNER_TITLE_SIZE: Final = Decimal(20)
+_BANNER_SUB_SIZE: Final = Decimal(11)
+_BANNER_SUB_TRACKING: Final = Decimal("0.4")
+_BANNER_NOTE_SIZE: Final = Decimal("9.5")
+#: The not-to-scale stamp, and the pill around it.
+_BANNER_STAMP: Final = "ILLUSTRATIVE / NOT-TO-SCALE"
+_BANNER_STAMP_SIZE: Final = Decimal(10)
+_BANNER_STAMP_TRACKING: Final = Decimal("1.1")
+_BANNER_STAMP_PAD_X: Final = Decimal(14)
+_BANNER_STAMP_PAD_Y: Final = Decimal(18)
 #: Width kept clear on the right of the banner for the not-to-scale stamp and
 #: the revision line, so the product run wraps before it reaches them.
 _BANNER_STAMP_RESERVE = Units(Decimal(300))
@@ -145,8 +158,8 @@ def render_sheets(
     # the two on top of each other.
     extent = _drawn_extent(model, building, config, metrics)
     width = extent.right + _PAD
-    banner_h = _banner_height(model, metrics, width)
-    shift = banner_h + _PAD
+    banner = _BannerBox.measure(model, metrics, width)
+    shift = banner.band.bottom + _PAD
     height = extent.bottom + shift + _FOOTER_H
 
     canvas = Canvas(
@@ -183,8 +196,8 @@ def render_sheets(
     legend = LegendPainter.from_config(config, metrics) if config.flag("legend.enabled") else None
 
     _embed_font(canvas, config)
-    _banner(canvas, model, config=config, style=style, metrics=metrics, band=_band(width, banner_h))
-    _north_arrow(canvas, style=style, width=width, banner=banner_h)
+    _banner(canvas, config=config, style=style, metrics=metrics, box=banner)
+    _north_arrow(canvas, style=style, width=width, banner=banner.band.bottom)
     _scale_bar(canvas, style=style, metrics=metrics, height=height, scale=scale)
 
     if model.site_boundary is not None:
@@ -447,26 +460,123 @@ def _products(model: FacilityDataModel) -> str:
     return " · ".join(model.drugs) if model.drugs else "no products declared"
 
 
-def _banner_height(model: FacilityDataModel, metrics: FontMetrics, width: Units) -> Units:
-    """Base depth, plus a line for every extra line the product run wraps to."""
-    band = _band(width, _BANNER_BASE)
-    lines = metrics.wrap(_products(model), Decimal(11), _banner_text_width(band).value)
-    return _BANNER_BASE + _BANNER_LINE * max(0, len(lines) - 1)
+@dataclass(frozen=True, slots=True)
+class _BannerBox:
+    """Every baseline in the title block, and the depth they add up to.
+
+    The block used to be positioned from both ends at once: the title and the
+    product run measured down from the top of the band, the file note and the
+    revision line up from its bottom, and the band's own depth came from a
+    constant plus a line per wrap. Nothing checked that the two stacks met.
+    They did not -- the products ran into the note by 1.2 units on the
+    calibration matrix, with 12.5 units of empty band below them, and a
+    facility naming enough products to wrap twice would have driven them
+    further in rather than deepening the band.
+
+    So the depth is a sum of the parts, in one direction, and every baseline
+    comes from the same walk. A line cannot be added here without the band
+    growing to hold it.
+    """
+
+    band: Rect
+    title_baseline: Units
+    sub_lines: tuple[str, ...]
+    sub_baselines: tuple[Units, ...]
+    note_baseline: Units
+    pill: Rect
+
+    @property
+    def stamp_baseline(self) -> Units:
+        """The stamp, optically centred in its own pill rather than 19 down from its top."""
+        return baseline(self.pill.y, _BANNER_STAMP_SIZE, self.pill.height)
+
+    @classmethod
+    def measure(cls, model: FacilityDataModel, metrics: FontMetrics, width: Units) -> _BannerBox:
+        """Walk the stack once, from the top of the band down."""
+        band = _band(width, cls.depth(model, metrics, width))
+        cursor = band.y + Units(_BANNER_PAD)
+
+        title_box = line_box(_BANNER_TITLE_SIZE)
+        title_baseline = baseline(cursor, _BANNER_TITLE_SIZE, title_box)
+        pill_h = Units(_BANNER_STAMP_SIZE + _BANNER_STAMP_PAD_Y)
+        pill_w = cls._stamp_width(metrics)
+        pill = Rect(
+            band.right - _BANNER_LEFT - pill_w,
+            cursor + (title_box - pill_h) / Decimal(2),
+            pill_w,
+            pill_h,
+        )
+        cursor = cursor + title_box + Units(_BANNER_GAP)
+
+        sub_box = line_box(_BANNER_SUB_SIZE)
+        sub_lines = cls._sub_lines(model, metrics, width)
+        sub_baselines = tuple(
+            baseline(cursor + sub_box * index, _BANNER_SUB_SIZE, sub_box)
+            for index in range(len(sub_lines))
+        )
+        cursor = cursor + sub_box * len(sub_lines) + Units(_BANNER_GAP)
+
+        note_box = line_box(_BANNER_NOTE_SIZE)
+        return cls(
+            band=band,
+            title_baseline=title_baseline,
+            sub_lines=sub_lines,
+            sub_baselines=sub_baselines,
+            note_baseline=baseline(cursor, _BANNER_NOTE_SIZE, note_box),
+            pill=pill,
+        )
+
+    @classmethod
+    def depth(cls, model: FacilityDataModel, metrics: FontMetrics, width: Units) -> Units:
+        """How deep the band has to be, measured before it exists.
+
+        Only the product run wraps, and the width it wraps against comes from
+        the sheet rather than from the band, so this does not need the band it
+        is about to size.
+        """
+        lines = cls._sub_lines(model, metrics, width)
+        content = (
+            line_box(_BANNER_TITLE_SIZE)
+            + line_box(_BANNER_SUB_SIZE) * len(lines)
+            + line_box(_BANNER_NOTE_SIZE)
+            + Units(_BANNER_GAP) * Decimal(2)
+        )
+        return content + Units(_BANNER_PAD) * Decimal(2) + _BANNER_INSET
+
+    @staticmethod
+    def _sub_lines(model: FacilityDataModel, metrics: FontMetrics, width: Units) -> tuple[str, ...]:
+        return metrics.wrap(
+            _products(model),
+            _BANNER_SUB_SIZE,
+            _banner_text_width(width).value,
+            letter_spacing=_BANNER_SUB_TRACKING,
+        )
+
+    @staticmethod
+    def _stamp_width(metrics: FontMetrics) -> Units:
+        text = metrics.advance(
+            _BANNER_STAMP, _BANNER_STAMP_SIZE, bold=True, letter_spacing=_BANNER_STAMP_TRACKING
+        )
+        return Units(text + _BANNER_STAMP_PAD_X * Decimal(2))
 
 
-def _banner_text_width(band: Rect) -> Units:
-    """Width the product run has, with the stamp and revision block kept clear."""
-    return band.width - _BANNER_LEFT * 2 - _BANNER_STAMP_RESERVE
+def _banner_text_width(width: Units) -> Units:
+    """Width the product run has, with the stamp and revision block kept clear.
+
+    Taken from the sheet width rather than from the band, because the depth
+    the band needs depends on this wrap: asking the band would mean building
+    one before its height is known.
+    """
+    return width - _BANNER_INSET * 2 - _BANNER_LEFT * 2 - _BANNER_STAMP_RESERVE
 
 
 def _banner(
     canvas: Canvas,
-    model: FacilityDataModel,
     *,
     config: ResolvedConfig,
     style: SheetStyle,
     metrics: FontMetrics,
-    band: Rect,
+    box: _BannerBox,
 ) -> None:
     """Title block: what this is, what it is for, and what it is not.
 
@@ -475,39 +585,38 @@ def _banner(
     that statement, and the Legend making it at the foot of a sheet two thousand
     units tall is not the same as the title block making it at the head.
     """
+    band = box.band
     canvas.rect("BANNER", band, layer="SHEET", fill=style.banner, radius=Decimal(4))
 
     left = band.x + _BANNER_LEFT
     title = config.text("project.name")
     canvas.text(
         "BANNER_TITLE",
-        Point(left, band.y + Units(Decimal(34))),
+        Point(left, box.title_baseline),
         title,
         layer="TITLE",
-        size=Decimal(20),
+        size=_BANNER_TITLE_SIZE,
         fill=style.banner_text,
         family=style.serif,
         weight="bold",
-        advance=metrics.advance(title, Decimal(20), bold=True),
+        advance=metrics.advance(title, _BANNER_TITLE_SIZE, bold=True),
     )
     # Wrapped, and against the width the products actually have -- the stamp
     # pill occupies the right of the band. Every product named on the run is on
     # the sheet, so a two-product facility and a two-hundred-product one both
     # state what they cover instead of the second trailing off the edge.
-    cursor = band.y + Units(Decimal(54))
-    for line in metrics.wrap(_products(model), Decimal(11), _banner_text_width(band).value):
+    for line, at in zip(box.sub_lines, box.sub_baselines, strict=True):
         canvas.text(
             "BANNER_SUB",
-            Point(left, cursor),
+            Point(left, at),
             line,
             layer="TITLE",
-            size=Decimal(11),
+            size=_BANNER_SUB_SIZE,
             fill=style.banner_sub,
             family=style.sans,
-            letter_spacing=Decimal("0.4"),
-            advance=metrics.advance(line, Decimal(11), letter_spacing=Decimal("0.4")),
+            letter_spacing=_BANNER_SUB_TRACKING,
+            advance=metrics.advance(line, _BANNER_SUB_SIZE, letter_spacing=_BANNER_SUB_TRACKING),
         )
-        cursor = cursor + Units(Decimal(15))
 
     note = (
         f"File 2 of 2  ·  Floor-Plan Adjacency Presentation (§7c)  ·  "
@@ -516,44 +625,42 @@ def _banner(
     )
     canvas.text(
         "BANNER_NOTE",
-        Point(left, band.bottom - Units(Decimal(14))),
+        Point(left, box.note_baseline),
         note,
         layer="TITLE",
-        size=Decimal("9.5"),
+        size=_BANNER_NOTE_SIZE,
         fill=style.banner_meta,
         family=style.sans,
-        advance=metrics.advance(note, Decimal("9.5")),
+        advance=metrics.advance(note, _BANNER_NOTE_SIZE),
     )
 
-    stamp = "ILLUSTRATIVE / NOT-TO-SCALE"
-    stamp_w = Units(metrics.advance(stamp, Decimal(10), bold=True, letter_spacing=Decimal("1.1")))
-    pill = Rect(
-        band.right - _BANNER_LEFT - stamp_w - Units(Decimal(28)),
-        band.y + Units(Decimal(20)),
-        stamp_w + Units(Decimal(28)),
-        Units(Decimal(28)),
-    )
     canvas.rect(
         "BANNER_STAMP_PILL",
-        pill,
+        box.pill,
         layer="TITLE",
         fill="none",
         stroke=style.accent,
         stroke_width=Decimal("1.6"),
-        radius=pill.height.value / Decimal(2),
+        radius=box.pill.height.value / Decimal(2),
     )
     canvas.text(
         "BANNER_STAMP",
-        Point(pill.centre.x, pill.y + Units(Decimal(19))),
-        stamp,
+        # Half the tracking to the right of centre: a browser lays a tracked
+        # run out with a trailing gap after its last glyph and centres that,
+        # which leaves the ink itself sitting half a gap left of the anchor.
+        # The corridor label already corrects for this; the stamp did not.
+        Point(box.pill.centre.x + Units(_BANNER_STAMP_TRACKING) / Decimal(2), box.stamp_baseline),
+        _BANNER_STAMP,
         layer="TITLE",
-        size=Decimal(10),
+        size=_BANNER_STAMP_SIZE,
         fill=style.accent,
         family=style.sans,
         weight="bold",
         anchor="middle",
-        letter_spacing=Decimal("1.1"),
-        advance=stamp_w.value,
+        letter_spacing=_BANNER_STAMP_TRACKING,
+        advance=metrics.advance(
+            _BANNER_STAMP, _BANNER_STAMP_SIZE, bold=True, letter_spacing=_BANNER_STAMP_TRACKING
+        ),
     )
     revision = (
         f"{config.text('project.status')}  ·  Rev {config.text('project.revision')}  ·  "
@@ -561,7 +668,7 @@ def _banner(
     )
     canvas.text(
         "BANNER_REVISION",
-        Point(band.right - _BANNER_LEFT, band.bottom - Units(Decimal(14))),
+        Point(band.right - _BANNER_LEFT, box.note_baseline),
         revision,
         layer="TITLE",
         size=Decimal("9.5"),

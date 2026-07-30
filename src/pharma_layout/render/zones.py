@@ -25,6 +25,7 @@ from typing import Final
 
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.errors import RenderError
+from pharma_layout.layout.cells import baseline as _baseline
 from pharma_layout.layout.cells import line_box
 from pharma_layout.layout.zones import RunHeader, RunSizer
 from pharma_layout.metrics import FontMetrics
@@ -33,12 +34,13 @@ from pharma_layout.model.geometry import Point, Rect
 from pharma_layout.model.units import Units
 from pharma_layout.render.canvas import Canvas
 
-__all__ = ["ZoneRunPainter", "ZoneRunStyle", "ZoneSpine", "ramp_colour"]
+__all__ = ["ZoneRunPainter", "ZoneRunStyle", "ZoneSpine", "composited", "ramp_colour"]
 
-#: Cap-height fraction, matching the card's, so a header baseline and a card
-#: baseline are computed by one rule.
-_CAP_RATIO: Final = Decimal("0.72")
 _CHANNELS: Final = 3
+#: How far the label's backing plate extends either side of the text. Enough
+#: that a line crossing the label is broken cleanly rather than clipped at the
+#: glyph edge, and not so far that the plate reads as a pill.
+_PLATE_BLEED: Final = Decimal(4)
 
 
 def ramp_colour(stops: tuple[str, ...], position: Decimal) -> str:
@@ -65,6 +67,22 @@ def ramp_colour(stops: tuple[str, ...], position: Decimal) -> str:
     mixed = (
         (a + (b - a) * fraction).quantize(Decimal(1), rounding=ROUND_HALF_UP)
         for a, b in zip(left, right, strict=True)
+    )
+    return "#" + "".join(f"{int(c):02X}" for c in mixed)
+
+
+def composited(background: str, colour: str, alpha: Decimal) -> str:
+    """``colour`` laid over ``background`` at ``alpha``, as a flat hex value.
+
+    The tint band is drawn with an opacity, so nothing else can match it by
+    naming a colour -- the value depends on the paper beneath. Computing the
+    composite is what lets an *opaque* shape sit inside the band and be
+    invisible against it, which is what the label's backing plate needs to be.
+    """
+    back, front = _channels(background), _channels(colour)
+    mixed = (
+        (b + (f - b) * alpha).quantize(Decimal(1), rounding=ROUND_HALF_UP)
+        for b, f in zip(back, front, strict=True)
     )
     return "#" + "".join(f"{int(c):02X}" for c in mixed)
 
@@ -179,12 +197,13 @@ class ZoneRunPainter:
         )
 
         band = line_box(self.sizer.label_size)
-        top = spine_top - band * len(header.label_lines)
+        top = spine_top - self.sizer.spine_gap - band * len(header.label_lines)
         left = box.x + self.sizer.pad + self._row_tab(canvas, header, box, top, colour, style=style)
+        self._plate(canvas, header, left=left, top=top, band=band, colour=colour, style=style)
         for index, line in enumerate(header.label_lines):
             canvas.text(
                 "ZONE_RUN_LABEL",
-                Point(left, _baseline(top + band * index, self.sizer.label_size)),
+                Point(left, _baseline(top + band * index, self.sizer.label_size, band)),
                 line,
                 layer="LABEL",
                 size=self.sizer.label_size,
@@ -203,7 +222,7 @@ class ZoneRunPainter:
         if header.ordinal_text:
             canvas.text(
                 "ZONE_RUN_ORDINAL",
-                Point(box.right - self.sizer.pad, _baseline(top, self.sizer.label_size)),
+                Point(box.right - self.sizer.pad, _baseline(top, self.sizer.label_size, band)),
                 header.ordinal_text,
                 layer="LABEL",
                 size=self.sizer.ordinal_size,
@@ -220,6 +239,54 @@ class ZoneRunPainter:
                 ),
                 owner_id=run.zone,
             )
+
+    def _plate(
+        self,
+        canvas: Canvas,
+        header: RunHeader,
+        *,
+        left: Units,
+        top: Units,
+        band: Units,
+        colour: str,
+        style: ZoneRunStyle,
+    ) -> None:
+        """A quiet background for the zone name, in the band's own composited colour.
+
+        The header sits in the strip the rooms below it door through, so the
+        swing arc of the leading card's door and the flow legs leaving it both
+        cross the label -- twelve of the nineteen headers on the calibration
+        matrix had a line running through the letterforms. Neither can be
+        rerouted: the door is where the room's opening is, and the leg has to
+        reach it. So the text takes a background instead, which is the same
+        answer the corridor label already reached for the same reason -- a
+        tracked run over a busy fill with no quiet ground behind it.
+
+        Opaque, and matched to the tint by computing the composite rather than
+        by naming a colour, so the plate is invisible against the band while
+        still stopping what is drawn beneath it.
+        """
+        if not header.label_lines:
+            return
+        widest = max(
+            self.metrics.advance(
+                line, self.sizer.label_size, bold=True, letter_spacing=self.sizer.label_tracking
+            )
+            for line in header.label_lines
+        )
+        canvas.rect(
+            "ZONE_RUN_PLATE",
+            Rect(
+                left - Units(_PLATE_BLEED),
+                top,
+                Units(widest + _PLATE_BLEED * Decimal(2)),
+                band * len(header.label_lines),
+            ),
+            layer="LABEL",
+            fill=composited(style.paper, colour, self.tint),
+            stroke="none",
+            radius=Decimal(2),
+        )
 
     def _row_tab(
         self,
@@ -248,11 +315,12 @@ class ZoneRunPainter:
         text = self.metrics.advance(
             header.row_tab, size, bold=True, letter_spacing=self.sizer.tab_tracking
         )
+        depth = line_box(self.sizer.label_size)
         pill = Rect(
             box.x + self.sizer.pad,
             top,
             Units(text) + self.sizer.tab_pad * Decimal(2),
-            line_box(self.sizer.label_size),
+            depth,
         )
         canvas.rect(
             "ZONE_RUN_ROW_TAB",
@@ -267,7 +335,7 @@ class ZoneRunPainter:
             "ZONE_RUN_ROW_TAB_TEXT",
             Point(
                 pill.x + self.sizer.tab_pad + Units(self.sizer.tab_tracking) / Decimal(2),
-                _baseline(top, size),
+                _baseline(top, size, depth),
             ),
             header.row_tab,
             layer="LABEL",
@@ -280,9 +348,3 @@ class ZoneRunPainter:
             owner_id=header.row_tab,
         )
         return self.sizer.tab_width(header.row_tab)
-
-
-def _baseline(top: Units, size: Decimal) -> Units:
-    """Baseline optically centring ``size`` type in its own line box."""
-    box = line_box(size)
-    return top + (box + Units(size * _CAP_RATIO)) / Decimal(2)

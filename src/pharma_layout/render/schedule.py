@@ -30,6 +30,7 @@ from decimal import Decimal
 from typing import Final
 
 from pharma_layout.config.resolved import ResolvedConfig
+from pharma_layout.layout.cells import baseline as _baseline
 from pharma_layout.metrics import FontMetrics
 from pharma_layout.model.dim import DimFormatter
 from pharma_layout.model.entities import Equipment, Room
@@ -47,14 +48,6 @@ _COLUMN_GAP: Final = Decimal(28)
 #: both sides, and subtracted from the wrap limit, so a value can never sit
 #: against a rule or run under the next column.
 _CELL_PAD: Final = Decimal(9)
-#: Cap-height as a fraction of type size, for centring a run in its row. The
-#: same rule the card uses, so the two read as one drawing.
-_CAP_RATIO: Final = Decimal("0.72")
-
-
-def _centre(top: Units, size: Decimal, band: Units) -> Units:
-    """Baseline that optically centres ``size`` type in a band of ``band``."""
-    return top + (band + Units(size * _CAP_RATIO)) / Decimal(2)
 
 
 @dataclass(frozen=True, slots=True)
@@ -306,10 +299,11 @@ class SchedulePainter:
         )
 
         x = box.x
+        baseline = _baseline(box.y, self.heading_size, self.header_height)
         for (_, title, _), width in zip(self.keys, widths, strict=True):
             canvas.text(
                 "SCHEDULE_HEADING",
-                Point(x + Units(_CELL_PAD), _centre(box.y, self.heading_size, self.header_height)),
+                Point(x + Units(_CELL_PAD), baseline),
                 title,
                 layer="LEGEND",
                 size=self.heading_size,
@@ -363,7 +357,7 @@ class SchedulePainter:
                     opacity=Decimal("0.4"),
                     owner_id=row.room_id,
                 )
-            baseline = _centre(y, self.text_size, self.row_height)
+            baseline = _baseline(y, self.text_size, self.row_height)
             x = box.x
             for (key, _, _), width, runs in zip(self.keys, widths, cells, strict=True):
                 for offset, run in enumerate(runs):

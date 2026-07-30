@@ -55,6 +55,7 @@ from pharma_layout.model.units import Scale, Units
 from pharma_layout.text import shorten
 
 __all__ = [
+    "CAP_RATIO",
     "ITEM_INDENT",
     "ITEM_MARK",
     "ZONE_ON_RUN_HEADER",
@@ -62,6 +63,7 @@ __all__ = [
     "Cell",
     "CellSizer",
     "ItemLines",
+    "baseline",
     "line_box",
 ]
 
@@ -80,6 +82,11 @@ _PILL_PAD_Y: Final = Decimal(9)
 _PILL_PAD_X: Final = Decimal(14)
 #: Leading added to a line of type to make its line box.
 _LEADING: Final = Decimal(3)
+#: Cap height as a fraction of type size, for optical centring. Measured on
+#: the shipped face rather than assumed: JetBrains Mono's capitals rise 0.73 of
+#: the em and Helvetica's 0.72, and the lower of the two is used so a run is
+#: never set below the centre of its box under either.
+CAP_RATIO: Final = Decimal("0.72")
 #: Gap between the room tag and a Zone Class badge that had to drop below it.
 _BADGE_DROP_GAP: Final = Decimal(4)
 #: Indent for an equipment item's continuation and detail lines, so a wrapped
@@ -102,6 +109,24 @@ def line_box(size: Decimal) -> Units:
     elements on the same sheet come to sit on two different rhythms.
     """
     return Units(size + _LEADING)
+
+
+def baseline(top: Units, size: Decimal, band: Units) -> Units:
+    """Baseline that optically centres ``size`` type in a band of ``band`` depth.
+
+    Optical rather than arithmetic: capitals sit entirely above the baseline
+    and the line box reserves descender space that a run of capitals never
+    uses, so centring the *box* leaves the type visibly high. Centring the cap
+    height is what a reader reads as centred.
+
+    ``band`` is separate from ``size`` because the two are not always the same:
+    a pill may be built to one type size and set in another. Every renderer
+    that sets type in a box calls this -- the card, the schedule, the zone-run
+    header and the title block -- because the copy that derived the band from
+    the type's own size instead put the row tab's number 1.4 units high in its
+    pill, and a rule kept in four places is a rule that holds in three.
+    """
+    return top + (band + Units(size * CAP_RATIO)) / Decimal(2)
 
 
 @dataclass(frozen=True, slots=True)

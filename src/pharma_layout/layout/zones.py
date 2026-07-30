@@ -43,6 +43,12 @@ __all__ = ["RunHeader", "RunSizer"]
 _PAD: Final = Decimal(11)
 #: Clear space between the zone name and the stage note.
 _GAP: Final = Decimal(16)
+#: Clear space between the foot of the label block and the spine beneath it.
+#: Half the pad above, so the spine still reads as belonging to the label
+#: rather than as a rule of its own. Without it the band was padded on one
+#: side only: 13.7 units above the name and 1.1 below it, with the descenders
+#: of a two-line label landing on the colour bar.
+_SPINE_GAP: Final = _PAD / Decimal(2)
 #: Letter spacing on the stage note. Lighter than the zone name's: it is a
 #: caption, and tracking it as hard would make it compete with the heading.
 _ORDINAL_TRACKING: Final = Decimal("0.8")
@@ -104,6 +110,10 @@ class RunSizer:
         return Units(_PAD)
 
     @property
+    def spine_gap(self) -> Units:
+        return Units(_SPINE_GAP)
+
+    @property
     def ordinal_tracking(self) -> Decimal:
         return _ORDINAL_TRACKING
 
@@ -138,14 +148,21 @@ class RunSizer:
         tab = self.row_tab_template.format(n=row) if row else ""
         inner = inner - self.tab_width(tab)
 
+        limit = inner - note_w - Units(_GAP)
         alone = self._wrap(label, inner)
-        beside = self._wrap(label, inner - note_w - Units(_GAP))
-        # The note is affordable only while it costs the zone name nothing.
-        keeps_note = bool(beside) and len(beside) == len(alone)
+        beside = self._wrap(label, limit)
+        # The note is affordable only while it costs the zone name nothing --
+        # and "costs nothing" has to be measured, not counted. `wrap` emits a
+        # word wider than the limit on a line of its own rather than splitting
+        # it, so a single-word label returns one line at *any* limit and a
+        # line-count comparison reads that as a fit. `Capping` needs 54.9 units
+        # and had 25.5 beside the note; both wraps returned one line, the note
+        # was kept, and the two ran over each other by 29 units on the sheet.
+        keeps_note = len(beside) == len(alone) and self._fits(beside, limit)
         lines = beside if keeps_note else alone
 
         content = line_box(self.label_size) * len(lines)
-        needed = content + self.spine + self.spine_inset + Units(_PAD)
+        needed = content + self.spine_gap + self.spine + self.spine_inset + Units(_PAD)
         return RunHeader(
             label_lines=lines,
             ordinal_text=note if keeps_note else "",
@@ -178,4 +195,19 @@ class RunSizer:
             limit.value,
             bold=True,
             letter_spacing=self.label_tracking,
+        )
+
+    def _fits(self, lines: Sequence[str], limit: Units) -> bool:
+        """Whether every line drawn really is inside ``limit``.
+
+        The question `wrap` answers is "where do the breaks go", not "does it
+        fit": it has to emit an over-wide word somewhere, and it chooses a line
+        of its own. So the width is asked here, separately, of every line.
+        """
+        return bool(lines) and all(
+            self.metrics.advance(
+                line, self.label_size, bold=True, letter_spacing=self.label_tracking
+            )
+            <= limit.value
+            for line in lines
         )

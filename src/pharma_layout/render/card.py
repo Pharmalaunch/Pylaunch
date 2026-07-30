@@ -47,7 +47,8 @@ from typing import Final
 
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.errors import RenderError
-from pharma_layout.layout.cells import ITEM_MARK, CardBands, CellSizer
+from pharma_layout.layout.cells import CAP_RATIO, ITEM_MARK, CardBands, CellSizer
+from pharma_layout.layout.cells import baseline as _baseline
 from pharma_layout.metrics import FontMetrics
 from pharma_layout.model.dim import DimFormatter
 from pharma_layout.model.entities import Room
@@ -59,10 +60,6 @@ from pharma_layout.render.recipes import Primitive, RecipeBook, emit, stacked
 
 __all__ = ["CARD_LAYERS", "CHROME_INSET", "CardPainter", "CardStyle"]
 
-#: Cap-height as a fraction of type size, for optically centring a run in a
-#: band. One rule for every band on the card, so the vertical rhythm is a
-#: property of the design rather than of whoever added a field last.
-_CAP_RATIO: Final = Decimal("0.72")
 #: Inset of the inner chrome line and the footer band from the card edge, and
 #: therefore the line no type on the card may cross.
 CHROME_INSET: Final = Decimal(4)
@@ -88,11 +85,6 @@ _ROOM_MARK: Final = "⬚ "
 #: between stacked icons, which is what keeps two of them reading as two
 #: machines rather than one tall one.
 _WATERMARK_FILL: Final = Decimal("0.86")
-
-
-def _baseline(top: Units, size: Decimal, band: Units) -> Units:
-    """Baseline that optically centres ``size`` type in a band of ``band``."""
-    return top + (band + Units(size * _CAP_RATIO)) / Decimal(2)
 
 
 @dataclass(frozen=True, slots=True)
@@ -717,7 +709,7 @@ class CardPainter:
             recipe,
             Rect(
                 x,
-                right.y - Units(size * _CAP_RATIO) - (glyph - Units(size)) / Decimal(2),
+                right.y - Units(size * CAP_RATIO) - (glyph - Units(size)) / Decimal(2),
                 glyph,
                 glyph,
             ),
