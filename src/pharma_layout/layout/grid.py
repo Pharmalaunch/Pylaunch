@@ -43,6 +43,9 @@ from pharma_layout.model.units import Metres, Scale, Units
 __all__ = ["Grid", "GridBuilder", "corridor_count", "door_corridor", "door_edge"]
 
 _PAIR = 2
+#: The one termination reason that means the row was cut by the width it was
+#: given, and can therefore honestly be stretched back out to it.
+_JUSTIFY_WHEN = "row_width"
 #: Fraction along an edge where a door's hinge sits. A quarter in from the
 #: leading corner keeps the leaf clear of a neighbouring card's own door.
 _HINGE_AT = Decimal("0.25")
@@ -123,7 +126,9 @@ class GridBuilder:
             edge = door_edge(index)
             corridor = door_corridor(index)
             placements.extend(
-                self._row_cards(row, y, index=index, edge=edge, corridor=corridor, height=height)
+                self._row_cards(
+                    row, y, index=index, edge=edge, corridor=corridor, height=height, width=width
+                )
             )
             placed_rows.append(
                 RoomRow(
@@ -158,9 +163,17 @@ class GridBuilder:
         )
 
     def _row_cards(
-        self, row: PlannedRow, y: Units, *, index: int, edge: Edge, corridor: int, height: Units
+        self,
+        row: PlannedRow,
+        y: Units,
+        *,
+        index: int,
+        edge: Edge,
+        corridor: int,
+        height: Units,
+        width: Units,
     ) -> list[Placement]:
-        """Every card in the row, at the row's own height.
+        """Every card in the row, at the row's own height and justified to the width.
 
         The row already occupies its tallest card's height, so a shorter card
         leaves that space empty whether it is drawn into it or not. Drawing into
@@ -171,9 +184,10 @@ class GridBuilder:
         """
         out: list[Placement] = []
         x = self.margin
+        stretch = self._justification(row, width)
         for column, cell in enumerate(row.cells):
             if column:
-                x = x + self.gap.between(row.cells[column - 1], cell)
+                x = x + self.gap.between(row.cells[column - 1], cell) + stretch
             rect = Rect(x, y, cell.width, height)
             out.append(
                 Placement(
@@ -186,6 +200,24 @@ class GridBuilder:
             )
             x = x + cell.width
         return out
+
+    def _justification(self, row: PlannedRow, width: Units) -> Units:
+        """How much to add to each gap so the row finishes flush on the right.
+
+        Only a row that wrapped *because it ran out of width* is justified. A row
+        the planner cut short for a reason of its own -- the forced break after
+        Internal Dispatch, the end of the sequence -- keeps its natural end, the
+        way the last line of a paragraph is not stretched to the margin. Widening
+        the gaps rather than the cards is what keeps this presentational: card
+        width still encodes the room's own length, which is the one thing on the
+        sheet that width is allowed to mean.
+        """
+        if row.terminated_by != _JUSTIFY_WHEN or len(row.cells) < _PAIR:
+            return Units(Decimal(0))
+        slack = width - self.gap.run_width(row.cells)
+        if slack.value <= 0:
+            return Units(Decimal(0))
+        return slack / Decimal(len(row.cells) - 1)
 
     def _door(self, cell: Cell, rect: Rect, edge: Edge, corridor: int) -> Door:
         """One schematic door, on the edge that actually borders the corridor."""
