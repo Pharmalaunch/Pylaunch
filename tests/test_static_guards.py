@@ -163,14 +163,24 @@ class TestNoSilentFallbacks:
         This exact idiom in the prototype is what silently discarded a third of
         the differential-pressure column: NaN is truthy, so `str(nan or "")`
         returns "nan", which matches no pattern and reads as missing data.
+
+        Matched on the AST rather than the source text. A line-based pattern
+        also flags the docstrings that *describe* the defect, and a guard that
+        punishes documenting a bug teaches people not to document it.
         """
-        pattern = re.compile(r"str\(\s*\w+\s+or\s+[\"']")
-        offenders = [
-            f"{path.relative_to(SRC)}:{i}"
-            for path in python_files()
-            for i, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
-            if pattern.search(line)
-        ]
+        offenders: list[str] = []
+        for path, tree in parsed():
+            for node in ast.walk(tree):
+                if not (
+                    isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Name)
+                    and node.func.id == "str"
+                    and len(node.args) == 1
+                ):
+                    continue
+                arg = node.args[0]
+                if isinstance(arg, ast.BoolOp) and isinstance(arg.op, ast.Or):
+                    offenders.append(f"{path.relative_to(SRC)}:{node.lineno}")
         assert offenders == [], "\n".join(offenders)
 
     def test_no_config_get_with_default(self) -> None:
