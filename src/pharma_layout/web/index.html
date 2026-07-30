@@ -211,6 +211,16 @@
   #optionBox .bar { justify-content:flex-start; }
   #optionBox .rows { font-size:10.5px; color:var(--muted); display:block; }
 
+  .sheetpick { flex:0 0 auto; display:flex; gap:10px; align-items:center; flex-wrap:wrap;
+               margin:-4px 0 14px; font-size:11.5px; }
+  .sheetpick label { color:var(--soft); }
+  .sheetpick select { padding:5px 9px; border:1px solid var(--line); border-radius:7px;
+                      background:var(--paper); color:var(--ink); font:11.5px var(--mono); }
+  #blocked { border:1px solid var(--accent); border-radius:var(--r); padding:16px 18px;
+             margin-bottom:16px; background:var(--accent-bg); }
+  #blocked h2 { font-size:13px; letter-spacing:.05em; margin-bottom:6px; }
+  #blocked .bar { border-top:none; padding-bottom:0; margin-top:12px; }
+
   .radios { display:grid; gap:6px; }
   .radios label { display:flex; gap:9px; align-items:flex-start; padding:9px 11px; cursor:pointer;
                   border:1px solid var(--line); border-radius:8px; font-weight:400;
@@ -306,6 +316,11 @@
   <!-- 2 ------------------------------------------------------------------ -->
   <section class="pane" id="pane2">
     <div class="stats" id="stats"></div>
+    <div class="sheetpick" id="sheetPick" hidden>
+      <label for="sheetSel">Reading worksheet</label>
+      <select id="sheetSel"></select>
+      <span class="hint" id="sheetHint"></span>
+    </div>
     <div class="cols">
       <div class="col" id="assumeBlock">
         <header>
@@ -333,8 +348,25 @@
 
   <!-- 3 ------------------------------------------------------------------ -->
   <section class="pane" id="pane3">
+    <div id="blocked" hidden>
+      <h2>The drawing was written, and it did not pass every check</h2>
+      <p class="lede">A blocking gate failed. You can ship past it for this run --
+        the override is recorded as a CONFLICT open item naming the gate and what
+        it objected to, so the package carries its own disclosure.</p>
+      <div class="radios" id="blockedList"></div>
+      <div class="bar">
+        <button class="go" id="shipAnyway">Generate again, recording the override</button>
+        <span class="hint">Nothing is silenced: the gate still runs and still reports.</span>
+      </div>
+    </div>
     <div class="files" id="files"></div>
     <p class="where">Saved in <span class="exact" id="where"></span></p>
+    <p class="where">Config digest <span class="exact" id="digest"></span>
+      <span id="overrideCount"></span></p>
+    <details class="report" id="overridesBox" hidden>
+      <summary>Settings changed from the default</summary>
+      <pre class="exact" id="overrides"></pre>
+    </details>
     <figure id="figure"><img id="drawing" alt="The generated floor plan"></figure>
     <details class="report" open>
       <summary>Full run report</summary>
@@ -415,6 +447,29 @@ async function prepare(f) {
   } finally { busy = false; drop.classList.remove('busy'); }
 }
 
+async function reviewWith(choice) {
+  if (busy) return;
+  busy = true;
+  say('working', 'Re-reading...', 'Nothing is drawn yet.');
+  try {
+    const res = await fetch('/review', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: prepared.token, ...choice }),
+    });
+    const data = await res.json();
+    if (!data.ok) { say('bad', 'That did not work.', ' ' + (data.error || '')); return; }
+    // Changing the worksheet can change which equipment options exist, so the
+    // server may ask again rather than carrying a choice across to a table
+    // that does not contain it.
+    if (data.needs_option) { hide(); step(1); askOption(data); return; }
+    accept(data);
+  } catch (err) {
+    say('bad', 'Could not reach the generator.',
+        ' Is the window that started it still open? (' + err + ')');
+  } finally { busy = false; }
+}
+
 function accept(data) {
   prepared = data; edits = {};
   render(data);
@@ -460,7 +515,7 @@ function askOption(data) {
     busy = true; useOption.disabled = true;
     say('working', 'Reading ' + chosen + '...', 'Working out the rooms. Nothing is drawn yet.');
     try {
-      const res = await fetch('/option', {
+      const res = await fetch('/review', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token: data.token, option: chosen }),
@@ -512,6 +567,32 @@ function render(d) {
     const s = el('div', 'stat');
     s.append(el('b', null, d.option), el('span', null, 'Equipment option'));
     stats.append(s);
+  }
+
+  // Which worksheet the run is reading, and what else the workbook offers.
+  // The pick is a score with a stated tie-break, not a certainty, so it is
+  // shown and overridable rather than blocking: on the supplied files it is
+  // right every time, and being told which table produced 40 rooms is what
+  // makes a wrong one noticeable at all.
+  const pick = $('sheetPick'), sel = $('sheetSel');
+  const sheets = d.sheets || [];
+  pick.hidden = !sheets.length;
+  if (!pick.hidden) {
+    sel.textContent = '';
+    for (const sh of sheets) {
+      const o = document.createElement('option');
+      o.value = sh.name;
+      o.textContent = sh.name + '  (' + sh.fields + ' fields matched)';
+      o.selected = sh.chosen;
+      sel.append(o);
+    }
+    // Shown even when there is only one candidate. "Which table produced these
+    // rooms?" is a question worth answering before somebody has a reason to
+    // ask it, and the answer is one line.
+    $('sheetHint').textContent = sheets.length > 1
+      ? sheets.length + ' worksheets in this file read as a matrix.'
+      : 'The only worksheet in this file that reads as a matrix.';
+    sel.onchange = () => reviewWith({ sheet: sel.value });
   }
 
   const list = $('assumptions');
@@ -653,7 +734,12 @@ $('again').addEventListener('click', () => {
   hide(); showOptions(false); file.value = ''; step(1);
 });
 
-$('generate').addEventListener('click', async () => {
+$('generate').addEventListener('click', () => run([]));
+
+// `allow` names the gates this run may ship past. Empty on the first attempt
+// always: a downgrade is a decision about one drawing, so it is never carried
+// forward and never assumed.
+async function run(allow) {
   const btn = $('generate');
   btn.disabled = true;
   say('working', 'Generating...', 'Placing rooms, drawing the sheet and running the checks.');
@@ -661,7 +747,7 @@ $('generate').addEventListener('click', async () => {
     const res = await fetch('/run', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: prepared.token, settings: edits }),
+      body: JSON.stringify({ token: prepared.token, settings: edits, allow_fail: allow }),
     });
     const data = await res.json();
     if (data.error) { say('bad', 'That did not work.', ' ' + data.error); return; }
@@ -670,7 +756,7 @@ $('generate').addEventListener('click', async () => {
   } catch (err) {
     say('bad', 'Could not reach the generator.', ' ' + err);
   } finally { btn.disabled = false; }
-});
+}
 
 /* ---- step 3 ---- */
 function show(data) {
@@ -678,7 +764,15 @@ function show(data) {
     ? ' ' + data.review + ' item' + (data.review === 1 ? '' : 's') +
       ' are listed for a reviewer at the end of the report.'
     : '';
-  if (data.ok) {
+  const waived = (data.downgraded || []).length;
+  if (data.ok && waived) {
+    // "Every quality check passed" would be true and misleading: one of them
+    // passed because it was told to. The override is in the report as a
+    // CONFLICT item, and it belongs in the headline too.
+    say('good', 'Done. ' + data.headline,
+        ' ' + waived + ' check(s) were overridden for this run: ' +
+        data.downgraded.join(', ') + '. The override is recorded in the report.' + review);
+  } else if (data.ok) {
     say('good', 'Done. ' + data.headline, ' Every quality check passed.' + review);
   } else {
     say('bad', 'Generated, but ' + data.blocking.length + ' check(s) failed.',
@@ -686,6 +780,48 @@ function show(data) {
   }
   $('log').textContent = data.log.join('\n');
   $('where').textContent = data.folder;
+
+  // What produced this drawing. The digest covers every resolved key, so two
+  // sheets carrying the same one were generated from the same configuration;
+  // the list beneath answers the question the digest cannot, which is what
+  // was changed.
+  $('digest').textContent = data.digest || '';
+  const overrides = data.overrides || [];
+  $('overrideCount').textContent = overrides.length
+    ? '  ' + overrides.length + ' setting' + (overrides.length === 1 ? '' : 's') +
+      ' changed from the default.'
+    : '  Every value is the packaged default.';
+  $('overridesBox').hidden = !overrides.length;
+  $('overrides').textContent = overrides
+    .map(o => o.key.padEnd(38) + ' ' + o.value + '   <- ' + o.source)
+    .join('\n');
+
+  // A failed blocking gate is offered a way forward rather than a dead end.
+  // Only gates that actually failed are listed, and only ones not already
+  // downgraded -- re-offering a gate the run was told to ship past would
+  // invite silencing it twice and reporting it once.
+  const already = new Set(data.downgraded || []);
+  const failures = (data.failures || []).filter(f => !already.has(f.id));
+  const blocked = $('blocked');
+  blocked.hidden = !failures.length;
+  if (failures.length) {
+    const list = $('blockedList');
+    list.textContent = '';
+    for (const f of failures) {
+      const l = document.createElement('label');
+      const c = document.createElement('input');
+      c.type = 'checkbox'; c.value = f.id; c.checked = true;
+      const t = el('span');
+      t.append(el('span', null, f.title));
+      t.append(el('code', null, f.id + ' - ' + f.narrative));
+      l.append(c, t);
+      list.append(l);
+    }
+    $('shipAnyway').onclick = () => {
+      const chosen = [...list.querySelectorAll('input:checked')].map(i => i.value);
+      if (chosen.length) run([...already, ...chosen]);
+    };
+  }
 
   const files = $('files');
   files.textContent = '';

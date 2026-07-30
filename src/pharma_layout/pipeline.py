@@ -202,6 +202,37 @@ def validate(
     )
 
 
+def _downgrades(validation: ValidationReport, ctx: RunContext) -> tuple[ProvenanceNote, ...]:
+    """One open item per gate the run was told to ship past.
+
+    ``--allow-fail`` turns a blocking gate advisory, and the CLI's help has
+    always said the downgrade is recorded. Nothing recorded it. The flag was
+    reachable only from a terminal, where the operator typing it is the
+    operator reading the summary, so the gap stayed invisible -- and it stops
+    being invisible the moment a page offers the same button to somebody who
+    did not type anything.
+
+    So the *result* is recorded, not the request: a gate that was downgraded
+    and then passed anyway raises nothing, because nothing was shipped past.
+    Only a check that actually failed and was overridden becomes an open item,
+    carrying the gate's own narrative so a reviewer sees what it objected to
+    rather than only that something was silenced.
+    """
+    if not ctx.allow_fail:
+        return ()
+    return tuple(
+        ProvenanceNote(
+            Confidence.CONFLICT,
+            "20",
+            f"{result.gate_id} ({result.title}) failed and was downgraded to advisory for this "
+            f"run, so the package was written despite it. The gate reported: {result.narrative}",
+            subjects=(result.gate_id,),
+        )
+        for result in validation.results
+        if result.gate_id in ctx.allow_fail and result.status is GateStatus.FAIL
+    )
+
+
 #: The `output.emit` targets this build can actually write. Named here so the
 #: gap between what configuration asks for and what the code produces is a set
 #: difference rather than a sentence somebody has to remember to update -- the
@@ -275,6 +306,7 @@ def generate(matrix: Path, ctx: RunContext) -> RunResult:
 
     sheets = render(model, ctx)
     validation = validate(model, sheets, ctx)
+    model = replace(model, open_items=(*model.open_items, *_downgrades(validation, ctx)))
 
     artifacts = (
         report(model, sheets, validation, ctx)

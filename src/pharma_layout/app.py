@@ -53,9 +53,10 @@ from pharma_layout.config.loader import load_config
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.digest import digest_of
 from pharma_layout.errors import PharmaLayoutError
-from pharma_layout.ingest.workbook import options_in
+from pharma_layout.ingest.workbook import options_in, sheets_in
 from pharma_layout.model.entities import ProvenanceNote
 from pharma_layout.pipeline import RunContext, derive, extract, generate, normalize
+from pharma_layout.validate.gate import registry
 
 __all__ = ["serve"]
 
@@ -107,6 +108,10 @@ class Session:
     #: against the token rather than resent with the run, so the value the
     #: pipeline reads is one this server recorded and not one the page asserts.
     options: dict[str, str] = field(default_factory=dict)
+    #: The worksheet chosen for an upload whose workbook carries more than one
+    #: readable table. Held beside the option for the same reason: what the page
+    #: hands back is a name for something this server already resolved.
+    sheets: dict[str, str] = field(default_factory=dict)
     lock: threading.Lock = field(default_factory=threading.Lock)
 
 
@@ -154,8 +159,8 @@ class _Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         if self.path == "/prepare":
             self._prepare()
-        elif self.path == "/option":
-            self._option()
+        elif self.path == "/review":
+            self._choose()
         elif self.path == "/run":
             self._generate()
         else:
@@ -183,6 +188,7 @@ class _Handler(BaseHTTPRequestHandler):
         token = _safe_stem(name)
         self.session.uploads[token] = source
         self.session.options.pop(token, None)
+        self.session.sheets.pop(token, None)
 
         try:
             config = load_config(project_dir=source.parent)
@@ -205,20 +211,26 @@ class _Handler(BaseHTTPRequestHandler):
                     "filename": Path(name.replace("\\", "/")).name,
                     "needs_option": True,
                     "options": [{"value": o.value, "rows": o.rows} for o in stacked],
+                    "sheets": self._sheet_list(source, config, None),
                 },
             )
             return
 
-        self._review(token, source, None)
+        self._review(token, source)
 
-    def _option(self) -> None:
-        """Record the equipment option chosen for a prepared upload, and review it.
+    def _choose(self) -> None:
+        """Record the worksheet and equipment option for an upload, and review it.
 
-        The choice is held here against the token rather than sent back with
-        the run, for the same reason the workbook is: what the page hands over
-        is a name for something this server already has, never a value the run
-        takes on trust. Re-choosing simply replaces it, so going back and
-        picking a different option re-reviews rather than compounding.
+        Both are held here against the token rather than sent back with the
+        run, for the same reason the workbook is: what the page hands over is a
+        name for something this server already resolved, never a value the run
+        takes on trust. Re-choosing replaces, so going back and picking again
+        re-reviews rather than compounding.
+
+        Changing the worksheet clears the option. Options are rows *of a
+        sheet*, so one carried across from another table would name a value the
+        new one may not contain -- and the run would fail on a choice nobody
+        made for it.
         """
         payload = self._payload()
         if payload is None:
@@ -231,18 +243,66 @@ class _Handler(BaseHTTPRequestHandler):
                 {"error": "That upload is no longer available. Choose the workbook again."},
             )
             return
-        chosen = str(payload.get("option", ""))
-        if not chosen:
-            self._json(HTTPStatus.BAD_REQUEST, {"error": "No equipment option was chosen."})
-            return
-        self.session.options[token] = chosen
-        self._review(token, source, chosen)
 
-    def _review(self, token: str, source: Path, option: str | None) -> None:
-        """Extract, normalize and derive, and answer with what the input left open."""
+        # A field the page omitted and a field it sent empty are different
+        # answers: "leave this as it was" against "nothing is chosen". Folding
+        # the two together would let a re-review silently keep a stale option
+        # the person had just cleared.
+        sheet = _chosen(payload, "sheet")
+        if sheet and sheet != self.session.sheets.get(token):
+            self.session.sheets[token] = sheet
+            self.session.options.pop(token, None)
+
+        option = _chosen(payload, "option")
+        if option:
+            self.session.options[token] = option
+
         try:
             config = load_config(project_dir=source.parent)
-            ctx = RunContext.build(config, source.parent, option=option)
+            stacked = options_in(source, config, sheet=self.session.sheets.get(token))
+        except PharmaLayoutError as exc:
+            self._json(HTTPStatus.OK, {"ok": False, "error": exc.render()})
+            return
+
+        offered = {o.value for o in stacked}
+        if len(stacked) > 1 and self.session.options.get(token) not in offered:
+            self.session.options.pop(token, None)
+            self._json(
+                HTTPStatus.OK,
+                {
+                    "ok": True,
+                    "token": token,
+                    "filename": source.name,
+                    "needs_option": True,
+                    "options": [{"value": o.value, "rows": o.rows} for o in stacked],
+                    "sheets": self._sheet_list(source, config, self.session.sheets.get(token)),
+                },
+            )
+            return
+
+        self._review(token, source)
+
+    def _sheet_list(
+        self, source: Path, config: ResolvedConfig, forced: str | None
+    ) -> list[dict[str, Any]]:
+        """Every worksheet that reads as a matrix, and which one is being read."""
+        found = sheets_in(source, config)
+        return [
+            {
+                "name": c.name,
+                "fields": c.total_hits,
+                "chosen": c.name == forced if forced else c.chosen,
+            }
+            for c in found
+        ]
+
+    def _review(self, token: str, source: Path) -> None:
+        """Extract, normalize and derive, and answer with what the input left open."""
+        sheet = self.session.sheets.get(token)
+        option = self.session.options.get(token)
+        try:
+            config = load_config(project_dir=source.parent)
+            ctx = RunContext.build(config, source.parent, sheet=sheet, option=option)
             records = normalize(extract(source, ctx), ctx)
             model = derive(records, ctx, input_digest=digest_of({"n": len(records)}, length=16))
         except PharmaLayoutError as exc:
@@ -256,6 +316,8 @@ class _Handler(BaseHTTPRequestHandler):
                 "token": token,
                 "filename": source.name,
                 "option": option,
+                "sheet": sheet,
+                "sheets": self._sheet_list(source, config, sheet),
                 "summary": {
                     "products": len(model.drugs),
                     "rows": len(model.records),
@@ -288,8 +350,22 @@ class _Handler(BaseHTTPRequestHandler):
         if not isinstance(settings, dict):
             self._json(HTTPStatus.BAD_REQUEST, {"error": "The settings were not a mapping."})
             return
+
+        # Gate downgrades arrive per run rather than being remembered against
+        # the upload. Shipping past a failed check is a decision about one
+        # drawing, and a sticky one would silence the same gate on the next run
+        # without anybody choosing to.
+        allow = payload.get("allow_fail") or []
+        if not isinstance(allow, list) or not all(isinstance(gate, str) for gate in allow):
+            self._json(HTTPStatus.BAD_REQUEST, {"error": "The gate list was not a list of ids."})
+            return
+        unknown = sorted(set(allow) - set(registry.ids()))
+        if unknown:
+            self._json(HTTPStatus.BAD_REQUEST, {"error": f"No such gate: {', '.join(unknown)}."})
+            return
+
         with self.session.lock:
-            self._json(HTTPStatus.OK, self._run(source, settings, self.session.options.get(token)))
+            self._json(HTTPStatus.OK, self._run(source, settings, token, tuple(allow)))
 
     # ----------------------------------------------------------------- running
 
@@ -331,7 +407,13 @@ class _Handler(BaseHTTPRequestHandler):
             return None
         return name, self.rfile.read(length)
 
-    def _run(self, source: Path, settings: Mapping[str, Any], option: str | None) -> dict[str, Any]:
+    def _run(
+        self,
+        source: Path,
+        settings: Mapping[str, Any],
+        token: str,
+        allow_fail: tuple[str, ...] = (),
+    ) -> dict[str, Any]:
         """One generation, reported exactly as the terminal reports it.
 
         The reviewer's answers arrive as ``--set``-shaped overrides and go
@@ -354,7 +436,16 @@ class _Handler(BaseHTTPRequestHandler):
                 sharing_policy=packs.get("sharing_policy"),
                 conformance=packs.get("conformance"),
             )
-            result = generate(source, RunContext.build(config, out, option=option))
+            result = generate(
+                source,
+                RunContext.build(
+                    config,
+                    out,
+                    sheet=self.session.sheets.get(token),
+                    option=self.session.options.get(token),
+                    allow_fail=allow_fail,
+                ),
+            )
         except PharmaLayoutError as exc:
             # The error classes already carry a remediation written for a
             # person. Rendering it whole is more use than a status code.
@@ -366,6 +457,21 @@ class _Handler(BaseHTTPRequestHandler):
         blocking = [r.gate_id for r in result.validation.blocking]
         return {
             "ok": not blocking,
+            # What produced this drawing, so a sheet in a review folder can be
+            # traced back to the settings behind it. The digest covers every
+            # resolved key; the override list is the short answer to "what was
+            # changed?", which the digest alone cannot give.
+            "digest": config.digest(),
+            "overrides": [
+                {"key": path, "source": source_name, "value": _display(config, path)}
+                for path, source_name in sorted(config.provenance.items())
+                if source_name != "builtin" and not path.endswith(".$comment")
+            ],
+            "downgraded": sorted(allow_fail),
+            "failures": [
+                {"id": r.gate_id, "title": r.title, "narrative": r.narrative}
+                for r in result.validation.blocking
+            ],
             "log": run_summary(result, config),
             "drawing": drawing,
             "files": sorted(self.session.artifacts),
@@ -433,6 +539,39 @@ def _scalar(value: Any) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"
     return str(value)
+
+
+def _chosen(payload: Mapping[str, Any], field_name: str) -> str:
+    """One choice from a review request: the text sent, or empty for none.
+
+    A non-string is not a choice. The page sends strings; anything else on the
+    wire did not come from it, and coercing it with ``str()`` would turn a
+    stray ``null`` into the four-character sheet name ``None``.
+    """
+    value = payload.get(field_name)
+    return value if isinstance(value, str) else ""
+
+
+def _display(config: ResolvedConfig, path: str) -> str:
+    """One overridden value, as short text for the run report.
+
+    Rendered rather than returned raw: the page prints it beside the key, and a
+    nested mapping printed whole would bury the one value that changed.
+
+    Not every provenance path is a value. A pack may record a *merge directive*
+    -- ``sharing.criteria.$append`` is how the sterile-core policy adds its
+    sixth criterion -- and asking the config for that key is asking for
+    something that was never a leaf. It is still worth reporting, because it is
+    a real change to what the run applied, so it is named as the operation it
+    is rather than crashing the report that lists it.
+    """
+    leaf = path.rsplit(".", maxsplit=1)[-1]
+    if leaf.startswith("$"):
+        return f"{leaf[1:]}ed by the pack"
+    raw = config.raw(path)
+    if isinstance(raw, list | dict):
+        return f"{len(raw)} entr{'y' if len(raw) == 1 else 'ies'}"
+    return str(raw)
 
 
 def _assumption(note: ProvenanceNote) -> dict[str, Any]:

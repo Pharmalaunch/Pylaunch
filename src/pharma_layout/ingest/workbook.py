@@ -42,7 +42,26 @@ from pharma_layout.ingest.headers import (
 )
 from pharma_layout.text import norm
 
-__all__ = ["OptionCount", "RawRow", "RawTable", "SheetCandidate", "options_in", "read_matrix"]
+__all__ = [
+    "OptionCount",
+    "RawRow",
+    "RawTable",
+    "SheetCandidate",
+    "SheetChoice",
+    "options_in",
+    "read_matrix",
+    "sheets_in",
+]
+
+
+@dataclass(frozen=True, slots=True)
+class SheetChoice:
+    """One worksheet that could be read as an Equipment Matrix, and its score."""
+
+    name: str
+    required_hits: int
+    total_hits: int
+    chosen: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -155,15 +174,40 @@ def options_in(
     return tuple(OptionCount(value=value, rows=counts[value]) for value in sorted(counts))
 
 
-def _scan(
-    path: Path, config: ResolvedConfig, *, sheet: str | None
-) -> tuple[SheetCandidate, tuple[RawRow, ...], int, int]:
-    """Pick the worksheet and pull its rows -- everything before the option.
+def sheets_in(path: Path, config: ResolvedConfig) -> tuple[SheetChoice, ...]:
+    """Every worksheet that scores as an Equipment Matrix, best first.
 
-    Shared by :func:`read_matrix` and :func:`options_in` so the two cannot
-    disagree about which sheet a workbook's options belong to. A second copy of
-    the sheet-scoring rule would be a second answer to that question, and the
-    page would offer options from a sheet the run then does not read.
+    The pick is a *score*, not a certainty. One supplied workbook opens on a
+    five-column ``Basis`` tab and another on ``Comparison``, which is why the
+    sheet is chosen by header content rather than by index -- but a workbook
+    carrying two plausible tables has a real answer the header scan cannot
+    reach, and what resolves it there is a tie-break on sheet order.
+
+    So the candidates are reportable. :func:`read_matrix` still picks the best
+    and the CLI still overrides with ``--sheet``; this is what lets a caller
+    show which one was taken and what else was on offer, rather than a reader
+    discovering from the room count that the wrong table was read.
+    """
+    _, candidates, chosen = _candidates(path, config, sheet=None)
+    return tuple(
+        SheetChoice(
+            name=c.sheet,
+            required_hits=c.required_hits,
+            total_hits=c.total_hits,
+            chosen=c.sheet == chosen.sheet,
+        )
+        for c in sorted(candidates, key=lambda c: (-c.required_hits, -c.total_hits, c.sheet))
+    )
+
+
+def _candidates(
+    path: Path, config: ResolvedConfig, *, sheet: str | None
+) -> tuple[dict[str, pd.DataFrame], tuple[SheetCandidate, ...], SheetCandidate]:
+    """Every worksheet that scores, and the one the tie-break takes.
+
+    Split out from :func:`_scan` so the choice can be reported without being
+    acted on. One implementation of the scoring rule, so a caller offering the
+    alternatives cannot name a sheet the run would not read.
     """
     if not path.is_file():
         raise IngestError(
@@ -193,7 +237,21 @@ def _scan(
     # Highest required-field count wins; ties break on total matches, then on
     # sheet order, so the choice is reproducible rather than dict-order luck.
     chosen = max(candidates, key=lambda c: (*c.score, -list(frames).index(c.sheet)))
+    return frames, candidates, chosen
 
+
+def _scan(
+    path: Path, config: ResolvedConfig, *, sheet: str | None
+) -> tuple[SheetCandidate, tuple[RawRow, ...], int, int]:
+    """Pick the worksheet and pull its rows -- everything before the option.
+
+    Shared by :func:`read_matrix` and :func:`options_in` so the two cannot
+    disagree about which sheet a workbook's options belong to. A second copy of
+    the sheet-scoring rule would be a second answer to that question, and the
+    page would offer options from a sheet the run then reads.
+    """
+    frames, _, chosen = _candidates(path, config, sheet=sheet)
+    specs = build_field_specs(config)
     if missing_required(chosen.field_map, specs):
         raise describe_gap(chosen.field_map, specs, sheet=chosen.sheet, path=str(path))
 

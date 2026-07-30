@@ -19,11 +19,13 @@ from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 from pharma_layout.app import PAGE, Session, _Handler, _safe_stem
 from pharma_layout.config.loader import load_config
 from pharma_layout.launch import output_dir
+from pharma_layout.model.enums import Confidence
 from pharma_layout.pipeline import RunContext, generate
 from tests.conftest import DEFAULT_ROWS, write_matrix
 
@@ -69,7 +71,15 @@ def upload(port: int, body: bytes, filename: str, route: str = "/prepare") -> tu
 
 
 def run(port: int, token: str, settings: dict | None = None) -> tuple[int, dict]:
-    payload = json.dumps({"token": token, "settings": settings or {}}).encode()
+    return run_with(port, token, settings)
+
+
+def run_with(
+    port: int, token: str, settings: dict | None = None, allow_fail: list[str] | None = None
+) -> tuple[int, dict]:
+    payload = json.dumps(
+        {"token": token, "settings": settings or {}, "allow_fail": allow_fail or []}
+    ).encode()
     conn = HTTPConnection("127.0.0.1", port, timeout=180)
     try:
         conn.request(
@@ -406,13 +416,13 @@ def stacked(tmp_path: Path) -> Path:
     return write_matrix(tmp_path / "stacked.xlsx", rows)
 
 
-def choose(port: int, token: str, option: str) -> tuple[int, dict]:
-    payload = json.dumps({"token": token, "option": option}).encode()
+def choose(port: int, token: str, option: str = "", sheet: str = "") -> tuple[int, dict]:
+    payload = json.dumps({"token": token, "option": option, "sheet": sheet}).encode()
     conn = HTTPConnection("127.0.0.1", port, timeout=120)
     try:
         conn.request(
             "POST",
-            "/option",
+            "/review",
             body=payload,
             headers={"Content-Type": "application/json", "Content-Length": str(len(payload))},
         )
@@ -503,10 +513,13 @@ class TestEquipmentOption:
         assert status == 200 and not result["ok"], "an unanswered choice must not run"
         assert "E-ING-004" in result["error"]
 
-    def test_choosing_without_an_option_is_refused(self, server: int, stacked: Path) -> None:
+    def test_choosing_nothing_asks_again_rather_than_guessing(
+        self, server: int, stacked: Path
+    ) -> None:
+        """An empty choice is not an answer, and must not be read as one."""
         _, prepared = upload(server, stacked.read_bytes(), stacked.name)
         status, answer = choose(server, prepared["token"], "")
-        assert status == 400 and "option" in answer["error"].lower()
+        assert status == 200 and answer["needs_option"] is True
 
     def test_choosing_against_an_unknown_upload_is_refused(self, server: int) -> None:
         status, answer = choose(server, "no-such-token", "1 - Premium")
@@ -519,3 +532,148 @@ class TestEquipmentOption:
         _, prepared = upload(server, matrix.read_bytes(), matrix.name)
         assert not prepared.get("needs_option")
         assert prepared["groups"]
+
+
+class TestWorksheetChoice:
+    """`--sheet` reaches the page, because the auto-pick is a score not a fact."""
+
+    def test_the_review_names_the_worksheet_it_read(self, server: int, matrix: Path) -> None:
+        _, prepared = upload(server, matrix.read_bytes(), matrix.name)
+        names = [s["name"] for s in prepared["sheets"]]
+        assert names == ["Equipment Matrix"]
+        assert [s for s in prepared["sheets"] if s["chosen"]]
+
+    def test_a_second_readable_sheet_is_offered(self, server: int, tmp_path: Path) -> None:
+        """A workbook with two plausible tables has an answer scoring cannot reach."""
+        path = tmp_path / "two_tables.xlsx"
+        frame = pd.DataFrame(list(DEFAULT_ROWS))
+        with pd.ExcelWriter(path) as writer:
+            frame.to_excel(writer, sheet_name="Equipment Matrix", index=False)
+            frame.to_excel(writer, sheet_name="Option B", index=False)
+        _, prepared = upload(server, path.read_bytes(), path.name)
+        offered = {s["name"] for s in prepared["sheets"]}
+        assert offered == {"Equipment Matrix", "Option B"}
+        assert sum(1 for s in prepared["sheets"] if s["chosen"]) == 1
+
+    def test_forcing_a_sheet_reaches_the_drawing(self, server: int, tmp_path: Path) -> None:
+        """The claim worth checking: the page's pick is the pipeline's pick."""
+        path = tmp_path / "two_tables.xlsx"
+        with pd.ExcelWriter(path) as writer:
+            pd.DataFrame(list(DEFAULT_ROWS)).to_excel(
+                writer, sheet_name="Equipment Matrix", index=False
+            )
+            # A second complete table, one row longer, so which one was read
+            # is visible in the review rather than inferred.
+            pd.DataFrame(
+                [*DEFAULT_ROWS, {**DEFAULT_ROWS[1], "Process Sequence Number": "130"}]
+            ).to_excel(writer, sheet_name="Option B", index=False)
+        _, prepared = upload(server, path.read_bytes(), path.name)
+        _, forced = choose(server, prepared["token"], sheet="Option B")
+        assert forced["sheet"] == "Option B"
+        assert forced["summary"]["rows"] == len(DEFAULT_ROWS) + 1, "the longer table was read"
+
+        status, result = run(server, prepared["token"])
+        assert status == 200 and result["ok"], result
+        _, drawn, _ = get(server, "/artifact?name=" + result["drawing"])
+        ctx = RunContext.build(load_config(), tmp_path / "cli", sheet="Option B")
+        wanted = next(p for p in generate(path, ctx).artifacts if p.suffix == ".svg")
+        assert drawn == wanted.read_bytes()
+
+
+class TestGateOverride:
+    """`--allow-fail` reaches the page, and the override is recorded."""
+
+    def _failing(self, server: int, matrix: Path) -> tuple[str, dict]:
+        _, prepared = upload(server, matrix.read_bytes(), matrix.name)
+        _, result = run(server, prepared["token"], {"gates.G11_TRACEABILITY": '{"severity":"x"}'})
+        return prepared["token"], result
+
+    def test_a_clean_run_offers_nothing_to_override(self, server: int, matrix: Path) -> None:
+        _, prepared = upload(server, matrix.read_bytes(), matrix.name)
+        _, result = run(server, prepared["token"])
+        assert result["ok"] and result["failures"] == [] and result["downgraded"] == []
+
+    def test_the_failure_list_and_the_blocking_list_agree(self, server: int, matrix: Path) -> None:
+        """The page cannot offer a way past a gate without naming the gate.
+
+        `blocking` has always carried the ids; `failures` adds the title and
+        the narrative, because a button saying "ship past G26" without saying
+        what G26 objected to is asking for a decision nobody can make. The two
+        are one list rendered twice, so they have to agree on every run.
+        """
+        _, prepared = upload(server, matrix.read_bytes(), matrix.name)
+        _, result = run(server, prepared["token"])
+        assert [f["id"] for f in result["failures"]] == result["blocking"]
+        for failure in result["failures"]:
+            assert failure["id"] and failure["title"] and failure["narrative"]
+
+    def test_an_unknown_gate_id_is_refused(self, server: int, matrix: Path) -> None:
+        """A typo must not silently downgrade nothing and read as success."""
+        _, prepared = upload(server, matrix.read_bytes(), matrix.name)
+        status, answer = run_with(server, prepared["token"], allow_fail=["G99_NOT_A_GATE"])
+        assert status == 400 and "G99_NOT_A_GATE" in answer["error"]
+
+    def test_the_override_is_recorded_not_just_applied(self, tmp_path: Path, matrix: Path) -> None:
+        """The CLI has always claimed this; nothing recorded it until now.
+
+        A flag reachable only from a terminal hid the gap -- the operator
+        typing it is the operator reading the summary. A page offering the same
+        button to somebody who typed nothing does not.
+        """
+        config = load_config(set_overrides=["sheets.split_threshold_rooms=1"])
+        ctx = RunContext.build(config, tmp_path / "over", allow_fail=["G26_SHEET_SET_DELIVERY"])
+        result = generate(matrix, ctx)
+        assert result.validation.passed, "the downgrade should unblock the run"
+        recorded = [n for n in result.model.open_items if "downgraded to advisory" in n.text]
+        assert recorded, "a gate shipped past must leave a trace"
+        assert "G26_SHEET_SET_DELIVERY" in recorded[0].text
+        assert recorded[0].tag is Confidence.CONFLICT
+
+    def test_a_gate_that_passes_is_not_recorded_as_overridden(
+        self, tmp_path: Path, matrix: Path
+    ) -> None:
+        """The result is recorded, not the request: nothing was shipped past."""
+        ctx = RunContext.build(load_config(), tmp_path / "clean", allow_fail=["G11_TRACEABILITY"])
+        result = generate(matrix, ctx)
+        assert not [n for n in result.model.open_items if "downgraded to advisory" in n.text]
+
+
+class TestRunIdentity:
+    """`config show --digest` and `--provenance`, for the drawing just made."""
+
+    def test_the_run_reports_the_configuration_that_produced_it(
+        self, server: int, matrix: Path
+    ) -> None:
+        _, prepared = upload(server, matrix.read_bytes(), matrix.name)
+        _, result = run(server, prepared["token"])
+        assert result["digest"] == load_config().digest()
+        assert result["overrides"] == [], "a default run overrides nothing"
+
+    def test_a_changed_setting_is_named_with_its_source(self, server: int, matrix: Path) -> None:
+        _, prepared = upload(server, matrix.read_bytes(), matrix.name)
+        _, plain = run(server, prepared["token"])
+        _, changed = run(server, prepared["token"], {"legend.enabled": False})
+        assert changed["digest"] != plain["digest"], "the digest has to move with the config"
+        keys = {o["key"]: o for o in changed["overrides"]}
+        assert "legend.enabled" in keys
+        assert keys["legend.enabled"]["value"] == "False"
+        assert keys["legend.enabled"]["source"]
+
+    def test_a_pack_that_appends_is_reported_rather_than_crashing_the_report(
+        self, server: int, two_products: Path
+    ) -> None:
+        """Not every provenance path is a leaf.
+
+        `sharing.criteria.$append` is how the sterile-core policy adds its sixth
+        criterion, and asking the config for that key asks for something that
+        was never a value. It is still a real change to what the run applied.
+        """
+        _, prepared = upload(server, two_products.read_bytes(), two_products.name)
+        status, result = run(
+            server, prepared["token"], {"sharing.policy_id": "sterile-core-dedicated"}
+        )
+        assert status == 200 and result.get("digest"), result
+        appended = [o for o in result["overrides"] if o["key"].endswith(".$append")]
+        assert appended, f"expected the append directive in {result['overrides']}"
+        assert "append" in appended[0]["value"]
+        assert not [o for o in result["overrides"] if o["key"].endswith(".$comment")]
