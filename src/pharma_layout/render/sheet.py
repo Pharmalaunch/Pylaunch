@@ -15,14 +15,17 @@ other.
 
 from __future__ import annotations
 
+import base64
 from dataclasses import dataclass
 from decimal import Decimal
+from importlib import resources
 from pathlib import Path
+from typing import Final
 
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.layout.cells import CellSizer
 from pharma_layout.layout.plan import item_dimensions
-from pharma_layout.metrics import HELVETICA, FontMetrics
+from pharma_layout.metrics import FontMetrics, metrics_for
 from pharma_layout.model.dim import DimFormatter
 from pharma_layout.model.entities import (
     Building,
@@ -121,10 +124,11 @@ def render_sheets(
     scale: Scale,
     out_dir: Path,
     *,
-    metrics: FontMetrics = HELVETICA,
+    metrics: FontMetrics | None = None,
     style: SheetStyle | None = None,
 ) -> tuple[RenderedSheet, ...]:
     """Draw one sheet per building from the packed model."""
+    metrics = metrics or metrics_for(config)
     style = style or SheetStyle.from_config(config)
     out_dir.mkdir(parents=True, exist_ok=True)
     building = model.buildings[0]
@@ -174,6 +178,7 @@ def render_sheets(
     )
     legend = LegendPainter.from_config(config, metrics) if config.flag("legend.enabled") else None
 
+    _embed_font(canvas, config)
     _banner(canvas, model, config=config, style=style, metrics=metrics, band=_band(width, banner_h))
     _north_arrow(canvas, style=style, width=width, banner=banner_h)
     _scale_bar(canvas, style=style, metrics=metrics, height=height, scale=scale)
@@ -276,6 +281,43 @@ def render_sheets(
             byte_count=written,
             ledger=canvas.ledger,
         ),
+    )
+
+
+#: The weights the sheet is set in, and the CSS weight each answers to.
+_FACES: Final = (("JetBrainsMono-Regular.woff2", 400), ("JetBrainsMono-Bold.woff2", 700))
+
+
+def _embed_font(canvas: Canvas, config: ResolvedConfig) -> None:
+    """Carry the typeface inside the drawing, so it travels with it.
+
+    Not decoration. Every wrap, card width and column boundary on this sheet
+    was computed against JetBrains Mono's exact advance -- 600 units of a
+    1000-unit em for every glyph -- so a viewer that substitutes a different
+    monospace does not merely change how the sheet looks, it changes how wide
+    every string is and walks the text out of the boxes measured for it. The
+    file is a deliverable: it gets emailed, embedded in File 1 and opened on
+    machines nobody here controls.
+
+    Base64 inside `<defs>` rather than a linked file, because a linked file is
+    a second thing to send and a relative path that breaks the moment the SVG
+    is moved. It costs about a quarter of a megabyte, against a size ceiling
+    three orders of magnitude above that.
+    """
+    if not config.flag("output.embed_font"):
+        return
+    faces = "".join(_face(name, weight) for name, weight in _FACES)
+    canvas.define(f'<style type="text/css">{faces}</style>')
+
+
+def _face(name: str, weight: int) -> str:
+    """One `@font-face` rule with the file itself as its source."""
+    data = (resources.files("pharma_layout.web") / name).read_bytes()
+    encoded = base64.b64encode(data).decode("ascii")
+    return (
+        "@font-face{font-family:'JetBrains Mono';font-style:normal;"
+        f"font-weight:{weight};"
+        f"src:url(data:font/woff2;base64,{encoded}) format('woff2');}}"
     )
 
 

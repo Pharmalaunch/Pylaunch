@@ -21,13 +21,16 @@ because a shortened label is a cosmetic loss and an overflowing one is a defect.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Final
 
+from pharma_layout.config.resolved import ResolvedConfig
+from pharma_layout.errors import ConfigError
 from pharma_layout.model.units import CONTEXT
 
-__all__ = ["HELVETICA", "FontMetrics"]
+__all__ = ["HELVETICA", "JETBRAINS_MONO", "FontMetrics", "metrics_for"]
 
 _EM: Final = Decimal(1000)
 
@@ -144,6 +147,10 @@ _WIDTHS: Final[dict[str, int]] = {
 }
 
 _FALLBACK: Final = 556  # the modal advance; used for an unmapped codepoint
+#: Advance of every JetBrains Mono glyph, in units of a 1000-unit em. Measured
+#: off the shipped WOFF2 files at both weights; the face is monospaced, so this
+#: single number is the whole table.
+_MONO_ADVANCE: Final = 600
 
 
 @dataclass(frozen=True, slots=True)
@@ -263,5 +270,53 @@ class FontMetrics:
     def fits(self, text: str, size: Decimal, limit: Decimal, *, bold: bool = False) -> bool:
         return self.advance(text, size, bold=bold) <= limit
 
+    @classmethod
+    def jetbrains_mono(cls) -> FontMetrics:
+        """JetBrains Mono, whose metrics need no table at all.
+
+        Every glyph in it advances exactly 600 units of a 1000-unit em, at both
+        weights -- measured off the shipped files rather than taken on trust.
+        So this is not an approximation of the face the way the Helvetica table
+        is an approximation of Helvetica: a wrap computed here is the wrap the
+        drawing gets, to the unit, for every string.
+
+        ``bold_factor`` is 1 for the same reason. Bold Helvetica runs about six
+        per cent wider than regular and the table corrects for it; bold
+        JetBrains Mono is the same width, and applying a correction would make
+        every bold run measure six per cent too wide.
+        """
+        return cls(name="jetbrains-mono", widths=(), fallback=_MONO_ADVANCE, bold_factor=Decimal(1))
+
 
 HELVETICA: Final = FontMetrics.helvetica()
+JETBRAINS_MONO: Final = FontMetrics.jetbrains_mono()
+
+#: The tables by the name configuration selects them with.
+_TABLES: Final[Mapping[str, FontMetrics]] = {
+    "helvetica": HELVETICA,
+    "jetbrains-mono": JETBRAINS_MONO,
+}
+
+
+def metrics_for(config: ResolvedConfig) -> FontMetrics:
+    """The metrics table matching the typeface the sheet is actually set in.
+
+    Read from configuration rather than defaulted, and read by layout and by
+    the renderer through this one function, because the two measuring against
+    different tables is not a cosmetic difference -- it is every wrap, every
+    card width and every column boundary computed for a face the drawing does
+    not use. The containment gates would catch it, which is the point: they
+    would catch it as hundreds of overruns rather than as one wrong constant.
+    """
+    name = config.text("palette.metrics")
+    try:
+        return _TABLES[name]
+    except KeyError:
+        raise ConfigError(
+            "E-CFG-014",
+            f"`palette.metrics` names {name!r}, which has no advance-width table.",
+            remediation=f"Use one of: {', '.join(sorted(_TABLES))}. The value has to match the "
+            "family `palette.sans` and `palette.serif` actually name, or the sheet is laid out "
+            "for one typeface and drawn in another.",
+            context={"metrics": name},
+        ) from None

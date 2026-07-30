@@ -33,7 +33,7 @@ from typing import Final
 
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.layout.cells import line_box
-from pharma_layout.metrics import HELVETICA, FontMetrics
+from pharma_layout.metrics import FontMetrics, metrics_for
 from pharma_layout.model.units import Units
 
 __all__ = ["RunHeader", "RunSizer"]
@@ -79,7 +79,8 @@ class RunSizer:
     metrics: FontMetrics
 
     @classmethod
-    def from_config(cls, config: ResolvedConfig, metrics: FontMetrics = HELVETICA) -> RunSizer:
+    def from_config(cls, config: ResolvedConfig, metrics: FontMetrics | None = None) -> RunSizer:
+        metrics = metrics or metrics_for(config)
         return cls(
             min_height=Units(config.decimal("zone_runs.header_height_units")),
             spine=Units(config.decimal("zone_runs.spine_height_units")),

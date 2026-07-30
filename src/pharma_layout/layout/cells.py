@@ -49,7 +49,7 @@ from decimal import Decimal
 from typing import Final
 
 from pharma_layout.config.resolved import ResolvedConfig
-from pharma_layout.metrics import HELVETICA, FontMetrics
+from pharma_layout.metrics import FontMetrics, metrics_for
 from pharma_layout.model.entities import Room
 from pharma_layout.model.units import Scale, Units
 from pharma_layout.text import shorten
@@ -206,8 +206,9 @@ class CellSizer:
 
     @classmethod
     def from_config(
-        cls, config: ResolvedConfig, scale: Scale, metrics: FontMetrics = HELVETICA
+        cls, config: ResolvedConfig, scale: Scale, metrics: FontMetrics | None = None
     ) -> CellSizer:
+        metrics = metrics or metrics_for(config)
         floor = config.seq("card.min_size_units")
         uniform = config.text("card.height_mode") == "uniform"
         return cls(

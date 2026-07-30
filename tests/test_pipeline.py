@@ -21,7 +21,7 @@ import pytest
 
 from pharma_layout.config.loader import load_config
 from pharma_layout.errors import DeriveError
-from pharma_layout.metrics import HELVETICA
+from pharma_layout.metrics import HELVETICA, JETBRAINS_MONO, metrics_for
 from pharma_layout.model.dim import Dim
 from pharma_layout.model.entities import Building, Placement, RoleTags, RoomKind
 from pharma_layout.model.enums import Edge, GateStatus, Severity
@@ -94,6 +94,47 @@ class TestCardPresentation:
 
     def _svg(self, run: RunResult) -> str:
         return next(p for p in run.artifacts if p.suffix == ".svg").read_text(encoding="utf-8")
+
+    def test_the_metrics_table_matches_the_typeface_drawn(self, ctx: RunContext) -> None:
+        """Measuring against one face and drawing in another breaks everything.
+
+        Not a little: every wrap, every card width and every schedule column
+        would be out by the difference between the two, and the containment
+        gates would report it as hundreds of overruns rather than as one wrong
+        value. So the two are checked against each other directly.
+        """
+        metrics = metrics_for(ctx.config)
+        for key in ("palette.sans", "palette.serif"):
+            first = ctx.config.text(key).split(",")[0].strip().strip("'\"")
+            assert first.lower().replace(" ", "-").startswith(metrics.name), (key, first)
+
+    def test_the_monospace_table_is_exact_rather_than_approximate(self) -> None:
+        """JetBrains Mono advances 600/1000 em for every glyph, at both weights.
+
+        Measured off the shipped files. A per-glyph table would be a guess
+        about a face that needs none, and a bold correction -- which the
+        Helvetica table needs and this one must not have -- would make every
+        bold run measure six per cent too wide.
+        """
+        size = Decimal(100)
+        for char in "AWil 0.-/(x":
+            assert JETBRAINS_MONO.advance(char, size) == Decimal(60), char
+            assert JETBRAINS_MONO.advance(char, size, bold=True) == Decimal(60), char
+        assert JETBRAINS_MONO.advance("ABCDEFGHIJ", size) == Decimal(600)
+
+    def test_the_typeface_travels_inside_the_drawing(self, run) -> None:
+        """File 2 is a standalone deliverable; the face has to go with it.
+
+        A viewer substituting another monospace changes how wide every string
+        is, so this is a correctness property of the artifact rather than a
+        cosmetic one.
+        """
+        svg = self._svg(run)
+        assert svg.count("@font-face") == 2, "one rule per shipped weight"
+        assert "url(data:font/woff2;base64," in svg
+        # The root element's xmlns is legitimately an http URI; what must not
+        # appear is a font fetched over one.
+        assert "url(http" not in svg and "url('http" not in svg
 
     def test_nothing_on_the_sheet_is_set_in_italics(self, run) -> None:
         assert 'font-style="italic"' not in self._svg(run)

@@ -768,8 +768,9 @@
     "material_flow": "#1F63A8",
     "personnel_flow": "#2A8B4E",
     "shutter_fill": "#D8D2C2",
-    "sans": "'Helvetica Neue', Helvetica, Arial, sans-serif",
-    "serif": "Georgia, 'Times New Roman', serif"
+    "sans": "JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+    "serif": "JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+    "metrics": "jetbrains-mono"
   },
   "corridors": {
     "role_model": "mixed",
@@ -1873,7 +1874,8 @@
     ],
     "svg_pretty": false,
     "docx_normalize_zip_timestamps": true,
-    "file1_format": "docx"
+    "file1_format": "docx",
+    "embed_font": true
   },
   "sheets": {
     "split_threshold_rooms": 60,

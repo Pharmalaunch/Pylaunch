@@ -1251,7 +1251,8 @@
         "personnel_flow",
         "shutter_fill",
         "sans",
-        "serif"
+        "serif",
+        "metrics"
       ],
       "additionalProperties": false,
       "properties": {
@@ -1358,6 +1359,13 @@
         "serif": {
           "$ref": "#/$defs/fontStack",
           "description": "Serif stack. Used for the room name and the sheet title, which is what separates the drawing's two voices -- what a thing is, and what is recorded about it."
+        },
+        "metrics": {
+          "enum": [
+            "helvetica",
+            "jetbrains-mono"
+          ],
+          "description": "Which advance-width table the layout measures with. It has to match the family `sans` and `serif` actually name: measuring against one typeface and drawing in another puts every wrap, every card width and every column boundary out by the difference between the two, which the containment gates then report as hundreds of overruns rather than as one wrong value. jetbrains-mono needs no table -- every glyph in the face advances exactly 600 units of a 1000-unit em at both weights, so the measurement is exact rather than the approximation the Helvetica table is."
         }
       }
     },
@@ -2001,7 +2009,8 @@
         "emit",
         "svg_pretty",
         "docx_normalize_zip_timestamps",
-        "file1_format"
+        "file1_format",
+        "embed_font"
       ],
       "additionalProperties": false,
       "properties": {
@@ -2042,6 +2051,10 @@
             "doc"
           ],
           "description": "Governing-document format. The spec requires legacy Word 97-2003 binary, which no Python library writes; `docx` records that deviation as an explicit choice rather than an undocumented fact. `doc` requires an external office suite on the host."
+        },
+        "embed_font": {
+          "type": "boolean",
+          "description": "Carry the typeface inside File 2 as a base64 @font-face. Every wrap and column boundary on the sheet is computed against JetBrains Mono's exact 600/1000 em advance, so a viewer substituting another monospace changes how wide every string is and walks text out of the boxes measured for it. Off produces a smaller file that renders correctly only where the face is installed."
         }
       },
       "description": "What is written and how. File names and the emit list; nothing here affects derived values."

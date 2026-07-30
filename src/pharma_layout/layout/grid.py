@@ -42,7 +42,7 @@ from pharma_layout.errors import LayoutError
 from pharma_layout.layout.cells import ZONE_ON_RUN_HEADER, Cell
 from pharma_layout.layout.rows import GapRule, PlannedRow
 from pharma_layout.layout.zones import RunSizer
-from pharma_layout.metrics import HELVETICA, FontMetrics
+from pharma_layout.metrics import FontMetrics, metrics_for
 from pharma_layout.model.entities import Corridor, Door, Placement, RoomRow, ZoneRun
 from pharma_layout.model.enums import Edge
 from pharma_layout.model.geometry import Point, Rect
@@ -112,8 +112,9 @@ class GridBuilder:
 
     @classmethod
     def from_config(
-        cls, config: ResolvedConfig, scale: Scale, metrics: FontMetrics = HELVETICA
+        cls, config: ResolvedConfig, scale: Scale, metrics: FontMetrics | None = None
     ) -> GridBuilder:
+        metrics = metrics or metrics_for(config)
         return cls(
             gap=GapRule.from_config(config),
             row_gap=Units(config.decimal("layout.row_gap_units")),
