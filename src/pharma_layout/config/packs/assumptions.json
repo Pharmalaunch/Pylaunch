@@ -6,27 +6,27 @@
       "key": "layout.units_per_metre",
       "tag": "ASSUMED",
       "spec_ref": "24",
-      "rationale": "The spec names a fixed units-per-metre room-card scale constant but supplies no value. Card geometry is derived from real room dimensions through this constant, so it determines whether the narrowest room can hold its topline and every equipment line at legible size.",
+      "rationale": "The spec names a fixed units-per-metre room-card scale constant but supplies no value. Measured against the supplied 30-room matrix: the binding constraint is the narrowest card holding its topline after the degradation ladder has already abbreviated the zone label, which needs 156 units against a 4.3 m card. Minimum viable is 38; 42 is adopted for one step of headroom, consistent with the spec's instruction that the constant be increased once globally rather than tuned per project. An initial guess of 14 was wrong by a factor of three.",
       "evidence": "spike/scale-calibration.md",
-      "review_status": "pending_reviewer"
+      "review_status": "measured_pending_reviewer"
     },
     {
       "id": "A-002",
       "key": "layout.usable_row_width_units",
       "tag": "ASSUMED",
       "spec_ref": "7a, 7d, 24",
-      "rationale": "Named as a lookup entry with no value. Bounds a Room Row before it wraps; paired with the ten-room cap, whichever is reached first.",
+      "rationale": "Named as a lookup entry with no value. Bounds a Room Row before it wraps, paired with the ten-room cap, whichever is reached first. Set from the measured card widths at 42 units per metre: a six-card row of median width occupies 1464 units.",
       "evidence": "spike/scale-calibration.md",
-      "review_status": "pending_reviewer"
+      "review_status": "measured_pending_reviewer"
     },
     {
       "id": "A-003",
       "key": "card.min_size_units",
       "tag": "ASSUMED",
       "spec_ref": "13a, 24",
-      "rationale": "The spec requires the minimum card floor be calibrated below the smallest dimensions the area formula typically produces, so it acts as a rare legibility safeguard rather than the prevailing determinant of card size. It gives no number.",
+      "rationale": "The spec requires the minimum card floor be calibrated below the smallest dimensions the area formula typically produces, so it acts as a rare legibility safeguard rather than the prevailing determinant of card size. It gives no number. Set just under the smallest real card measured on the supplied matrix, 181 by 134 units at the adopted scale.",
       "evidence": "spike/scale-calibration.md",
-      "review_status": "pending_reviewer"
+      "review_status": "measured_pending_reviewer"
     },
     {
       "id": "A-004",

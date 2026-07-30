@@ -151,7 +151,15 @@ class TestRegexSafety:
 
 class TestTypedAccess:
     def test_integral_decimal_is_accepted_as_integer(self, cfg: Any) -> None:
-        assert cfg.integer("layout.units_per_metre") == 14
+        """A JSON `42.0` is integral and usable where an int is wanted.
+
+        Asserted against a value supplied by the test rather than one from the
+        pack: calibrated constants change when the spike is re-run, and a test
+        that pins one is a test about the facility, not about type coercion.
+        """
+        local = load_config(set_overrides=["layout.units_per_metre=36.0"])
+        assert local.integer("layout.units_per_metre") == 36
+        assert isinstance(cfg.decimal("layout.units_per_metre"), Decimal)
 
     def test_fractional_decimal_is_not_truncated(self, cfg: Any) -> None:
         """`int(Decimal("1.15"))` returns 1 silently -- the exact class of

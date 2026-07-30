@@ -622,8 +622,8 @@
     "distinct_category_only": true
   },
   "layout": {
-    "units_per_metre": 14.0,
-    "usable_row_width_units": 1220.0,
+    "units_per_metre": 42.0,
+    "usable_row_width_units": 1500.0,
     "max_rooms_per_row": 10,
     "corridor_cadence_rows": 2,
     "phase2_passes": 3,
@@ -639,8 +639,8 @@
   },
   "card": {
     "min_size_units": [
-      120.0,
-      74.0
+      180.0,
+      130.0
     ],
     "detail_block_line_height": 11.0,
     "model_name_max_chars": 30,
