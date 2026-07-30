@@ -61,6 +61,8 @@ _BANNER_STAMP_RESERVE = Units(Decimal(300))
 _BAND_SHADOW = (Decimal("2.5"), Decimal("0.10"))
 #: Side of the pictogram inside a site parcel.
 _SITE_GLYPH = Decimal(34)
+#: Depth of the paper run that punches a door opening through a card wall.
+_WALL_BREAK = Decimal(5)
 
 
 @dataclass(frozen=True, slots=True)
@@ -565,31 +567,66 @@ def _corridor(
 
 
 def _door(canvas: Canvas, door: Door, shift: Units, *, style: SheetStyle) -> None:
-    """Wall-break plus swing arc, on the edge that borders the corridor.
+    """The standard three-part swing symbol: opening, leaf, arc.
 
     A generic adjacency convention rather than a validated door schedule, which
-    the Legend and Appendix A both state.
+    the Legend and Appendix A both state -- but a convention still has to be
+    drawn the way the convention is drawn.
+
+    The leaf goes *perpendicular* to the wall, at the open position, and the arc
+    sweeps from its tip back to the closed position on the wall. Drawing the leaf
+    along the wall instead puts it exactly under the card's own border, where it
+    is invisible: what reached the sheet was a bare arc springing out of a solid
+    wall with nothing to say which door it belonged to or which way it swung.
+
+    The opening is punched first -- a short run of paper over the border -- for
+    the same reason: an arc against an unbroken wall reads as decoration, and
+    the break is what makes it read as a door.
     """
     hinge = Point(door.hinge.x, door.hinge.y + shift)
     leaf = Point(door.leaf_end.x, door.leaf_end.y + shift)
     radius = door.arc_radius
-    sweep = 1 if door.edge is Edge.TOP else 0
-    tip_y = hinge.y.value - radius if door.edge is Edge.TOP else hinge.y.value + radius
+    into = Decimal(-1) if door.edge is Edge.TOP else Decimal(1)
+    tip = Point(hinge.x, Units(hinge.y.value + into * radius))
+    # The sweep runs from the open leaf tip round to the wall. Which way that
+    # turns depends on both the wall the door is in and which side the leaf
+    # opens towards, so it is derived rather than assumed.
+    forward = leaf.x.value > hinge.x.value
+    sweep = 1 if (door.edge is Edge.TOP) == forward else 0
 
+    opening = Rect(
+        Units(min(hinge.x.value, leaf.x.value)),
+        hinge.y - Units(_WALL_BREAK) / Decimal(2),
+        Units(abs(leaf.x.value - hinge.x.value)),
+        Units(_WALL_BREAK),
+    )
+    canvas.rect("DOOR_OPENING", opening, layer="DOOR", fill=style.paper, owner_id=door.room_id)
     canvas.path(
         "DOOR",
-        f"M{hinge.x.value},{hinge.y.value} L{leaf.x.value},{leaf.y.value} "
-        f"M{leaf.x.value},{leaf.y.value} "
-        f"A{radius},{radius} 0 0 {sweep} {hinge.x.value},{tip_y}",
+        f"M{hinge.x.value},{hinge.y.value} L{tip.x.value},{tip.y.value} "
+        f"M{tip.x.value},{tip.y.value} "
+        f"A{radius},{radius} 0 0 {sweep} {leaf.x.value},{leaf.y.value}",
         Rect(
-            hinge.x,
-            Units(min(hinge.y.value, Decimal(tip_y))),
-            leaf.x - hinge.x,
-            Units(abs(Decimal(tip_y) - hinge.y.value)),
+            Units(min(hinge.x.value, leaf.x.value)),
+            Units(min(hinge.y.value, tip.y.value)),
+            Units(abs(leaf.x.value - hinge.x.value)),
+            Units(abs(tip.y.value - hinge.y.value)),
         ),
         layer="DOOR",
+        stroke=style.ink_soft,
+        stroke_width=Decimal("1.2"),
+        fill="none",
+        owner_id=door.room_id,
+    )
+    # The leaf itself is the heaviest line of the three, which is what tells a
+    # reader at a glance which way the door opens.
+    canvas.path(
+        "DOOR_LEAF",
+        f"M{hinge.x.value},{hinge.y.value} L{tip.x.value},{tip.y.value}",
+        Rect(hinge.x, Units(min(hinge.y.value, tip.y.value)), Units(Decimal(0)), Units(radius)),
+        layer="DOOR",
         stroke=style.ink,
-        stroke_width=Decimal("1.4"),
+        stroke_width=Decimal("2.2"),
         fill="none",
         owner_id=door.room_id,
     )
