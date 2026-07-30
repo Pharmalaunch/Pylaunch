@@ -190,13 +190,34 @@ def _cmd_config_docs(args: argparse.Namespace) -> int:
     return EXIT_CLEAN
 
 
-def _not_yet(command: str, phase: str) -> int:
-    """Placeholder for a stage still under construction.
+# Subcommands whose stage is still under construction, and the phase that
+# implements each. Reporting the phase is deliberate: a command that silently
+# does nothing is worse than one that says when it will work.
+_PENDING: dict[str, str] = {
+    "inspect": "P1 - ingest",
+    "generate": "P1 through P6",
+    "render": "P4 - render",
+    "validate": "P5 - gates",
+    "replay": "P1 through P6",
+    "explain": "P2 - derive",
+}
 
-    Deliberately loud and specific: a subcommand that silently does nothing is
-    worse than one that says which phase implements it.
-    """
-    print(f"`pharmalayout {command}` is not implemented yet ({phase}).", file=sys.stderr)
+
+def _cmd_config(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    handlers = {"show": _cmd_config_show, "docs": _cmd_config_docs}
+    handler = handlers.get(args.config_command)
+    if handler is None:
+        parser.error("`config` needs a subcommand: show, docs")
+    return handler(args)
+
+
+def _dispatch(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    if args.command == "config":
+        return _cmd_config(args, parser)
+    print(
+        f"`pharmalayout {args.command}` is not implemented yet ({_PENDING[args.command]}).",
+        file=sys.stderr,
+    )
     return EXIT_USAGE
 
 
@@ -209,24 +230,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return EXIT_USAGE
 
     try:
-        if args.command == "config":
-            if args.config_command == "show":
-                return _cmd_config_show(args)
-            if args.config_command == "docs":
-                return _cmd_config_docs(args)
-            parser.parse_args([*(argv or []), "--help"])
-            return EXIT_USAGE
-
-        phases = {
-            "inspect": "P1 - ingest",
-            "generate": "P1 through P6",
-            "render": "P4 - render",
-            "validate": "P5 - gates",
-            "replay": "P1 through P6",
-            "explain": "P2 - derive",
-        }
-        return _not_yet(args.command, phases[args.command])
-
+        return _dispatch(args, parser)
     except PharmaLayoutError as exc:
         print(exc.render(), file=sys.stderr)
         return exc.exit_code

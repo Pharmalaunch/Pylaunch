@@ -13,7 +13,6 @@ undocumented.
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping, Sequence
-from decimal import Decimal
 from typing import Any
 
 from pharma_layout.config.schema import load_schema
@@ -65,9 +64,9 @@ def _constraints(node: Mapping[str, Any]) -> str:
         ("maxLength", "max length"),
     ):
         if key in node:
-            value = node[key]
-            shown = str(value) if not isinstance(value, Decimal) else str(value)
-            bits.append(f"{label} {shown}")
+            # str() is already exact for both int and Decimal; Decimal in
+            # particular must not go through float formatting.
+            bits.append(f"{label} {node[key]}")
     if node.get("uniqueItems"):
         bits.append("unique")
     if "pattern" in node:

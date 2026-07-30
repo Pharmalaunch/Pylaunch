@@ -227,6 +227,7 @@ What is written and how. File names and the emit list; nothing here affects deri
 | --- | --- | :-: | --- | --- |
 | `output.docx_normalize_zip_timestamps` | boolean | yes |  | Rewrite archive timestamps to a fixed value. Without it the document differs byte for byte between runs even when its content is identical. |
 | `output.emit` | array | yes |  | Which artifacts to write. |
+| `output.file1_format` | `docx` \| `doc` | yes |  | Governing-document format. The spec requires legacy Word 97-2003 binary, which no Python library writes; `docx` records that deviation as an explicit choice rather than an undocumented fact. `doc` requires an external office suite on the host. |
 | `output.file1_name` | string | yes |  | Filename for the governing document. |
 | `output.file2_name` | string | yes |  | Filename for the floor plan, when the run produces a single sheet. A split run uses sheets.filename_template instead. |
 | `output.svg_pretty` | boolean | yes |  | Newline-separated elements. Costs bytes; makes a golden diff readable. |
