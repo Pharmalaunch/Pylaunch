@@ -177,6 +177,16 @@ class Canvas:
         self._elements.append((LAYER[layer], ordinal, xml))
         return ordinal
 
+    @property
+    def ordinal(self) -> int:
+        """The last ordinal issued.
+
+        Read by a caller that records a *group* entry covering primitives it has
+        already emitted -- a watermark is one logical element built from many
+        shapes, and the coverage gate counts the groups.
+        """
+        return self._ordinal
+
     def record(self, entry: LedgerEntry) -> None:
         """Register a glyph for the gates to inspect."""
         self._ledger.append(entry)
@@ -222,6 +232,52 @@ class Canvas:
         self.record(
             LedgerEntry(
                 role, r, LAYER[layer], ordinal, fill, opacity, None, 1, owner_id, self.sheet_id
+            )
+        )
+
+    def shape(
+        self,
+        role: Role,
+        kind: str,
+        attrs: Sequence[tuple[str, str]],
+        bounds: Rect,
+        *,
+        layer: str,
+        fill: str = "none",
+        stroke: str | None = None,
+        stroke_width: Decimal | None = None,
+        opacity: Decimal | None = None,
+        owner_id: str = "",
+    ) -> None:
+        """Emit one already-resolved primitive from an icon recipe.
+
+        The geometry arrives pre-computed because a recipe expresses every
+        dimension as a fraction of its parent and the interpreter has already
+        applied that. The ledger still records a bounding box, so a pictogram
+        drawn over a mandated foreground field is as visible to the legibility
+        gate as a misplaced card would be.
+        """
+        rendered = [f'{name}="{escape(value)}"' for name, value in attrs]
+        rendered.append(f'fill="{escape(fill)}"')
+        if stroke:
+            rendered.append(f'stroke="{escape(stroke)}"')
+        if stroke_width is not None:
+            rendered.append(f'stroke-width="{fmt(stroke_width, 2)}"')
+        if opacity is not None:
+            rendered.append(f'opacity="{fmt(opacity, 2)}"')
+        ordinal = self.add(layer, f"<{kind} {' '.join(rendered)}/>")
+        self.record(
+            LedgerEntry(
+                role,
+                bounds,
+                LAYER[layer],
+                ordinal,
+                fill,
+                opacity,
+                None,
+                1,
+                owner_id,
+                self.sheet_id,
             )
         )
 

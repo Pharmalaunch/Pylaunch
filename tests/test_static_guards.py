@@ -34,6 +34,9 @@ STAGE_ORDER = [
     "text",
     "config",
     "model",
+    # Text measurement builds on the quantity types and is needed by both
+    # layout (reserving space for a wrapped label) and render (drawing it).
+    "metrics",
     "ingest",
     "normalize",
     "derive",

@@ -29,7 +29,8 @@
     "campus",
     "registers",
     "ingest",
-    "operation_synonyms"
+    "operation_synonyms",
+    "legend"
   ],
   "additionalProperties": false,
   "$defs": {
@@ -993,7 +994,12 @@
         "model_name_max_chars",
         "equipment_item_cap",
         "watermark",
-        "topline_priority"
+        "topline_priority",
+        "show_dedication_chip",
+        "zone_class_fill",
+        "zone_class_stroke",
+        "text",
+        "pressure_icons"
       ],
       "additionalProperties": false,
       "properties": {
@@ -1091,6 +1097,38 @@
             "type": "string"
           },
           "description": "Degradation order when the topline exceeds the card width, most-expendable first. The room tag and both pressure elements are never in this list -- they are gate subjects."
+        },
+        "show_dedication_chip": {
+          "type": "boolean",
+          "description": "Whether a room dedicated to one product names it on the card. \u00a713a's field set does not distinguish two rooms split from one operation -- both carry the same verbatim Room Name -- so without this a reader sees the same label twice and cannot tell which product each serves. Additive to the spec's fields, never a replacement for one."
+        },
+        "zone_class_fill": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/colour"
+          },
+          "description": "Card fill per Zone Class. \u00a713a requires the classification be reflected in the card's fill against the Legend; \u00a77f requires those five colours be muted, desaturated and warm-toned so the sheet reads as an architectural rendering."
+        },
+        "zone_class_stroke": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/colour"
+          },
+          "description": "Card border per Zone Class, darker than the fill so the badge and the border agree."
+        },
+        "text": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/positive"
+          },
+          "description": "Type sizes and padding for each card field, in sheet units. Measured against the embedded font metrics, so a change here changes what fits."
+        },
+        "pressure_icons": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Pressure regime to icon recipe. The icon is cross-referenced to its full text label in the Legend, so it stays unambiguous on its own."
         }
       }
     },
@@ -1134,7 +1172,8 @@
         "category_rules",
         "fallback_recipe",
         "colours",
-        "site_recipes"
+        "site_recipes",
+        "site_fallback_recipe"
       ],
       "additionalProperties": false,
       "properties": {
@@ -1184,6 +1223,10 @@
             "type": "object"
           },
           "description": "Site and utility pictograms, kept in a separate namespace from equipment watermarks so the legend can state the two sets are distinct."
+        },
+        "site_fallback_recipe": {
+          "type": "string",
+          "description": "Pictogram for a site element whose name is not in the pictogram table. Separate from the equipment fallback because the two recipe books are disjoint."
         }
       }
     },
@@ -2030,6 +2073,64 @@
           "description": "Per-zone overrides applied to every room in that zone."
         }
       }
+    },
+    "legend": {
+      "type": "object",
+      "required": [
+        "enabled",
+        "title",
+        "height_units",
+        "gap_units",
+        "column_count",
+        "swatch_units",
+        "text_size",
+        "title_size",
+        "notes"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "\u00a718c makes the legend mandatory; off is for diagnosis, not delivery."
+        },
+        "title": {
+          "type": "string",
+          "description": "Heading on the legend box."
+        },
+        "height_units": {
+          "$ref": "#/$defs/positive",
+          "description": "Depth of the bordered legend box at the foot of the sheet."
+        },
+        "gap_units": {
+          "$ref": "#/$defs/nonNegative",
+          "description": "Gap between the bottom utility row and the legend box."
+        },
+        "column_count": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Columns the legend entries are laid out in."
+        },
+        "swatch_units": {
+          "$ref": "#/$defs/positive",
+          "description": "Size of a colour swatch or icon sample beside an entry."
+        },
+        "text_size": {
+          "$ref": "#/$defs/positive",
+          "description": "Type size for legend entries."
+        },
+        "title_size": {
+          "$ref": "#/$defs/positive",
+          "description": "Type size for the legend heading."
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Statements \u00a77c and \u00a713a require the legend to carry, chiefly that the door symbol is a convention rather than a door schedule and that File 1's registers are authoritative."
+        }
+      },
+      "description": "The bordered legend box at the foot of every File 2 sheet, spanning the room-grid width below the Bottom Utility Row."
     }
   }
 }

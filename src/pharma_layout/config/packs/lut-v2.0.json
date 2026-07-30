@@ -689,7 +689,42 @@
     "topline_priority": [
       "ZONE_LABEL",
       "ZONE_BADGE"
-    ]
+    ],
+    "show_dedication_chip": true,
+    "zone_class_fill": {
+      "GRADE_A": "#CBD9C6",
+      "GRADE_B": "#D7DCC4",
+      "GRADE_C": "#E0D8C0",
+      "GRADE_D": "#E3D3BC",
+      "UNCLASSIFIED_CNC": "#DEDACE",
+      "UNRESOLVED": "#D8CFCF"
+    },
+    "zone_class_stroke": {
+      "GRADE_A": "#6E8A66",
+      "GRADE_B": "#7E8A5E",
+      "GRADE_C": "#8C7C55",
+      "GRADE_D": "#8E7350",
+      "UNCLASSIFIED_CNC": "#7C7768",
+      "UNRESOLVED": "#8A6C6C"
+    },
+    "text": {
+      "tag_size": 9.5,
+      "zone_size": 7.6,
+      "badge_size": 7.6,
+      "pressure_size": 7.2,
+      "name_size": 9.0,
+      "dims_size": 8.0,
+      "equipment_size": 7.4,
+      "pad_units": 9.0,
+      "line_gap_units": 3.0
+    },
+    "pressure_icons": {
+      "STRONG_POSITIVE": "arrows_out_double",
+      "POSITIVE": "arrow_out",
+      "NEUTRAL": "bar_level",
+      "NEGATIVE": "arrow_in",
+      "AMBIENT_NA": "dash_open"
+    }
   },
   "corridors": {
     "role_model": "mixed",
@@ -1024,6 +1059,7 @@
       }
     ],
     "fallback_recipe": "station",
+    "site_fallback_recipe": "tank",
     "colours": {
       "cylinder": "#7A93A8",
       "skid_gauges": "#8B7BA8",
@@ -1863,5 +1899,20 @@
   "overrides": {
     "by_derivation_key": {},
     "by_zone": {}
+  },
+  "legend": {
+    "enabled": true,
+    "title": "LEGEND",
+    "height_units": 210.0,
+    "gap_units": 28.0,
+    "column_count": 4,
+    "swatch_units": 16.0,
+    "text_size": 8.4,
+    "title_size": 11.0,
+    "notes": [
+      "Room card fill and border encode Zone Class. Card width is proportional to the room's L x W; card height is uniform.",
+      "The door symbol is a generic schematic adjacency convention, not a validated door schedule.",
+      "Dimensions and equipment shown here are reproduced from the Room and Equipment Registers in File 1, which remain the authoritative source."
+    ]
   }
 }

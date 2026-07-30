@@ -216,6 +216,36 @@ class FontMetrics:
             used += step
         return text + ellipsis
 
+    def wrap(
+        self, text: str, size: Decimal, limit: Decimal, *, bold: bool = False
+    ) -> tuple[str, ...]:
+        """Break text into lines that each fit ``limit``, losing nothing.
+
+        The card's Room Name is reproduced verbatim and never abbreviated, so
+        when it does not fit the width it has to wrap rather than shorten --
+        the width encodes the room's real footprint and may not be widened to
+        compensate, but the height may extend. Truncating instead is not a
+        cosmetic loss: two change rooms differing only in their closing words
+        render identical, which is a drawing that lies.
+
+        A single word longer than the limit is emitted whole on its own line.
+        Splitting it would reintroduce the ambiguity wrapping exists to avoid.
+        """
+        words = text.split()
+        if not words:
+            return ()
+        lines: list[str] = []
+        current = words[0]
+        for word in words[1:]:
+            candidate = f"{current} {word}"
+            if self.advance(candidate, size, bold=bold) <= limit:
+                current = candidate
+            else:
+                lines.append(current)
+                current = word
+        lines.append(current)
+        return tuple(lines)
+
     def fits(self, text: str, size: Decimal, limit: Decimal, *, bold: bool = False) -> bool:
         return self.advance(text, size, bold=bold) <= limit
 

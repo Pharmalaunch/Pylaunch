@@ -7,12 +7,10 @@ how a drawing and a register come to state different things about the same
 facility. Card rectangles, corridor bands and door symbols all come out of the
 model; sheet extents are the building envelope plus a margin.
 
-P4 SCOPE REMAINS. What is real here: the canvas, the geometry ledger, text
-measurement, layer ordering, the packed geometry, and the sheet furniture the
-Illustrated Presentation gate looks for. What is still minimal: the card carries
-a room tag, name and dimensions rather than the full four-line layout with its
-equipment detail block and watermark, and there is no site strip, vehicle route,
-shutter or flow overlay yet.
+Composition only. The card itself lives in :mod:`~pharma_layout.render.card` and
+the legend in :mod:`~pharma_layout.render.legend`, because each is a substantial
+piece of typography with its own rules and neither should be read through the
+other.
 """
 
 from __future__ import annotations
@@ -22,6 +20,8 @@ from decimal import Decimal
 from pathlib import Path
 
 from pharma_layout.config.resolved import ResolvedConfig
+from pharma_layout.layout.cells import CellSizer
+from pharma_layout.metrics import HELVETICA, FontMetrics
 from pharma_layout.model.dim import DimFormatter
 from pharma_layout.model.entities import (
     Building,
@@ -38,7 +38,8 @@ from pharma_layout.model.fdm import FacilityDataModel
 from pharma_layout.model.geometry import Point, Polyline, Rect
 from pharma_layout.model.units import Scale, Units
 from pharma_layout.render.canvas import Canvas, RenderedSheet
-from pharma_layout.render.metrics import HELVETICA, FontMetrics
+from pharma_layout.render.card import CardPainter, CardStyle
+from pharma_layout.render.legend import LegendPainter
 
 __all__ = ["SheetStyle", "render_sheets"]
 
@@ -72,6 +73,8 @@ class SheetStyle:
     route: str = "#6b4423"
     material_flow: str = "#2f5f9e"
     personnel_flow: str = "#3f7d43"
+    chip: str = "#33322c"
+    chip_text: str = "#f4efe3"
     shutter_fill: str = "#c9c2b2"
     sans: str = "'Segoe UI',Arial,sans-serif"
     serif: str = "Georgia,'Times New Roman',serif"
@@ -93,17 +96,9 @@ def render_sheets(
     building = model.buildings[0]
 
     # The banner sits above the plot, so everything below it shifts down by the
-    # banner's own height rather than the drawing being redrawn to fit. Sheet
-    # extents come from everything actually drawn -- the boundary line runs
-    # outside the building, and the truck routes run outside that.
+    # banner's own height rather than the drawing being redrawn to fit.
     shift = _BANNER_H + _PAD
-    extent = building.envelope
-    for box in (e.rect for e in model.site):
-        extent = extent.union(box)
-    for line in (*(r.polyline for r in model.routes), *(f.polyline for f in model.flows)):
-        extent = extent.union(line.bounds())
-    if model.site_boundary is not None:
-        extent = extent.union(model.site_boundary.bounds())
+    extent = _drawn_extent(model, building, config)
     width = extent.right + _PAD
     height = extent.bottom + shift + _PAD
 
@@ -114,6 +109,23 @@ def render_sheets(
         max_bytes=config.integer("limits.max_svg_bytes"),
         pretty=config.flag("output.svg_pretty"),
     )
+
+    sizer = CellSizer.from_config(config, scale, metrics)
+    card = CardPainter.from_config(
+        config,
+        sizer,
+        metrics,
+        formatter,
+        CardStyle(
+            ink=style.ink,
+            ink_soft=style.ink_soft,
+            chip=style.chip,
+            chip_text=style.chip_text,
+            paper=style.paper,
+            sans=style.sans,
+        ),
+    )
+    legend = LegendPainter.from_config(config, metrics) if config.flag("legend.enabled") else None
 
     _banner(canvas, model, config=config, style=style, metrics=metrics, width=width)
     _north_arrow(canvas, style=style, width=width)
@@ -135,18 +147,32 @@ def render_sheets(
         _flow_leg(canvas, leg, shift, style=style)
 
     for placement in building.placements:
-        _card(
+        card.paint(
             canvas,
             model.room(placement.room_id),
             _shifted(placement.rect, shift),
-            style=style,
-            metrics=metrics,
-            formatter=formatter,
+            model.equipment_for(placement.room_id),
         )
         if placement.door is not None:
             _door(canvas, placement.door, shift, style=style)
         if placement.shutter is not None:
             _shutter(canvas, placement.shutter, shift, style=style)
+
+    if legend is not None:
+        _bottom = max((e.rect.bottom for e in model.site), default=building.envelope.bottom)
+        legend.paint(
+            canvas,
+            Rect(
+                building.envelope.x,
+                _bottom + shift + legend.gap,
+                building.envelope.width,
+                legend.height,
+            ),
+            ink=style.ink,
+            ink_soft=style.ink_soft,
+            paper="#FFFDF8",
+            sans=style.sans,
+        )
 
     path = out_dir / str(config.text("output.file2_name"))
     with path.open("w", encoding="utf-8", newline="\n") as handle:
@@ -162,6 +188,36 @@ def render_sheets(
             byte_count=written,
             ledger=canvas.ledger,
         ),
+    )
+
+
+def _drawn_extent(model: FacilityDataModel, building: Building, config: ResolvedConfig) -> Rect:
+    """Everything actually drawn, so nothing falls off the sheet.
+
+    Computed rather than assumed: the boundary line runs outside the building,
+    the truck routes run outside that, and the legend sits below the last site
+    box. A sheet sized from the room grid alone clips all three.
+    """
+    extent = building.envelope
+    for box in (e.rect for e in model.site):
+        extent = extent.union(box)
+    for line in (*(r.polyline for r in model.routes), *(f.polyline for f in model.flows)):
+        extent = extent.union(line.bounds())
+    if model.site_boundary is not None:
+        extent = extent.union(model.site_boundary.bounds())
+    if config.flag("legend.enabled"):
+        extent = extent.union(_legend_box(model, building, config))
+    return extent
+
+
+def _legend_box(model: FacilityDataModel, building: Building, config: ResolvedConfig) -> Rect:
+    """The legend spans the room-grid width, below the Bottom Utility Row."""
+    below = max((e.rect.bottom for e in model.site), default=building.envelope.bottom)
+    return Rect(
+        building.envelope.x,
+        below + Units(config.decimal("legend.gap_units")),
+        building.envelope.width,
+        Units(config.decimal("legend.height_units")),
     )
 
 
@@ -370,19 +426,24 @@ def _site_box(
         radius=Decimal(8),
         owner_id=f"{element.slot.value}-{element.index}",
     )
-    shown = metrics.truncate(element.name, Decimal(10), (box.width - _PAD).value)
-    canvas.text(
-        "SITE_LABEL",
-        Point(box.centre.x, box.centre.y + Units(Decimal(4))),
-        shown,
-        layer="LABEL",
-        size=Decimal(10),
-        fill=style.ink,
-        family=style.sans,
-        anchor="middle",
-        advance=metrics.advance(shown, Decimal(10)),
-        owner_id=f"{element.slot.value}-{element.index}",
-    )
+    # Wrapped, not shortened, for the same reason a room name is: "Truck Entry /
+    # Inbound Loading Court" cut to "Truck Entry / Inbound Loading C…" costs the
+    # reader the word that says what the court is for.
+    lines = metrics.wrap(element.name, Decimal(10), (box.width - _PAD * 2).value)
+    first = box.centre.y - Units(Decimal(11) * (len(lines) - 1) / 2) + Units(Decimal(4))
+    for index, line in enumerate(lines):
+        canvas.text(
+            "SITE_LABEL",
+            Point(box.centre.x, first + Units(Decimal(11) * index)),
+            line,
+            layer="LABEL",
+            size=Decimal(10),
+            fill=style.ink,
+            family=style.sans,
+            anchor="middle",
+            advance=metrics.advance(line, Decimal(10)),
+            owner_id=f"{element.slot.value}-{element.index}",
+        )
 
 
 def _route(

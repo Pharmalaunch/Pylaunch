@@ -20,6 +20,13 @@ Layout reserves each card's footprint, and a card that grows at draw time into
 space nobody reserved lands on the row beneath it. The renderer draws the
 rectangle it is given.
 
+**The card's text is measured here, not in the renderer.** Layout reserves each
+card's footprint and the renderer draws into it, so the two must agree on how
+many lines the room name takes. They agree because it is the same function:
+:meth:`CellSizer.name_lines` is what reserves the space and what the renderer
+calls to draw it. A second wrap implementation in the renderer would be a second
+answer, and the one that lost would overflow its card.
+
 **Height mode.** §7a's literal reading scales both axes. The two axes do not
 behave alike, though: widths pack end to end, so a wide card costs exactly its
 own width, while a row is as tall as its *tallest* card, so one large room
@@ -37,6 +44,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from pharma_layout.config.resolved import ResolvedConfig
+from pharma_layout.metrics import HELVETICA, FontMetrics
 from pharma_layout.model.entities import Room
 from pharma_layout.model.units import Scale, Units
 
@@ -70,9 +78,14 @@ class CellSizer:
     header: Units
     line_height: Units
     uniform_height: Units | None
+    pad: Units
+    name_size: Decimal
+    metrics: FontMetrics
 
     @classmethod
-    def from_config(cls, config: ResolvedConfig, scale: Scale) -> CellSizer:
+    def from_config(
+        cls, config: ResolvedConfig, scale: Scale, metrics: FontMetrics = HELVETICA
+    ) -> CellSizer:
         floor = config.seq("card.min_size_units")
         uniform = config.text("card.height_mode") == "uniform"
         return cls(
@@ -84,22 +97,43 @@ class CellSizer:
             uniform_height=(
                 Units(config.decimal("card.uniform_height_units")) if uniform else None
             ),
+            pad=Units(config.decimal("card.text.pad_units")),
+            name_size=config.decimal("card.text.name_size"),
+            metrics=metrics,
         )
 
     def size(self, room: Room) -> Cell:
-        width = max(room.dims.length.to_units(self.scale), self.min_width)
+        width = self.width_of(room)
         base = (
             self.uniform_height
             if self.uniform_height is not None
             else room.dims.width.to_units(self.scale)
         )
-        height = max(base, self.min_height, self.content_height(len(room.records)))
+        height = max(base, self.min_height, self.content_height(room, width))
         return Cell(room=room, width=width, height=height)
 
-    def content_height(self, items: int) -> Units:
-        """Height the four-line header plus one line per item needs.
+    def width_of(self, room: Room) -> Units:
+        return max(room.dims.length.to_units(self.scale), self.min_width)
 
-        The same formula the scale spike used to choose ``units_per_metre``, so
-        the constant and the thing it was calibrated against cannot drift apart.
+    def inner_width(self, width: Units) -> Units:
+        return width - self.pad * 2
+
+    def name_lines(self, room: Room, width: Units) -> tuple[str, ...]:
+        """The room name broken to fit the card, losing nothing.
+
+        Never shortened. Two change rooms that differ only in their closing
+        words -- ``(Unclassified / CNC to Grade B)`` against ``(... to Grade D)``
+        -- render identically the moment a name is truncated, and a drawing that
+        shows one room twice is worse than a taller card.
         """
-        return self.header + self.line_height * items
+        return self.metrics.wrap(room.name, self.name_size, self.inner_width(width).value)
+
+    def content_height(self, room: Room, width: Units) -> Units:
+        """Height the header, the wrapped name and one line per item need.
+
+        Extends the formula the scale spike used to choose ``units_per_metre``:
+        the header allowance covered a single-line name, so every extra line the
+        wrap produces adds to it.
+        """
+        extra = max(0, len(self.name_lines(room, width)) - 1)
+        return self.header + self.line_height * len(room.records) + Units(self.name_size) * extra

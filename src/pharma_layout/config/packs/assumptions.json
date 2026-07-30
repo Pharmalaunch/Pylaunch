@@ -1035,6 +1035,69 @@
       "rationale": "The personnel trace descends back through the change rooms toward Capping and Packaging, which section 7g names as a direction rather than as a room. The first of these zones the run actually contains supplies the terminating room, in the order listed. A run containing none of them ends the trace at the last change room rather than at an invented destination.",
       "evidence": null,
       "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-116",
+      "key": "card.zone_class_fill",
+      "tag": "ASSUMED",
+      "spec_ref": "13a, 7f, 18c",
+      "rationale": "Section 13a requires the Zone Class be reflected in the card's fill and border against the Legend, and section 7f requires those five colours be muted, desaturated and warm-toned so the sheet reads as an architectural rendering rather than a data-sheet grid. Neither supplies values. These run cleanest-to-dirtiest through soft green, olive, tan, warm ochre and neutral grey, so the ordering is legible without reading the badge, and every one clears the contrast floor against the card's own text.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-117",
+      "key": "card.zone_class_stroke",
+      "tag": "ASSUMED",
+      "spec_ref": "13a, 7f",
+      "rationale": "Border colour per Zone Class, a darker relative of the fill so the badge, the border and the Legend swatch all read as one classification rather than three.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-118",
+      "key": "card.text",
+      "tag": "ASSUMED",
+      "spec_ref": "13a, 24",
+      "rationale": "Type sizes and padding for each card field. The spec requires every field remain legibly rendered at every drug and room count without falling below the sheet's minimum legible size, and fixes the units-per-metre constant so that holds, but supplies no type scale. These are measured against the embedded font metrics: the topline fits the narrowest card the supplied matrix produces after the degradation ladder has run, which is the same binding case the scale spike used.",
+      "evidence": "spike/scale-calibration.md",
+      "review_status": "measured_pending_reviewer"
+    },
+    {
+      "id": "A-119",
+      "key": "card.pressure_icons",
+      "tag": "ASSUMED",
+      "spec_ref": "13a, 18c, 24",
+      "rationale": "Which icon recipe stands for each of the five pressure regimes. The spec mandates the icon and requires it be cross-referenced to its full text label in the Legend, but names no glyphs. These are directional rather than decorative -- arrows out for positive, in for negative, a level bar for neutral, an open dash for ambient -- so the icon is readable before the reader reaches the Legend.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-120",
+      "key": "card.show_dedication_chip",
+      "tag": "ASSUMED",
+      "spec_ref": "13a, 12a",
+      "rationale": "Additive to the field set section 13a defines, not a replacement for any of it. Where one operation splits into a room per product, both rooms carry the same verbatim Room Name by section 12a's own rule, and the card as specified has no field that tells them apart -- the supplied matrix produces ten such pairs. The chip names the product on a dedicated room only, so the drawing answers a question the register otherwise has to be opened to settle.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-121",
+      "key": "icons.site_fallback_recipe",
+      "tag": "ASSUMED",
+      "spec_ref": "7f, 24",
+      "rationale": "Pictogram for a site element whose name is not in the pictogram table. Held separately from the equipment fallback because the two recipe books are disjoint, and a missing site glyph would otherwise resolve to an equipment icon.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-122",
+      "key": "legend",
+      "tag": "ASSUMED",
+      "spec_ref": "18c, 7c, 13a",
+      "rationale": "Section 18c makes the legend a bordered box at the foot of the sheet, below the Bottom Utility Row, spanning the room-grid width, and requires it cross-reference the five Zone Class colours and the pressure-regime icon set so an on-card icon stays unambiguous on its own. It supplies no geometry, no column count and no type scale. The notes are not decoration: section 7c requires the drawing state that its door symbol is a schematic adjacency convention rather than a validated door schedule, and section 13a requires it state that File 1's registers remain authoritative for every value shown.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
     }
   ]
 }

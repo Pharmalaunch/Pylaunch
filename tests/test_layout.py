@@ -122,9 +122,26 @@ class TestCellSizing:
         assert sizer.size(loaded).width == sizer.size(bare).width
 
     def test_the_content_formula_matches_the_scale_calibration(self, cfg, scale) -> None:
+        """Header plus one line per item, as the spike measured it."""
         sizer = CellSizer.from_config(cfg, scale)
-        assert sizer.content_height(0) == sizer.header
-        assert sizer.content_height(4) == sizer.header + sizer.line_height * 4
+        bare = room("R-01", CNC, name="Short")
+        width = sizer.width_of(bare)
+        assert sizer.content_height(bare, width) == sizer.header
+        loaded = replace(bare, records=tuple(record(sid=f"EM-{i:04d}") for i in range(4)))
+        assert sizer.content_height(loaded, width) == sizer.header + sizer.line_height * 4
+
+    def test_a_wrapped_name_adds_height_rather_than_being_cut(self, cfg, scale) -> None:
+        """The defect this replaced: two rooms differing only in their closing
+        words rendered as the same truncated string."""
+        sizer = CellSizer.from_config(cfg, scale)
+        short = room("R-01", CNC, name="Bulk Hold")
+        long = room("R-02", CNC, name="Change Room (Unclassified / CNC to Grade B)")
+        # The narrowest card the floor permits, which is where a long name has
+        # to wrap rather than shorten.
+        width = sizer.min_width
+        assert len(sizer.name_lines(long, width)) > len(sizer.name_lines(short, width))
+        assert sizer.content_height(long, width) > sizer.content_height(short, width)
+        assert "".join(sizer.name_lines(long, width)).replace(" ", "") == long.name.replace(" ", "")
 
 
 class TestRowWrapping:
@@ -674,7 +691,7 @@ class TestHeightMode:
         bare = room("R-01", CNC)
         loaded = replace(bare, records=tuple(record(sid=f"EM-{i:04d}") for i in range(40)))
         assert sizer.size(loaded).height > sizer.size(bare).height
-        assert sizer.size(loaded).height == sizer.content_height(40)
+        assert sizer.size(loaded).height == sizer.content_height(loaded, sizer.width_of(loaded))
 
     def test_scaled_restores_the_literal_reading(self) -> None:
         config = load_config(set_overrides=["card.height_mode=scaled"])
