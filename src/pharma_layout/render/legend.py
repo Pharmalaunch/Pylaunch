@@ -31,7 +31,7 @@ a scan of the whole box.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Final
@@ -43,6 +43,7 @@ from pharma_layout.model.geometry import Point, Rect
 from pharma_layout.model.units import Units
 from pharma_layout.render.canvas import Canvas
 from pharma_layout.render.recipes import RecipeBook, emit
+from pharma_layout.render.zones import ZoneSpine
 
 __all__ = ["Drawn", "LegendPainter", "LegendStyle"]
 
@@ -50,6 +51,28 @@ __all__ = ["Drawn", "LegendPainter", "LegendStyle"]
 _SECTION_ROWS: Final = 2
 #: How much larger a site or equipment pictogram is drawn than a plain swatch.
 _DETAILED: Final = Decimal("1.5")
+#: Width of a sample that is a band rather than a mark -- a flow line, a
+#: corridor, a route -- as a multiple of the swatch.
+_WIDE: Final = Decimal("2.4")
+
+#: Sample kinds whose width is the width of their own text. The value says
+#: whether the text sits in a pill, which adds padding either side.
+_MEASURED_KINDS: Final[Mapping[str, bool]] = {
+    "tag": True,
+    "badge": True,
+    "zone": False,
+    "name": False,
+    "footer": False,
+}
+#: Sample kinds drawn at a fixed multiple of the swatch.
+_SWATCH_MULTIPLE: Final[Mapping[str, Decimal]] = {
+    "icon": Decimal(1),
+    "unstated": Decimal(1),
+    "site": _DETAILED,
+    "watermark": _DETAILED,
+    "shutter": Decimal("1.4"),
+    "spine": Decimal("1.8"),
+}
 
 #: Reader-facing names for the five regimes, so the abbreviation on a card can be
 #: resolved without consulting the spec.
@@ -102,12 +125,26 @@ class Drawn:
     site: frozenset[str]
     watermark: frozenset[str]
     landscaping: bool = False
+    #: Zones carrying a run header on this sheet. Filtered, unlike the Zone
+    #: Class scale: these are an inventory, and a stage the facility does not
+    #: perform has no spine on the drawing to key.
+    zones: frozenset[str] = frozenset()
 
     @classmethod
     def everything(
-        cls, site: Iterable[str], watermark: Iterable[str], *, landscaping: bool = False
+        cls,
+        site: Iterable[str],
+        watermark: Iterable[str],
+        *,
+        landscaping: bool = False,
+        zones: Iterable[str] = (),
     ) -> Drawn:
-        return cls(site=frozenset(site), watermark=frozenset(watermark), landscaping=landscaping)
+        return cls(
+            site=frozenset(site),
+            watermark=frozenset(watermark),
+            landscaping=landscaping,
+            zones=frozenset(zones),
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,6 +184,10 @@ class LegendPainter:
     icon_colours: tuple[tuple[str, str], ...]
     site_icons: RecipeBook
     icons: RecipeBook
+    zone_order: tuple[str, ...]
+    zone_labels: tuple[tuple[str, str], ...]
+    spine: ZoneSpine
+    spine_tint: Decimal
     metrics: FontMetrics
 
     @classmethod
@@ -195,6 +236,10 @@ class LegendPainter:
                 config, "icons.site_recipes", "icons.site_fallback_recipe"
             ),
             icons=RecipeBook.from_config(config, "icons.recipes", "icons.fallback_recipe"),
+            zone_order=tuple(str(z) for z in config.seq("zones.sequence")),
+            zone_labels=pairs("zones.short_labels"),
+            spine=ZoneSpine.from_config(config),
+            spine_tint=config.decimal("zone_runs.tint_opacity"),
             metrics=metrics,
         )
 
@@ -210,6 +255,7 @@ class LegendPainter:
         remembering to add it.
         """
         return (
+            ("PROCESS ZONE SEQUENCE", self._sequence_entries(drawn)),
             ("HVAC / CLEANROOM ZONE CLASS", self._zone_entries()),
             ("ROOM CARD ANATOMY", self._card_entries()),
             ("ROOM DIFFERENTIAL PRESSURE REGIME", self._pressure_entries()),
@@ -367,20 +413,40 @@ class LegendPainter:
         return max(self.swatch * Decimal("2.4"), Units(widest))
 
     def _drawn_width(self, entry: Entry, column: Rect) -> Units:
-        """How wide this row's sample actually draws inside its column."""
-        if entry.kind in {"tag", "badge"}:
-            return Units(self.metrics.advance(entry.key, self.text_size, bold=True) + Decimal(16))
-        if entry.kind in {"zone", "name", "footer"}:
-            return Units(self.metrics.advance(entry.key, self.text_size, bold=True))
-        if entry.kind in {"icon", "unstated"}:
-            return self.swatch
-        if entry.kind in {"site", "watermark"}:
-            return self.swatch * _DETAILED
-        if entry.kind == "shutter":
-            return self.swatch * Decimal("1.4")
-        return min(column.width, self.swatch * Decimal("2.4"))
+        """How wide this row's sample actually draws inside its column.
+
+        A table rather than a chain of branches: every kind the legend can draw
+        has to answer this question, and a kind added to the painter but not to
+        a branch chain silently takes the fallback width instead of failing.
+        """
+        measured = _MEASURED_KINDS.get(entry.kind)
+        if measured is not None:
+            padding = Decimal(16) if measured else Decimal(0)
+            return Units(self.metrics.advance(entry.key, self.text_size, bold=True) + padding)
+        multiple = _SWATCH_MULTIPLE.get(entry.kind)
+        if multiple is not None:
+            return self.swatch * multiple
+        return min(column.width, self.swatch * _WIDE)
 
     # ----------------------------------------------------------------- private
+
+    def _sequence_entries(self, drawn: Drawn) -> tuple[Entry, ...]:
+        """The zones this facility performs, in process order, with their spine colour.
+
+        Ordered by ``zones.sequence`` and never alphabetically: the section is
+        the key to the ramp, and a key whose rows do not run in the ramp's own
+        order teaches the reader nothing about which colour comes next. The
+        ordinal is stated because a run header states it too, and the two have
+        to be the same number.
+        """
+        if not drawn.zones:
+            return ()
+        labels = dict(self.zone_labels)
+        return tuple(
+            Entry("spine", zone, f"{index + 1}. {labels.get(zone, zone)}")
+            for index, zone in enumerate(self.zone_order)
+            if zone in drawn.zones
+        )
 
     def _zone_entries(self) -> tuple[Entry, ...]:
         """Cleanest first, so the key reads in the same order as the scale."""
@@ -502,6 +568,58 @@ class LegendPainter:
             advance=self.metrics.advance(entry.label, self.text_size),
         )
 
+    def _spine_sample(self, canvas: Canvas, entry: Entry, box: Rect) -> None:
+        """The zone spine, drawn the way the run header draws it.
+
+        The tinted band with its bar beneath, rather than a plain block of
+        colour, so a reader matching the key to the sheet is matching the same
+        shape and not just the same hue.
+        """
+        colour = self.spine.colour(self.zone_order.index(entry.key) + 1)
+        bar = self.swatch / Decimal(3)
+        canvas.rect(
+            "LEGEND_SPINE_BAND",
+            Rect(box.x, box.y, box.width, box.height - bar),
+            layer="LEGEND",
+            fill=colour,
+            stroke="none",
+            radius=Decimal(2),
+            opacity=self.spine_tint,
+        )
+        canvas.rect(
+            "LEGEND_SPINE",
+            Rect(box.x, box.bottom - bar, box.width, bar),
+            layer="LEGEND",
+            fill=colour,
+            stroke="none",
+            radius=bar.value / Decimal(2),
+        )
+
+    def _shutter_sample(self, canvas: Canvas, box: Rect, *, style: LegendStyle) -> None:
+        """A roller shutter: the panel and its slats, as §8e's glyph draws them."""
+        slats = 4
+        width = self.swatch * _SWATCH_MULTIPLE["shutter"]
+        step = box.height / Decimal(slats)
+        canvas.rect(
+            "LEGEND_SHUTTER",
+            Rect(box.x, box.y, width, box.height),
+            layer="LEGEND",
+            fill=style.shutter_fill,
+            stroke=style.ink,
+            stroke_width=Decimal("1.1"),
+        )
+        for index in range(1, slats):
+            y = (box.y + step * index).value
+            canvas.path(
+                "LEGEND_SHUTTER_SLAT",
+                f"M{box.x.value},{y} L{(box.x + width).value},{y}",
+                Rect(box.x, Units(Decimal(y)), width, Units(Decimal(0))),
+                layer="LEGEND",
+                stroke=style.ink,
+                stroke_width=Decimal("0.6"),
+                fill="none",
+            )
+
     def _sample(self, canvas: Canvas, entry: Entry, column: Rect, *, style: LegendStyle) -> None:
         """Draw the sample for one row, in the same terms the drawing uses.
 
@@ -521,6 +639,8 @@ class LegendPainter:
                 stroke_width=Decimal("1.2"),
                 radius=Decimal(4),
             )
+        elif entry.kind == "spine":
+            self._spine_sample(canvas, entry, box)
         elif entry.kind in {"tag", "badge"}:
             dark = entry.kind == "badge"
             canvas.rect(
@@ -572,27 +692,7 @@ class LegendPainter:
                     },
                 )
         elif entry.kind == "shutter":
-            slats = 4
-            step = box.height / Decimal(slats)
-            canvas.rect(
-                "LEGEND_SHUTTER",
-                Rect(box.x, box.y, self.swatch * Decimal("1.4"), box.height),
-                layer="LEGEND",
-                fill=style.shutter_fill,
-                stroke=style.ink,
-                stroke_width=Decimal("1.1"),
-            )
-            for index in range(1, slats):
-                y = (box.y + step * index).value
-                canvas.path(
-                    "LEGEND_SHUTTER_SLAT",
-                    f"M{box.x.value},{y} L{(box.x + self.swatch * Decimal('1.4')).value},{y}",
-                    Rect(box.x, Units(Decimal(y)), self.swatch * Decimal("1.4"), Units(Decimal(0))),
-                    layer="LEGEND",
-                    stroke=style.ink,
-                    stroke_width=Decimal("0.6"),
-                    fill="none",
-                )
+            self._shutter_sample(canvas, box, style=style)
         elif entry.kind in {"icon", "unstated"}:
             # Built from the card's own recipe book, so the sample cannot drift
             # from the glyph it explains.

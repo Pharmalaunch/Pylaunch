@@ -125,6 +125,7 @@ def build_layout(model: FacilityDataModel, config: ResolvedConfig, scale: Scale)
         rows=grid.rows,
         corridors=grid.corridors,
         placements=grid.placements,
+        zone_runs=grid.zone_runs,
     )
 
     placed = replace(
@@ -201,10 +202,16 @@ def _renumber(
     row_records = tuple(
         replace(r, room_ids=tuple(mapping[rid] for rid in r.room_ids)) for r in grid.rows
     )
+    # A zone run names the rooms it covers, so it is one more structure the
+    # rename has to reach. Left behind, it would cite ids that no longer exist
+    # and the coverage gate would report every card as unlabelled.
+    zone_runs = tuple(
+        replace(r, room_ids=tuple(mapping[rid] for rid in r.room_ids)) for r in grid.zone_runs
+    )
 
     return (
         replace(model, rooms=rooms, equipment=equipment, roles=roles),
-        replace(grid, placements=placements, rows=row_records),
+        replace(grid, placements=placements, rows=row_records, zone_runs=zone_runs),
         mapping,
     )
 

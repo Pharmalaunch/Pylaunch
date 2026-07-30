@@ -54,7 +54,25 @@ from pharma_layout.model.entities import Room
 from pharma_layout.model.units import Scale, Units
 from pharma_layout.text import shorten
 
-__all__ = ["ITEM_INDENT", "ITEM_MARK", "CardBands", "Cell", "CellSizer", "ItemLines"]
+__all__ = [
+    "ITEM_INDENT",
+    "ITEM_MARK",
+    "ZONE_ON_RUN_HEADER",
+    "CardBands",
+    "Cell",
+    "CellSizer",
+    "ItemLines",
+    "line_box",
+]
+
+#: The `conformance.C8_zone_label_placement` setting that moves the zone name
+#: off the card and onto a header over each contiguous run. One key decides both
+#: halves, deliberately: two independent switches could be set so that the
+#: header is suppressed *and* the card omits the zone, and the zone would then
+#: appear nowhere at all -- a field silently dropped from the drawing, which is
+#: the one outcome neither reading of §13a permits. It lives here, in the lowest
+#: layout module, because the card sizer and the grid both have to agree on it.
+ZONE_ON_RUN_HEADER: Final = "run_header"
 
 #: Vertical padding a pill adds to its type size, split evenly above and below.
 _PILL_PAD_Y: Final = Decimal(9)
@@ -74,6 +92,16 @@ ITEM_INDENT: Final = Decimal(12)
 #: part of what the wrap has to fit: a mark measured by one and drawn by the
 #: other is exactly how a line comes to overrun the card it was sized for.
 ITEM_MARK: Final = "▪ "
+
+
+def line_box(size: Decimal) -> Units:
+    """The vertical pitch of one line of type at ``size``.
+
+    A module function rather than a method because the zone-run header sets
+    type too, and a second leading constant living beside this one is how two
+    elements on the same sheet come to sit on two different rhythms.
+    """
+    return Units(size + _LEADING)
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,6 +200,7 @@ class CellSizer:
     qualify_duplicates: bool
     qualifier_max_chars: int | None
     badge_drops: bool
+    zone_on_card: bool
     zone_short: tuple[tuple[str, str], ...]
     metrics: FontMetrics
 
@@ -215,6 +244,7 @@ class CellSizer:
             qualify_duplicates=config.text("card.duplicate_line_qualifier") == "source_drug",
             qualifier_max_chars=config.optional_integer("card.qualifier_max_chars"),
             badge_drops=config.text("card.identity_row_overflow") == "badge_to_own_line",
+            zone_on_card=config.text("conformance.C8_zone_label_placement") != ZONE_ON_RUN_HEADER,
             zone_short=tuple(
                 sorted((str(k), str(v)) for k, v in config.mapping("zones.short_labels").items())
             ),
@@ -256,7 +286,7 @@ class CellSizer:
         return Units(self.metrics.advance(text, size, bold=True) + _PILL_PAD_X)
 
     def line_box(self, size: Decimal) -> Units:
-        return Units(size + _LEADING)
+        return line_box(size)
 
     @property
     def item_indent(self) -> Units:
@@ -289,14 +319,22 @@ class CellSizer:
         return dict(self.zone_short).get(room.zone, room.zone)
 
     def zone_lines(self, room: Room, width: Units) -> tuple[str, ...]:
-        """The zone name, wrapped rather than abbreviated.
+        """The zone name, wrapped rather than abbreviated -- where the card carries it.
 
         It used to degrade to a two-letter code on a narrow card, which put
         ``SD`` where ``SAMPLING / DISPENSING`` belongs and sent the reader to
-        the Legend to decode a field that had room to say what it meant. The
-        zone now has a band of its own, so the only question left is how many
-        lines it takes.
+        the Legend to decode a field that had room to say what it meant. Giving
+        the zone a band of its own removed that contention.
+
+        Under ``run_header`` it moves off the card entirely, onto one header
+        over each contiguous run -- because a row of four Core Aseptic rooms
+        printed the name four times, and four identical labels are a different
+        way of failing the same reader. Nothing is lost: every card sits beneath
+        exactly one header, and the Zone Run Coverage gate is what proves it
+        rather than this comment.
         """
+        if not self.zone_on_card:
+            return ()
         return self.metrics.wrap(
             self.zone_label(room),
             self.zone_size,

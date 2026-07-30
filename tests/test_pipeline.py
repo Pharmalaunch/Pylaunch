@@ -14,6 +14,7 @@ import sys
 import xml.etree.ElementTree as ET
 from dataclasses import replace
 from decimal import Decimal
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -104,7 +105,9 @@ class TestCardPresentation:
 
         Checked against the emitted ledger rather than the sizer, because the
         degradation that produced `SD` happened in the renderer after layout had
-        already measured the full label.
+        already measured the full label. Either role satisfies it: the zone sits
+        on the card or on its run's header depending on C8, and the point of the
+        check is the *text*, which is the same either way.
         """
         codes = {str(v) for v in ctx.config.mapping("zones.codes").values()}
         labels = {str(v) for v in ctx.config.mapping("zones.short_labels").values()}
@@ -112,13 +115,31 @@ class TestCardPresentation:
             e.text
             for s in run.sheets
             for e in s.ledger
-            if e.role == "ZONE_LABEL" and e.text is not None
+            if e.role in {"ZONE_LABEL", "ZONE_RUN_LABEL"} and e.text is not None
         }
         assert drawn
         assert not drawn & codes
         # Every drawn run is a whole label or one line of a wrapped one.
         for text in drawn:
             assert any(text in label for label in labels), text
+
+    def test_a_row_names_each_zone_once_rather_than_once_per_card(self, run) -> None:
+        """The repetition this replaced: `CORE ASEPTIC` four times across one row.
+
+        Stated as a strict inequality against the card count rather than as a
+        fixed number, so the check survives a different matrix while still
+        failing the moment a header is emitted per card.
+        """
+        building = run.model.buildings[0]
+        assert building.zone_runs
+        assert len(building.zone_runs) < len(building.placements)
+        for row in building.rows:
+            runs = [r for r in building.zone_runs if r.row == row.number]
+            zones = [r.zone for r in runs]
+            # Contiguous runs, so a zone repeats in a row only when something
+            # of another zone -- a change room -- genuinely sits between them.
+            assert all(a != b for a, b in pairwise(zones))
+            assert sum(len(r.room_ids) for r in runs) == len(row.room_ids)
 
     def test_every_room_states_its_zone_class_in_full(self, run) -> None:
         badges = {
@@ -517,6 +538,33 @@ class TestGatesCanFail:
         report = self._report(run.model, run.sheets, ctx)
         assert self._status(report, "G19_CARD_CONTAINMENT") is GateStatus.PASS
 
+    def test_zone_run_gate_catches_a_room_no_header_covers(self, run, ctx: RunContext) -> None:
+        """The failure moving the zone off the card risks: a room left unlabelled.
+
+        Dropping one room from its run reproduces it exactly -- the card no
+        longer prints the zone, and now nothing else does either.
+        """
+        building = run.model.buildings[0]
+        first, *rest = building.zone_runs
+        thinned = (replace(first, room_ids=first.room_ids[1:]), *rest)
+        broken = replace(run.model, buildings=(replace(building, zone_runs=thinned),))
+        report = self._report(broken, run.sheets, ctx)
+        assert self._status(report, "G22_ZONE_RUN_COVERAGE") is GateStatus.FAIL
+
+    def test_zone_run_gate_catches_a_header_over_the_wrong_rooms(
+        self, run, ctx: RunContext
+    ) -> None:
+        """A header that names a room it does not sit over gives a wrong answer."""
+        building = run.model.buildings[0]
+        first, *rest = building.zone_runs
+        moved = replace(
+            first,
+            band=Rect(first.band.x + u(4000), first.band.y, first.band.width, first.band.height),
+        )
+        broken = replace(run.model, buildings=(replace(building, zone_runs=(moved, *rest)),))
+        report = self._report(broken, run.sheets, ctx)
+        assert self._status(report, "G22_ZONE_RUN_COVERAGE") is GateStatus.FAIL
+
     def test_a_crashing_gate_reads_as_failure_not_success(self, run, ctx: RunContext) -> None:
         """The most dangerous failure mode: a check that errors and is ignored."""
         check = registry.get("G11_TRACEABILITY")
@@ -543,6 +591,7 @@ class TestGatesCanFail:
             "G18_LEGEND_CORRESPONDENCE",
             "G19_CARD_CONTAINMENT",
             "G20_ILLUSTRATED_PRESENTATION",
+            "G22_ZONE_RUN_COVERAGE",
         }
         # Advisory reporting gates measure rather than assert, so they have no
         # failing case by construction; they are named here deliberately.

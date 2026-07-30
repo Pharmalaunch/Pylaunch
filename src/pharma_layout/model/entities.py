@@ -52,6 +52,7 @@ __all__ = [
     "SiteElement",
     "SourceRecord",
     "VehicleRoute",
+    "ZoneRun",
 ]
 
 
@@ -343,6 +344,34 @@ class FlowLeg:
 
 
 @dataclass(frozen=True, slots=True)
+class ZoneRun:
+    """A stretch of same-zone rooms sitting side by side in one Room Row.
+
+    The zone used to be printed on every card, which on this matrix put ``CORE
+    ASEPTIC`` four times across one row -- four identical labels answering a
+    question the reader asked once. A run states it once, over the cards it
+    covers, and the span itself shows how far the zone reaches.
+
+    ``ordinal`` is the zone's place in ``zones.sequence``, which is the declared
+    process order. It is carried here rather than looked up at draw time because
+    it is what the spine's colour is chosen from: the ramp advances with the
+    process, so the one thing the sheet's colour did not encode -- where a room
+    sits in the sequence -- becomes the thing a reader sees first. Zone Class
+    colour still carries cleanliness grade; the two are deliberately different
+    channels.
+
+    Runs do not cross rows. A row is a horizontal band with its own corridor and
+    its own door edge, and a header spanning two of them would bridge a corridor.
+    """
+
+    row: int
+    zone: str
+    ordinal: int
+    room_ids: tuple[str, ...]
+    band: Rect
+
+
+@dataclass(frozen=True, slots=True)
 class Building:
     building_id: str
     seq: int
@@ -350,6 +379,7 @@ class Building:
     rows: tuple[RoomRow, ...]
     corridors: tuple[Corridor, ...]
     placements: tuple[Placement, ...]
+    zone_runs: tuple[ZoneRun, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

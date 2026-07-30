@@ -73,7 +73,8 @@
       "Finished Goods & Dispatch": "FINISHED GOODS / DISPATCH",
       "Quality Control": "QUALITY CONTROL",
       "Utilities": "UTILITIES"
-    }
+    },
+    "spine_ramp": ["#2F5D7C", "#3E8A8C", "#6FA36B", "#C39A4B", "#A65A3F"]
   },
   "vocab": {
     "zone_class": {
@@ -1843,7 +1844,8 @@
     "C4_shutter_render": "vector_glyph",
     "C5_stale_gate_names": "remap",
     "C6_corridor_role": "mixed",
-    "C7_corridor_count": "insertion_rule"
+    "C7_corridor_count": "insertion_rule",
+    "C8_zone_label_placement": "run_header"
   },
   "gates": {
     "G14_PRESSURE_COMPLETENESS": {
@@ -2277,5 +2279,15 @@
         "width_fraction": 0.235
       }
     ]
+  },
+  "zone_runs": {
+    "header_height_units": 30.0,
+    "spine_height_units": 6.0,
+    "spine_inset_units": 2.0,
+    "label_size": 10.5,
+    "label_tracking": 1.8,
+    "ordinal_size": 7.6,
+    "ordinal_template": "STAGE {n} OF {total}",
+    "tint_opacity": 0.22
   }
 }

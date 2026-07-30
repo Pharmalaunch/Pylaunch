@@ -42,6 +42,7 @@ from pharma_layout.render.card import CardPainter, CardStyle
 from pharma_layout.render.legend import Drawn, LegendPainter, LegendStyle
 from pharma_layout.render.recipes import RecipeBook, emit
 from pharma_layout.render.schedule import Row, SchedulePainter, ScheduleStyle
+from pharma_layout.render.zones import ZoneRunPainter, ZoneRunStyle
 
 __all__ = ["SheetStyle", "render_sheets"]
 
@@ -190,6 +191,16 @@ def render_sheets(
     for leg in model.flows:
         _flow_leg(canvas, leg, shift, style=style)
 
+    # Above the cards in reading order and beneath them in the stack: the tint
+    # groups the run, the cards sit on top of it, and the spine and the label
+    # come back over on the label layer.
+    runs = ZoneRunPainter.from_config(config, metrics)
+    run_style = ZoneRunStyle(
+        ink=style.ink, ink_muted=style.ink_muted, paper=style.paper, sans=style.sans
+    )
+    for run in building.zone_runs:
+        runs.paint(canvas, run, _shifted(run.band, shift), style=run_style)
+
     # The same map layout measured the equipment block against, from the same
     # function, so the space reserved and the lines drawn cannot disagree.
     item_dims = item_dimensions(model, config)
@@ -273,6 +284,7 @@ def _conventions(model: FacilityDataModel) -> Drawn:
         site=(element.pictogram_id for element in model.site),
         landscaping=bool(model.landscaping),
         watermark=(icon.recipe_id for room in model.rooms for icon in room.icons),
+        zones=(run.zone for b in model.buildings for run in b.zone_runs),
     )
 
 

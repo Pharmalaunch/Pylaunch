@@ -28,6 +28,7 @@ from pharma_layout.layout.rows import GapRule, RowPlanner, reception_jumps_a_cha
 from pharma_layout.layout.sheets import KIND_CAMPUS, KIND_LEGEND_INDEX, SheetPlanner
 from pharma_layout.layout.site import SiteBuilder
 from pharma_layout.layout.spatial import RectIndex, overlapping
+from pharma_layout.layout.zones import RunSizer
 from pharma_layout.model.entities import Placement, RoleTags
 from pharma_layout.model.enums import (
     Confidence,
@@ -160,7 +161,12 @@ class TestCellSizing:
         reserved. It is summed from the type scale now, so this states the sum
         rather than restating a number.
         """
-        config = load_config(set_overrides=["card.equipment_block=on_card"])
+        config = load_config(
+            set_overrides=[
+                "card.equipment_block=on_card",
+                "conformance.C8_zone_label_placement=card",
+            ]
+        )
         sizer = CellSizer.from_config(config, scale)
         bare = room("R-01", CNC, name="Short")
         width = sizer.width_of(bare)
@@ -185,21 +191,55 @@ class TestCellSizing:
             bare, width, NO_DIMS
         ) + sizer.line_height * sum(item.count for item in items)
 
-    def test_the_zone_line_is_never_abbreviated_to_a_code(self, cfg, scale) -> None:
+    def test_the_zone_line_is_never_abbreviated_to_a_code(self, scale) -> None:
         """The defect this replaced: `SD` where `SAMPLING / DISPENSING` belongs.
 
         The zone used to share the topline with the room tag, the Zone Class
         badge and the pressure pair, and lost -- degrading first to a two-letter
-        code and then to nothing. It has a band of its own now, so the only
-        question left is how many lines it takes.
+        code and then to nothing. Under `card` placement it has a band of its
+        own, so the only question left is how many lines it takes.
         """
-        sizer = CellSizer.from_config(cfg, scale)
+        config = load_config(set_overrides=["conformance.C8_zone_label_placement=card"])
+        sizer = CellSizer.from_config(config, scale)
         wide = room("R-01", CNC, zone="Sampling & Dispensing")
         for width in (sizer.min_width, sizer.min_width * 3):
             lines = sizer.zone_lines(wide, width)
             joined = " ".join(lines)
             assert joined == sizer.zone_label(wide)
             assert joined == "SAMPLING / DISPENSING"
+
+    def test_the_run_header_takes_the_zone_off_the_card_without_losing_it(self, cfg, scale) -> None:
+        """Under `run_header` the card is silent and the header speaks, in full.
+
+        The two halves are one setting, so there is no combination that leaves
+        the zone unstated -- which is the only way moving it off the card is a
+        saving rather than a deletion.
+        """
+        sizer = CellSizer.from_config(cfg, scale)
+        wide = room("R-01", CNC, zone="Sampling & Dispensing")
+        assert sizer.zone_lines(wide, sizer.min_width) == ()
+
+        runs = RunSizer.from_config(cfg)
+        for width in (sizer.min_width, sizer.min_width * 3):
+            header = runs.header("Sampling & Dispensing", 2, width)
+            assert " ".join(header.label_lines) == "SAMPLING / DISPENSING"
+
+    def test_a_narrow_run_wraps_its_label_and_deepens_rather_than_shortening_it(self, cfg) -> None:
+        """The widest label is wider than the narrowest run; nothing is cut.
+
+        The stage note is what gives way, because the Legend carries the whole
+        sequence in full and the zone name is the field the spec asks for.
+        """
+        runs = RunSizer.from_config(cfg)
+        longest = "Finished Goods & Dispatch"
+        narrow = runs.header(longest, 8, Units(Decimal(190)))
+        wide = runs.header(longest, 8, Units(Decimal(900)))
+
+        assert " ".join(narrow.label_lines) == runs.label_of(longest)
+        assert len(narrow.label_lines) > len(wide.label_lines)
+        assert narrow.depth.value > wide.depth.value
+        assert narrow.ordinal_text == ""
+        assert wide.ordinal_text == "STAGE 8 OF 10"
 
     def test_a_badge_that_cannot_share_the_row_takes_its_own_line(self, cfg, scale) -> None:
         """No text is lost when the identity row overflows; the card grows."""

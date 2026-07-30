@@ -14,7 +14,7 @@ from decimal import Decimal
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.model.enums import Severity
 from pharma_layout.model.fdm import FacilityDataModel
-from pharma_layout.model.geometry import Rect
+from pharma_layout.model.geometry import EPSILON, Rect
 from pharma_layout.model.units import Units
 from pharma_layout.render.canvas import LAYER, RenderedSheet
 from pharma_layout.render.card import CARD_LAYERS, CHROME_INSET
@@ -220,6 +220,77 @@ def card_containment(ctx: GateContext) -> Sequence[Evidence]:
         Evidence("cards", str(cards), str(cards)),
         Evidence("glyphs_checked", str(checked), str(checked)),
         Evidence("escaped", str(len(escaped)), "0", tuple(sorted(escaped))),
+    )
+
+
+@gate(
+    id="G22_ZONE_RUN_COVERAGE",
+    title="Zone Run Coverage",
+    spec_ref="§13a, §7d, §20",
+    severity=Severity.BLOCKING,
+    narrative="Every one of {rooms} room(s) has its process zone stated on the sheet, "
+    "across {runs} zone run(s); {unlabelled} do not.",
+)
+def zone_run_coverage(ctx: GateContext) -> Sequence[Evidence]:
+    """Every room's process zone is stated on the sheet, exactly once.
+
+    Moving the zone off the card and onto a header over each run is a saving
+    only if it is *only* a saving. Printed four times across a row of Core
+    Aseptic rooms the label was noise, but printed zero times it is a §13a
+    field the drawing dropped -- and the two are one edit apart. So the claim
+    the change rests on is checked rather than asserted: for every room, either
+    its own card carries the zone or a run names it, and a room falling through
+    both is a failure.
+
+    Read from the model and the ledger together, because they answer different
+    halves. The model says which rooms a run claims; the ledger says whether a
+    header was actually painted for it. A run that exists in the model and was
+    never drawn would satisfy the first and fail the reader.
+
+    The geometry is checked too. A header that names a room but does not sit
+    over it is worse than a missing one: the reader gets an answer, and it is
+    the wrong zone.
+    """
+    model = _model(ctx)
+    sheets = _sheets(ctx)
+    if not model.buildings or not model.rooms:
+        return ()
+    runs = model.buildings[0].zone_runs
+
+    mismatched = [
+        f"{room_id}: room is {model.room(room_id).zone!r}, run says {run.zone!r}"
+        for run in runs
+        for room_id in run.room_ids
+        if model.room(room_id).zone != run.zone
+    ]
+
+    stray: list[str] = []
+    for run in runs:
+        for room_id in run.room_ids:
+            rect = model.placement_of(room_id).rect
+            if (
+                rect.x.value < (run.band.x - EPSILON).value
+                or rect.right.value > (run.band.right + EPSILON).value
+                or rect.y.value < (run.band.bottom - EPSILON).value
+            ):
+                stray.append(f"{room_id} is not under its {run.zone!r} header")
+
+    named = {room_id for run in runs for room_id in run.room_ids}
+    on_card = {e.owner_id for s in sheets for e in s.ledger if e.role == "ZONE_LABEL"}
+    unlabelled = sorted(room.room_id for room in model.rooms if room.room_id not in named | on_card)
+
+    # A run in the model that never reached the sheet leaves its rooms as
+    # unlabelled as if the run had not existed.
+    painted = sum(1 for s in sheets for e in s.ledger if e.role == "ZONE_RUN_SPINE")
+    undrawn = len(runs) - painted if sheets else 0
+
+    return (
+        Evidence("rooms", str(len(model.rooms)), str(len(model.rooms))),
+        Evidence("runs", str(len(runs)), str(len(runs))),
+        Evidence("unlabelled", str(len(unlabelled)), "0", tuple(unlabelled)),
+        Evidence("runs_not_drawn", str(max(undrawn, 0)), "0"),
+        Evidence("zone_disagreements", str(len(mismatched)), "0", tuple(sorted(mismatched))),
+        Evidence("rooms_outside_their_header", str(len(stray)), "0", tuple(sorted(stray))),
     )
 
 

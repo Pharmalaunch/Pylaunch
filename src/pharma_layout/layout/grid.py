@@ -23,6 +23,12 @@ first doors on its top edge and the second on its bottom, because each borders
 exactly one corridor. A fixed edge is the specific defect the rule exists to
 prevent: every second row's door would open onto the wall it shares with its
 neighbour. The edge is therefore derived from the row's index, never defaulted.
+
+**Zone runs are reserved here, not drawn here.** A run's header band is part of
+the stack -- it takes vertical space above its row, and a band the renderer
+invented at draw time would sit on top of the corridor above it. So the run is
+measured where the row's coordinates are assigned, and the renderer paints the
+rectangle it is handed, the same arrangement the card and its sizer have.
 """
 
 from __future__ import annotations
@@ -33,9 +39,11 @@ from decimal import Decimal
 
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.errors import LayoutError
-from pharma_layout.layout.cells import Cell
+from pharma_layout.layout.cells import ZONE_ON_RUN_HEADER, Cell
 from pharma_layout.layout.rows import GapRule, PlannedRow
-from pharma_layout.model.entities import Corridor, Door, Placement, RoomRow
+from pharma_layout.layout.zones import RunSizer
+from pharma_layout.metrics import HELVETICA, FontMetrics
+from pharma_layout.model.entities import Corridor, Door, Placement, RoomRow, ZoneRun
 from pharma_layout.model.enums import Edge
 from pharma_layout.model.geometry import Point, Rect
 from pharma_layout.model.units import Metres, Scale, Units
@@ -67,6 +75,17 @@ def door_corridor(row_index: int) -> int:
 
 
 @dataclass(frozen=True, slots=True)
+class _Span:
+    """A zone run's horizontal extent, before the row's y is known."""
+
+    zone: str
+    ordinal: int
+    room_ids: tuple[str, ...]
+    x: Units
+    width: Units
+
+
+@dataclass(frozen=True, slots=True)
 class Grid:
     """The placed building: cards, corridor bands, rows and the envelope."""
 
@@ -74,6 +93,7 @@ class Grid:
     corridors: tuple[Corridor, ...]
     rows: tuple[RoomRow, ...]
     envelope: Rect
+    zone_runs: tuple[ZoneRun, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,9 +106,14 @@ class GridBuilder:
     corridor_height: Units
     door_leaf: Units
     corridor_role: str
+    zone_headers: bool
+    runs: RunSizer
+    zone_order: tuple[str, ...]
 
     @classmethod
-    def from_config(cls, config: ResolvedConfig, scale: Scale) -> GridBuilder:
+    def from_config(
+        cls, config: ResolvedConfig, scale: Scale, metrics: FontMetrics = HELVETICA
+    ) -> GridBuilder:
         return cls(
             gap=GapRule.from_config(config),
             row_gap=Units(config.decimal("layout.row_gap_units")),
@@ -96,6 +121,9 @@ class GridBuilder:
             corridor_height=Metres(config.decimal("layout.corridor_width_m")).to_units(scale),
             door_leaf=Metres(config.decimal("layout.door_leaf_m")).to_units(scale),
             corridor_role=_corridor_role(config),
+            zone_headers=(config.text("conformance.C8_zone_label_placement") == ZONE_ON_RUN_HEADER),
+            runs=RunSizer.from_config(config, metrics),
+            zone_order=tuple(str(z) for z in config.seq("zones.sequence")),
         )
 
     def build(self, rows: Sequence[PlannedRow], top: Units | None = None) -> Grid:
@@ -116,20 +144,31 @@ class GridBuilder:
         bands: list[Corridor] = []
         placements: list[Placement] = []
         placed_rows: list[RoomRow] = []
+        runs: list[ZoneRun] = []
 
         bands.append(self._band(1, y, width))
         y = y + self.corridor_height
 
         for index, row in enumerate(rows):
             y = y + self.row_gap
+            # The columns are laid out before the row's y is final, because the
+            # header band's depth depends on how wide each run is and the cards
+            # then start below it. x never depended on y, so nothing circular
+            # here -- but computing the spans from the same list the cards are
+            # placed from is what keeps a header over the rooms it names.
+            columns = self._columns(row, width)
+            spans = self._spans(row, columns)
+            header_y = y
+            depth = self._header_depth(spans)
+            y = y + depth
             height = Units(max(c.height.value for c in row.cells))
             edge = door_edge(index)
             corridor = door_corridor(index)
-            placements.extend(
-                self._row_cards(
-                    row, y, index=index, edge=edge, corridor=corridor, height=height, width=width
-                )
+            cards = self._row_cards(
+                row, y, columns, index=index, edge=edge, corridor=corridor, height=height
             )
+            placements.extend(cards)
+            runs.extend(self._runs(row, spans, header_y, depth))
             placed_rows.append(
                 RoomRow(
                     number=row.number,
@@ -151,6 +190,7 @@ class GridBuilder:
             corridors=tuple(bands),
             rows=tuple(placed_rows),
             envelope=envelope,
+            zone_runs=tuple(runs),
         )
 
     # ----------------------------------------------------------------- private
@@ -162,16 +202,33 @@ class GridBuilder:
             band=Rect(self.margin, y, width, self.corridor_height),
         )
 
+    def _columns(self, row: PlannedRow, width: Units) -> tuple[Units, ...]:
+        """The left edge of every card in the row, justification included.
+
+        Computed once and handed to both the cards and the zone-run spans. Two
+        walks of the same arithmetic is how a header comes to sit half a card
+        left of the rooms it covers.
+        """
+        out: list[Units] = []
+        x = self.margin
+        stretch = self._justification(row, width)
+        for column, cell in enumerate(row.cells):
+            if column:
+                x = x + self.gap.between(row.cells[column - 1], cell) + stretch
+            out.append(x)
+            x = x + cell.width
+        return tuple(out)
+
     def _row_cards(
         self,
         row: PlannedRow,
         y: Units,
+        columns: Sequence[Units],
         *,
         index: int,
         edge: Edge,
         corridor: int,
         height: Units,
-        width: Units,
     ) -> list[Placement]:
         """Every card in the row, at the row's own height and justified to the width.
 
@@ -183,11 +240,7 @@ class GridBuilder:
         heights put them on five.
         """
         out: list[Placement] = []
-        x = self.margin
-        stretch = self._justification(row, width)
-        for column, cell in enumerate(row.cells):
-            if column:
-                x = x + self.gap.between(row.cells[column - 1], cell) + stretch
+        for column, (cell, x) in enumerate(zip(row.cells, columns, strict=True)):
             rect = Rect(x, y, cell.width, height)
             out.append(
                 Placement(
@@ -198,8 +251,78 @@ class GridBuilder:
                     door=self._door(cell, rect, edge, corridor),
                 )
             )
-            x = x + cell.width
         return out
+
+    def _spans(self, row: PlannedRow, columns: Sequence[Units]) -> list[_Span]:
+        """Break the row into stretches of one zone, and measure each one.
+
+        The span covers the cards themselves rather than the gaps beyond them,
+        so a run's width is a fact about the rooms under it. Where the row's
+        justification has widened the gaps, the last card's right edge is where
+        the run ends.
+        """
+        if not self.zone_headers:
+            return []
+        out: list[_Span] = []
+        start = 0
+        for index in range(1, len(row.cells) + 1):
+            if index < len(row.cells) and row.cells[index].zone == row.cells[start].zone:
+                continue
+            left = columns[start]
+            right = columns[index - 1] + row.cells[index - 1].width
+            zone = row.cells[start].zone
+            out.append(
+                _Span(
+                    zone=zone,
+                    ordinal=self._ordinal(zone),
+                    room_ids=tuple(c.room_id for c in row.cells[start:index]),
+                    x=left,
+                    width=right - left,
+                )
+            )
+            start = index
+        return out
+
+    def _header_depth(self, spans: Sequence[_Span]) -> Units:
+        """One depth for the row, taken from its deepest header."""
+        if not spans:
+            return Units(Decimal(0))
+        return self.runs.row_depth([self.runs.header(s.zone, s.ordinal, s.width) for s in spans])
+
+    def _runs(
+        self, row: PlannedRow, spans: Sequence[_Span], y: Units, depth: Units
+    ) -> list[ZoneRun]:
+        return [
+            ZoneRun(
+                row=row.number,
+                zone=span.zone,
+                ordinal=span.ordinal,
+                room_ids=span.room_ids,
+                band=Rect(span.x, y, span.width, depth),
+            )
+            for span in spans
+        ]
+
+    def _ordinal(self, zone: str) -> int:
+        """Where the zone sits in the declared process order, from one.
+
+        Absence is refused rather than defaulted to the end of the ramp: a zone
+        outside ``zones.sequence`` would take a colour that says it comes last
+        in a process it is not part of, and derive already rejects one, so
+        reaching this means the sequence was edited out from under a placed
+        model.
+        """
+        try:
+            return self.zone_order.index(zone) + 1
+        except ValueError:
+            raise LayoutError(
+                "E-LAY-005",
+                f"Zone {zone!r} is not in `zones.sequence`, so it has no place in the "
+                f"process order the zone-run spine colours.",
+                remediation=f"Add it to `zones.sequence`, which currently reads: "
+                f"{', '.join(self.zone_order)}.",
+                context={"zone": zone},
+            ) from None
 
     def _justification(self, row: PlannedRow, width: Units) -> Units:
         """How much to add to each gap so the row finishes flush on the right.

@@ -92,24 +92,6 @@
       "review_status": "pending_reviewer"
     },
     {
-      "id": "A-112",
-      "key": "card.height_mode",
-      "tag": "CONFLICT",
-      "spec_ref": "7a, 13a",
-      "rationale": "Section 7a makes both card axes proportional to the room and says never a uniform fixed cell size. The two axes do not behave alike, though. Widths pack end to end, so a wide card costs exactly its own width and the proportion is read directly along the row. A Room Row is as tall as its tallest card, so one large room inflates the space beside every card next to it; on the supplied matrix that is about a sixth of the sheet, and one row is 336 units tall for three cards of roughly 200. Uniform keeps the proportional width, which is what a reader actually compares, and drops the height variation, which only costs space. Scaled restores the literal reading. The deviation is confined to the axis where proportionality conveys nothing a reader uses, and the Room Dimensions line on every card states the real figure regardless.",
-      "evidence": null,
-      "review_status": "pending_reviewer"
-    },
-    {
-      "id": "A-113",
-      "key": "card.uniform_height_units",
-      "tag": "ASSUMED",
-      "spec_ref": "7a, 13a, 24",
-      "rationale": "Card height when height_mode is uniform. Set to the median scaled card height measured on the supplied matrix, so a uniform card keeps roughly the proportions of a typical room rather than becoming a letterbox beside the widest ones. A floor rather than a cap: a card whose equipment detail block needs more still grows, because section 13a forbids capping that block.",
-      "evidence": "spike/scale-calibration.md",
-      "review_status": "measured_pending_reviewer"
-    },
-    {
       "id": "A-011",
       "key": "layout.flow_offset_from_centreline",
       "tag": "ASSUMED",
@@ -1019,6 +1001,24 @@
       "review_status": "spec_stated"
     },
     {
+      "id": "A-112",
+      "key": "card.height_mode",
+      "tag": "CONFLICT",
+      "spec_ref": "7a, 13a",
+      "rationale": "Section 7a makes both card axes proportional to the room and says never a uniform fixed cell size. The two axes do not behave alike, though. Widths pack end to end, so a wide card costs exactly its own width and the proportion is read directly along the row. A Room Row is as tall as its tallest card, so one large room inflates the space beside every card next to it; on the supplied matrix that is about a sixth of the sheet, and one row is 336 units tall for three cards of roughly 200. Uniform keeps the proportional width, which is what a reader actually compares, and drops the height variation, which only costs space. Scaled restores the literal reading. The deviation is confined to the axis where proportionality conveys nothing a reader uses, and the Room Dimensions line on every card states the real figure regardless.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-113",
+      "key": "card.uniform_height_units",
+      "tag": "ASSUMED",
+      "spec_ref": "7a, 13a, 24",
+      "rationale": "Card height when height_mode is uniform. Set to the median scaled card height measured on the supplied matrix, so a uniform card keeps roughly the proportions of a typical room rather than becoming a letterbox beside the widest ones. A floor rather than a cap: a card whose equipment detail block needs more still grows, because section 13a forbids capping that block.",
+      "evidence": "spike/scale-calibration.md",
+      "review_status": "measured_pending_reviewer"
+    },
+    {
       "id": "A-114",
       "key": "layout.flow_transit_offset_units",
       "tag": "ASSUMED",
@@ -1100,78 +1100,6 @@
       "review_status": "pending_reviewer"
     },
     {
-      "id": "A-133",
-      "key": "site.landscaping_size_units",
-      "tag": "ASSUMED",
-      "spec_ref": "7f, 18c",
-      "rationale": "Section 7f asks for landscaping on the site and gives it no size. A slot is placed in each gap the site parcels already leave and is sized to that gap rather than the gap being widened to hold it, so planting never moves a parcel and the value is a ceiling rather than a demand. A gap too narrow to read as a tree is left empty instead of being drawn illegibly, and zero disables planting entirely. The Legend keys landscaping only on a sheet that has some, which is the reference sheet's one defect this deliberately does not copy: it keys a Lobby access connector its own drawing never carries.",
-      "evidence": null,
-      "review_status": "pending_reviewer"
-    },
-    {
-      "id": "A-134",
-      "key": "site.landscaping_name",
-      "tag": "ASSUMED",
-      "spec_ref": "7f, 18c",
-      "rationale": "What the Legend calls the planting slots. Held in configuration with the rest of the site vocabulary rather than in the renderer, so a house style can rename it.",
-      "evidence": null,
-      "review_status": "pending_reviewer"
-    },
-    {
-      "id": "A-135",
-      "key": "site.landscaping_pictogram",
-      "tag": "ASSUMED",
-      "spec_ref": "7f",
-      "rationale": "Which recipe a planting slot draws, named from `icons.site_recipes` on the same footing as every other site pictogram. The tree recipe it points at had to be rewritten first: it used `w_of`, `h_of` and `anchor`, none of which the recipe interpreter implements, so its trunk would have filled the whole slot. Nothing had ever drawn it.",
-      "evidence": null,
-      "review_status": "pending_reviewer"
-    },
-    {
-      "id": "A-128",
-      "key": "palette",
-      "tag": "ASSUMED",
-      "spec_ref": "7f, 13a, 18c",
-      "rationale": "Section 7f fixes the register the sheet has to hit -- warm off-white paper, muted desaturated fills, one corner radius and a drop shadow applied uniformly -- and supplies no values for any of it. These were held in code until now, which meant the one clause most likely to be argued over by a reviewer was the one clause they could not change without a release. Every colour is pattern-constrained in the schema, so a house-style pack can be pointed at this section without being able to inject markup into the emitted SVG. The two font stacks are here for the same reason and carry a decision of their own: the serif is used for the room name and the sheet title and nothing else, so the drawing has one voice for what a thing is and another for what is recorded about it.",
-      "evidence": null,
-      "review_status": "pending_reviewer"
-    },
-    {
-      "id": "A-131",
-      "key": "card.pressure_unstated_label",
-      "tag": "ASSUMED",
-      "spec_ref": "13a, 20.20",
-      "rationale": "Section 13a makes the pressure regime a field of every card and says nothing about a room whose input never stated one -- thirteen rooms on the supplied matrix. Drawing nothing there reads as a field the generator forgot rather than a fact the input never supplied, and the two are not the same thing. The label is deliberately not Ambient: ambient is a positive engineering statement, and defaulting silence to it is exactly the substitution the model refuses upstream when it raises the open item.",
-      "evidence": null,
-      "review_status": "pending_reviewer"
-    },
-    {
-      "id": "A-132",
-      "key": "card.pressure_unstated_icon",
-      "tag": "ASSUMED",
-      "spec_ref": "13a, 18c",
-      "rationale": "Icon for the same case, held distinct from all five regime glyphs so a reader cannot mistake `no requirement stated` for a stated one, and drawn in the muted ink the card uses for text that is about the drawing rather than about the facility.",
-      "evidence": null,
-      "review_status": "pending_reviewer"
-    },
-    {
-      "id": "A-129",
-      "key": "card.duplicate_line_qualifier",
-      "tag": "ASSUMED",
-      "spec_ref": "13a, 12",
-      "rationale": "Additive to the field set section 13a defines, and the same argument as the dedication chip. A room shared by two products carries one Equipment Register item per product, and where both rows name the same machine the two detail lines render identically -- the supplied matrix does this in the Goods Receipt and Quarantine Storage rooms. The drawing then appears to show the same scanner twice and offers nothing to tell the two apart, which sends the reader to the register to answer a question the card was already trying to answer. The qualifier names the product each item came from and sits outside the thirty-character model-and-name run, so the specified field is reproduced exactly as section 13a requires.",
-      "evidence": null,
-      "review_status": "pending_reviewer"
-    },
-    {
-      "id": "A-130",
-      "key": "card.qualifier_max_chars",
-      "tag": "ASSUMED",
-      "spec_ref": "13a",
-      "rationale": "Length the duplicate-line qualifier is shortened to. Long enough that two products sharing a leading word are still told apart, short enough that the equipment name keeps most of the line. Unlike the equipment run, this is not a value section 13a fixes; it is a cap on an added field.",
-      "evidence": null,
-      "review_status": "pending_reviewer"
-    },
-    {
       "id": "A-123",
       "key": "card.footer_band_units",
       "tag": "ASSUMED",
@@ -1217,6 +1145,78 @@
       "review_status": "pending_reviewer"
     },
     {
+      "id": "A-128",
+      "key": "palette",
+      "tag": "ASSUMED",
+      "spec_ref": "7f, 13a, 18c",
+      "rationale": "Section 7f fixes the register the sheet has to hit -- warm off-white paper, muted desaturated fills, one corner radius and a drop shadow applied uniformly -- and supplies no values for any of it. These were held in code until now, which meant the one clause most likely to be argued over by a reviewer was the one clause they could not change without a release. Every colour is pattern-constrained in the schema, so a house-style pack can be pointed at this section without being able to inject markup into the emitted SVG. The two font stacks are here for the same reason and carry a decision of their own: the serif is used for the room name and the sheet title and nothing else, so the drawing has one voice for what a thing is and another for what is recorded about it.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-129",
+      "key": "card.duplicate_line_qualifier",
+      "tag": "ASSUMED",
+      "spec_ref": "13a, 12",
+      "rationale": "Additive to the field set section 13a defines, and the same argument as the dedication chip. A room shared by two products carries one Equipment Register item per product, and where both rows name the same machine the two detail lines render identically -- the supplied matrix does this in the Goods Receipt and Quarantine Storage rooms. The drawing then appears to show the same scanner twice and offers nothing to tell the two apart, which sends the reader to the register to answer a question the card was already trying to answer. The qualifier names the product each item came from and sits outside the thirty-character model-and-name run, so the specified field is reproduced exactly as section 13a requires.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-130",
+      "key": "card.qualifier_max_chars",
+      "tag": "ASSUMED",
+      "spec_ref": "13a",
+      "rationale": "Length the duplicate-line qualifier is shortened to. Long enough that two products sharing a leading word are still told apart, short enough that the equipment name keeps most of the line. Unlike the equipment run, this is not a value section 13a fixes; it is a cap on an added field.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-131",
+      "key": "card.pressure_unstated_label",
+      "tag": "ASSUMED",
+      "spec_ref": "13a, 20.20",
+      "rationale": "Section 13a makes the pressure regime a field of every card and says nothing about a room whose input never stated one -- thirteen rooms on the supplied matrix. Drawing nothing there reads as a field the generator forgot rather than a fact the input never supplied, and the two are not the same thing. The label is deliberately not Ambient: ambient is a positive engineering statement, and defaulting silence to it is exactly the substitution the model refuses upstream when it raises the open item.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-132",
+      "key": "card.pressure_unstated_icon",
+      "tag": "ASSUMED",
+      "spec_ref": "13a, 18c",
+      "rationale": "Icon for the same case, held distinct from all five regime glyphs so a reader cannot mistake `no requirement stated` for a stated one, and drawn in the muted ink the card uses for text that is about the drawing rather than about the facility.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-133",
+      "key": "site.landscaping_size_units",
+      "tag": "ASSUMED",
+      "spec_ref": "7f, 18c",
+      "rationale": "Section 7f asks for landscaping on the site and gives it no size. A slot is placed in each gap the site parcels already leave and is sized to that gap rather than the gap being widened to hold it, so planting never moves a parcel and the value is a ceiling rather than a demand. A gap too narrow to read as a tree is left empty instead of being drawn illegibly, and zero disables planting entirely. The Legend keys landscaping only on a sheet that has some, which is the reference sheet's one defect this deliberately does not copy: it keys a Lobby access connector its own drawing never carries.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-134",
+      "key": "site.landscaping_name",
+      "tag": "ASSUMED",
+      "spec_ref": "7f, 18c",
+      "rationale": "What the Legend calls the planting slots. Held in configuration with the rest of the site vocabulary rather than in the renderer, so a house style can rename it.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-135",
+      "key": "site.landscaping_pictogram",
+      "tag": "ASSUMED",
+      "spec_ref": "7f",
+      "rationale": "Which recipe a planting slot draws, named from `icons.site_recipes` on the same footing as every other site pictogram. The tree recipe it points at had to be rewritten first: it used `w_of`, `h_of` and `anchor`, none of which the recipe interpreter implements, so its trunk would have filled the whole slot. Nothing had ever drawn it.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
       "id": "A-136",
       "key": "card.equipment_block",
       "tag": "CONFLICT",
@@ -1249,6 +1249,33 @@
       "tag": "ASSUMED",
       "spec_ref": "13a, 13b, 18c",
       "rationale": "Geometry, type scale and column set for the Equipment Schedule, none of which the spec supplies because the spec does not describe the table. Rows are driven by the rooms rather than by the equipment table, so the schedule cannot list an item belonging to no room on the drawing; they carry the room, the model-and-name run verbatim, the register's dimensions and the product. Equipment names wrap rather than being cut, and the rows are dealt into columns balanced by height rather than by count, because once names wrap an even count leaves one column visibly deeper.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-140",
+      "key": "conformance.C8_zone_label_placement",
+      "tag": "CONFLICT",
+      "spec_ref": "13a, 7d, 20",
+      "rationale": "§13a lists the process zone among the fields of a room card. Taken literally on the supplied matrix that prints CORE ASEPTIC four times across one row and ten times down the sheet -- ten identical labels answering a question the reader asks once, in the space the equipment watermark needs. run_header states the zone once over each contiguous run of same-zone rooms and omits it from the cards beneath. No information is lost and it is not asserted: the placement is one key rather than two, so no setting exists in which the header is suppressed and the card is also silent, and G22_ZONE_RUN_COVERAGE checks every room against both. The run also carries what the per-card label never could -- the span of the zone, and its place in the process order via the spine colour. Set to card for the literal reading, which restores the per-card line and draws no headers.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-141",
+      "key": "zones.spine_ramp",
+      "tag": "ASSUMED",
+      "spec_ref": "7f, 13a, 18c",
+      "rationale": "The spec assigns colour to one thing, Zone Class, which is cleanliness grade. Where a room sits in the manufacturing sequence -- the first question asked of a process layout -- had no visual channel at all, so a reader recovered it by reading room names in order. These stops are interpolated across zones.sequence to give the zone-run spine its colour, which puts the process order into colour without disturbing the grade encoding the spec does define. Interpolated rather than a colour per zone: a per-zone table has to be extended by hand alongside zones.sequence, and the entry added last takes whatever colour is free rather than the one its position earns, which is the property that makes the ramp readable. The stops themselves are a design choice and carry no regulatory meaning.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-142",
+      "key": "zone_runs",
+      "tag": "ASSUMED",
+      "spec_ref": "13a, 7d",
+      "rationale": "Geometry and type scale for the zone-run header, none of which the spec supplies because the spec does not describe the element. header_height_units is a floor rather than the height: the widest zone label is 177 units of type and the narrowest run is a single 180-unit card, so the depth is measured from the label's own wrap and the deepest header sets the depth for its whole row, which keeps the tops of the cards in a row on one line. Where the run is too narrow to carry both, the stage note gives way and the zone name takes the width -- the name is the field §13a asks for and the Legend carries the sequence in full, so the note is the affordable loss and shortening the name is not.",
       "evidence": null,
       "review_status": "pending_reviewer"
     }
