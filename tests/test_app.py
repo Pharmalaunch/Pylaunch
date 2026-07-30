@@ -13,6 +13,7 @@ a body larger than the ceiling.
 from __future__ import annotations
 
 import json
+import re
 import threading
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
@@ -100,6 +101,33 @@ class TestPage:
         """
         for offender in ("http://", "https://", "//cdn", "<link"):
             assert offender not in PAGE, offender
+
+    def test_every_font_declaration_is_the_one_stack(self) -> None:
+        """One typeface across the whole page, named in one place.
+
+        JetBrains Mono where the machine has it and the platform's own
+        monospace where it does not -- there is no webfont link, because the
+        machine that most needs this may have no route to the internet. The
+        check is that nothing re-declares a family of its own: a stray
+        `font: 15px Georgia` is how a page ends up in two typefaces.
+        """
+        families = re.findall(r"font(?:-family)?\s*:[^;}]*", PAGE)
+        assert families, "no font declarations found; the selector must have moved"
+        strays = [f for f in families if "var(--mono)" not in f and "--mono:" not in f]
+        assert strays == [], strays
+        for serif in ("Georgia", "Helvetica", "Arial", "sans-serif", "-apple-system"):
+            assert serif not in PAGE, serif
+
+    def test_only_the_floor_plan_view_scrolls(self) -> None:
+        """The app fills the viewport; a long list scrolls inside its own box.
+
+        The finished drawing is the exception -- it is tall by nature and meant
+        to be scrolled through -- so the lock is released for that step alone,
+        by the one class the step switcher toggles.
+        """
+        assert re.search(r"\bbody\s*\{[^}]*overflow\s*:\s*hidden", PAGE), "the page is not locked"
+        assert re.search(r"body\.free\s*\{[^}]*overflow\s*:\s*auto", PAGE), "no release for step 3"
+        assert "classList.toggle('free', n === 3)" in PAGE, "nothing switches the lock"
 
     def test_the_page_is_served(self, server: int) -> None:
         status, body, content_type = get(server, "/")

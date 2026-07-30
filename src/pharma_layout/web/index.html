@@ -11,7 +11,15 @@
     --accent:#8A6E2E; --accent-bg:#F7EEDA;
     --good:#2A6B45; --good-bg:#E8F1EA; --bad:#8A2E2E; --bad-bg:#F7E8E8;
     --warn:#8A6E2E; --warn-bg:#FBF3E1; --info:#2F5D7C; --info-bg:#E9F0F5;
-    --r:14px; --shadow:0 1px 2px rgba(34,32,28,.05), 0 8px 24px -12px rgba(34,32,28,.18);
+    --r:12px;
+    --shadow:0 1px 2px rgba(34,32,28,.05), 0 8px 24px -12px rgba(34,32,28,.18);
+    /* JetBrains Mono where the machine has it, and the platform's own
+       monospace where it does not -- SF Mono on macOS, Consolas on Windows.
+       No webfont link: the machine that most needs this may have no route to
+       the internet, and a page that half-loads is worse than one that never
+       tried. */
+    --mono:"JetBrains Mono","JetBrainsMono Nerd Font",ui-monospace,SFMono-Regular,
+           "SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -24,151 +32,196 @@
     }
   }
   *,*::before,*::after { box-sizing:border-box; }
+
+  /* The app fills the viewport and never scrolls. Anything longer than its
+     box scrolls inside that box, so the chrome -- step rail, stats, action
+     bar -- stays put while a list moves under it. The one exception is the
+     finished floor plan, which is a tall drawing and is meant to be scrolled
+     through; `body.free` releases the lock for that view alone. */
+  html, body { height:100%; }
   body {
-    margin:0; padding:0 24px 96px; background:var(--paper); color:var(--ink);
-    font:15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    margin:0; overflow:hidden;
+    background:var(--paper); color:var(--ink);
+    font:14px/1.55 var(--mono); letter-spacing:-.01em;
     -webkit-font-smoothing:antialiased;
   }
-  main { max-width:1120px; margin:0 auto; }
-  h1 { margin:0; font:700 30px/1.2 Georgia,"Times New Roman",serif; letter-spacing:-.01em; }
-  h2 { margin:0 0 4px; font:600 20px/1.3 Georgia,"Times New Roman",serif; }
-  h3 { margin:0; font:600 15px/1.4 inherit; }
+  body.free { overflow:auto; }
+
+  #app { height:100dvh; display:flex; flex-direction:column; padding:0 24px; }
+  body.free #app { height:auto; min-height:100dvh; padding-bottom:64px; }
+
+  h1 { margin:0; font:700 21px/1.2 var(--mono); letter-spacing:-.03em; }
+  h2 { margin:0 0 3px; font:600 15px/1.3 var(--mono); letter-spacing:-.02em; }
+  h3 { margin:0; font:600 13.5px/1.4 var(--mono); }
   p  { margin:0; }
-  .lede { color:var(--soft); max-width:64ch; margin-top:8px; }
+  code, pre, .pill, .stat b { font-family:var(--mono); }
+  .lede { color:var(--soft); font-size:12.5px; max-width:70ch; }
 
-  header { padding:44px 0 22px; }
-  .steps { display:flex; gap:8px; align-items:center; margin:22px 0 34px;
-           padding-bottom:22px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
-  .step { display:flex; align-items:center; gap:9px; padding:7px 15px 7px 8px;
-          border-radius:999px; color:var(--muted); font-size:13.5px; font-weight:500;
-          border:1px solid transparent; transition:.2s; }
-  .step .n { width:23px; height:23px; border-radius:50%; display:grid; place-items:center;
-             background:var(--line-soft); color:var(--muted); font-size:12px; font-weight:700;
+  /* ---- fixed chrome ---- */
+  .top { flex:0 0 auto; display:flex; align-items:baseline; gap:16px;
+         padding:20px 0 14px; flex-wrap:wrap; }
+  .top .lede { margin-left:auto; text-align:right; }
+  .steps { flex:0 0 auto; display:flex; gap:6px; align-items:center;
+           padding-bottom:14px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  .step { display:flex; align-items:center; gap:8px; padding:6px 13px 6px 7px;
+          border-radius:999px; color:var(--muted); font-size:12px; font-weight:500;
+          border:1px solid transparent; transition:.2s; white-space:nowrap; }
+  .step .n { width:20px; height:20px; border-radius:50%; display:grid; place-items:center;
+             background:var(--line-soft); color:var(--muted); font-size:11px; font-weight:700;
              border:1px solid var(--line); }
-  .step.on { color:var(--ink); background:var(--card); border-color:var(--line); box-shadow:var(--shadow); }
+  .step.on { color:var(--ink); background:var(--card); border-color:var(--line); }
   .step.on .n { background:var(--accent); color:var(--paper); border-color:transparent; }
-  .step.done { color:var(--soft); }
   .step.done .n { background:var(--good-bg); color:var(--good); border-color:transparent; }
-  .steps .sep { flex:0 0 18px; height:1px; background:var(--line); }
+  .steps .sep { flex:0 0 14px; height:1px; background:var(--line); }
 
-  .pane { display:none; animation:rise .3s ease both; }
-  .pane.on { display:block; }
-  @keyframes rise { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
-
-  #drop { border:1.5px dashed var(--line); border-radius:var(--r); background:var(--card);
-          padding:72px 24px; text-align:center; cursor:pointer; transition:.18s; }
-  #drop:hover, #drop.over { border-color:var(--accent); background:var(--accent-bg); }
-  #drop.busy { cursor:progress; opacity:.55; }
-  #drop strong { display:block; font-size:19px; margin-bottom:6px; }
-  #drop span { color:var(--muted); font-size:14px; }
-  #drop .ico { font-size:30px; display:block; margin-bottom:14px; opacity:.5; }
-  input[type=file] { display:none; }
-
-  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:12px; margin-bottom:30px; }
-  .stat { background:var(--card); border:1px solid var(--line); border-radius:var(--r); padding:16px 18px; }
-  .stat b { display:block; font:600 26px/1.1 Georgia,serif; }
-  .stat span { color:var(--muted); font-size:12.5px; text-transform:uppercase; letter-spacing:.06em; }
-
-  section.block { margin-bottom:34px; }
-  .block > header { padding:0 0 14px; border:0; }
-
-  .note { border:1px solid var(--line); border-left:3px solid var(--warn); background:var(--card);
-          border-radius:var(--r); padding:15px 18px; margin-bottom:10px; }
-  .note .top { display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; margin-bottom:5px; }
-  .tag { font-size:10.5px; font-weight:700; letter-spacing:.07em; padding:2.5px 8px;
-         border-radius:999px; background:var(--warn-bg); color:var(--warn); text-transform:uppercase; }
-  .tag.spec { background:var(--info-bg); color:var(--info); }
-  .note .ref { color:var(--muted); font-size:12.5px; margin-left:auto; }
-  .note p { color:var(--soft); font-size:14px; }
-  .rooms { margin-top:9px; display:flex; flex-wrap:wrap; gap:5px; }
-  .pill { font:600 11.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace; padding:4px 8px;
-          border-radius:6px; background:var(--line-soft); color:var(--soft); }
-  .pill.more { background:transparent; color:var(--muted); font-weight:400; }
-
-  .group { border:1px solid var(--line); border-radius:var(--r); background:var(--card);
-           margin-bottom:14px; overflow:hidden; }
-  .group > summary { cursor:pointer; padding:16px 20px; list-style:none; display:flex;
-                     gap:12px; align-items:flex-start; }
-  .group > summary::-webkit-details-marker { display:none; }
-  .group > summary::after { content:"›"; margin-left:auto; color:var(--muted); font-size:20px;
-                            transform:rotate(90deg); transition:.2s; }
-  .group[open] > summary::after { transform:rotate(270deg); }
-  .group > summary .txt p { color:var(--muted); font-size:13px; margin-top:2px; max-width:62ch; }
-  .group .body { padding:4px 20px 18px; border-top:1px solid var(--line-soft); }
-
-  .ctl { padding:16px 0; border-bottom:1px solid var(--line-soft); }
-  .ctl:last-child { border-bottom:0; }
-  .ctl .lab { display:flex; gap:9px; align-items:baseline; flex-wrap:wrap; margin-bottom:3px; }
-  .ctl label { font-weight:600; font-size:14.5px; }
-  .ctl .desc { color:var(--muted); font-size:13px; max-width:66ch; margin-bottom:11px; }
-  .ctl .why { margin-top:9px; }
-  .ctl .why summary { cursor:pointer; color:var(--muted); font-size:12.5px; list-style:none; }
-  .ctl .why summary::-webkit-details-marker { display:none; }
-  .ctl .why summary::before { content:"ⓘ "; }
-  .ctl .why p { color:var(--soft); font-size:13px; margin-top:7px; padding-left:14px;
-                border-left:2px solid var(--line); max-width:74ch; }
-
-  .radios { display:grid; gap:8px; }
-  .radios label { display:flex; gap:11px; align-items:flex-start; padding:12px 14px; cursor:pointer;
-                  border:1px solid var(--line); border-radius:10px; font-weight:500; transition:.15s; }
-  .radios label:hover { border-color:var(--accent); }
-  .radios label:has(input:checked) { border-color:var(--accent); background:var(--accent-bg); }
-  .radios input { margin:3px 0 0; accent-color:var(--accent); flex:0 0 auto; }
-  .radios code { font:12px ui-monospace,SFMono-Regular,Menlo,monospace; color:var(--muted); display:block; }
-
-  input[type=text], input[type=number] {
-    width:100%; max-width:460px; padding:10px 13px; border:1px solid var(--line);
-    border-radius:9px; background:var(--paper); color:var(--ink); font:inherit; font-size:14px;
-  }
-  input:focus-visible, .radios label:focus-within, button:focus-visible, #drop:focus-visible {
-    outline:2px solid var(--accent); outline-offset:2px;
-  }
-  .switch { display:flex; gap:11px; align-items:center; cursor:pointer; font-weight:500; }
-  .switch input { accent-color:var(--accent); width:17px; height:17px; }
-
-  .bar { position:sticky; bottom:0; margin-top:34px; padding:16px 0 20px;
-         background:linear-gradient(to top, var(--paper) 68%, transparent);
-         display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
-  button { font:inherit; font-weight:600; font-size:15px; padding:12px 26px; border-radius:10px;
-           border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer;
-           transition:.15s; }
-  button:hover { border-color:var(--accent); }
-  button.go { background:var(--ink); color:var(--paper); border-color:var(--ink); }
-  button.go:hover { opacity:.86; }
-  button:disabled { opacity:.45; cursor:progress; }
-  .bar .hint { color:var(--muted); font-size:13px; }
-
-  #status { padding:16px 20px; border-radius:var(--r); margin-bottom:26px; display:none; }
+  #status { flex:0 0 auto; padding:11px 16px; border-radius:10px; margin-top:14px;
+            display:none; font-size:12.5px; }
   #status.show { display:block; }
   #status.working { background:var(--accent-bg); color:var(--accent); }
   #status.good { background:var(--good-bg); color:var(--good); }
   #status.bad { background:var(--bad-bg); color:var(--bad); }
-  #status b { display:block; font-size:17px; margin-bottom:3px; }
+  #status b { display:block; font-size:13.5px; margin-bottom:2px; }
 
-  .files { display:flex; flex-wrap:wrap; gap:9px; margin-bottom:16px; }
-  .files a { padding:8px 15px; border:1px solid var(--line); border-radius:999px;
-             background:var(--card); color:var(--ink); text-decoration:none; font-size:13.5px; }
+  /* ---- panes ---- */
+  .pane { flex:1 1 auto; min-height:0; display:none; flex-direction:column;
+          animation:rise .25s ease both; }
+  .pane.on { display:flex; }
+  @keyframes rise { from { opacity:0; transform:translateY(5px); } to { opacity:1; transform:none; } }
+
+  /* 1 */
+  #pane1 { justify-content:center; align-items:center; }
+  #drop { width:100%; max-width:640px; border:1.5px dashed var(--line); border-radius:var(--r);
+          background:var(--card); padding:56px 24px; text-align:center; cursor:pointer;
+          transition:.18s; }
+  #drop:hover, #drop.over { border-color:var(--accent); background:var(--accent-bg); }
+  #drop.busy { cursor:progress; opacity:.55; }
+  #drop strong { display:block; font-size:15px; margin-bottom:6px; letter-spacing:-.02em; }
+  #drop span { color:var(--muted); font-size:12px; }
+  #drop .ico { font-size:26px; display:block; margin-bottom:12px; opacity:.45; }
+  input[type=file] { display:none; }
+
+  /* 2 — two columns, each scrolling in its own box */
+  .stats { flex:0 0 auto; display:grid; grid-template-columns:repeat(auto-fit,minmax(118px,1fr));
+           gap:8px; margin:14px 0; }
+  .stat { background:var(--card); border:1px solid var(--line); border-radius:10px;
+          padding:10px 13px; }
+  .stat b { display:block; font:600 19px/1.1 var(--mono); letter-spacing:-.03em; }
+  .stat span { color:var(--muted); font-size:10px; text-transform:uppercase; letter-spacing:.08em; }
+
+  .cols { flex:1 1 auto; min-height:0; display:grid; gap:16px;
+          grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); }
+  .col { min-height:0; display:flex; flex-direction:column; }
+  .col > header { flex:0 0 auto; padding-bottom:10px; }
+  .scroller { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain;
+              padding-right:6px; }
+  /* Too narrow for two columns: stack them and let the pair share one scroll
+     box. Never hide a column -- the assumptions are the reason this screen
+     exists, and a breakpoint that drops them takes away the one thing the
+     reviewer is here to read. */
+  @media (max-width:880px) {
+    .cols { grid-template-columns:minmax(0,1fr); grid-auto-rows:min-content;
+            overflow-y:auto; overscroll-behavior:contain; }
+    .col { min-height:min-content; }
+    .scroller { overflow:visible; flex:0 0 auto; padding-right:0; }
+  }
+  .scroller::-webkit-scrollbar { width:8px; }
+  .scroller::-webkit-scrollbar-thumb { background:var(--line); border-radius:99px; }
+  .scroller::-webkit-scrollbar-track { background:transparent; }
+
+  .note { border:1px solid var(--line); border-left:2px solid var(--warn); background:var(--card);
+          border-radius:10px; padding:12px 14px; margin-bottom:8px; }
+  .note .top { display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; margin-bottom:4px;
+               padding:0; }
+  .tag { font-size:9.5px; font-weight:700; letter-spacing:.08em; padding:2px 7px;
+         border-radius:999px; background:var(--warn-bg); color:var(--warn); text-transform:uppercase; }
+  .tag.spec { background:var(--info-bg); color:var(--info); }
+  .note .ref { color:var(--muted); font-size:11px; margin-left:auto; }
+  .note p { color:var(--soft); font-size:12px; }
+  .rooms { margin-top:8px; display:flex; flex-wrap:wrap; gap:4px; }
+  .pill { font-size:10.5px; padding:3px 7px; border-radius:5px;
+          background:var(--line-soft); color:var(--soft); }
+  .pill.more { background:transparent; color:var(--muted); }
+
+  .group { border:1px solid var(--line); border-radius:10px; background:var(--card);
+           margin-bottom:8px; overflow:hidden; }
+  .group > summary { cursor:pointer; padding:12px 15px; list-style:none; display:flex;
+                     gap:10px; align-items:flex-start; }
+  .group > summary::-webkit-details-marker { display:none; }
+  .group > summary::after { content:"+"; margin-left:auto; color:var(--muted); font-size:15px; }
+  .group[open] > summary::after { content:"\2212"; }
+  .group > summary .txt p { color:var(--muted); font-size:11.5px; margin-top:2px; }
+  .group .body { padding:2px 15px 12px; border-top:1px solid var(--line-soft); }
+
+  .ctl { padding:13px 0; border-bottom:1px solid var(--line-soft); }
+  .ctl:last-child { border-bottom:0; }
+  .ctl .lab { display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; margin-bottom:2px; }
+  .ctl label { font-weight:600; font-size:12.5px; }
+  .ctl .desc { color:var(--muted); font-size:11.5px; margin-bottom:9px; }
+  .ctl .why { margin-top:8px; }
+  .ctl .why summary { cursor:pointer; color:var(--muted); font-size:11px; list-style:none; }
+  .ctl .why summary::-webkit-details-marker { display:none; }
+  .ctl .why summary::before { content:"? "; }
+  .ctl .why p { color:var(--soft); font-size:11.5px; margin-top:6px; padding-left:11px;
+                border-left:2px solid var(--line); }
+
+  .radios { display:grid; gap:6px; }
+  .radios label { display:flex; gap:9px; align-items:flex-start; padding:9px 11px; cursor:pointer;
+                  border:1px solid var(--line); border-radius:8px; font-weight:500;
+                  font-size:12.5px; transition:.15s; }
+  .radios label:hover { border-color:var(--accent); }
+  .radios label:has(input:checked) { border-color:var(--accent); background:var(--accent-bg); }
+  .radios input { margin:2px 0 0; accent-color:var(--accent); flex:0 0 auto; }
+  .radios code { font-size:10.5px; color:var(--muted); display:block; }
+
+  input[type=text], input[type=number] {
+    width:100%; max-width:420px; padding:8px 11px; border:1px solid var(--line);
+    border-radius:7px; background:var(--paper); color:var(--ink);
+    font:12.5px var(--mono);
+  }
+  input:focus-visible, .radios label:focus-within, button:focus-visible, #drop:focus-visible {
+    outline:2px solid var(--accent); outline-offset:2px;
+  }
+  .switch { display:flex; gap:9px; align-items:center; cursor:pointer;
+            font-weight:500; font-size:12.5px; }
+  .switch input { accent-color:var(--accent); width:15px; height:15px; }
+
+  .bar { flex:0 0 auto; display:flex; gap:10px; align-items:center; flex-wrap:wrap;
+         padding:14px 0 18px; border-top:1px solid var(--line); margin-top:14px; }
+  button { font:600 13px var(--mono); padding:9px 20px; border-radius:8px;
+           border:1px solid var(--line); background:var(--card); color:var(--ink);
+           cursor:pointer; transition:.15s; }
+  button:hover { border-color:var(--accent); }
+  button.go { background:var(--ink); color:var(--paper); border-color:var(--ink); }
+  button.go:hover { opacity:.86; }
+  button:disabled { opacity:.45; cursor:progress; }
+  .bar .hint { color:var(--muted); font-size:11.5px; }
+
+  /* 3 — the one view that scrolls */
+  #pane3 { display:none; }
+  #pane3.on { display:block; }
+  .files { display:flex; flex-wrap:wrap; gap:7px; margin:16px 0 12px; }
+  .files a { padding:7px 13px; border:1px solid var(--line); border-radius:999px;
+             background:var(--card); color:var(--ink); text-decoration:none; font-size:11.5px; }
   .files a:hover { border-color:var(--accent); color:var(--accent); }
-  .where { color:var(--muted); font-size:13px; margin-bottom:22px; word-break:break-all; }
-  figure { margin:0 0 26px; border:1px solid var(--line); border-radius:var(--r);
-           background:var(--card); padding:12px; box-shadow:var(--shadow); }
-  figure img { display:block; width:100%; height:auto; border-radius:4px; }
-  pre { margin:14px 0 0; padding:18px; background:var(--card); border:1px solid var(--line);
-        border-radius:var(--r); overflow-x:auto; white-space:pre-wrap; word-break:break-word;
-        font:12.5px/1.65 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; color:var(--soft); }
-  details.report { border-top:1px solid var(--line); padding-top:18px; }
-  details.report summary { cursor:pointer; font-weight:600; }
-  footer { margin-top:52px; padding-top:20px; border-top:1px solid var(--line);
-           color:var(--muted); font-size:13px; max-width:70ch; }
+  .where { color:var(--muted); font-size:11.5px; margin-bottom:16px; word-break:break-all; }
+  figure { margin:0 0 20px; border:1px solid var(--line); border-radius:var(--r);
+           background:var(--card); padding:10px; box-shadow:var(--shadow); }
+  figure img { display:block; width:100%; height:auto; border-radius:3px; }
+  pre { margin:12px 0 0; padding:15px; background:var(--card); border:1px solid var(--line);
+        border-radius:10px; overflow-x:auto; white-space:pre-wrap; word-break:break-word;
+        font:11.5px/1.6 var(--mono); color:var(--soft); }
+  details.report { border-top:1px solid var(--line); padding-top:15px; }
+  details.report summary { cursor:pointer; font-weight:600; font-size:12.5px; }
+  footer { margin-top:30px; padding-top:16px; border-top:1px solid var(--line);
+           color:var(--muted); font-size:11px; }
 </style>
 </head>
 <body>
-<main>
-  <header>
+<div id="app">
+  <div class="top">
     <h1>PharmaLayout</h1>
-    <p class="lede">Turn an Equipment Matrix into a conceptual facility floor plan.
-      Nothing leaves this computer.</p>
-  </header>
+    <p class="lede">Equipment Matrix &rarr; conceptual facility floor plan. Nothing leaves this computer.</p>
+  </div>
 
   <nav class="steps" aria-label="Progress">
     <div class="step on" id="s1"><span class="n">1</span>Choose the matrix</div>
@@ -183,9 +236,9 @@
   <!-- 1 ------------------------------------------------------------------ -->
   <section class="pane on" id="pane1">
     <div id="drop" tabindex="0" role="button" aria-label="Choose an Equipment Matrix spreadsheet">
-      <span class="ico" aria-hidden="true">▤</span>
+      <span class="ico" aria-hidden="true">&#9645;</span>
       <strong>Drop your Equipment Matrix here</strong>
-      <span>or click to choose a file &nbsp;·&nbsp; .xlsx or .xlsm</span>
+      <span>or click to choose a file &nbsp;&middot;&nbsp; .xlsx or .xlsm</span>
     </div>
     <input type="file" id="file" accept=".xlsx,.xlsm">
   </section>
@@ -193,25 +246,24 @@
   <!-- 2 ------------------------------------------------------------------ -->
   <section class="pane" id="pane2">
     <div class="stats" id="stats"></div>
-
-    <section class="block" id="assumeBlock">
-      <header>
-        <h2>What we had to assume</h2>
-        <p class="lede">Your spreadsheet doesn’t state these, so the generator made a
-          documented choice. Each one is listed in the final document for a reviewer to sign off.</p>
-      </header>
-      <div id="assumptions"></div>
-    </section>
-
-    <section class="block">
-      <header>
-        <h2>Settings</h2>
-        <p class="lede">Defaults are chosen and recorded. Change anything here and the choice
-          is stamped into the drawing’s own audit trail.</p>
-      </header>
-      <div id="groups"></div>
-    </section>
-
+    <div class="cols">
+      <div class="col" id="assumeBlock">
+        <header>
+          <h2>What we had to assume</h2>
+          <p class="lede">Your spreadsheet does not state these. Each is listed in the
+            final document for a reviewer to sign off.</p>
+        </header>
+        <div class="scroller" id="assumptions"></div>
+      </div>
+      <div class="col">
+        <header>
+          <h2>Settings</h2>
+          <p class="lede">Change anything here and the choice is stamped into the
+            drawing's own audit trail.</p>
+        </header>
+        <div class="scroller" id="groups"></div>
+      </div>
+    </div>
     <div class="bar">
       <button class="go" id="generate">Generate the floor plan</button>
       <button id="back">Choose a different file</button>
@@ -229,12 +281,11 @@
       <pre id="log"></pre>
     </details>
     <div class="bar"><button id="again">Start again</button></div>
+    <footer>Every value on the drawing is reproduced from the registers in File 1,
+      which remain the authoritative source. This is a conceptual layout, not a
+      construction document.</footer>
   </section>
-
-  <footer>Every value on the drawing is reproduced from the registers in File 1,
-    which remain the authoritative source. This is a conceptual layout, not a
-    construction document.</footer>
-</main>
+</div>
 
 <script>
 'use strict';
@@ -259,7 +310,10 @@ function step(n) {
     s.classList.toggle('on', i === n);
     s.classList.toggle('done', i < n);
   }
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  // Only the finished drawing is worth scrolling a page for; the other two
+  // steps fit their viewport and scroll inside their own boxes.
+  document.body.classList.toggle('free', n === 3);
+  window.scrollTo({ top: 0 });
 }
 
 /* ---- step 1 ---- */
@@ -280,7 +334,7 @@ drop.addEventListener('drop', e => {
 
 async function prepare(f) {
   busy = true; drop.classList.add('busy');
-  say('working', 'Reading ' + f.name + '…', 'Working out the rooms. Nothing is drawn yet.');
+  say('working', 'Reading ' + f.name + '...', 'Working out the rooms. Nothing is drawn yet.');
   try {
     const res = await fetch('/prepare', {
       method: 'POST',
@@ -345,7 +399,7 @@ function render(d) {
   groups.textContent = '';
   d.groups.forEach((g, i) => {
     const box = el('details', 'group');
-    box.open = i < 2;
+    box.open = i === 0;
     const sum = document.createElement('summary');
     const txt = el('div', 'txt');
     txt.append(el('h3', null, g.title), el('p', null, g.blurb));
@@ -386,14 +440,18 @@ function control(c) {
     const l = el('label', 'switch');
     const i = document.createElement('input');
     i.type = 'checkbox'; i.checked = !!c.value;
-    i.addEventListener('change', () => set(i.checked));
-    l.append(i, el('span', null, c.value ? 'On' : 'Off'));
-    i.addEventListener('change', () => { l.lastChild.textContent = i.checked ? 'On' : 'Off'; });
+    const state = el('span', null, c.value ? 'On' : 'Off');
+    i.addEventListener('change', () => { state.textContent = i.checked ? 'On' : 'Off'; set(i.checked); });
+    l.append(i, state);
     box.append(l);
   } else {
     const i = document.createElement('input');
     i.type = c.kind === 'number' ? 'number' : 'text';
-    if (c.kind === 'number') { i.step = 'any'; if (c.min != null) i.min = c.min; if (c.max != null) i.max = c.max; }
+    if (c.kind === 'number') {
+      i.step = 'any';
+      if (c.min != null) i.min = c.min;
+      if (c.max != null) i.max = c.max;
+    }
     i.value = c.value === 'None' ? '' : c.value;
     i.placeholder = c.value === 'None' ? 'not stated' : '';
     i.addEventListener('input', () => set(i.value));
@@ -423,7 +481,7 @@ $('again').addEventListener('click', () => { hide(); file.value = ''; step(1); }
 $('generate').addEventListener('click', async () => {
   const btn = $('generate');
   btn.disabled = true;
-  say('working', 'Generating…', 'Placing rooms, drawing the sheet and running the checks.');
+  say('working', 'Generating...', 'Placing rooms, drawing the sheet and running the checks.');
   try {
     const res = await fetch('/run', {
       method: 'POST',
@@ -449,7 +507,7 @@ function show(data) {
     say('good', 'Done. ' + data.headline, ' Every quality check passed.' + review);
   } else {
     say('bad', 'Generated, but ' + data.blocking.length + ' check(s) failed.',
-        ' ' + data.blocking.join(', ') + '. The drawing is below so you can see what failed.' + review);
+        ' ' + data.blocking.join(', ') + '. The drawing is below.' + review);
   }
   $('log').textContent = data.log.join('\n');
   $('where').textContent = 'Saved in ' + data.folder;
