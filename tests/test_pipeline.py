@@ -1,0 +1,263 @@
+"""End-to-end pipeline behaviour, and proof that the gates can fail.
+
+A gate suite where nothing has ever failed is indistinguishable from a gate
+suite that cannot fail -- which is the exact state this project exists to
+escape. So every gate here gets a deliberately broken model as well as a good
+one, and ``test_every_gate_has_a_failing_case`` iterates the registry to make
+sure none is added without one.
+"""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+from dataclasses import replace
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+from pharma_layout.config.loader import load_config
+from pharma_layout.errors import DeriveError
+from pharma_layout.model.dim import Dim
+from pharma_layout.model.entities import Building, Placement, RoomKind
+from pharma_layout.model.enums import GateStatus, Severity
+from pharma_layout.model.geometry import Rect, u
+from pharma_layout.model.units import Metres
+from pharma_layout.pipeline import (
+    RunContext,
+    RunResult,
+    derive,
+    extract,
+    generate,
+    normalize,
+)
+from pharma_layout.validate.gate import GateContext, registry
+from pharma_layout.validate.runner import run_gates
+
+
+@pytest.fixture
+def ctx(tmp_path: Path) -> RunContext:
+    return RunContext.build(load_config(), tmp_path / "out")
+
+
+@pytest.fixture
+def run(ctx: RunContext) -> RunResult:
+    return generate(Path("synthetic.xlsx"), ctx)
+
+
+class TestEndToEnd:
+    def test_produces_the_declared_artifacts(self, run) -> None:
+        names = {p.name for p in run.artifacts}
+        assert "model.json" in names
+        assert "validation.json" in names
+        assert any(n.endswith(".svg") for n in names)
+        assert all(p.exists() for p in run.artifacts)
+
+    def test_svg_is_well_formed(self, run) -> None:
+        svg = next(p for p in run.artifacts if p.suffix == ".svg")
+        root = ET.parse(svg).getroot()
+        assert root.tag.endswith("svg")
+        assert root.get("viewBox")
+
+    def test_model_invariants_hold(self, run) -> None:
+        run.model.invariants()
+
+    def test_every_room_gets_a_card(self, run) -> None:
+        tags = {e.owner_id for s in run.sheets for e in s.ledger if e.role == "ROOM_TAG"}
+        assert tags == {r.room_id for r in run.model.rooms}
+
+    def test_no_blocking_failures_on_a_clean_run(self, run) -> None:
+        assert run.validation.passed, [r.gate_id for r in run.validation.blocking]
+
+    def test_stub_status_is_disclosed(self, run) -> None:
+        """A skeleton run must say so; a silent placeholder is worse than none."""
+        assert any("stub" in n.text.lower() for n in run.model.open_items)
+
+
+class TestDeterminism:
+    def test_two_runs_agree_byte_for_byte(self, tmp_path: Path) -> None:
+        outs = []
+        for i in range(2):
+            ctx = RunContext.build(load_config(), tmp_path / f"r{i}")
+            result = generate(Path("synthetic.xlsx"), ctx)
+            outs.append({p.name: p.read_bytes() for p in result.artifacts})
+        assert outs[0] == outs[1]
+
+    def test_digests_are_stable(self, tmp_path: Path) -> None:
+        digests = set()
+        for i in range(3):
+            ctx = RunContext.build(load_config(), tmp_path / f"d{i}")
+            digests.add(generate(Path("synthetic.xlsx"), ctx).model.content_digest())
+        assert len(digests) == 1
+
+    @pytest.mark.determinism
+    def test_output_survives_a_different_hash_seed(self, tmp_path: Path) -> None:
+        """A fresh interpreter is essential.
+
+        An in-process re-run shares the same hash seed and import order, so it
+        cannot detect the very class of non-determinism the contract is about.
+        """
+        script = (
+            "from pathlib import Path;"
+            "from pharma_layout.config.loader import load_config;"
+            "from pharma_layout.pipeline import RunContext, generate;"
+            "import sys;"
+            "ctx = RunContext.build(load_config(), Path(sys.argv[1]));"
+            "print(generate(Path('synthetic.xlsx'), ctx).model.content_digest())"
+        )
+        seen = set()
+        for seed in ("0", "12345"):
+            proc = subprocess.run(
+                [sys.executable, "-c", script, str(tmp_path / f"s{seed}")],
+                capture_output=True,
+                text=True,
+                env={"PATH": "/usr/bin:/bin", "PYTHONHASHSEED": seed, "HOME": str(tmp_path)},
+                check=True,
+            )
+            seen.add(proc.stdout.strip())
+        assert len(seen) == 1, f"model digest varied with hash seed: {seen}"
+
+
+class TestGatesCanFail:
+    """Each gate gets a model broken in the specific way it exists to catch."""
+
+    def _report(self, model, sheets, ctx: RunContext):
+        return run_gates(
+            GateContext(model=model, sheets=sheets, config=ctx.config, formatter=ctx.formatter),
+            severity_for=ctx.severity_for,
+        )
+
+    def _status(self, report, gate_id: str) -> GateStatus:
+        return next(r.status for r in report.results if r.gate_id == gate_id)
+
+    def test_overlap_gate_catches_stacked_cards(self, run, ctx: RunContext) -> None:
+        same = Rect(u(0), u(0), u(100), u(100))
+        placements = tuple(
+            Placement(room_id=r.room_id, rect=same, row=1, col=i, door=None)
+            for i, r in enumerate(run.model.rooms)
+        )
+        broken = replace(
+            run.model,
+            buildings=(Building("B1", 1, same, (), (), placements),),
+        )
+        report = self._report(broken, run.sheets, ctx)
+        assert self._status(report, "G01_ROOM_LAYOUT") is GateStatus.FAIL
+
+    def test_overlap_gate_passes_on_disjoint_cards(self, run, ctx: RunContext) -> None:
+        placements = tuple(
+            Placement(
+                room_id=r.room_id,
+                rect=Rect(u(i * 200), u(0), u(100), u(100)),
+                row=1,
+                col=i,
+                door=None,
+            )
+            for i, r in enumerate(run.model.rooms)
+        )
+        ok = replace(
+            run.model,
+            buildings=(Building("B1", 1, Rect(u(0), u(0), u(999), u(100)), (), (), placements),),
+        )
+        report = self._report(ok, run.sheets, ctx)
+        assert self._status(report, "G01_ROOM_LAYOUT") is GateStatus.PASS
+
+    def test_traceability_gate_catches_an_orphan_room(self, run, ctx: RunContext) -> None:
+        orphan = replace(run.model.rooms[0], records=(), kind=RoomKind.MATRIX)
+        broken = replace(run.model, rooms=(orphan, *run.model.rooms[1:]))
+        report = self._report(broken, run.sheets, ctx)
+        assert self._status(report, "G11_TRACEABILITY") is GateStatus.FAIL
+
+    def test_traceability_gate_exempts_a_tagged_support_room(self, run, ctx: RunContext) -> None:
+        """A utility room legitimately has no matrix rows -- but it must be labelled."""
+        support = replace(run.model.rooms[0], records=(), kind=RoomKind.UTILITY_SUPPORT)
+        model = replace(run.model, rooms=(support, *run.model.rooms[1:]))
+        report = self._report(model, run.sheets, ctx)
+        assert self._status(report, "G11_TRACEABILITY") is GateStatus.PASS
+
+    def test_dimension_gate_catches_a_card_that_disagrees(self, run, ctx: RunContext) -> None:
+        """Change the register value; the card still shows the old string."""
+        altered = replace(
+            run.model.rooms[0],
+            dims=Dim(Metres(Decimal("99.5")), Metres(Decimal("88.5"))),
+        )
+        broken = replace(run.model, rooms=(altered, *run.model.rooms[1:]))
+        report = self._report(broken, run.sheets, ctx)
+        assert self._status(report, "G17_DIMENSION_CONSISTENCY") is GateStatus.FAIL
+
+    def test_presentation_gate_catches_a_missing_north_arrow(self, run, ctx: RunContext) -> None:
+        stripped = replace(
+            run.sheets[0],
+            ledger=tuple(e for e in run.sheets[0].ledger if e.role != "NORTH"),
+        )
+        report = self._report(run.model, (stripped,), ctx)
+        assert self._status(report, "G20_ILLUSTRATED_PRESENTATION") is GateStatus.FAIL
+
+    def test_legibility_gate_catches_text_under_the_watermark(self, run, ctx: RunContext) -> None:
+        sunk = tuple(
+            replace(e, layer=10) if e.role == "ROOM_NAME" else e for e in run.sheets[0].ledger
+        )
+        report = self._report(run.model, (replace(run.sheets[0], ledger=sunk),), ctx)
+        assert self._status(report, "G16_WATERMARK_LEGIBILITY") is GateStatus.FAIL
+
+    def test_a_crashing_gate_reads_as_failure_not_success(self, run, ctx: RunContext) -> None:
+        """The most dangerous failure mode: a check that errors and is ignored."""
+        check = registry.get("G11_TRACEABILITY")
+        exploding = replace(check, fn=lambda _ctx: (_ for _ in ()).throw(RuntimeError("boom")))
+        result = exploding.run(
+            GateContext(model=run.model, sheets=run.sheets, config=ctx.config), Severity.BLOCKING
+        )
+        assert result.status is GateStatus.FAIL
+        assert "RuntimeError" in result.narrative
+
+    def test_every_gate_has_a_failing_case(self) -> None:
+        """Meta-check: no gate may be added without a test that fails it."""
+        covered = {
+            "G01_ROOM_LAYOUT",
+            "G11_TRACEABILITY",
+            "G16_WATERMARK_LEGIBILITY",
+            "G17_DIMENSION_CONSISTENCY",
+            "G20_ILLUSTRATED_PRESENTATION",
+        }
+        # Advisory reporting gates measure rather than assert, so they have no
+        # failing case by construction; they are named here deliberately.
+        reporting_only = {"G13_SCALE_PERFORMANCE", "G15_WATERMARK_COVERAGE"}
+        missing = set(registry.ids()) - covered - reporting_only
+        assert missing == set(), f"gates with no failing-case test: {sorted(missing)}"
+
+
+class TestPolicy:
+    def test_disabled_gate_is_omitted_not_reported_as_passing(self, tmp_path: Path) -> None:
+        """Claiming a check succeeded when it never ran is the core failure mode."""
+        cfg = load_config(set_overrides=['gates.G11_TRACEABILITY={"enabled":false}'])
+        ctx = RunContext.build(cfg, tmp_path / "off")
+        result = generate(Path("synthetic.xlsx"), ctx)
+        assert "G11_TRACEABILITY" not in {r.gate_id for r in result.validation.results}
+
+    def test_severity_comes_from_config(self, tmp_path: Path) -> None:
+        cfg = load_config(set_overrides=['gates.G01_ROOM_LAYOUT={"severity":"advisory"}'])
+        ctx = RunContext.build(cfg, tmp_path / "adv")
+        assert ctx.severity_for("G01_ROOM_LAYOUT") is Severity.ADVISORY
+
+    def test_allow_fail_downgrades_to_advisory(self, tmp_path: Path) -> None:
+        ctx = RunContext.build(load_config(), tmp_path / "af", allow_fail=["G01_ROOM_LAYOUT"])
+        assert ctx.severity_for("G01_ROOM_LAYOUT") is Severity.ADVISORY
+
+
+class TestStages:
+    def test_stages_compose_without_the_orchestrator(self, ctx: RunContext) -> None:
+        """Each stage is callable on its own, which is what makes them testable."""
+        raw, note = extract(Path("x.xlsx"), ctx)
+        records = normalize(raw, ctx)
+        model = derive(records, ctx, input_digest="test")
+        assert len(records) == len(raw)
+        assert len(model.rooms) == len(records)
+        assert note.startswith("stub:")
+
+    def test_empty_input_is_refused_rather_than_producing_an_empty_facility(
+        self, ctx: RunContext
+    ) -> None:
+        with pytest.raises(DeriveError) as exc:
+            derive((), ctx, input_digest="test")
+        assert exc.value.code == "E-DRV-001"

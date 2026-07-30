@@ -24,7 +24,15 @@ from pharma_layout.config.docgen import render_assumption_markdown, render_markd
 from pharma_layout.config.loader import load_config
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.digest import canonical_json
-from pharma_layout.errors import EXIT_CLEAN, EXIT_USAGE, PharmaLayoutError
+from pharma_layout.errors import (
+    EXIT_CLEAN,
+    EXIT_GATE_FAILURE,
+    EXIT_USAGE,
+    IngestError,
+    PharmaLayoutError,
+)
+from pharma_layout.model.enums import GateStatus
+from pharma_layout.pipeline import RunContext, RunResult, generate
 
 __all__ = ["main"]
 
@@ -195,12 +203,74 @@ def _cmd_config_docs(args: argparse.Namespace) -> int:
 # does nothing is worse than one that says when it will work.
 _PENDING: dict[str, str] = {
     "inspect": "P1 - ingest",
-    "generate": "P1 through P6",
     "render": "P4 - render",
     "validate": "P5 - gates",
     "replay": "P1 through P6",
     "explain": "P2 - derive",
 }
+
+
+def _cmd_generate(args: argparse.Namespace) -> int:
+    """Run the pipeline and print a run summary.
+
+    Artifacts are reported even on failure: a reviewer investigating a failed
+    gate should not have to re-run with a different flag to see the drawing
+    that failed.
+    """
+    matrix: Path = args.matrix
+    if not matrix.is_file():
+        raise IngestError(
+            "E-ING-001",
+            f"No such input file: {matrix}",
+            remediation="Check the path to the Equipment Matrix workbook.",
+            context={"path": str(matrix)},
+        )
+
+    cfg = _resolve(args, project_dir=matrix.parent)
+    ctx = RunContext.build(cfg, args.out, strict=args.strict, allow_fail=args.allow_fail)
+
+    result = generate(matrix, ctx)
+    _print_run_summary(result, cfg)
+
+    blocking = result.validation.blocking
+    if blocking:
+        failed = ", ".join(r.gate_id for r in blocking)
+        print(
+            f"\n{len(blocking)} blocking gate(s) failed: {failed}",
+            file=sys.stderr,
+        )
+        return EXIT_GATE_FAILURE
+    return EXIT_CLEAN
+
+
+def _print_run_summary(result: RunResult, cfg: ResolvedConfig) -> None:
+    model = result.model
+    validation = result.validation
+    counts = model.counts
+
+    print(f"lookup version : {cfg.text('meta.lookup_version')}  ({cfg.digest()})")
+    print(f"input digest   : {model.input_digest}")
+    print(f"model digest   : {model.content_digest()}")
+    print(
+        f"scale          : {counts.source_rows} row(s) -> {counts.rooms} room(s), "
+        f"{counts.buildings} building(s), {counts.sheets} sheet(s)"
+    )
+    print()
+    for r in validation.results:
+        print(f"  {r.render()}")
+        if r.status is GateStatus.FAIL:
+            for e in r.evidence:
+                if not e.holds:
+                    print(f"        {e.render()}")
+    tally = ", ".join(f"{n} {k}" for k, n in validation.counts().items() if n)
+    print(f"\ngates          : {tally}")
+    print("artifacts      :")
+    for path in result.artifacts:
+        print(f"  {path}")
+    if model.open_items:
+        print("\nopen items:")
+        for note in model.open_items:
+            print(f"  [{note.tag.value}] {note.text}")
 
 
 def _cmd_config(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
@@ -214,6 +284,8 @@ def _cmd_config(args: argparse.Namespace, parser: argparse.ArgumentParser) -> in
 def _dispatch(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     if args.command == "config":
         return _cmd_config(args, parser)
+    if args.command == "generate":
+        return _cmd_generate(args)
     print(
         f"`pharmalayout {args.command}` is not implemented yet ({_PENDING[args.command]}).",
         file=sys.stderr,

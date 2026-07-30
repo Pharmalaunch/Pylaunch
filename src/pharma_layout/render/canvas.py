@@ -1,0 +1,408 @@
+"""SVG emission and the geometry ledger.
+
+Two ledgers, and the second is the most important decision in the renderer.
+
+**The element ledger** holds ``(layer, ordinal, xml)`` and is sorted at write
+time.  Drawing order therefore stops being a property of the order functions
+happen to be called in.  The prototype's approach -- a comment reading "drawn
+last: never obscured by the flow overlay" -- is a claim no test can check; a
+named layer constant is a fact one can assert.
+
+**The geometry ledger** records every emitted glyph: its role, its rectangle, the
+layer it sits on, its fill and opacity, its text, and how many primitives it
+drew.  This is what makes eight visual gates computable rather than rhetorical.
+The validator never re-derives what the renderer *should* have drawn -- it reads
+what was actually emitted.  Without it, "the watermark is beneath the text" is
+an assertion about source code; with it, it is a measurement.
+
+**Memory.**  The prototype accumulated the whole document in a list and joined
+it.  At a few thousand rooms with uncapped equipment blocks that is hundreds of
+megabytes, and ``join`` briefly doubles it.  Here the XML streams to a file
+handle as it is produced; only the ledger stays resident, and it holds
+rectangles and short strings rather than markup.
+
+**Escaping.**  Every text value and attribute goes through :func:`escape`.  A
+skin is configuration, and configuration can come from a shared house-style
+file, so a colour of ``red"/><script>`` must not be able to break out of an
+attribute.  The schema also constrains those values by pattern; this is the
+second line.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from decimal import Decimal
+from typing import Final, TextIO
+
+from pharma_layout.errors import LimitExceeded, RenderError
+from pharma_layout.model.geometry import Point, Rect
+from pharma_layout.model.units import Units
+
+__all__ = ["LAYER", "Canvas", "LedgerEntry", "Role", "escape"]
+
+#: Stacking order.  Named rather than implicit so a gate can assert that every
+#: foreground element sits strictly above the watermark, which the spec requires
+#: and which no amount of careful call ordering can prove.
+LAYER: Final[Mapping[str, int]] = {
+    "SHEET": 0,
+    "BOUNDARY": 5,
+    "SITE": 10,
+    "CORRIDOR": 20,
+    "CARD_FILL": 30,
+    "WATERMARK": 40,
+    "CARD_CHROME": 50,
+    "CARD_TEXT": 60,
+    "DOOR": 70,
+    "SHUTTER": 75,
+    "ROUTE": 80,
+    "FLOW": 90,
+    "LABEL": 100,
+    "LEGEND": 110,
+    "TITLE": 120,
+}
+
+#: Every glyph class a gate needs to reason about.  The spec enumerates the
+#: mandated foreground elements; these are exactly those plus the decoration
+#: they must not be obscured by.
+Role = str
+
+FOREGROUND_ROLES: Final[frozenset[str]] = frozenset(
+    {
+        "ROOM_TAG",
+        "ZONE_LABEL",
+        "ZONE_BADGE",
+        "ROOM_NAME",
+        "ROOM_DIM",
+        "PRESSURE_ICON",
+        "PRESSURE_LABEL",
+        "EQUIP_LINE",
+    }
+)
+
+_ESCAPES: Final = str.maketrans(
+    {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;"}
+)
+
+
+def escape(value: object) -> str:
+    """XML-escape a value for use in text or an attribute."""
+    return str(value).translate(_ESCAPES)
+
+
+def fmt(value: Units | Decimal | int, places: int = 1) -> str:
+    """Format a coordinate.
+
+    The only number-to-string path in the renderer.  Everything arrives as
+    ``Decimal``, so this is exact and platform-independent -- which is what makes
+    byte-identical output achievable rather than aspirational.  A trailing
+    ``.0`` is dropped because it costs bytes on every one of tens of thousands
+    of coordinates and carries no information.
+    """
+    raw = value.value if isinstance(value, Units) else value
+    quantised = Decimal(raw).quantize(Decimal(1).scaleb(-places))
+    text = format(quantised, "f")
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    return text or "0"
+
+
+@dataclass(frozen=True, slots=True)
+class LedgerEntry:
+    """One emitted glyph, as the validator sees it."""
+
+    role: Role
+    rect: Rect
+    layer: int
+    ordinal: int
+    fill: str | None = None
+    opacity: Decimal | None = None
+    text: str | None = None
+    primitive_count: int = 1
+    owner_id: str = ""
+    sheet_id: str = ""
+
+    @property
+    def is_foreground(self) -> bool:
+        return self.role in FOREGROUND_ROLES
+
+
+@dataclass
+class Canvas:
+    """Accumulates SVG elements by layer and streams them to a handle.
+
+    Not frozen: a canvas is a builder, used within one sheet and discarded.  The
+    ledger it produces is what enters the model's world, and that is a tuple.
+    """
+
+    sheet_id: str
+    width: Units
+    height: Units
+    max_bytes: int
+    pretty: bool = False
+
+    _elements: list[tuple[int, int, str]] = field(default_factory=list, repr=False)
+    _ledger: list[LedgerEntry] = field(default_factory=list, repr=False)
+    _defs: list[str] = field(default_factory=list, repr=False)
+    _ordinal: int = 0
+    _bytes: int = 0
+
+    # ------------------------------------------------------------------ emit
+
+    def _next(self) -> int:
+        self._ordinal += 1
+        return self._ordinal
+
+    def add(self, layer: str, xml: str) -> int:
+        """Queue one element on a named layer."""
+        if layer not in LAYER:
+            raise RenderError(
+                "E-RND-001",
+                f"Unknown layer {layer!r}.",
+                remediation=f"Layers: {', '.join(sorted(LAYER))}",
+                context={"layer": layer, "sheet": self.sheet_id},
+            )
+        self._bytes += len(xml)
+        if self._bytes > self.max_bytes:
+            raise LimitExceeded(
+                "E-LIM-001",
+                f"Sheet {self.sheet_id!r} exceeded the emitted-size ceiling.",
+                limit_key="limits.max_svg_bytes",
+                limit=self.max_bytes,
+                observed=self._bytes,
+                context={"sheet": self.sheet_id},
+            )
+        ordinal = self._next()
+        self._elements.append((LAYER[layer], ordinal, xml))
+        return ordinal
+
+    def record(self, entry: LedgerEntry) -> None:
+        """Register a glyph for the gates to inspect."""
+        self._ledger.append(entry)
+
+    def define(self, xml: str) -> None:
+        """Add a `<defs>` child, e.g. a marker. Emitted once, before anything else."""
+        self._defs.append(xml)
+
+    # -------------------------------------------------------------- drawing
+
+    def rect(
+        self,
+        role: Role,
+        r: Rect,
+        *,
+        layer: str,
+        fill: str = "none",
+        stroke: str | None = None,
+        stroke_width: Decimal | None = None,
+        radius: Decimal | None = None,
+        opacity: Decimal | None = None,
+        dash: str | None = None,
+        owner_id: str = "",
+    ) -> None:
+        attrs = [
+            f'x="{fmt(r.x)}"',
+            f'y="{fmt(r.y)}"',
+            f'width="{fmt(r.width)}"',
+            f'height="{fmt(r.height)}"',
+            f'fill="{escape(fill)}"',
+        ]
+        if radius is not None:
+            attrs.append(f'rx="{fmt(radius)}"')
+        if stroke:
+            attrs.append(f'stroke="{escape(stroke)}"')
+        if stroke_width is not None:
+            attrs.append(f'stroke-width="{fmt(stroke_width, 2)}"')
+        if dash:
+            attrs.append(f'stroke-dasharray="{escape(dash)}"')
+        if opacity is not None:
+            attrs.append(f'opacity="{fmt(opacity, 2)}"')
+        ordinal = self.add(layer, f"<rect {' '.join(attrs)}/>")
+        self.record(
+            LedgerEntry(
+                role, r, LAYER[layer], ordinal, fill, opacity, None, 1, owner_id, self.sheet_id
+            )
+        )
+
+    def text(
+        self,
+        role: Role,
+        at: Point,
+        content: str,
+        *,
+        layer: str,
+        size: Decimal,
+        fill: str,
+        family: str,
+        weight: str = "normal",
+        anchor: str = "start",
+        italic: bool = False,
+        letter_spacing: Decimal | None = None,
+        advance: Decimal | None = None,
+        owner_id: str = "",
+    ) -> None:
+        """Emit a text run and record the box it occupies.
+
+        ``advance`` is the measured width from the font-metrics table.  It is
+        required for the ledger rectangle to be meaningful -- a contrast or
+        collision gate reading a zero-width box would pass everything -- so a
+        caller that has not measured its text is a defect rather than a
+        tolerated shortcut.
+        """
+        if advance is None:
+            raise RenderError(
+                "E-RND-002",
+                f"Text {content[:30]!r} was emitted without a measured width.",
+                remediation="Measure the run against the font-metrics table before emitting; "
+                "the ledger rectangle is what the legibility gates read.",
+                context={"role": role, "sheet": self.sheet_id},
+            )
+        attrs = [
+            f'x="{fmt(at.x)}"',
+            f'y="{fmt(at.y)}"',
+            f'font-size="{fmt(size, 2)}"',
+            f'fill="{escape(fill)}"',
+            f'font-family="{escape(family)}"',
+        ]
+        if weight != "normal":
+            attrs.append(f'font-weight="{escape(weight)}"')
+        if anchor != "start":
+            attrs.append(f'text-anchor="{escape(anchor)}"')
+        if italic:
+            attrs.append('font-style="italic"')
+        if letter_spacing is not None:
+            attrs.append(f'letter-spacing="{fmt(letter_spacing, 2)}"')
+        ordinal = self.add(layer, f"<text {' '.join(attrs)}>{escape(content)}</text>")
+
+        # Anchor determines which side of the point the run extends from, and
+        # the ledger box has to match or every collision test is offset.
+        left = {
+            "start": at.x,
+            "middle": at.x - Units(advance) / 2,
+            "end": at.x - Units(advance),
+        }[anchor]
+        box = Rect(left, at.y - Units(size), Units(advance), Units(size) * Decimal("1.25"))
+        self.record(
+            LedgerEntry(
+                role, box, LAYER[layer], ordinal, fill, None, content, 1, owner_id, self.sheet_id
+            )
+        )
+
+    def path(
+        self,
+        role: Role,
+        d: str,
+        bounds: Rect,
+        *,
+        layer: str,
+        stroke: str,
+        stroke_width: Decimal,
+        fill: str = "none",
+        dash: str | None = None,
+        marker_end: str | None = None,
+        opacity: Decimal | None = None,
+        owner_id: str = "",
+    ) -> None:
+        attrs = [
+            f'd="{escape(d)}"',
+            f'fill="{escape(fill)}"',
+            f'stroke="{escape(stroke)}"',
+            f'stroke-width="{fmt(stroke_width, 2)}"',
+        ]
+        if dash:
+            attrs.append(f'stroke-dasharray="{escape(dash)}"')
+        if marker_end:
+            attrs.append(f'marker-end="url(#{escape(marker_end)})"')
+        if opacity is not None:
+            attrs.append(f'opacity="{fmt(opacity, 2)}"')
+        attrs.append('stroke-linejoin="round"')
+        ordinal = self.add(layer, f"<path {' '.join(attrs)}/>")
+        self.record(
+            LedgerEntry(
+                role, bounds, LAYER[layer], ordinal, None, opacity, None, 1, owner_id, self.sheet_id
+            )
+        )
+
+    @contextmanager
+    def group(
+        self,
+        role: Role,
+        bounds: Rect,
+        *,
+        layer: str,
+        opacity: Decimal | None = None,
+        owner_id: str = "",
+    ) -> Iterator[list[str]]:
+        """Collect primitives into one `<g>` and record how many it drew.
+
+        The count matters: the spec treats a pictogram rendered as a single
+        unstyled shape as identical to a missing one, so the watermark and
+        illustrated-presentation gates check it.
+        """
+        parts: list[str] = []
+        yield parts
+        attr = f' opacity="{fmt(opacity, 2)}"' if opacity is not None else ""
+        ordinal = self.add(layer, f"<g{attr}>{''.join(parts)}</g>")
+        self.record(
+            LedgerEntry(
+                role,
+                bounds,
+                LAYER[layer],
+                ordinal,
+                None,
+                opacity,
+                None,
+                len(parts),
+                owner_id,
+                self.sheet_id,
+            )
+        )
+
+    # ------------------------------------------------------------- output
+
+    def write(self, out: TextIO, *, background: str) -> int:
+        """Stream the sheet, elements sorted by layer then emission order."""
+        sep = "\n" if self.pretty else ""
+        written = out.write(
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{fmt(self.width)}" '
+            f'height="{fmt(self.height)}" '
+            f'viewBox="0 0 {fmt(self.width)} {fmt(self.height)}">{sep}'
+        )
+        if self._defs:
+            written += out.write(f"<defs>{''.join(self._defs)}</defs>{sep}")
+        written += out.write(
+            f'<rect x="0" y="0" width="{fmt(self.width)}" height="{fmt(self.height)}" '
+            f'fill="{escape(background)}"/>{sep}'
+        )
+        for _layer, _ordinal, xml in sorted(self._elements, key=lambda e: (e[0], e[1])):
+            written += out.write(xml + sep)
+        written += out.write("</svg>\n")
+        return written
+
+    @property
+    def ledger(self) -> tuple[LedgerEntry, ...]:
+        """Emitted glyphs in emission order, frozen for the validator."""
+        return tuple(self._ledger)
+
+    def entries_with_role(self, role: Role) -> tuple[LedgerEntry, ...]:
+        return tuple(e for e in self._ledger if e.role == role)
+
+    def foreground(self) -> tuple[LedgerEntry, ...]:
+        return tuple(e for e in self._ledger if e.is_foreground)
+
+
+@dataclass(frozen=True, slots=True)
+class RenderedSheet:
+    """One finished sheet: its bytes on disk plus what it drew."""
+
+    sheet_id: str
+    index: int
+    width: Units
+    height: Units
+    path: str
+    byte_count: int
+    ledger: tuple[LedgerEntry, ...]
+
+    def roles(self) -> Sequence[str]:
+        return sorted({e.role for e in self.ledger})
