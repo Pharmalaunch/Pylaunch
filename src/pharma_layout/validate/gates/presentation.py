@@ -9,11 +9,15 @@ glyphs confirms the drawing is right.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from decimal import Decimal
 
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.model.enums import Severity
 from pharma_layout.model.fdm import FacilityDataModel
+from pharma_layout.model.geometry import Rect
+from pharma_layout.model.units import Units
 from pharma_layout.render.canvas import LAYER, RenderedSheet
+from pharma_layout.render.card import CARD_LAYERS, CHROME_INSET
 from pharma_layout.validate.gate import Evidence, GateContext, gate
 
 __all__: list[str] = []
@@ -24,6 +28,12 @@ _MANDATORY_ROLES = ("BANNER", "BANNER_TITLE", "NORTH", "SCALE_BAR")
 #: A pictogram or watermark drawn as one unstyled shape fails identically to a
 #: missing one, so the count is what gets checked, not mere presence.
 _MIN_PRIMITIVES = 2
+
+#: How far past its bound a glyph may sit before it counts as escaped. Half a
+#: unit is a hundredth of a millimetre at the sheet's scale -- below anything a
+#: reader or a plotter resolves -- so it absorbs rounding without absorbing a
+#: defect. The overrun this gate was written for was twelve and a half.
+_CONTAINMENT_TOLERANCE = Decimal("0.5")
 
 
 def _sheets(ctx: GateContext) -> tuple[RenderedSheet, ...]:
@@ -132,6 +142,84 @@ def watermark_coverage(ctx: GateContext) -> Sequence[Evidence]:
         Evidence("watermarks", str(len(groups)), str(len(groups))),
         Evidence("min_primitives", str(_MIN_PRIMITIVES), str(_MIN_PRIMITIVES)),
         Evidence("single_primitive_watermarks", str(len(thin)), "0", tuple(sorted(thin))),
+    )
+
+
+def _escape(inner: Rect, bound: Rect) -> str:
+    """Which edge ``inner`` crosses and by how much, or empty if it is inside."""
+    for edge, over in (
+        ("left", bound.x - inner.x),
+        ("right", inner.right - bound.right),
+        ("top", bound.y - inner.y),
+        ("bottom", inner.bottom - bound.bottom),
+    ):
+        if over.value > _CONTAINMENT_TOLERANCE:
+            return f"{edge} by {over.value.quantize(Decimal('0.1'))}"
+    return ""
+
+
+@gate(
+    id="G19_CARD_CONTAINMENT",
+    title="Card Containment",
+    spec_ref="§13a, §7f, §20",
+    severity=Severity.BLOCKING,
+    narrative="{glyphs_checked} glyph(s) across {cards} card(s) sit inside the card "
+    "that drew them; {escaped} do not.",
+)
+def card_containment(ctx: GateContext) -> Sequence[Evidence]:
+    """Nothing a card draws falls outside the card.
+
+    The card's whole geometry rests on one agreement: :meth:`CellSizer.bands`
+    measures a field and the renderer draws what was measured. Every field
+    honoured it except the equipment summary, which went out as a single
+    unwrapped run -- and on the twelve narrowest rooms it hung up to twelve and
+    a half units past the border, into the corridor. Nothing caught it. The
+    sizer was not consulted, so the height check had nothing to disagree with,
+    and E-RND-007 guards the block's *depth* rather than its width.
+
+    So the check is made from the outside, on the ledger, where a run's measured
+    rectangle can be compared against the card's own. That closes the class
+    rather than the instance: any future field that draws without measuring
+    fails here whether or not its author knew this gate existed.
+
+    Two bounds, because the card has two. Fill, chrome and watermark answer to
+    the card's edge. Type answers to the chrome line inset within it -- a
+    sentence stopping half a unit short of the border is inside the rectangle
+    and still visibly broken, and the inset is where the card already draws a
+    line saying so.
+    """
+    sheets = _sheets(ctx)
+    if not sheets:
+        return ()
+
+    text_layer = LAYER["CARD_TEXT"]
+    layers = {LAYER[name] for name in CARD_LAYERS}
+    checked = 0
+    cards = 0
+    escaped: list[str] = []
+
+    for sheet in sheets:
+        boxes = {e.owner_id: e.rect for e in sheet.ledger if e.role == "CARD_FILL" and e.owner_id}
+        cards += len(boxes)
+        for entry in sheet.ledger:
+            box = boxes.get(entry.owner_id)
+            if box is None or entry.layer not in layers:
+                continue
+            checked += 1
+            bound = box.inset(Units(CHROME_INSET)) if entry.layer == text_layer else box
+            crossing = _escape(entry.rect, bound)
+            if crossing:
+                escaped.append(
+                    f"{entry.owner_id} {entry.role}: {crossing}"
+                    + (f" -- {entry.text!r}" if entry.text else "")
+                )
+
+    if not checked:
+        return ()
+    return (
+        Evidence("cards", str(cards), str(cards)),
+        Evidence("glyphs_checked", str(checked), str(checked)),
+        Evidence("escaped", str(len(escaped)), "0", tuple(sorted(escaped))),
     )
 
 

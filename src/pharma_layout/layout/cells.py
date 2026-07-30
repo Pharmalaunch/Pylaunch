@@ -54,7 +54,7 @@ from pharma_layout.model.entities import Room
 from pharma_layout.model.units import Scale, Units
 from pharma_layout.text import shorten
 
-__all__ = ["CardBands", "Cell", "CellSizer", "ItemLines"]
+__all__ = ["ITEM_INDENT", "ITEM_MARK", "CardBands", "Cell", "CellSizer", "ItemLines"]
 
 #: Vertical padding a pill adds to its type size, split evenly above and below.
 _PILL_PAD_Y: Final = Decimal(9)
@@ -65,8 +65,15 @@ _LEADING: Final = Decimal(3)
 #: Gap between the room tag and a Zone Class badge that had to drop below it.
 _BADGE_DROP_GAP: Final = Decimal(4)
 #: Indent for an equipment item's continuation and detail lines, so a wrapped
-#: name reads as one entry rather than as two.
+#: name reads as one entry rather than as two. A floor, not the whole answer:
+#: the bullet may measure wider than this at a large type size, and the reserve
+#: has to cover whichever is greater.
 ITEM_INDENT: Final = Decimal(12)
+#: The bullet the card sets before the first line of an item, and before its
+#: one-line summary. It lives here rather than in the renderer because it is
+#: part of what the wrap has to fit: a mark measured by one and drawn by the
+#: other is exactly how a line comes to overrun the card it was sized for.
+ITEM_MARK: Final = "▪ "
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,9 +138,10 @@ class CardBands:
     rule_y: Units
     items: tuple[ItemLines, ...]
     items_top: Units
-    #: One line pointing at the Equipment Schedule, where the detail block lives
-    #: on the sheet rather than on the card. Empty when the block is on the card.
-    summary: str
+    #: The card's pointer at the Equipment Schedule, where the detail block
+    #: lives on the sheet rather than on the card, wrapped to the card's width.
+    #: Empty when the block is on the card.
+    summary: tuple[str, ...]
     height: Units
 
 
@@ -250,6 +258,20 @@ class CellSizer:
     def line_box(self, size: Decimal) -> Units:
         return Units(size + _LEADING)
 
+    @property
+    def item_indent(self) -> Units:
+        """Width the bullet occupies, and therefore what a wrap has to give up.
+
+        The first line of a bulleted block is drawn as ``mark + text`` from the
+        left margin and every line after it from ``left + this``. Both fit only
+        if the reserve covers *both* the mark's measured advance and the indent
+        the continuations are drawn at, so it is the greater of the two rather
+        than either one. Deriving it here is what keeps the two in agreement:
+        the constant used to be read straight from the module by the renderer,
+        which meant the mark's real width was never in the sum at all.
+        """
+        return Units(max(self.metrics.advance(ITEM_MARK, self.item_size), ITEM_INDENT))
+
     def name_lines(self, room: Room, width: Units) -> tuple[str, ...]:
         """The room name broken to fit the card, losing nothing.
 
@@ -310,6 +332,21 @@ class CellSizer:
             return self.summary_empty
         return self.summary_template.format(n=count, s="" if count == 1 else "s")
 
+    def summary_lines(self, room: Room, width: Units) -> tuple[str, ...]:
+        """That summary, broken to the card it is drawn on.
+
+        It was the one run on the card that went out unmeasured, and on the
+        twelve narrowest rooms it ran up to twelve units past the border --
+        text hanging in the corridor outside a card whose every other field
+        wraps. The sentence is configurable, so no length is safe to assume:
+        whatever an operator puts in ``card.equipment_summary_template`` is
+        wrapped like everything else.
+        """
+        if self.on_card:
+            return ()
+        limit = (self.inner_width(width) - self.item_indent).value
+        return self.metrics.wrap(self.summary_of(room), self.item_size, limit)
+
     def item_lines(
         self, room: Room, width: Units, item_dims: Mapping[str, str]
     ) -> tuple[ItemLines, ...]:
@@ -328,7 +365,7 @@ class CellSizer:
         item came from -- which is the only thing that actually distinguishes
         them, because a shared room holds one register item per product.
         """
-        limit = (self.inner_width(width) - Units(ITEM_INDENT)).value
+        limit = (self.inner_width(width) - self.item_indent).value
         repeated = Counter(r.display_equipment for r in room.records)
         lines: list[ItemLines] = []
         for record in sorted(room.records, key=lambda r: r.sid):
@@ -392,10 +429,9 @@ class CellSizer:
 
         items_top = cursor
         items = self.item_lines(room, width, item_dims) if self.on_card else ()
-        summary = "" if self.on_card else self.summary_of(room)
+        summary = self.summary_lines(room, width)
         cursor = cursor + self.line_height * sum(item.count for item in items)
-        if summary:
-            cursor = cursor + self.line_height
+        cursor = cursor + self.line_height * len(summary)
 
         return CardBands(
             tag_top=tag_top,

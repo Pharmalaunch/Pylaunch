@@ -480,6 +480,43 @@ class TestGatesCanFail:
         report = self._report(run.model, (stripped,), ctx)
         assert self._status(report, "G18_LEGEND_CORRESPONDENCE") is GateStatus.FAIL
 
+    def test_containment_gate_catches_a_run_that_overflows_its_card(
+        self, run, ctx: RunContext
+    ) -> None:
+        """The defect this gate exists for: text drawn past the card's edge.
+
+        Widening the summary run in the ledger reproduces exactly what shipped
+        -- a field measured by nobody, drawn at the left margin, running out
+        through the border into the corridor.
+        """
+        spilled = tuple(
+            replace(e, rect=Rect(e.rect.x, e.rect.y, e.rect.width + u(60), e.rect.height))
+            if e.role == "EQUIPMENT_SUMMARY"
+            else e
+            for e in run.sheets[0].ledger
+        )
+        report = self._report(run.model, (replace(run.sheets[0], ledger=spilled),), ctx)
+        assert self._status(report, "G19_CARD_CONTAINMENT") is GateStatus.FAIL
+
+    def test_containment_gate_passes_on_the_sheet_as_drawn(self, run, ctx: RunContext) -> None:
+        """And it is not vacuous: the real sheet has cards, and they contain their text."""
+        report = self._report(run.model, run.sheets, ctx)
+        assert self._status(report, "G19_CARD_CONTAINMENT") is GateStatus.PASS
+
+    def test_containment_gate_ignores_what_a_neighbour_draws_on_a_card(
+        self, run, ctx: RunContext
+    ) -> None:
+        """A door, a truck route and a Schedule row all carry a room's id.
+
+        None of them is drawn inside the card, and a gate that read `owner_id`
+        alone would fail every sheet. The layer is what separates them.
+        """
+        outside = {"DOOR", "DOOR_LEAF", "TRUCK_ROUTE", "SCHEDULE_CELL"}
+        owned = [e for e in run.sheets[0].ledger if e.role in outside and e.owner_id]
+        assert owned, "expected neighbours drawn against a room id"
+        report = self._report(run.model, run.sheets, ctx)
+        assert self._status(report, "G19_CARD_CONTAINMENT") is GateStatus.PASS
+
     def test_a_crashing_gate_reads_as_failure_not_success(self, run, ctx: RunContext) -> None:
         """The most dangerous failure mode: a check that errors and is ignored."""
         check = registry.get("G11_TRACEABILITY")
@@ -504,6 +541,7 @@ class TestGatesCanFail:
             "G16_WATERMARK_LEGIBILITY",
             "G17_DIMENSION_CONSISTENCY",
             "G18_LEGEND_CORRESPONDENCE",
+            "G19_CARD_CONTAINMENT",
             "G20_ILLUSTRATED_PRESENTATION",
         }
         # Advisory reporting gates measure rather than assert, so they have no

@@ -47,7 +47,7 @@ from typing import Final
 
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.errors import RenderError
-from pharma_layout.layout.cells import ITEM_INDENT, CardBands, CellSizer
+from pharma_layout.layout.cells import ITEM_MARK, CardBands, CellSizer
 from pharma_layout.metrics import FontMetrics
 from pharma_layout.model.dim import DimFormatter
 from pharma_layout.model.entities import Room
@@ -57,16 +57,32 @@ from pharma_layout.model.units import Units
 from pharma_layout.render.canvas import LAYER, Canvas, LedgerEntry
 from pharma_layout.render.recipes import Primitive, RecipeBook, emit, stacked
 
-__all__ = ["CardPainter", "CardStyle"]
+__all__ = ["CARD_LAYERS", "CHROME_INSET", "CardPainter", "CardStyle"]
 
 #: Cap-height as a fraction of type size, for optically centring a run in a
 #: band. One rule for every band on the card, so the vertical rhythm is a
 #: property of the design rather than of whoever added a field last.
 _CAP_RATIO: Final = Decimal("0.72")
-#: Inset of the inner chrome line and the footer band from the card edge.
-_CHROME_INSET: Final = Decimal(4)
-#: Bullet before an equipment line, and the mark before the room's dimensions.
-_ITEM_MARK: Final = "▪ "
+#: Inset of the inner chrome line and the footer band from the card edge, and
+#: therefore the line no type on the card may cross.
+CHROME_INSET: Final = Decimal(4)
+
+#: The layers a card paints its own contents on. The containment gate reads
+#: this rather than a list of roles: a role list has to be extended by hand
+#: every time the card gains a field, and the one time that was forgotten the
+#: legibility gate silently covered seven fields instead of eight. A new field
+#: lands on one of these layers whether or not anyone remembers the gate.
+#:
+#: ``CARD_SHADOW`` is absent deliberately -- it is offset outside the card by
+#: design -- as is every layer a *neighbour* draws on while owning a room id:
+#: the door in the card's wall, the truck route past it, its rows in the
+#: Equipment Schedule at the foot of the sheet.
+CARD_LAYERS: Final[frozenset[str]] = frozenset(
+    {"CARD_FILL", "WATERMARK", "CARD_CHROME", "CARD_TEXT"}
+)
+#: The mark before the room's dimensions. The equipment bullet is
+#: :data:`~pharma_layout.layout.cells.ITEM_MARK`, which lives with the sizer
+#: because the wrap has to account for its width.
 _ROOM_MARK: Final = "⬚ "
 
 
@@ -195,7 +211,7 @@ class CardPainter:
 
     def _footer_box(self, box: Rect) -> Rect:
         """The tinted band at the foot of the card, pinned to its bottom edge."""
-        inset = Units(_CHROME_INSET)
+        inset = Units(CHROME_INSET)
         return Rect(
             box.x + inset,
             box.bottom - inset - self.sizer.footer,
@@ -254,12 +270,12 @@ class CardPainter:
         )
         canvas.rect(
             "CARD_CHROME",
-            box.inset(Units(_CHROME_INSET)),
+            box.inset(Units(CHROME_INSET)),
             layer="CARD_CHROME",
             fill="none",
             stroke=self._stroke(room.zone_class),
             stroke_width=Decimal("0.7"),
-            radius=max(Decimal(0), self.radius - _CHROME_INSET),
+            radius=max(Decimal(0), self.radius - CHROME_INSET),
             opacity=Decimal("0.55"),
             owner_id=room.room_id,
         )
@@ -530,14 +546,14 @@ class CardPainter:
         size = self.size("equipment_size")
         band = self.sizer.line_height
         left = box.x + self.sizer.pad
-        indent = left + Units(ITEM_INDENT)
+        indent = left + self.sizer.item_indent
         cursor = box.y + bands.items_top
 
-        if bands.summary:
+        for index, line in enumerate(bands.summary):
             self._item_line(
                 canvas,
-                _ITEM_MARK + bands.summary,
-                Point(left, _baseline(cursor, size, band)),
+                ITEM_MARK + line if index == 0 else line,
+                Point(left if index == 0 else indent, _baseline(cursor, size, band)),
                 role="EQUIPMENT_SUMMARY",
                 fill=self.style.ink_soft,
                 size=size,
@@ -547,7 +563,7 @@ class CardPainter:
 
         for item in bands.items:
             for index, line in enumerate(item.name):
-                text = _ITEM_MARK + line if index == 0 else line
+                text = ITEM_MARK + line if index == 0 else line
                 self._item_line(
                     canvas,
                     text,
