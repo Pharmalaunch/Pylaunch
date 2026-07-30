@@ -33,11 +33,23 @@ geometry. A gate result cannot exist without the evidence that produced it.
 
 ## Quick start
 
+**Not a developer?** Double-click `Start PharmaLayout (Mac).command` or
+`Start PharmaLayout (Windows).bat` and follow `START HERE.md`. It opens a page
+in your browser: drop the spreadsheet on it, and the drawing appears. Nothing to
+install, nothing leaves the machine.
+
+Otherwise:
+
 ```bash
 uv venv --python 3.12
 uv pip install -e ".[dev]"
 pharmalayout generate path/to/Equipment_Matrix.xlsx --out ./out
 ```
+
+`pharmalayout app` opens the same local page from an existing checkout. It is a
+front end only — every run goes through the same pipeline and prints the same
+report, so a drawing made through the page is byte-identical to one made with
+`generate`, and a test asserts it.
 
 Inspect an input without generating anything:
 

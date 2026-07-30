@@ -20,6 +20,7 @@ import pytest
 
 from pharma_layout.config.loader import load_config
 from pharma_layout.errors import DeriveError
+from pharma_layout.metrics import HELVETICA
 from pharma_layout.model.dim import Dim
 from pharma_layout.model.entities import Building, Placement, RoleTags, RoomKind
 from pharma_layout.model.enums import Edge, GateStatus, Severity
@@ -33,6 +34,7 @@ from pharma_layout.pipeline import (
     generate,
     normalize,
 )
+from pharma_layout.render.legend import LegendPainter
 from pharma_layout.render.recipes import RecipeBook
 from pharma_layout.validate.gate import GateContext, registry
 from pharma_layout.validate.runner import run_gates
@@ -222,6 +224,68 @@ class TestCardPresentation:
             for drug in {r.drug for r in room.records}:
                 assert drug in joined, (room.room_id, drug)
         assert checked, "the supplied matrix has rooms carrying one machine per product"
+
+    def test_every_site_parcel_carries_a_pictogram(self, run) -> None:
+        """§7f asks for one on each, and for a long time none of them had one.
+
+        The recipes and the parcel-to-recipe table were both already in the
+        configuration; nothing read them, so every parcel was a dashed rectangle
+        with a caption. Checked from the ledger, which records what was drawn.
+        """
+        drawn = {
+            e.owner_id for s in run.sheets for e in s.ledger if e.role == "SITE_ICON" and e.owner_id
+        }
+        expected = {f"{el.slot.value}-{el.index}" for el in run.model.site}
+        assert expected
+        assert drawn == expected
+
+    def test_the_legend_decodes_every_pictogram_the_sheet_draws(self, run, ctx: RunContext) -> None:
+        """A mark the reader looks up and cannot find is worse than no mark."""
+        legend = LegendPainter.from_config(ctx.config, HELVETICA)
+        keyed = {
+            entry.key
+            for _, entries in legend.sections()
+            for entry in entries
+            if entry.kind in {"site", "watermark"}
+        }
+        site = {el.pictogram_id for el in run.model.site}
+        watermark = {icon.recipe_id for room in run.model.rooms for icon in room.icons}
+        assert site and watermark
+        assert site <= keyed, sorted(site - keyed)
+        assert watermark <= keyed, sorted(watermark - keyed)
+
+    def test_the_legend_covers_every_convention_on_the_sheet(self, ctx: RunContext) -> None:
+        """The sections a reader needs, none of them quietly dropped."""
+        legend = LegendPainter.from_config(ctx.config, HELVETICA)
+        headings = {heading for heading, _ in legend.sections()}
+        for needed in (
+            "ZONE CLASS",
+            "CARD ANATOMY",
+            "PRESSURE",
+            "CIRCULATION",
+            "SITE",
+            "WATERMARK",
+        ):
+            assert any(needed in h for h in headings), (needed, sorted(headings))
+        kinds = {e.kind for _, entries in legend.sections() for e in entries}
+        # Every convention the sheet draws and the reader cannot infer.
+        assert {"swatch", "icon", "unstated", "site", "watermark", "shutter", "door"} <= kinds
+
+    def test_every_icon_recipe_draws_more_than_one_shape(self, ctx: RunContext) -> None:
+        """§7f refuses a lone rectangle as a pictogram.
+
+        RecipeBook enforces this at load for both books; asserting it here means
+        a recipe added to either one is checked by the suite and not only by the
+        first run that happens to use it.
+        """
+        for path, fallback in (
+            ("icons.recipes", "icons.fallback_recipe"),
+            ("icons.site_recipes", "icons.site_fallback_recipe"),
+        ):
+            book = RecipeBook.from_config(ctx.config, path, fallback)
+            square = Rect(u(0), u(0), u(20), u(20))
+            for name in book.recipes:
+                assert len(book.build(name, square)) >= 2, f"{path}:{name}"
 
     def test_the_footer_dimension_is_the_register_value_alone(self, run, ctx) -> None:
         """The footprint mark is its own run, so G17 compares a clean string."""

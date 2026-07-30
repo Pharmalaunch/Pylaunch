@@ -40,6 +40,7 @@ from pharma_layout.model.units import Scale, Units
 from pharma_layout.render.canvas import Canvas, RenderedSheet
 from pharma_layout.render.card import CardPainter, CardStyle
 from pharma_layout.render.legend import LegendPainter, LegendStyle
+from pharma_layout.render.recipes import RecipeBook, emit
 
 __all__ = ["SheetStyle", "render_sheets"]
 
@@ -58,6 +59,8 @@ _BANNER_STAMP_RESERVE = Units(Decimal(300))
 #: Offset and opacity of the shadow under a corridor band. Cards take theirs
 #: from ``card.shadow_*``; the band matches so the sheet has one light source.
 _BAND_SHADOW = (Decimal("2.5"), Decimal("0.10"))
+#: Side of the pictogram inside a site parcel.
+_SITE_GLYPH = Decimal(34)
 
 
 @dataclass(frozen=True, slots=True)
@@ -169,8 +172,9 @@ def render_sheets(
     if model.site_boundary is not None:
         _boundary(canvas, model.site_boundary, shift, style=style, metrics=metrics)
 
+    site_icons = RecipeBook.from_config(config, "icons.site_recipes", "icons.site_fallback_recipe")
     for element in model.site:
-        _site_box(canvas, element, shift, style=style, metrics=metrics)
+        _site_box(canvas, element, shift, style=style, metrics=metrics, icons=site_icons)
 
     for route in model.routes:
         _route(canvas, route, shift, style=style, metrics=metrics)
@@ -207,6 +211,7 @@ def render_sheets(
                 ink_muted=style.ink_muted,
                 paper=style.paper,
                 card_paper=style.card_paper,
+                shutter_fill=style.shutter_fill,
                 sans=style.sans,
                 serif=style.serif,
                 material_flow=style.material_flow,
@@ -624,8 +629,16 @@ def _site_box(
     *,
     style: SheetStyle,
     metrics: FontMetrics,
+    icons: RecipeBook,
 ) -> None:
-    """A rounded, dashed site parcel carrying its name."""
+    """A rounded, dashed site parcel carrying its pictogram and its name.
+
+    §7f asks for a pictogram on each site element, and the recipes and the
+    element-to-recipe table were both already in the configuration -- nothing
+    read them, so every parcel on the sheet was a dashed rectangle with a
+    caption. The glyph is what lets a reader take in the Utility Yard, the ETP
+    and the fire-water tank at a glance rather than reading three labels.
+    """
     box = _shifted(element.rect, shift)
     landscaped = element.slot is SiteSlot.CONTEXT_STRIP
     offset, opacity = _BAND_SHADOW
@@ -649,11 +662,38 @@ def _site_box(
         radius=Decimal(8),
         owner_id=f"{element.slot.value}-{element.index}",
     )
+    owner = f"{element.slot.value}-{element.index}"
     # Wrapped, not shortened, for the same reason a room name is: "Truck Entry /
     # Inbound Loading Court" cut to "Truck Entry / Inbound Loading C…" costs the
     # reader the word that says what the court is for.
     lines = metrics.wrap(element.name, Decimal(10), (box.width - _PAD * 2).value)
-    first = box.centre.y - Units(Decimal(11) * (len(lines) - 1) / 2) + Units(Decimal(4))
+
+    # Glyph above, caption below, the pair centred together. Centring the text
+    # on the box and then putting a glyph over it is how a caption ends up
+    # inside a pictogram.
+    glyph = Units(_SITE_GLYPH)
+    caption = Units(Decimal(11) * len(lines))
+    top = box.centre.y - (glyph + Units(Decimal(6)) + caption) / Decimal(2)
+    for part in icons.build(
+        element.pictogram_id, Rect(box.centre.x - glyph / 2, top, glyph, glyph)
+    ):
+        emit(
+            canvas,
+            part,
+            layer="SITE",
+            role="SITE_ICON",
+            primary=style.site_stroke if landscaped else style.utility_stroke,
+            palette={
+                "paper": style.paper,
+                "ink": style.ink,
+                "canopy": style.site_stroke,
+                "trunk": style.utility_stroke,
+                "accent": style.accent,
+            },
+            owner_id=owner,
+        )
+
+    first = top + glyph + Units(Decimal(6)) + Units(Decimal(9))
     for index, line in enumerate(lines):
         canvas.text(
             "SITE_LABEL",
@@ -665,7 +705,7 @@ def _site_box(
             family=style.sans,
             anchor="middle",
             advance=metrics.advance(line, Decimal(10)),
-            owner_id=f"{element.slot.value}-{element.index}",
+            owner_id=owner,
         )
 
 

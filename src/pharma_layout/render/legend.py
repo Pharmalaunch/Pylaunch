@@ -33,6 +33,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal
+from typing import Final
 
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.metrics import FontMetrics
@@ -43,6 +44,11 @@ from pharma_layout.render.canvas import Canvas
 from pharma_layout.render.recipes import RecipeBook, emit
 
 __all__ = ["LegendPainter", "LegendStyle"]
+
+#: A section costs its heading plus the gap before the next one, in rows.
+_SECTION_ROWS: Final = 2
+#: How much larger a site or equipment pictogram is drawn than a plain swatch.
+_DETAILED: Final = Decimal("1.5")
 
 #: Reader-facing names for the five regimes, so the abbreviation on a card can be
 #: resolved without consulting the spec.
@@ -67,6 +73,7 @@ class LegendStyle:
     ink_muted: str
     paper: str
     card_paper: str
+    shutter_fill: str
     sans: str
     serif: str
     material_flow: str
@@ -105,6 +112,11 @@ class LegendPainter:
     pressure_abbr: tuple[tuple[str, str], ...]
     unstated_label: str
     unstated_icon: str
+    watermark_key: tuple[tuple[str, str], ...]
+    site_key: tuple[tuple[str, str], ...]
+    route_key: tuple[tuple[str, str], ...]
+    icon_colours: tuple[tuple[str, str], ...]
+    site_icons: RecipeBook
     icons: RecipeBook
     metrics: FontMetrics
 
@@ -130,6 +142,27 @@ class LegendPainter:
             pressure_abbr=pairs("vocab.pressure_abbr"),
             unstated_label=config.text("card.pressure_unstated_label"),
             unstated_icon=config.text("card.pressure_unstated_icon"),
+            # The watermark key is generated from the rules that assign the
+            # icons, so a rule and its Legend row cannot describe two different
+            # things. A rule that never fires -- the fallback -- is skipped:
+            # `station` already appears as the category that reaches it.
+            watermark_key=tuple(
+                dict.fromkeys(
+                    (str(r["value"]), str(r["note"]))
+                    for r in config.seq("icons.category_rules")
+                    if r.get("note") and r.get("matched") is not False
+                )
+            ),
+            site_key=tuple(
+                sorted((str(v), str(k)) for k, v in config.mapping("site.pictograms").items())
+            ),
+            route_key=tuple(
+                sorted((str(k), str(v)) for k, v in config.mapping("site.route_labels").items())
+            ),
+            icon_colours=pairs("icons.colours"),
+            site_icons=RecipeBook.from_config(
+                config, "icons.site_recipes", "icons.site_fallback_recipe"
+            ),
             icons=RecipeBook.from_config(config, "icons.recipes", "icons.fallback_recipe"),
             metrics=metrics,
         )
@@ -137,12 +170,21 @@ class LegendPainter:
     # ------------------------------------------------------------------ public
 
     def sections(self) -> tuple[tuple[str, tuple[Entry, ...]], ...]:
-        """The four questions a reader arrives with, and the rows that answer them."""
+        """Every convention the sheet draws, grouped by the question it answers.
+
+        A convention the drawing uses and the Legend omits is worse than one it
+        never had: the reader sees a mark, looks it up, and finds nothing. Each
+        of these is generated from the same table the drawing draws from, so a
+        new site parcel or a new equipment category appears here without anybody
+        remembering to add it.
+        """
         return (
             ("HVAC / CLEANROOM ZONE CLASS", self._zone_entries()),
             ("ROOM CARD ANATOMY", self._card_entries()),
             ("ROOM DIFFERENTIAL PRESSURE REGIME", self._pressure_entries()),
             ("CIRCULATION, FLOW AND ACCESS", self._flow_entries()),
+            ("SITE AND UTILITY PICTOGRAMS", self._site_entries()),
+            ("EQUIPMENT WATERMARK ICONS", self._watermark_entries()),
         )
 
     def paint(self, canvas: Canvas, box: Rect, *, style: LegendStyle) -> None:
@@ -205,11 +247,14 @@ class LegendPainter:
         )
 
         top = baseline + Units(Decimal(26))
-        for index, (heading, entries) in enumerate(self.sections()):
-            at = Point(box.x + pad + self._column_width(box) * (index % self.columns), top)
+        for column, row, heading, entries in self._packed():
+            at = Point(
+                box.x + pad + self._column_width(box) * column,
+                top + self.row_height * row,
+            )
             self._section(canvas, heading, entries, at, style=style)
 
-        note_y = top + self.row_height * (self._deepest() + 1)
+        note_y = top + self.row_height * self._deepest() + Units(Decimal(6))
         for note in self._note_lines(box.width):
             note_y = note_y + Units(self.text_size + Decimal(5))
             canvas.text(
@@ -231,14 +276,36 @@ class LegendPainter:
         contents running out through its foot.
         """
         heading_block = Units(self.title_size) + Units(Decimal(48))
-        rows = self.row_height * (self._deepest() + 1)
+        rows = self.row_height * self._deepest()
         notes = Units((self.text_size + Decimal(5)) * len(self._note_lines(width)))
         return heading_block + rows + notes + Units(Decimal(22))
 
     # ---------------------------------------------------------------- measuring
 
+    def _packed(self) -> tuple[tuple[int, int, str, tuple[Entry, ...]], ...]:
+        """Sections placed into columns, each starting under the last.
+
+        The sections are no longer the same length -- the watermark key has
+        eight rows and the zone key five -- so a section cannot simply take the
+        column with its own index. Each goes into the shallowest column so far,
+        ties to the left, which is deterministic and keeps the box as shallow as
+        the content allows.
+        """
+        used = [0] * self.columns
+        placed: list[tuple[int, int, str, tuple[Entry, ...]]] = []
+        for heading, entries in self.sections():
+            column = min(range(self.columns), key=lambda c: (used[c], c))
+            placed.append((column, used[column], heading, entries))
+            used[column] += len(entries) + _SECTION_ROWS
+        return tuple(placed)
+
     def _deepest(self) -> int:
-        return max(len(entries) for _, entries in self.sections())
+        """Rows in the deepest column, which is what the box has to hold."""
+        used = [0] * self.columns
+        for _, entries in self.sections():
+            column = min(range(self.columns), key=lambda c: (used[c], c))
+            used[column] += len(entries) + _SECTION_ROWS
+        return max(used)
 
     def _column_width(self, box: Rect) -> Units:
         return (box.width - Units(Decimal(22)) * 2) / self.columns
@@ -276,6 +343,10 @@ class LegendPainter:
             return Units(self.metrics.advance(entry.key, self.text_size, bold=True))
         if entry.kind in {"icon", "unstated"}:
             return self.swatch
+        if entry.kind in {"site", "watermark"}:
+            return self.swatch * _DETAILED
+        if entry.kind == "shutter":
+            return self.swatch * Decimal("1.4")
         return min(column.width, self.swatch * Decimal("2.4"))
 
     # ----------------------------------------------------------------- private
@@ -316,11 +387,31 @@ class LegendPainter:
             ),
         )
 
+    def _site_entries(self) -> tuple[Entry, ...]:
+        """One row per site parcel the sheet places, from the same table it draws.
+
+        Two parcels sharing a glyph share a row: the key is a glyph key, and
+        listing the same picture twice tells a reader nothing.
+        """
+        seen: dict[str, list[str]] = {}
+        for recipe, name in self.site_key:
+            seen.setdefault(recipe, []).append(name)
+        return tuple(
+            Entry("site", recipe, " · ".join(names)) for recipe, names in sorted(seen.items())
+        )
+
+    def _watermark_entries(self) -> tuple[Entry, ...]:
+        """What each background pictogram inside a room card stands for."""
+        return tuple(Entry("watermark", recipe, note) for recipe, note in self.watermark_key)
+
     def _flow_entries(self) -> tuple[Entry, ...]:
+        routes = dict(self.route_key)
         return (
             Entry("line_material", "", "Material flow, in process sequence"),
             Entry("line_personnel", "", "Personnel flow, through the change rooms"),
-            Entry("line_route", "", "Truck route to an external shutter"),
+            Entry("line_route", "", routes.get("inbound", "Truck route (inbound)")),
+            Entry("line_route", "", routes.get("outbound", "Truck route (outbound)")),
+            Entry("shutter", "", "Exterior roller shutter, on the outside wall"),
             Entry("door", "", "Door symbol - schematic adjacency, not a door schedule"),
             Entry("corridor", "", "Corridor, mixed material and personnel flow"),
         )
@@ -411,6 +502,55 @@ class LegendPainter:
                 anchor="middle",
                 advance=self.metrics.advance(entry.key, self.text_size, bold=True),
             )
+        elif entry.kind in {"site", "watermark"}:
+            # Bigger than a pressure arrow: these are little machines and little
+            # buildings, and at swatch size the detail that tells a tank from a
+            # clarifier is gone.
+            side = self.swatch * _DETAILED
+            square = Rect(box.x, box.y + (box.height - side) / Decimal(2), side, side)
+            book = self.site_icons if entry.kind == "site" else self.icons
+            colour = (
+                dict(self.icon_colours).get(entry.key, style.ink_soft)
+                if entry.kind == "watermark"
+                else style.ink_soft
+            )
+            for part in book.build(entry.key, square):
+                emit(
+                    canvas,
+                    part,
+                    layer="LEGEND",
+                    role="LEGEND_ICON",
+                    primary=colour,
+                    palette={
+                        "paper": style.card_paper,
+                        "ink": style.ink,
+                        "canopy": style.ink_soft,
+                        "trunk": style.ink_soft,
+                        "accent": style.ink,
+                    },
+                )
+        elif entry.kind == "shutter":
+            slats = 4
+            step = box.height / Decimal(slats)
+            canvas.rect(
+                "LEGEND_SHUTTER",
+                Rect(box.x, box.y, self.swatch * Decimal("1.4"), box.height),
+                layer="LEGEND",
+                fill=style.shutter_fill,
+                stroke=style.ink,
+                stroke_width=Decimal("1.1"),
+            )
+            for index in range(1, slats):
+                y = (box.y + step * index).value
+                canvas.path(
+                    "LEGEND_SHUTTER_SLAT",
+                    f"M{box.x.value},{y} L{(box.x + self.swatch * Decimal('1.4')).value},{y}",
+                    Rect(box.x, Units(Decimal(y)), self.swatch * Decimal("1.4"), Units(Decimal(0))),
+                    layer="LEGEND",
+                    stroke=style.ink,
+                    stroke_width=Decimal("0.6"),
+                    fill="none",
+                )
         elif entry.kind in {"icon", "unstated"}:
             # Built from the card's own recipe book, so the sample cannot drift
             # from the glyph it explains.

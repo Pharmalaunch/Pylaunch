@@ -120,6 +120,19 @@ def build_parser() -> argparse.ArgumentParser:
         cmd.add_argument("directory", type=Path, metavar="DIR")
         _add_config_flags(cmd)
 
+    app = sub.add_parser("app", help="open the local page, for running without a terminal")
+    app.add_argument(
+        "--out",
+        type=Path,
+        default=Path("pharmalayout-output"),
+        metavar="DIR",
+        help="where drawings are saved (default: ./pharmalayout-output)",
+    )
+    app.add_argument(
+        "--port", type=int, default=0, metavar="N", help="fixed port; 0 asks for a free one"
+    )
+    app.add_argument("--no-browser", action="store_true", help="do not open a browser window")
+
     explain = sub.add_parser("explain", help="print the full derivation chain for one room")
     explain.add_argument("directory", type=Path, metavar="DIR")
     explain.add_argument("room_id", metavar="ROOM_ID")
@@ -250,34 +263,44 @@ def _cmd_generate(args: argparse.Namespace) -> int:
     return EXIT_CLEAN
 
 
-def _print_run_summary(result: RunResult, cfg: ResolvedConfig) -> None:
+def run_summary(result: RunResult, cfg: ResolvedConfig) -> list[str]:
+    """The run report, as lines.
+
+    Returned rather than printed so the same text reaches a terminal and the
+    local app without either growing its own version of it. A second summary
+    would be a second answer about what the run did.
+    """
     model = result.model
     validation = result.validation
     counts = model.counts
 
-    print(f"lookup version : {cfg.text('meta.lookup_version')}  ({cfg.digest()})")
-    print(f"input digest   : {model.input_digest}")
-    print(f"model digest   : {model.content_digest()}")
-    print(
+    lines = [
+        f"lookup version : {cfg.text('meta.lookup_version')}  ({cfg.digest()})",
+        f"input digest   : {model.input_digest}",
+        f"model digest   : {model.content_digest()}",
         f"scale          : {counts.source_rows} row(s) -> {counts.rooms} room(s), "
-        f"{counts.buildings} building(s), {counts.sheets} sheet(s)"
-    )
-    print()
+        f"{counts.buildings} building(s), {counts.sheets} sheet(s)",
+        "",
+    ]
     for r in validation.results:
-        print(f"  {r.render()}")
+        lines.append(f"  {r.render()}")
         if r.status is GateStatus.FAIL:
-            for e in r.evidence:
-                if not e.holds:
-                    print(f"        {e.render()}")
+            lines.extend(f"        {e.render()}" for e in r.evidence if not e.holds)
     tally = ", ".join(f"{n} {k}" for k, n in validation.counts().items() if n)
-    print(f"\ngates          : {tally}")
-    print("artifacts      :")
-    for path in result.artifacts:
-        print(f"  {path}")
+    lines.append("")
+    lines.append(f"gates          : {tally}")
+    lines.append("artifacts      :")
+    lines.extend(f"  {path}" for path in result.artifacts)
     if model.open_items:
-        print("\nopen items:")
-        for note in model.open_items:
-            print(f"  [{note.tag.value}] {note.text}")
+        lines.append("")
+        lines.append("open items:")
+        lines.extend(f"  [{note.tag.value}] {note.text}" for note in model.open_items)
+    return lines
+
+
+def _print_run_summary(result: RunResult, cfg: ResolvedConfig) -> None:
+    for line in run_summary(result, cfg):
+        print(line)
 
 
 def _cmd_config(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
@@ -288,11 +311,23 @@ def _cmd_config(args: argparse.Namespace, parser: argparse.ArgumentParser) -> in
     return handler(args)
 
 
+def _cmd_app(args: argparse.Namespace) -> int:
+    # Imported here rather than at module scope: `app` pulls in the HTTP server
+    # and the browser launcher, and neither belongs in the import graph of a
+    # `pharmalayout generate` running in CI.
+    from pharma_layout.app import serve  # noqa: PLC0415
+
+    serve(args.out.resolve(), port=args.port, open_browser=not args.no_browser)
+    return EXIT_CLEAN
+
+
 def _dispatch(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     if args.command == "config":
         return _cmd_config(args, parser)
     if args.command == "generate":
         return _cmd_generate(args)
+    if args.command == "app":
+        return _cmd_app(args)
     print(
         f"`pharmalayout {args.command}` is not implemented yet ({_PENDING[args.command]}).",
         file=sys.stderr,

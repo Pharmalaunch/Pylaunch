@@ -279,10 +279,18 @@ class TestArchitecture:
         assert offenders == [], "\n".join(offenders)
 
     def test_library_does_not_print(self) -> None:
-        """Only the CLI writes to stdout, so the library stays embeddable."""
+        """Only a front end writes to stdout, so the library stays embeddable.
+
+        Two modules are front ends: the CLI, and the local app, whose console is
+        the window its launcher opens and where a non-technical user is told the
+        address and how to stop it. Everything else returns its output --
+        ``run_summary`` is a list of lines for exactly this reason, so the
+        terminal and the app report a run identically without either owning the
+        wording.
+        """
         offenders: list[str] = []
         for path, tree in parsed():
-            if path.name in {"cli.py"} or path.parts[-2:] == ("tools",):
+            if path.name in {"cli.py", "app.py"} or path.parts[-2:] == ("tools",):
                 continue
             offenders.extend(
                 f"{path.relative_to(SRC)}:{node.lineno}"

@@ -25,7 +25,7 @@
     "dim_places": 1,
     "rounding": "ROUND_HALF_EVEN",
     "area_places": 2,
-    "ellipsis": "\u2026"
+    "ellipsis": "…"
   },
   "limits": {
     "max_rows": 250000,
@@ -768,163 +768,163 @@
   },
   "icons": {
     "recipes": {
-    "query_open": {
-      "min_primitives": 2,
-      "parts": [
-        {
-          "shape": "circle",
-          "cx": 0.5,
-          "cy": 0.5,
-          "r": 0.42,
-          "r_basis": "min_dim",
-          "fill": "none",
-          "stroke": "primary",
-          "stroke_width_frac": 0.1
-        },
-        {
-          "shape": "rect",
-          "x": 0.44,
-          "y": 0.24,
-          "w": 0.12,
-          "h": 0.34,
-          "rx": 0.06
-        },
-        {
-          "shape": "circle",
-          "cx": 0.5,
-          "cy": 0.72,
-          "r": 0.07,
-          "r_basis": "min_dim"
-        }
-      ]
-    },
-    "arrow_out": {
-      "min_primitives": 2,
-      "parts": [
-        {
-          "shape": "rect",
-          "x": 0.42,
-          "y": 0.34,
-          "w": 0.16,
-          "h": 0.56,
-          "rx": 0.06
-        },
-        {
-          "shape": "path",
-          "d": "M{x},{y1} L{xc},{y0} L{x2},{y1}",
-          "x": 0.14,
-          "w": 0.72,
-          "y": 0.08,
-          "h": 0.3,
-          "stroke": "primary",
-          "stroke_width_frac": 0.14,
-          "fill": "none"
-        }
-      ]
-    },
-    "arrows_out_double": {
-      "min_primitives": 2,
-      "parts": [
-        {
-          "shape": "path",
-          "d": "M{x},{y1} L{xc},{y0} L{x2},{y1}",
-          "x": 0.14,
-          "w": 0.72,
-          "y": 0.06,
-          "h": 0.3,
-          "stroke": "primary",
-          "stroke_width_frac": 0.13,
-          "fill": "none"
-        },
-        {
-          "shape": "path",
-          "d": "M{x},{y1} L{xc},{y0} L{x2},{y1}",
-          "x": 0.14,
-          "w": 0.72,
-          "y": 0.42,
-          "h": 0.3,
-          "stroke": "primary",
-          "stroke_width_frac": 0.13,
-          "fill": "none"
-        },
-        {
-          "shape": "rect",
-          "x": 0.18,
-          "y": 0.86,
-          "w": 0.64,
-          "h": 0.1,
-          "rx": 0.05
-        }
-      ]
-    },
-    "arrow_in": {
-      "min_primitives": 2,
-      "parts": [
-        {
-          "shape": "rect",
-          "x": 0.42,
-          "y": 0.1,
-          "w": 0.16,
-          "h": 0.56,
-          "rx": 0.06
-        },
-        {
-          "shape": "path",
-          "d": "M{x},{y0} L{xc},{y1} L{x2},{y0}",
-          "x": 0.14,
-          "w": 0.72,
-          "y": 0.62,
-          "h": 0.3,
-          "stroke": "primary",
-          "stroke_width_frac": 0.14,
-          "fill": "none"
-        }
-      ]
-    },
-    "bar_level": {
-      "min_primitives": 2,
-      "parts": [
-        {
-          "shape": "rect",
-          "x": 0.12,
-          "y": 0.34,
-          "w": 0.76,
-          "h": 0.12,
-          "rx": 0.06
-        },
-        {
-          "shape": "rect",
-          "x": 0.12,
-          "y": 0.58,
-          "w": 0.76,
-          "h": 0.12,
-          "rx": 0.06
-        }
-      ]
-    },
-    "dash_open": {
-      "min_primitives": 2,
-      "parts": [
-        {
-          "shape": "circle",
-          "cx": 0.5,
-          "cy": 0.5,
-          "r": 0.42,
-          "r_basis": "min_dim",
-          "fill": "none",
-          "stroke": "primary",
-          "stroke_width_frac": 0.1
-        },
-        {
-          "shape": "rect",
-          "x": 0.28,
-          "y": 0.44,
-          "w": 0.44,
-          "h": 0.12,
-          "rx": 0.06
-        }
-      ]
-    },
+      "query_open": {
+        "min_primitives": 2,
+        "parts": [
+          {
+            "shape": "circle",
+            "cx": 0.5,
+            "cy": 0.5,
+            "r": 0.42,
+            "r_basis": "min_dim",
+            "fill": "none",
+            "stroke": "primary",
+            "stroke_width_frac": 0.1
+          },
+          {
+            "shape": "rect",
+            "x": 0.44,
+            "y": 0.24,
+            "w": 0.12,
+            "h": 0.34,
+            "rx": 0.06
+          },
+          {
+            "shape": "circle",
+            "cx": 0.5,
+            "cy": 0.72,
+            "r": 0.07,
+            "r_basis": "min_dim"
+          }
+        ]
+      },
+      "arrow_out": {
+        "min_primitives": 2,
+        "parts": [
+          {
+            "shape": "rect",
+            "x": 0.42,
+            "y": 0.34,
+            "w": 0.16,
+            "h": 0.56,
+            "rx": 0.06
+          },
+          {
+            "shape": "path",
+            "d": "M{x},{y1} L{xc},{y0} L{x2},{y1}",
+            "x": 0.14,
+            "w": 0.72,
+            "y": 0.08,
+            "h": 0.3,
+            "stroke": "primary",
+            "stroke_width_frac": 0.14,
+            "fill": "none"
+          }
+        ]
+      },
+      "arrows_out_double": {
+        "min_primitives": 2,
+        "parts": [
+          {
+            "shape": "path",
+            "d": "M{x},{y1} L{xc},{y0} L{x2},{y1}",
+            "x": 0.14,
+            "w": 0.72,
+            "y": 0.06,
+            "h": 0.3,
+            "stroke": "primary",
+            "stroke_width_frac": 0.13,
+            "fill": "none"
+          },
+          {
+            "shape": "path",
+            "d": "M{x},{y1} L{xc},{y0} L{x2},{y1}",
+            "x": 0.14,
+            "w": 0.72,
+            "y": 0.42,
+            "h": 0.3,
+            "stroke": "primary",
+            "stroke_width_frac": 0.13,
+            "fill": "none"
+          },
+          {
+            "shape": "rect",
+            "x": 0.18,
+            "y": 0.86,
+            "w": 0.64,
+            "h": 0.1,
+            "rx": 0.05
+          }
+        ]
+      },
+      "arrow_in": {
+        "min_primitives": 2,
+        "parts": [
+          {
+            "shape": "rect",
+            "x": 0.42,
+            "y": 0.1,
+            "w": 0.16,
+            "h": 0.56,
+            "rx": 0.06
+          },
+          {
+            "shape": "path",
+            "d": "M{x},{y0} L{xc},{y1} L{x2},{y0}",
+            "x": 0.14,
+            "w": 0.72,
+            "y": 0.62,
+            "h": 0.3,
+            "stroke": "primary",
+            "stroke_width_frac": 0.14,
+            "fill": "none"
+          }
+        ]
+      },
+      "bar_level": {
+        "min_primitives": 2,
+        "parts": [
+          {
+            "shape": "rect",
+            "x": 0.12,
+            "y": 0.34,
+            "w": 0.76,
+            "h": 0.12,
+            "rx": 0.06
+          },
+          {
+            "shape": "rect",
+            "x": 0.12,
+            "y": 0.58,
+            "w": 0.76,
+            "h": 0.12,
+            "rx": 0.06
+          }
+        ]
+      },
+      "dash_open": {
+        "min_primitives": 2,
+        "parts": [
+          {
+            "shape": "circle",
+            "cx": 0.5,
+            "cy": 0.5,
+            "r": 0.42,
+            "r_basis": "min_dim",
+            "fill": "none",
+            "stroke": "primary",
+            "stroke_width_frac": 0.1
+          },
+          {
+            "shape": "rect",
+            "x": 0.28,
+            "y": 0.44,
+            "w": 0.44,
+            "h": 0.12,
+            "rx": 0.06
+          }
+        ]
+      },
       "cylinder": {
         "min_primitives": 2,
         "parts": [
@@ -1205,48 +1205,57 @@
       {
         "id": "ic_vessel",
         "pattern": "(?i)vessel|tank|hold|compounding|reactor",
-        "value": "cylinder"
+        "value": "cylinder",
+        "note": "Vessel, tank, hold, compounding or reactor"
       },
       {
         "id": "ic_filtration",
         "pattern": "(?i)filtration|skid",
-        "value": "skid_gauges"
+        "value": "skid_gauges",
+        "note": "Filtration or process skid"
       },
       {
         "id": "ic_transfer",
         "pattern": "(?i)transfer|conveyor|bulk transfer",
-        "value": "conveyor"
+        "value": "conveyor",
+        "note": "Transfer, conveyor or bulk transfer"
       },
       {
         "id": "ic_tunnel",
         "pattern": "(?i)washing|tunnel|depyrogenation",
-        "value": "tunnel"
+        "value": "tunnel",
+        "note": "Washing, tunnel or depyrogenation"
       },
       {
         "id": "ic_filler",
         "pattern": "(?i)filling|stoppering|capping|crimping|line",
-        "value": "filler"
+        "value": "filler",
+        "note": "Filling, stoppering, capping or crimping line"
       },
       {
         "id": "ic_lyo",
         "pattern": "(?i)lyophiliz|lyophilis|freeze[- ]dry",
-        "value": "lyo"
+        "value": "lyo",
+        "note": "Lyophilizer / freeze-drying"
       },
       {
         "id": "ic_rack",
         "pattern": "(?i)storage|quarantine|controlled storage|system",
-        "value": "rack"
+        "value": "rack",
+        "note": "Storage, quarantine or controlled storage"
       },
       {
         "id": "ic_station",
         "pattern": "(?i)station|booth|weighing|testing|tester",
-        "value": "station"
+        "value": "station",
+        "note": "Station, booth, weighing or testing"
       },
       {
         "id": "ic_fallback",
         "pattern": "(?s).*",
         "value": "station",
-        "matched": false
+        "matched": false,
+        "note": "Anything the rules above do not match"
       }
     ],
     "fallback_recipe": "station",
@@ -1268,25 +1277,17 @@
           {
             "shape": "circle",
             "cx": 0.5,
-            "cy": 0.32,
-            "r": 0.34,
-            "r_basis": "min_dim",
-            "fill": "canopy"
+            "cy": 0.36,
+            "r": 0.32,
+            "r_basis": "min_dim"
           },
           {
             "shape": "rect",
-            "x": 0.5,
+            "x": 0.44,
             "y": 0.6,
-            "w_of": {
-              "r": 0.34,
-              "factor": 0.3
-            },
-            "h_of": {
-              "r": 0.34,
-              "factor": 0.9
-            },
-            "anchor": "top-center",
-            "fill": "trunk"
+            "w": 0.12,
+            "h": 0.32,
+            "rx": 0.02
           }
         ]
       },
@@ -1503,6 +1504,135 @@
             }
           }
         ]
+      },
+      "etp": {
+        "min_primitives": 2,
+        "parts": [
+          {
+            "shape": "circle",
+            "cx": 0.5,
+            "cy": 0.5,
+            "r": 0.42,
+            "r_basis": "min_dim",
+            "fill": "none",
+            "stroke": "primary",
+            "stroke_width_frac": 0.07
+          },
+          {
+            "shape": "circle",
+            "cx": 0.5,
+            "cy": 0.5,
+            "r": 0.22,
+            "r_basis": "min_dim",
+            "fill": "none",
+            "stroke": "primary",
+            "stroke_width_frac": 0.07
+          },
+          {
+            "shape": "rect",
+            "x": 0.46,
+            "y": 0.08,
+            "w": 0.08,
+            "h": 0.36,
+            "rx": 0.02
+          },
+          {
+            "shape": "circle",
+            "cx": 0.5,
+            "cy": 0.5,
+            "r": 0.07,
+            "r_basis": "min_dim"
+          }
+        ]
+      },
+      "fire_water": {
+        "min_primitives": 2,
+        "parts": [
+          {
+            "shape": "rect",
+            "x": 0.3,
+            "y": 0.3,
+            "w": 0.4,
+            "h": 0.44,
+            "rx": 0.02
+          },
+          {
+            "shape": "ellipse",
+            "cx": 0.5,
+            "cy": 0.3,
+            "rx": 0.2,
+            "ry": 0.08
+          },
+          {
+            "shape": "ellipse",
+            "cx": 0.5,
+            "cy": 0.74,
+            "rx": 0.2,
+            "ry": 0.07
+          },
+          {
+            "shape": "rect",
+            "x": 0.06,
+            "y": 0.52,
+            "w": 0.16,
+            "h": 0.26,
+            "rx": 0.04
+          },
+          {
+            "shape": "rect",
+            "x": 0.02,
+            "y": 0.58,
+            "w": 0.24,
+            "h": 0.07,
+            "rx": 0.03
+          }
+        ]
+      },
+      "lobby": {
+        "min_primitives": 2,
+        "parts": [
+          {
+            "shape": "rect",
+            "x": 0.16,
+            "y": 0.3,
+            "w": 0.68,
+            "h": 0.5,
+            "rx": 0.03
+          },
+          {
+            "shape": "rect",
+            "x": 0.08,
+            "y": 0.22,
+            "w": 0.84,
+            "h": 0.1,
+            "rx": 0.03
+          },
+          {
+            "shape": "rect",
+            "x": 0.42,
+            "y": 0.5,
+            "w": 0.16,
+            "h": 0.3,
+            "rx": 0.02,
+            "fill": "paper"
+          },
+          {
+            "shape": "circle",
+            "cx": 0.28,
+            "cy": 0.45,
+            "r": 0.06,
+            "r_basis": "min_dim",
+            "fill": "paper"
+          },
+          {
+            "shape": "circle",
+            "cx": 0.72,
+            "cy": 0.45,
+            "r": 0.06,
+            "r_basis": "min_dim",
+            "fill": "paper"
+          }
+        ]
       }
     }
   },
@@ -1522,10 +1652,10 @@
       "Truck Entry / Inbound Loading Court": "truck",
       "Outbound Dispatch Court": "truck",
       "Main Gate & Security Post": "gate",
-      "Lobby & Visitor Parking": "car",
+      "Lobby & Visitor Parking": "lobby",
       "Utility Yard": "pump",
-      "ETP / Waste Treatment Plant": "tank",
-      "Fire Water Tank & Pump House": "tank"
+      "ETP / Waste Treatment Plant": "etp",
+      "Fire Water Tank & Pump House": "fire_water"
     },
     "box_height_units": 96.0,
     "box_gap_units": 24.0,
@@ -1667,7 +1797,7 @@
         "min_scale": 1,
         "when_unstated": "assume_satisfied",
         "report": false,
-        "note": "A house policy rather than a spec clause: in a sterile facility every Grade D or better processing room is dedicated per product, on the reading that cross-contamination control in a classified core cannot rest on changeover alone. Disabled by the permissive-shared policy pack, where \u00a712's five criteria decide on their own."
+        "note": "A house policy rather than a spec clause: in a sterile facility every Grade D or better processing room is dedicated per product, on the reading that cross-contamination control in a classified core cannot rest on changeover alone. Disabled by the permissive-shared policy pack, where §12's five criteria decide on their own."
       }
     ],
     "compatibility_vocab": {
@@ -2055,8 +2185,8 @@
         "NA",
         "n/a",
         "-",
-        "\u2014",
-        "\u2013",
+        "—",
+        "–",
         "TBD",
         "To be determined",
         "Nil",
@@ -2098,7 +2228,7 @@
     "gap_units": 32.0,
     "column_count": 4,
     "swatch_units": 17.0,
-    "row_height_units": 24.0,
+    "row_height_units": 27.0,
     "text_size": 9.5,
     "heading_size": 9.5,
     "title_size": 15.0,
