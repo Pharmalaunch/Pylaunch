@@ -33,8 +33,8 @@ rectangle it is handed, the same arrangement the card and its sizer have.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
 from decimal import Decimal
 
 from pharma_layout.config.resolved import ResolvedConfig
@@ -185,15 +185,42 @@ class GridBuilder:
 
         envelope = Rect(self.margin, start, width, y - start)
         self._assert_corridor_count(bands, rows)
+        cells = {cell.room_id: cell for row in rows for cell in row.cells}
         return Grid(
             placements=tuple(placements),
-            corridors=tuple(bands),
+            corridors=tuple(self._served(band, placements, cells) for band in bands),
             rows=tuple(placed_rows),
             envelope=envelope,
             zone_runs=tuple(runs),
         )
 
     # ----------------------------------------------------------------- private
+
+    def _served(
+        self,
+        corridor: Corridor,
+        placements: Sequence[Placement],
+        cells: Mapping[str, Cell],
+    ) -> Corridor:
+        """What the rooms doring onto this band make of it.
+
+        Read from the doors rather than from adjacency. A corridor is not simply
+        the band nearest a row -- the second row of a pair doors *downward*, so
+        the band a room uses is two rows away from the band it happens to sit
+        beside, and a corridor annotated from proximity would name the wrong
+        rooms for half the sheet.
+        """
+        served = sorted(
+            (p for p in placements if p.door is not None and p.door.corridor == corridor.number),
+            key=lambda p: p.rect.x.value,
+        )
+        if not served:
+            return corridor
+        rooms = [cells[p.room_id].room for p in served if p.room_id in cells]
+        ordinals = tuple(dict.fromkeys(self._ordinal(r.zone) for r in rooms))
+        sequence = [r.lead_process_seq for r in rooms if r.lead_process_seq is not None]
+        flows = None if len(sequence) < _PAIR else sequence[-1] > sequence[0]
+        return replace(corridor, serves=ordinals, flows_right=flows)
 
     def _band(self, number: int, y: Units, width: Units) -> Corridor:
         return Corridor(

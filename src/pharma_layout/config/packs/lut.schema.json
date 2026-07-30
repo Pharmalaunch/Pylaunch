@@ -1367,7 +1367,9 @@
         "role_model",
         "name_template_mixed",
         "label_template",
-        "label_letter_spacing"
+        "label_letter_spacing",
+        "serves_label",
+        "flow_label"
       ],
       "additionalProperties": false,
       "properties": {
@@ -1389,9 +1391,17 @@
         "label_letter_spacing": {
           "$ref": "#/$defs/nonNegative",
           "description": "Letter spacing on the band label, which the spec requires be bold, centred and legible at minimum print scale."
+        },
+        "serves_label": {
+          "type": "string",
+          "description": "Caption before the chips keying the zones whose rooms door onto the band. The zones are keyed by their process ordinal rather than named: a band serves up to four, the names run to twenty-five characters, and the Legend already maps ordinal to name to colour."
+        },
+        "flow_label": {
+          "type": "string",
+          "description": "Caption beside the arrow showing which way process sequence runs along the band. Drawn only where the served rooms establish a direction; a band whose rooms carry no sourced sequence gets neither arrow nor caption, rather than a default one."
         }
       },
-      "description": "Circulation band naming and role. Corridor geometry itself lives under `layout`."
+      "description": "Circulation band naming, role and the annotations it carries. Corridor geometry itself lives under `layout`."
     },
     "icons": {
       "type": "object",

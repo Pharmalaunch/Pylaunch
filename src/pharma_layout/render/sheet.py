@@ -42,7 +42,7 @@ from pharma_layout.render.card import CardPainter, CardStyle
 from pharma_layout.render.legend import Drawn, LegendPainter, LegendStyle
 from pharma_layout.render.recipes import RecipeBook, emit
 from pharma_layout.render.schedule import Row, SchedulePainter, ScheduleStyle
-from pharma_layout.render.zones import ZoneRunPainter, ZoneRunStyle
+from pharma_layout.render.zones import ZoneRunPainter, ZoneRunStyle, ZoneSpine
 
 __all__ = ["SheetStyle", "render_sheets"]
 
@@ -58,6 +58,11 @@ _BANNER_LEFT = Units(Decimal(26))
 #: Width kept clear on the right of the banner for the not-to-scale stamp and
 #: the revision line, so the product run wraps before it reaches them.
 _BANNER_STAMP_RESERVE = Units(Decimal(300))
+#: Margin from a corridor band's ends to its service annotations, the side of
+#: the chip that keys a zone it serves, and the length of the flow arrow.
+_CORRIDOR_INSET = Units(Decimal(22))
+_CORRIDOR_CHIP = Units(Decimal(17))
+_CORRIDOR_ARROW = Units(Decimal(44))
 #: Offset and opacity of the shadow under a corridor band. Cards take theirs
 #: from ``card.shadow_*``; the band matches so the sheet has one light source.
 _BAND_SHADOW = (Decimal("2.5"), Decimal("0.10"))
@@ -622,6 +627,122 @@ def _corridor(
         anchor="middle",
         letter_spacing=spacing,
         advance=advance,
+        owner_id=f"C{corridor.number}",
+    )
+    _corridor_service(canvas, corridor, band, style=style, metrics=metrics, config=config)
+
+
+def _corridor_service(
+    canvas: Canvas,
+    corridor: Corridor,
+    band: Rect,
+    *,
+    style: SheetStyle,
+    metrics: FontMetrics,
+    config: ResolvedConfig,
+) -> None:
+    """Which zones use this band, and which way the process runs along it.
+
+    A corridor was a numbered strip and nothing else -- the reader could see
+    that rooms doored onto it but not what it connected, and the process
+    sequence, which is the reason the band is where it is, was invisible.
+
+    The zones are keyed by their spine ordinal rather than named. A band serves
+    up to four of them, the names run to twenty-five characters, and the Legend
+    already maps ordinal to name to colour; chips in the ramp's own colours make
+    the corridor and the run headers above it read as the same system. They are
+    in the order a reader walking the band meets them, not in process order, so
+    an airlock sitting between two stages shows up where it actually is.
+
+    The arrow is drawn only where the served rooms establish a direction. A
+    corridor whose rooms carry no sourced process sequence gets no arrow, which
+    is the honest rendering of not knowing.
+    """
+    if not corridor.serves:
+        return
+    spine = ZoneSpine.from_config(config)
+    size = Decimal("8.4")
+    y = band.centre.y
+    x = band.x + _CORRIDOR_INSET
+
+    caption = config.text("corridors.serves_label")
+    canvas.text(
+        "CORRIDOR_SERVES",
+        Point(x, y + Units(size * Decimal("0.36"))),
+        caption,
+        layer="LABEL",
+        size=size,
+        fill=style.ink_muted,
+        family=style.sans,
+        weight="bold",
+        letter_spacing=Decimal("1.2"),
+        advance=metrics.advance(caption, size, bold=True, letter_spacing=Decimal("1.2")),
+        owner_id=f"C{corridor.number}",
+    )
+    x = x + Units(
+        metrics.advance(caption, size, bold=True, letter_spacing=Decimal("1.2")) + Decimal(10)
+    )
+    for ordinal in corridor.serves:
+        chip = Rect(x, y - _CORRIDOR_CHIP / Decimal(2), _CORRIDOR_CHIP, _CORRIDOR_CHIP)
+        canvas.rect(
+            "CORRIDOR_ZONE_CHIP",
+            chip,
+            layer="LABEL",
+            fill=spine.colour(ordinal),
+            stroke="none",
+            radius=Decimal(3),
+            owner_id=f"C{corridor.number}",
+        )
+        text = str(ordinal)
+        canvas.text(
+            "CORRIDOR_ZONE_CHIP_TEXT",
+            Point(chip.centre.x, chip.y + _CORRIDOR_CHIP - Units(Decimal(5))),
+            text,
+            layer="LABEL",
+            size=size,
+            fill=style.paper,
+            family=style.sans,
+            weight="bold",
+            anchor="middle",
+            advance=metrics.advance(text, size, bold=True),
+            owner_id=f"C{corridor.number}",
+        )
+        x = x + _CORRIDOR_CHIP + Units(Decimal(4))
+
+    if corridor.flows_right is None:
+        return
+    flow = config.text("corridors.flow_label")
+    width = Units(metrics.advance(flow, size, bold=True, letter_spacing=Decimal("1.2")))
+    right = band.right - _CORRIDOR_INSET
+    canvas.text(
+        "CORRIDOR_FLOW",
+        Point(right, y + Units(size * Decimal("0.36"))),
+        flow,
+        layer="LABEL",
+        size=size,
+        fill=style.ink_muted,
+        family=style.sans,
+        weight="bold",
+        anchor="end",
+        letter_spacing=Decimal("1.2"),
+        advance=width.value,
+        owner_id=f"C{corridor.number}",
+    )
+    tail = right - width - Units(Decimal(8)) - _CORRIDOR_ARROW
+    tip = tail + _CORRIDOR_ARROW
+    start, end = (tail, tip) if corridor.flows_right else (tip, tail)
+    head = _CORRIDOR_ARROW / Decimal(5)
+    back = end - head if corridor.flows_right else end + head
+    canvas.path(
+        "CORRIDOR_FLOW_ARROW",
+        f"M{start.value},{y.value} L{end.value},{y.value} "
+        f"M{back.value},{(y - head / Decimal(2)).value} L{end.value},{y.value} "
+        f"L{back.value},{(y + head / Decimal(2)).value}",
+        Rect(min(start, end), y - head, _CORRIDOR_ARROW, head * Decimal(2)),
+        layer="LABEL",
+        stroke=style.ink_muted,
+        stroke_width=Decimal("1.3"),
+        fill="none",
         owner_id=f"C{corridor.number}",
     )
 

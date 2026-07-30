@@ -775,7 +775,9 @@
     "role_model": "mixed",
     "name_template_mixed": "Material + Personnel Corridor (mixed flow - undifferentiated)",
     "label_template": "CORRIDOR {n}",
-    "label_letter_spacing": 6.0
+    "label_letter_spacing": 6.0,
+    "serves_label": "SERVES",
+    "flow_label": "PROCESS SEQUENCE"
   },
   "icons": {
     "recipes": {

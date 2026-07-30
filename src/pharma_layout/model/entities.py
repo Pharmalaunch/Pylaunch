@@ -294,9 +294,24 @@ class Placement:
 
 @dataclass(frozen=True, slots=True)
 class Corridor:
+    """One circulation band, and what the rooms doring onto it make of it.
+
+    ``serves`` holds the zone ordinals of those rooms in the order a reader
+    walking the band from left to right meets them -- physical order, not
+    process order, because the two differ exactly where a change room sits
+    between two stages, and where the airlock falls is the thing worth seeing.
+
+    ``flows_right`` says whether process sequence increases along that walk. It
+    is ``None`` when the served rooms do not say -- a band serving one room, or
+    rooms whose sequence numbers were never sourced -- and a band that does not
+    know draws no arrow rather than a default one.
+    """
+
     number: int
     role: str
     band: Rect
+    serves: tuple[int, ...] = ()
+    flows_right: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -1287,6 +1287,15 @@
       "rationale": "How wide an equipment pictogram may be drawn relative to its own height. Not a spec value; the spec bounds the watermark's opacity and its footprint ratio but says nothing about proportion. It was an unexposed constant at 2.2, where it silently became the binding constraint on any two-item room -- two icons halve the band's height and the width follows it, so a filling line drew across a third of the space available to it. Raised to 3.0 and exposed, because these machines are genuinely long and the cap exists to stop a squarish glyph being smeared across a wide card rather than to keep a long one short. Watermark presence was raised here and in the recipes rather than through opacity, whose ceiling the spec sets.",
       "evidence": null,
       "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-144",
+      "key": "corridors",
+      "tag": "ASSUMED",
+      "spec_ref": "7d, 8d, 18c",
+      "rationale": "The two captions a corridor band carries beyond its number. The spec names the band and requires it be legible, but a numbered strip states only that rooms door onto something -- not what it connects, and not the process sequence that is the reason the band sits where it does. `serves_label` introduces chips keying the zones whose rooms door onto that band, read from the doors rather than from proximity: the second row of a pair doors downward, so the band a room uses is two rows from the band it sits beside. The chips carry the zone's process ordinal in its spine colour rather than its name, because a band serves up to four zones whose names run to twenty-five characters and the Legend already maps ordinal to name to colour. They are in the order a reader walking the band meets them, so an airlock between two stages appears where it physically is. `flow_label` captions an arrow drawn only where the served rooms establish a direction; where no sourced process sequence exists the band gets neither, which is the honest rendering of not knowing.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
     }
   ]
 }

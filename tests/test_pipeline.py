@@ -141,6 +141,44 @@ class TestCardPresentation:
             assert all(a != b for a, b in pairwise(zones))
             assert sum(len(r.room_ids) for r in runs) == len(row.room_ids)
 
+    def test_a_corridor_keys_the_zones_that_actually_door_onto_it(
+        self, run, ctx: RunContext
+    ) -> None:
+        """Read from the doors, which is not the same as read from proximity.
+
+        The second row of a pair doors *downward*, so the band a room uses sits
+        two rows from the band it happens to lie beside. A corridor annotated
+        from adjacency would name the wrong rooms for half the sheet, and the
+        annotation would look entirely plausible.
+        """
+        building = run.model.buildings[0]
+        order = [str(z) for z in ctx.config.seq("zones.sequence")]
+        assert any(c.serves for c in building.corridors)
+        for corridor in building.corridors:
+            doored = [
+                p
+                for p in building.placements
+                if p.door is not None and p.door.corridor == corridor.number
+            ]
+            doored.sort(key=lambda p: p.rect.x.value)
+            expected = tuple(
+                dict.fromkeys(order.index(run.model.room(p.room_id).zone) + 1 for p in doored)
+            )
+            assert corridor.serves == expected, f"C{corridor.number}"
+
+    def test_a_corridor_with_no_direction_draws_no_arrow(self, run) -> None:
+        """`flows_right` is three-valued and the renderer honours the third.
+
+        A default direction on a band whose rooms carry no sourced sequence
+        would be a claim about the process made up by the drawing.
+        """
+        building = run.model.buildings[0]
+        arrows = {
+            e.owner_id for s in run.sheets for e in s.ledger if e.role == "CORRIDOR_FLOW_ARROW"
+        }
+        directed = {f"C{c.number}" for c in building.corridors if c.flows_right is not None}
+        assert arrows == directed
+
     def test_every_room_states_its_zone_class_in_full(self, run) -> None:
         badges = {
             e.owner_id: e.text for s in run.sheets for e in s.ledger if e.role == "ZONE_BADGE_TEXT"
