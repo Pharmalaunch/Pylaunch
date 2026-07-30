@@ -750,6 +750,31 @@ class TestGatesCanFail:
         report = self._report(run.model, run.sheets, ctx)
         assert self._status(report, "G23_SCHEDULE_CONTAINMENT") is GateStatus.PASS
 
+    def test_header_gate_catches_a_stage_note_the_label_runs_into(
+        self, run, ctx: RunContext
+    ) -> None:
+        """The defect this gate exists for, reproduced in the ledger.
+
+        The sizer kept the stage note whenever the label wrapped to the same
+        number of lines with and without it, and a one-word label wraps to one
+        line at any limit -- so `Capping` was drawn 29 units into `Stage 5 of
+        10`. Widening the label is that outcome exactly.
+        """
+        widened = tuple(
+            replace(e, rect=Rect(e.rect.x, e.rect.y, e.rect.width + u(120), e.rect.height))
+            if e.role == "ZONE_RUN_LABEL"
+            else e
+            for e in run.sheets[0].ledger
+        )
+        report = self._report(run.model, (replace(run.sheets[0], ledger=widened),), ctx)
+        assert self._status(report, "G25_HEADER_CONTAINMENT") is GateStatus.FAIL
+
+    def test_header_gate_passes_on_the_headers_as_drawn(self, run, ctx: RunContext) -> None:
+        """And it is not vacuous: the sheet has headers, and their type fits."""
+        assert [e for e in run.sheets[0].ledger if e.role == "ZONE_RUN_LABEL"]
+        report = self._report(run.model, run.sheets, ctx)
+        assert self._status(report, "G25_HEADER_CONTAINMENT") is GateStatus.PASS
+
     def test_a_crashing_gate_reads_as_failure_not_success(self, run, ctx: RunContext) -> None:
         """The most dangerous failure mode: a check that errors and is ignored."""
         check = registry.get("G11_TRACEABILITY")
@@ -778,6 +803,7 @@ class TestGatesCanFail:
             "G20_ILLUSTRATED_PRESENTATION",
             "G22_ZONE_RUN_COVERAGE",
             "G23_SCHEDULE_CONTAINMENT",
+            "G25_HEADER_CONTAINMENT",
         }
         # Advisory reporting gates measure rather than assert, so they have no
         # failing case by construction; they are named here deliberately.

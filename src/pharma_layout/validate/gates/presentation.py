@@ -42,6 +42,13 @@ _CONTAINMENT_TOLERANCE = Decimal("0.5")
 #: heading overruns its column exactly as a value does.
 _SCHEDULE_TEXT: Final[frozenset[str]] = frozenset({"SCHEDULE_CELL", "SCHEDULE_HEADING"})
 
+#: Everything a zone-run header sets inside its band. The row tab's number is
+#: here with the rest: it takes width from the zone name, so a tab that grew
+#: past its reserve pushes the label out exactly as the stage note did.
+_HEADER_TEXT: Final[frozenset[str]] = frozenset(
+    {"ZONE_RUN_LABEL", "ZONE_RUN_ORDINAL", "ZONE_RUN_ROW_TAB_TEXT"}
+)
+
 
 def _sheets(ctx: GateContext) -> tuple[RenderedSheet, ...]:
     return tuple(s for s in ctx.sheets if isinstance(s, RenderedSheet))
@@ -439,3 +446,98 @@ def legend_correspondence(ctx: GateContext) -> Sequence[Evidence]:
             tuple(unkeyed_watermarks),
         ),
     )
+
+
+@gate(
+    id="G25_HEADER_CONTAINMENT",
+    title="Zone Run Header Containment",
+    spec_ref="§13a, §7f, §20",
+    severity=Severity.BLOCKING,
+    narrative="{runs_checked} zone-run header(s) hold their own type; "
+    "{escaped} run(s) leave the band and {collisions} pair(s) overprint.",
+)
+def header_containment(ctx: GateContext) -> Sequence[Evidence]:
+    """The zone name, the stage note and the row tab share one band without meeting.
+
+    The third instance of the same class, and the one that got furthest. The
+    card's summary escaped its border, a schedule cell escaped its column, and
+    the header's stage note was kept whenever the label wrapped to the same
+    number of lines beside it as without it. That test is not a fit: ``wrap``
+    puts a word wider than the limit on a line of its own rather than splitting
+    it, so a one-word label returns a single line at *every* limit. ``Capping``
+    had 25.5 units beside its note, needed 54.9, and the sizer read one line
+    against one line as costing nothing. The two ran through each other.
+
+    Checked against the emitted glyphs, and on both axes the header has:
+    nothing may leave its band, and no two runs in one band may overlap. The
+    sizer question is thereby asked of the answer rather than of the reasoning,
+    so a future rule that mismeasures the same way fails here whether or not
+    its author knew this gate existed.
+
+    A band is matched to its type geometrically. Owner ids are the zone name,
+    which repeats -- one zone opens several runs down a sheet -- so joining on
+    the id compares a label to a band four rows away.
+    """
+    sheets = _sheets(ctx)
+    if not sheets:
+        return ()
+
+    runs_checked = 0
+    escaped: list[str] = []
+    collisions: list[str] = []
+
+    for sheet in sheets:
+        bands = [e for e in sheet.ledger if e.role == "ZONE_RUN_BAND"]
+        type_runs = [e for e in sheet.ledger if e.role in _HEADER_TEXT]
+        runs_checked += len(bands)
+        held: dict[int, list[Any]] = defaultdict(list)
+
+        for entry in type_runs:
+            band = _band_holding(entry.rect, bands)
+            if band is None:
+                continue
+            held[id(band)].append(entry)
+            over = max(
+                band.rect.x.value - entry.rect.x.value,
+                entry.rect.right.value - band.rect.right.value,
+                band.rect.y.value - entry.rect.y.value,
+                entry.rect.bottom.value - band.rect.bottom.value,
+            )
+            if over > _CONTAINMENT_TOLERANCE:
+                escaped.append(
+                    f"{entry.role} {(entry.text or '')[:32]!r}: "
+                    f"{over.quantize(Decimal('0.1'))} past the band"
+                )
+
+        for group in held.values():
+            group.sort(key=lambda e: e.rect.x.value)
+            for left, following in pairwise(group):
+                over = left.rect.right.value - following.rect.x.value
+                if over > _CONTAINMENT_TOLERANCE:
+                    collisions.append(
+                        f"{(left.text or '')[:24]!r} overprints "
+                        f"{(following.text or '')[:24]!r} by {over.quantize(Decimal('0.1'))}"
+                    )
+
+    return (
+        Evidence("runs_checked", str(runs_checked), str(runs_checked)),
+        Evidence("escaped", str(len(escaped)), "0", tuple(sorted(escaped))),
+        Evidence("collisions", str(len(collisions)), "0", tuple(sorted(collisions))),
+    )
+
+
+def _band_holding(rect: Rect, bands: Sequence[Any]) -> Any | None:
+    """The header band a run sits in, by its own centre.
+
+    The centre rather than a corner: a run that has escaped its band still
+    belongs to it, and matching on a corner would silently drop from the check
+    the very runs it exists to find.
+    """
+    centre = rect.centre
+    for band in bands:
+        if (
+            band.rect.x.value <= centre.x.value <= band.rect.right.value
+            and band.rect.y.value <= centre.y.value <= band.rect.bottom.value
+        ):
+            return band
+    return None
