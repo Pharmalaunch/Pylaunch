@@ -25,26 +25,17 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from decimal import Decimal
 from pathlib import Path
 
 from pharma_layout.config.resolved import ResolvedConfig
+from pharma_layout.derive.facility import build_facility
 from pharma_layout.digest import canonical_json, digest_of
-from pharma_layout.errors import DeriveError
 from pharma_layout.ingest.workbook import RawTable, read_matrix
-from pharma_layout.model.dim import Dim, DimFormatter
-from pharma_layout.model.entities import (
-    PressureResolution,
-    ProvenanceNote,
-    RoleTags,
-    Room,
-    RoomKey,
-    SourceRecord,
-)
-from pharma_layout.model.enums import Confidence, GateStatus, RoomKind, Severity, ZoneClass
-from pharma_layout.model.fdm import FacilityDataModel, ScaleCounts
-from pharma_layout.model.trace import RuleTrace
-from pharma_layout.model.units import Metres, Scale
+from pharma_layout.model.dim import DimFormatter
+from pharma_layout.model.entities import ProvenanceNote, SourceRecord
+from pharma_layout.model.enums import Confidence, GateStatus, Severity
+from pharma_layout.model.fdm import FacilityDataModel
+from pharma_layout.model.units import Scale
 from pharma_layout.normalize.rows import normalize_rows
 from pharma_layout.render.canvas import RenderedSheet
 from pharma_layout.render.sheet import render_sheets
@@ -135,96 +126,10 @@ def normalize(raw: RawTable, ctx: RunContext) -> tuple[SourceRecord, ...]:
 def derive(
     records: tuple[SourceRecord, ...], ctx: RunContext, *, input_digest: str
 ) -> FacilityDataModel:
-    """M0 STUB -- build the canonical model. Replaced in P2.
-
-    One room per record, no sharing engine, no change rooms, no support rooms.
-    The real implementation groups by derivation key, evaluates the five
-    sharing criteria per drug pair, inserts change rooms at grade boundaries
-    and computes dimensions from the three-component area formula.
-    """
-    if not records:
-        raise DeriveError(
-            "E-DRV-001",
-            "No equipment rows survived ingest, so no room can be derived.",
-            remediation="Check the input with `pharmalayout inspect`; an empty facility is "
-            "worse than a refusal.",
-            context={"records": 0},
-        )
-
-    cfg = ctx.config
-    zones = cfg.seq("zones.sequence")
-    default_zone = str(zones[0])
-    fallback = cfg.mapping("dimensions.room_dim_assumed_by_zone")[default_zone]
-
-    rooms = tuple(
-        Room(
-            room_id=f"R-{i + 1:02d}",
-            key=RoomKey(rec.operation.lower(), (rec.cleanroom_grade_raw or "").lower()),
-            name=rec.operation,
-            zone=default_zone,
-            zone_class=ZoneClass.UNCLASSIFIED_CNC,
-            background_class=None,
-            kind=RoomKind.MATRIX,
-            drugs=(rec.drug,),
-            sharing=None,
-            records=(rec,),
-            dims=Dim(Metres(Decimal(str(fallback[0]))), Metres(Decimal(str(fallback[1])))),
-            dims_confidence=Confidence.ASSUMED,
-            pressure=PressureResolution(
-                None,
-                rec.sid,
-                rec.differential_pressure_raw,
-                RuleTrace.of("stub.pressure", "unresolved", confidence=Confidence.ASSUMED),
-            ),
-            icons=(),
-            confidence=Confidence.ASSUMED,
-            traces=(RuleTrace.of("stub.derive", rec.operation, confidence=Confidence.ASSUMED),),
-            lead_process_seq=rec.process_seq,
-        )
-        for i, rec in enumerate(records)
+    """Build the canonical model: rooms, sharing, dimensions, provenance."""
+    return build_facility(
+        records, ctx.config, input_digest=input_digest, option_selected=ctx.option
     )
-
-    model = FacilityDataModel(
-        spec_version=cfg.text("meta.spec_version"),
-        lookup_version=cfg.text("meta.lookup_version"),
-        lookup_digest=cfg.digest(),
-        input_digest=input_digest,
-        option_selected=None,
-        sharing_policy_id="stub",
-        numbering_scheme="flat",
-        drugs=tuple(sorted({r.drug for r in records})),
-        records=records,
-        rooms=rooms,
-        equipment=(),
-        buildings=(),
-        site=(),
-        routes=(),
-        flows=(),
-        sheets=(),
-        roles=RoleTags(),
-        zone_codes=tuple(sorted((str(k), str(v)) for k, v in cfg.mapping("zones.codes").items())),
-        assumptions=(),
-        open_items=(
-            ProvenanceNote(
-                Confidence.ASSUMED,
-                "M0",
-                "This package was produced by the walking-skeleton pipeline. Room derivation, "
-                "layout and rendering are stubs; no value on it is engineering-meaningful.",
-            ),
-        ),
-        counts=ScaleCounts(
-            drugs=len({r.drug for r in records}),
-            source_rows=len(records),
-            rooms=len(rooms),
-            equipment_items=0,
-            buildings=0,
-            sheets=0,
-            room_rows=0,
-            corridors=0,
-        ),
-    )
-    model.invariants()
-    return model
 
 
 def layout(model: FacilityDataModel, ctx: RunContext) -> FacilityDataModel:
@@ -233,10 +138,25 @@ def layout(model: FacilityDataModel, ctx: RunContext) -> FacilityDataModel:
     Returns the model unchanged, so the renderer draws from dimensions alone.
     The real implementation packs cards sized from each room's own footprint,
     wraps rows at the width or ten-room limit, inserts corridor bands, derives
-    door edges from row position and routes the flow overlay.
+    door edges from row position, routes the flow overlay and *renumbers* the
+    rooms from the packed coordinates -- the ids derive assigned reflect the
+    candidate order, which §9 forbids as a final numbering.
     """
     _ = ctx
-    return replace(model, counts=replace(model.counts, buildings=1, sheets=1))
+    return replace(
+        model,
+        counts=replace(model.counts, buildings=1, sheets=1),
+        open_items=(
+            *model.open_items,
+            ProvenanceNote(
+                Confidence.ASSUMED,
+                "7a, 9, 18",
+                "Layout and rendering are still stubs in this build: rooms are drawn on a plain "
+                "grid with no corridors, doors, routes or flow overlay, and Room_IDs follow the "
+                "candidate order rather than the packed reading order.",
+            ),
+        ),
+    )
 
 
 def render(model: FacilityDataModel, ctx: RunContext) -> tuple[RenderedSheet, ...]:

@@ -254,8 +254,13 @@ class TestStages:
         records = normalize(table, ctx)
         model = derive(records, ctx, input_digest="test")
         assert len(records) == table.row_count
-        assert len(model.rooms) == len(records)
         assert table.sheet == "Equipment Matrix"
+        # Three rows produce three matrix rooms; the rest of the facility is
+        # generated, which is the point of the derive stage.
+        matrix_rooms = [r for r in model.rooms if r.kind is RoomKind.MATRIX]
+        assert len(matrix_rooms) == len(records)
+        assert len(model.rooms) > len(records)
+        assert len(model.equipment) == len(records)
 
     def test_empty_input_is_refused_rather_than_producing_an_empty_facility(
         self, ctx: RunContext

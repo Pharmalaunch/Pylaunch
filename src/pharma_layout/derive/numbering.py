@@ -1,0 +1,123 @@
+"""Room numbering.
+
+The spec computes Room_ID from the final packed row and column coordinates,
+never from the pre-pack candidate order. This module owns the *template* half of
+that -- turning an ordinal into ``R-07`` or ``B1-WH-014`` -- and is called twice:
+once at the end of derive so every room has an id the registers can cite, and
+again by layout once the packing is known.
+
+Assigning here and reassigning there is deliberate. A model whose rooms have no
+id is one where every intermediate structure has to carry a second handle, and
+the ids the layout stage produces differ only in *order*, never in form. The
+determinism gate compares final models, so an intermediate that was renumbered
+is invisible to it.
+
+Templates come from config, which means a template can be malformed. Both are
+exercised against a sample substitution at load, and any field that reaches
+through an attribute or an index is refused: ``{n.__class__}`` is a format
+string, but it is not a room number.
+"""
+
+from __future__ import annotations
+
+import re
+import string
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
+
+from pharma_layout.config.resolved import ResolvedConfig
+from pharma_layout.errors import ConfigError
+from pharma_layout.model.entities import Room
+
+__all__ = ["Numbering"]
+
+_SAMPLE: Mapping[str, object] = {"n": 1, "building": "B1", "zone_code": "WH"}
+
+
+@dataclass(frozen=True, slots=True)
+class Numbering:
+    """Turns a position in the room sequence into a Room_ID."""
+
+    scheme: str
+    flat_template: str
+    composite_template: str
+    zone_codes: tuple[tuple[str, str], ...]
+
+    @classmethod
+    def from_config(cls, config: ResolvedConfig) -> Numbering:
+        flat = _validated(config, "numbering.flat_template")
+        composite = _validated(config, "numbering.composite_template")
+        return cls(
+            scheme=config.text("numbering.scheme"),
+            flat_template=flat,
+            composite_template=composite,
+            zone_codes=tuple(
+                sorted((str(k), str(v)) for k, v in config.mapping("zones.codes").items())
+            ),
+        )
+
+    def resolved_scheme(self, *, buildings: int) -> str:
+        """``auto`` becomes composite only once there is more than one building."""
+        if self.scheme != "auto":
+            return self.scheme
+        return "composite" if buildings > 1 else "flat"
+
+    def apply(self, rooms: Sequence[Room], *, buildings: int = 1) -> tuple[Room, ...]:
+        """Number rooms in the order given, which is the packing order."""
+        scheme = self.resolved_scheme(buildings=buildings)
+        codes = dict(self.zone_codes)
+        if scheme == "flat":
+            return tuple(
+                replace(room, room_id=self.flat_template.format(n=i))
+                for i, room in enumerate(rooms, start=1)
+            )
+
+        per_zone: dict[str, int] = {}
+        out: list[Room] = []
+        for room in rooms:
+            per_zone[room.zone] = per_zone.get(room.zone, 0) + 1
+            out.append(
+                replace(
+                    room,
+                    room_id=self.composite_template.format(
+                        n=per_zone[room.zone],
+                        building="B1",
+                        zone_code=codes.get(room.zone, "XX"),
+                    ),
+                )
+            )
+        return tuple(out)
+
+
+def _validated(config: ResolvedConfig, path: str) -> str:
+    """Reject a template that reaches past the fields it is given."""
+    template = config.text(path)
+    for _, field, _, _ in string.Formatter().parse(template):
+        if field is None:
+            continue
+        if not re.fullmatch(r"[a-z_]+", field):
+            raise ConfigError(
+                "E-CFG-030",
+                f"Template `{path}` uses the field {field!r}.",
+                remediation="A room-number template may substitute n, building and zone_code "
+                "only. Attribute access and indexing are refused because a format string can "
+                "reach arbitrary object state.",
+                context={"path": path, "field": field},
+            )
+        if field not in _SAMPLE:
+            raise ConfigError(
+                "E-CFG-030",
+                f"Template `{path}` substitutes {field!r}, which is not supplied.",
+                remediation=f"Available fields: {', '.join(sorted(_SAMPLE))}.",
+                context={"path": path, "field": field},
+            )
+    try:
+        template.format(**_SAMPLE)
+    except (ValueError, KeyError, IndexError) as exc:
+        raise ConfigError(
+            "E-CFG-030",
+            f"Template `{path}` is malformed: {exc}.",
+            remediation='Use a str.format template such as "R-{n:02d}".',
+            context={"path": path, "template": template},
+        ) from exc
+    return template

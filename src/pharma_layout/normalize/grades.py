@@ -148,7 +148,7 @@ class GradeResolver:
                 context={"rule_id": stated.rule_id, "value": str(stated.value)},
             )
 
-        traces = [stated.trace]
+        traces = [stated.trace, *self._governing_trace(critical, background, governing)]
         if not self.oracle_enabled or not hvac_text:
             confidence = Confidence.ASSUMED if stated.is_default else Confidence.CONFIRMED
             return GradeResolution(
@@ -191,6 +191,34 @@ class GradeResolver:
         if background is None:
             return critical
         return background if self.governing == "background" else critical
+
+    def _governing_trace(
+        self, critical: ZoneClass | None, background: ZoneClass | None, governing: ZoneClass
+    ) -> tuple[RuleTrace, ...]:
+        """Record which half of a two-zone value won, and which lost.
+
+        Without this the chain reads ``Grade A (local zone) with Grade B
+        background -> GRADE_A`` and then the room is Grade B, with nothing
+        between the two. A reviewer asking why cannot be answered by the trace,
+        which is the one thing the trace exists for. The half that did not
+        govern is kept as an input, because it is the room's background
+        environment and the register carries it.
+        """
+        if background is None or critical is None:
+            return ()
+        return (
+            RuleTrace.of(
+                f"grade.governing_{self.governing}",
+                governing.name,
+                confidence=Confidence.DERIVED,
+                inputs={"critical": critical.name, "background": background.name},
+                spec_ref="12b",
+                note=f"A two-zone grade string states both. The {self.governing} zone classifies "
+                "the room; the other is recorded as its background. Grade A within a Grade B "
+                "background is the spec's own example: the room is Grade B, and Grade A is the "
+                "local first-air condition inside it.",
+            ),
+        )
 
     def _reconcile(
         self,

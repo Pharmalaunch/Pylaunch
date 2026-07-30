@@ -1,0 +1,11 @@
+{
+  "$comment": "Sharing decided by the five §12 criteria alone. Dropping the house policy means a Grade B filling room drawing rows from two products stays one shared room instead of splitting per product, which is a materially smaller facility. Every remaining criterion still applies, so a segregated product is still never shared.",
+  "sharing": {
+    "policy_id": "permissive-shared",
+    "criteria": {
+      "$disable": [
+        "p1_classified_dedicated"
+      ]
+    }
+  }
+}

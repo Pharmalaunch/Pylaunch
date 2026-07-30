@@ -107,10 +107,9 @@ class TestDeterminism:
                         continue  # private caches are compare=False and never serialised
                     if re.search(r"\b(dict|set|frozenset|list)\b", annotation):
                         offenders.append(f"{name}.{f.name}: {annotation}")
-        assert (
-            offenders == []
-        ), "model fields must be scalars or tuples so ordering cannot vary:\n  " + "\n  ".join(
-            offenders
+        assert offenders == [], (
+            "model fields must be scalars or tuples so ordering cannot vary:\n  "
+            + "\n  ".join(offenders)
         )
 
     def test_frozen_dataclasses_in_the_model(self) -> None:

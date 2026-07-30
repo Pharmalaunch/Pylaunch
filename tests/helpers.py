@@ -1,0 +1,84 @@
+"""Builders shared across the derive tests.
+
+One factory per entity, with defaults drawn from the real workbooks so a test
+that does not care about grade text still exercises the two-zone rules rather
+than bypassing them. Every field is overridable, so a test states only the thing
+it is about.
+"""
+
+from __future__ import annotations
+
+from decimal import Decimal
+from typing import Any
+
+from pharma_layout.model.dim import Dim
+from pharma_layout.model.entities import PressureResolution, Room, RoomKey, SourceRecord
+from pharma_layout.model.enums import Confidence, RoomKind, Zone, ZoneClass
+from pharma_layout.model.trace import RuleTrace
+from pharma_layout.model.units import Metres
+
+__all__ = ["record", "room"]
+
+_RECORD: dict[str, Any] = {
+    "sid": "EM-0001",
+    "row_index": 2,
+    "drug": "Product A",
+    "ingredient": None,
+    "option": None,
+    "stage": "Filling",
+    "operation": "Aseptic Liquid Filling",
+    "process_seq": 10,
+    "equipment_category": "Liquid Filling Line",
+    "equipment_name": "Filler",
+    "equipment_model": None,
+    "equipment_function": None,
+    "qty": 1,
+    "qty_confidence": Confidence.CONFIRMED,
+    "utilities": (),
+    "cleanroom_grade_raw": "Grade A/B",
+    "hvac_classification_raw": "ISO 5 (Grade A)",
+    "differential_pressure_raw": "Positive, cascading",
+    "compatibility_raw": None,
+}
+
+
+def record(**over: Any) -> SourceRecord:
+    """One normalised matrix row."""
+    return SourceRecord(**{**_RECORD, **over})
+
+
+def room(
+    room_id: str,
+    zone_class: ZoneClass,
+    *,
+    name: str | None = None,
+    zone: Zone = "Core Aseptic Processing",
+    kind: RoomKind = RoomKind.MATRIX,
+    containment: bool = False,
+    records: tuple[SourceRecord, ...] = (),
+    lead_process_seq: int | None = 10,
+) -> Room:
+    """A room with just enough shape for the sequence-walking engines."""
+    label = name or f"Room {room_id}"
+    return Room(
+        room_id=room_id,
+        key=RoomKey(label.casefold(), zone_class.name.casefold()),
+        name=label,
+        zone=zone,
+        zone_class=zone_class,
+        background_class=None,
+        kind=kind,
+        drugs=(),
+        sharing=None,
+        records=records,
+        dims=Dim(Metres(Decimal("6.0")), Metres(Decimal("4.0"))),
+        dims_confidence=Confidence.ASSUMED,
+        pressure=PressureResolution(
+            None, None, None, RuleTrace.of("test.pressure", "none", confidence=Confidence.ASSUMED)
+        ),
+        icons=(),
+        confidence=Confidence.ASSUMED,
+        traces=(),
+        lead_process_seq=lead_process_seq,
+        containment=containment,
+    )

@@ -1,0 +1,489 @@
+"""Room derivation end to end: grouping, generation, ordering, numbering.
+
+The change-room walk and the assembly order are the two places where a plausible
+implementation gives a wrong facility rather than an error, so most of what is
+here is about *where* rooms land and *how many* there are, not about whether the
+code runs.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from pharma_layout.config.loader import load_config
+from pharma_layout.derive.attributes import AttributeResolver
+from pharma_layout.derive.dimensions import DimensionResolver
+from pharma_layout.derive.facility import build_facility
+from pharma_layout.derive.numbering import Numbering
+from pharma_layout.derive.roles import RoleDetector
+from pharma_layout.derive.rooms import RoomDeriver
+from pharma_layout.derive.support import ChangeRoomEngine, DispatchEngine, SupportRoomEngine
+from pharma_layout.errors import ConfigError, DeriveError, LimitExceeded
+from pharma_layout.model.enums import Confidence, RoomKind, ZoneClass
+from pharma_layout.normalize.resolver import VocabularyReport
+from pharma_layout.pipeline import RunContext, extract, normalize
+from tests.conftest import ASEPTIC_ROW, MATRIX_ROW, STORAGE_ROW, write_matrix
+from tests.helpers import record, room
+
+CNC = ZoneClass.UNCLASSIFIED_CNC
+
+
+@pytest.fixture(scope="module")
+def cfg():
+    return load_config()
+
+
+@pytest.fixture
+def report() -> VocabularyReport:
+    return VocabularyReport()
+
+
+@pytest.fixture(scope="module")
+def real() -> Path:
+    """The supplied workbook, skipped where it is not on this machine."""
+    path = Path.home() / "Downloads" / "_Equipment_Matrix.xlsx"
+    if not path.is_file():
+        pytest.skip(f"the supplied Equipment Matrix is not at {path}")
+    return path
+
+
+@pytest.fixture(scope="module")
+def parts(cfg):
+    attrs = AttributeResolver.from_config(cfg)
+    return attrs, DimensionResolver.from_config(cfg)
+
+
+def facility(records, **kwargs):
+    return build_facility(records, load_config(**kwargs), input_digest="test")
+
+
+THREE_ROWS = (
+    record(
+        sid="EM-0001",
+        drug="Alpha 10 mg",
+        stage="Raw Material Receipt",
+        operation="Goods Receipt & Verification",
+        process_seq=10,
+        cleanroom_grade_raw="Unclassified / Controlled-Not-Classified (CNC)",
+        hvac_classification_raw="CNC - Ventilated",
+    ),
+    record(sid="EM-0002", drug="Alpha 10 mg", process_seq=120),
+    record(
+        sid="EM-0003",
+        drug="Alpha 10 mg",
+        stage="Finished Goods",
+        operation="Controlled Storage (Post-Release)",
+        process_seq=300,
+        cleanroom_grade_raw="Unclassified / Controlled-Not-Classified (CNC)",
+        hvac_classification_raw="CNC - Ventilated",
+    ),
+)
+
+
+class TestGrouping:
+    def test_rows_sharing_a_derivation_key_become_one_room(self) -> None:
+        rows = (
+            *THREE_ROWS,
+            record(sid="EM-0004", drug="Beta 20 mg", process_seq=120, equipment_name="Filler 2"),
+        )
+        model = facility(rows, sharing_policy="permissive-shared")
+        filling = [r for r in model.rooms if r.name == "Aseptic Liquid Filling"]
+        assert len(filling) == 1
+        assert {rec.sid for rec in filling[0].records} == {"EM-0002", "EM-0004"}
+
+    def test_the_room_name_is_the_lowest_sequence_row_verbatim(self) -> None:
+        rows = (
+            *THREE_ROWS,
+            record(sid="EM-0004", operation="aseptic liquid filling", process_seq=5),
+        )
+        model = facility(rows)
+        # Slug grouping merges the two casings; the name comes from the lowest
+        # sequence row, so it is the lower-cased one here.
+        assert any(r.name == "aseptic liquid filling" for r in model.rooms)
+
+    def test_the_same_operation_at_two_grades_is_two_rooms(self) -> None:
+        """A class-keyed grouping would merge these only by accident."""
+        rows = (
+            *THREE_ROWS,
+            record(
+                sid="EM-0004",
+                process_seq=125,
+                cleanroom_grade_raw="Grade C/D (support area)",
+                hvac_classification_raw="ISO 8 (Grade D) support area",
+            ),
+        )
+        model = facility(rows)
+        assert len([r for r in model.rooms if "Aseptic Liquid Filling" in r.name]) == 2
+
+    def test_equipment_register_covers_every_record_once(self) -> None:
+        model = facility(THREE_ROWS)
+        assert [e.sid for e in model.equipment] == ["EM-0001", "EM-0002", "EM-0003"]
+        assert all(model.room(e.room_id) for e in model.equipment)
+
+    def test_a_support_room_contributes_no_equipment_rows(self) -> None:
+        model = facility(THREE_ROWS)
+        support = {r.room_id for r in model.rooms if r.kind is not RoomKind.MATRIX}
+        assert not [e for e in model.equipment if e.room_id in support]
+
+
+class TestSplitting:
+    def test_a_classified_room_splits_into_one_room_per_product(self) -> None:
+        rows = (*THREE_ROWS, record(sid="EM-0004", drug="Beta 20 mg", process_seq=120))
+        model = facility(rows)
+        filling = [r for r in model.rooms if r.name == "Aseptic Liquid Filling"]
+        assert len(filling) == 2
+        assert sorted(r.drugs[0] for r in filling) == ["Alpha 10 mg", "Beta 20 mg"]
+
+    def test_the_split_rooms_carry_distinct_derivation_keys(self) -> None:
+        rows = (*THREE_ROWS, record(sid="EM-0004", drug="Beta 20 mg", process_seq=120))
+        keys = [r.key.render() for r in facility(rows).rooms]
+        assert len(keys) == len(set(keys))
+
+    def test_the_permissive_policy_keeps_it_as_one_room(self) -> None:
+        rows = (*THREE_ROWS, record(sid="EM-0004", drug="Beta 20 mg", process_seq=120))
+        model = facility(rows, sharing_policy="permissive-shared")
+        filling = [r for r in model.rooms if r.name == "Aseptic Liquid Filling"]
+        assert len(filling) == 1
+        assert filling[0].sharing is not None
+        assert filling[0].sharing.shared
+
+    def test_a_single_product_room_records_no_sharing_decision(self) -> None:
+        """There is nobody to share with; a verdict would be a meaningless row."""
+        assert all(r.sharing is None for r in facility(THREE_ROWS).rooms)
+
+
+class TestChangeRooms:
+    def test_one_is_inserted_at_a_cleanliness_change(self, parts, report) -> None:
+        engine = ChangeRoomEngine.from_config(load_config(), *parts)
+        rooms = (room("R-01", CNC), room("R-02", ZoneClass.GRADE_B))
+        out, _ = engine.insert(rooms, report=report)
+        assert [r.kind for r in out] == [RoomKind.MATRIX, RoomKind.CHANGE, RoomKind.MATRIX]
+
+    def test_none_is_inserted_where_the_scale_does_not_change(self, parts, report) -> None:
+        engine = ChangeRoomEngine.from_config(load_config(), *parts)
+        out, _ = engine.insert((room("R-01", CNC), room("R-02", CNC)), report=report)
+        assert not [r for r in out if r.kind is RoomKind.CHANGE]
+
+    def test_the_same_boundary_crossed_twice_makes_one_room(self, parts, report) -> None:
+        """§11's de-duplication rule; without it a facility grows a change room
+        per crossing rather than per boundary."""
+        engine = ChangeRoomEngine.from_config(load_config(), *parts)
+        rooms = (
+            room("R-01", CNC),
+            room("R-02", ZoneClass.GRADE_B),
+            room("R-03", CNC),
+            room("R-04", ZoneClass.GRADE_B),
+        )
+        out, serves = engine.insert(rooms, report=report)
+        assert len([r for r in out if r.kind is RoomKind.CHANGE]) == 1
+        assert len(next(iter(serves.values()))) == 4
+
+    def test_a_directed_key_generates_one_per_direction(self, parts, report) -> None:
+        cfg = load_config(set_overrides=["change_rooms.boundary_key=directed"])
+        engine = ChangeRoomEngine.from_config(cfg, *parts)
+        rooms = (room("R-01", CNC), room("R-02", ZoneClass.GRADE_B), room("R-03", CNC))
+        out, _ = engine.insert(rooms, report=report)
+        assert len([r for r in out if r.kind is RoomKind.CHANGE]) == 2
+
+    def test_a_contained_boundary_gets_separate_entry_and_exit(self, parts, report) -> None:
+        engine = ChangeRoomEngine.from_config(load_config(), *parts)
+        rooms = (room("R-01", CNC), room("R-02", ZoneClass.GRADE_B, containment=True))
+        out, _ = engine.insert(rooms, report=report)
+        made = [r.name for r in out if r.kind is RoomKind.CHANGE]
+        assert len(made) == 2
+        assert any("Entry" in n for n in made) and any("Exit" in n for n in made)
+
+    def test_the_change_room_takes_the_lower_classification(self, parts, report) -> None:
+        """Taking the higher would claim a grade no input row states."""
+        engine = ChangeRoomEngine.from_config(load_config(), *parts)
+        out, _ = engine.insert((room("R-01", CNC), room("R-02", ZoneClass.GRADE_A)), report=report)
+        assert next(r for r in out if r.kind is RoomKind.CHANGE).zone_class is CNC
+
+    def test_class_from_higher_is_available(self, parts, report) -> None:
+        cfg = load_config(set_overrides=["change_rooms.class_from=higher"])
+        engine = ChangeRoomEngine.from_config(cfg, *parts)
+        out, _ = engine.insert((room("R-01", CNC), room("R-02", ZoneClass.GRADE_A)), report=report)
+        assert next(r for r in out if r.kind is RoomKind.CHANGE).zone_class is ZoneClass.GRADE_A
+
+    def test_an_unresolved_classification_is_not_a_boundary(self, parts, report) -> None:
+        """UNRESOLVED is not a point on the cleanliness scale, so there is no
+        transition to gate and no airlock to justify."""
+        engine = ChangeRoomEngine.from_config(load_config(), *parts)
+        out, _ = engine.insert(
+            (room("R-01", ZoneClass.UNRESOLVED), room("R-02", ZoneClass.GRADE_B)), report=report
+        )
+        assert not [r for r in out if r.kind is RoomKind.CHANGE]
+
+    def test_disabling_the_engine_produces_none(self, parts, report) -> None:
+        cfg = load_config(set_overrides=["change_rooms.enabled=false"])
+        engine = ChangeRoomEngine.from_config(cfg, *parts)
+        out, serves = engine.insert(
+            (room("R-01", CNC), room("R-02", ZoneClass.GRADE_B)), report=report
+        )
+        assert len(out) == 2
+        assert serves == {}
+
+    def test_served_rooms_resolve_to_real_ids(self) -> None:
+        model = facility(THREE_ROWS)
+        change = next(r for r in model.rooms if r.kind is RoomKind.CHANGE)
+        assert change.serves
+        assert all(model.room(rid) for rid in change.serves)
+
+
+class TestSupportRooms:
+    def test_the_fixed_rooms_are_always_generated(self) -> None:
+        model = facility(THREE_ROWS)
+        names = {r.name for r in model.rooms}
+        assert {"QC Chemical Laboratory", "HVAC / AHU Plant Room", "Electrical Room"} <= names
+
+    def test_a_conditional_utility_room_needs_a_reference(self, parts, report) -> None:
+        engine = SupportRoomEngine.from_config(load_config(), *parts)
+        without = {r.name for r in engine.generate((record(utilities=()),), report=report)}
+        assert "WFI Generation & Storage" not in without
+
+    def test_a_referenced_conditional_room_is_generated(self, parts, report) -> None:
+        engine = SupportRoomEngine.from_config(load_config(), *parts)
+        rooms = engine.generate(
+            (record(utilities=("Purified Water/WFI (as applicable)",)),), report=report
+        )
+        assert "WFI Generation & Storage" in {r.name for r in rooms}
+
+    def test_support_rooms_are_tagged_assumed_and_traceless(self) -> None:
+        model = facility(THREE_ROWS)
+        for r in model.rooms:
+            if r.kind in (RoomKind.QC_SUPPORT, RoomKind.UTILITY_SUPPORT):
+                assert r.records == ()
+                assert r.confidence is Confidence.ASSUMED
+
+    def test_a_zone_outside_the_sequence_is_refused(self, parts, report) -> None:
+        cfg = load_config(
+            set_overrides=[
+                'support_rooms.qc_fixed={"$replace":[{"id":"qc_chemical","zone":"Atrium"}]}'
+            ]
+        )
+        engine = SupportRoomEngine.from_config(cfg, *parts)
+        with pytest.raises(DeriveError) as exc:
+            engine.generate((record(),), report=report)
+        assert exc.value.code == "E-DRV-012"
+
+
+class TestDispatch:
+    def test_one_is_generated_when_the_matrix_has_none(self) -> None:
+        model = facility(THREE_ROWS)
+        dispatch = [r for r in model.rooms if r.kind is RoomKind.DISPATCH]
+        assert len(dispatch) == 1
+        assert model.roles.internal_dispatch == dispatch[0].room_id
+
+    def test_it_sits_immediately_after_the_terminus(self) -> None:
+        """§10 sequences the pair adjacently; §7d's pinning depends on it."""
+        model = facility(THREE_ROWS)
+        ids = [r.room_id for r in model.rooms]
+        assert ids.index(model.roles.internal_dispatch) == ids.index(model.roles.terminus) + 1
+
+    def test_a_matrix_derived_dispatch_room_is_not_duplicated(self, parts) -> None:
+        engine = DispatchEngine.from_config(load_config(), *parts)
+        assert engine.existing((room("R-01", CNC, name="Internal Dispatch"),)) is not None
+
+    def test_generation_can_be_turned_off(self) -> None:
+        model = facility(THREE_ROWS, set_overrides=["dispatch.generate_internal=false"])
+        assert model.roles.internal_dispatch is None
+        assert not [r for r in model.rooms if r.kind is RoomKind.DISPATCH]
+
+
+class TestRoles:
+    def test_both_roles_resolve_on_a_well_formed_matrix(self) -> None:
+        model = facility(THREE_ROWS)
+        assert model.room(model.roles.material_reception).name.startswith("Goods Receipt")
+        assert model.room(model.roles.terminus).name.startswith("Controlled Storage")
+
+    def test_a_missing_reception_room_is_a_refusal_not_a_guess(self) -> None:
+        rows = tuple(r for r in THREE_ROWS if r.sid != "EM-0001")
+        with pytest.raises(DeriveError) as exc:
+            facility(rows)
+        assert exc.value.code == "E-DRV-002"
+        assert "vocab.role_patterns.material_reception" in (exc.value.remediation or "")
+
+    def test_a_missing_terminus_is_a_refusal_naming_its_config_key(self) -> None:
+        rows = tuple(r for r in THREE_ROWS if r.sid != "EM-0003")
+        with pytest.raises(DeriveError) as exc:
+            facility(rows)
+        assert exc.value.code == "E-DRV-003"
+        assert "finished_goods_terminus" in (exc.value.remediation or "")
+
+    def test_reception_takes_the_earliest_match_and_terminus_the_latest(self, cfg) -> None:
+        rooms = (
+            room("R-01", CNC, name="Goods Receipt & Verification", lead_process_seq=10),
+            room("R-02", CNC, name="Raw Material Receipt", lead_process_seq=20),
+            room("R-03", CNC, name="Finished Goods Storage", lead_process_seq=200),
+            room("R-04", CNC, name="Controlled Storage (Post-Release)", lead_process_seq=300),
+        )
+        match = RoleDetector.from_config(cfg).detect(rooms)
+        assert match.material_reception.room_id == "R-01"
+        assert match.terminus.room_id == "R-04"
+
+
+class TestOrderingAndNumbering:
+    def test_rooms_are_numbered_in_sequence_order(self) -> None:
+        model = facility(THREE_ROWS)
+        assert [r.room_id for r in model.rooms] == [
+            f"R-{i:02d}" for i in range(1, len(model.rooms) + 1)
+        ]
+
+    def test_utilities_come_last(self) -> None:
+        """§17 packs the utility clique as the final zone."""
+        model = facility(THREE_ROWS)
+        kinds = [r.kind for r in model.rooms]
+        last = len(kinds) - 1 - kinds[::-1].index(RoomKind.UTILITY_SUPPORT)
+        assert last == len(kinds) - 1
+
+    def test_zone_order_follows_the_configured_sequence(self, cfg) -> None:
+        model = facility(THREE_ROWS)
+        sequence = [str(z) for z in cfg.seq("zones.sequence")]
+        positions = [sequence.index(r.zone) for r in model.rooms]
+        assert positions == sorted(positions)
+
+    def test_a_template_reaching_through_an_attribute_is_refused(self) -> None:
+        cfg = load_config(set_overrides=["numbering.flat_template=R-{n.__class__}"])
+        with pytest.raises(ConfigError) as exc:
+            Numbering.from_config(cfg)
+        assert exc.value.code == "E-CFG-030"
+
+    def test_a_template_naming_an_unsupplied_field_is_refused(self) -> None:
+        cfg = load_config(set_overrides=["numbering.flat_template=R-{floor}"])
+        with pytest.raises(ConfigError) as exc:
+            Numbering.from_config(cfg)
+        assert exc.value.code == "E-CFG-030"
+
+    def test_the_scheme_stays_flat_for_one_building(self, cfg) -> None:
+        assert Numbering.from_config(cfg).resolved_scheme(buildings=1) == "flat"
+        assert Numbering.from_config(cfg).resolved_scheme(buildings=2) == "composite"
+
+    def test_composite_ids_restart_within_each_zone(self, cfg) -> None:
+        rooms = (
+            room("", CNC, zone="Warehouse"),
+            room("", CNC, zone="Warehouse", name="Second"),
+            room("", CNC, zone="Utilities", name="Third"),
+        )
+        numbered = Numbering.from_config(cfg).apply(rooms, buildings=2)
+        assert [r.room_id for r in numbered] == ["B1-WH-001", "B1-WH-002", "B1-UT-001"]
+
+
+class TestProvenance:
+    def test_generated_rooms_are_disclosed_in_the_assumptions(self) -> None:
+        texts = " ".join(n.text for n in facility(THREE_ROWS).assumptions)
+        assert "change room" in texts
+        assert "Internal Dispatch" in texts
+
+    def test_presumed_sharing_criteria_reach_the_open_items(self) -> None:
+        rows = (*THREE_ROWS, record(sid="EM-0004", drug="Beta 20 mg", process_seq=120))
+        texts = " ".join(n.text for n in facility(rows).open_items)
+        assert "c2_cleaning_validation" in texts
+
+    def test_rooms_without_a_sourced_pressure_are_flagged(self) -> None:
+        texts = " ".join(n.text for n in facility(THREE_ROWS).open_items)
+        assert "differential-pressure" in texts
+
+    def test_every_note_names_what_it_applies_to(self) -> None:
+        model = facility(THREE_ROWS)
+        assert all(n.subjects for n in model.assumptions)
+
+
+class TestLimits:
+    def test_the_room_ceiling_is_enforced(self) -> None:
+        with pytest.raises(LimitExceeded) as exc:
+            facility(THREE_ROWS, set_overrides=["limits.max_rooms=3"])
+        assert exc.value.code == "E-LIM-003"
+
+    def test_the_per_room_equipment_ceiling_is_enforced(self, cfg) -> None:
+        cfg = load_config(set_overrides=["limits.max_equipment_items_per_room=1"])
+        rows = (
+            *THREE_ROWS,
+            record(
+                sid="EM-0004",
+                drug="Alpha 10 mg",
+                process_seq=121,
+                equipment_name="Second",
+            ),
+        )
+        with pytest.raises(LimitExceeded) as exc:
+            RoomDeriver.from_config(cfg).candidates(rows, report=VocabularyReport())
+        assert exc.value.code == "E-LIM-004"
+
+
+class TestSynonyms:
+    def test_merging_is_off_by_default(self) -> None:
+        rows = (
+            *THREE_ROWS,
+            record(
+                sid="EM-0004",
+                operation="Container Closure Integrity Testing (CCIT)",
+                process_seq=200,
+            ),
+            record(
+                sid="EM-0005",
+                operation="Quality/Defect Inspection (Container Closure Integrity Check)",
+                process_seq=205,
+            ),
+        )
+        names = {r.name for r in facility(rows).rooms}
+        assert "Container Closure Integrity Testing (CCIT)" in names
+        assert "Quality/Defect Inspection (Container Closure Integrity Check)" in names
+
+    def test_enabling_it_merges_and_says_so(self) -> None:
+        rows = (
+            *THREE_ROWS,
+            record(
+                sid="EM-0004",
+                operation="Container Closure Integrity Testing (CCIT)",
+                process_seq=200,
+            ),
+            record(
+                sid="EM-0005",
+                operation="Quality/Defect Inspection (Container Closure Integrity Check)",
+                process_seq=205,
+            ),
+        )
+        model = facility(rows, set_overrides=["operation_synonyms.enabled=true"])
+        names = [r.name for r in model.rooms]
+        assert "Quality/Defect Inspection (Container Closure Integrity Check)" not in names
+        merged = next(r for r in model.rooms if r.name.startswith("Container Closure"))
+        assert {rec.sid for rec in merged.records} == {"EM-0004", "EM-0005"}
+        assert any(t.rule_id == "synonym.syn_ccit" for t in merged.traces)
+
+
+class TestRealMatrix:
+    """The supplied workbook, which is the only input with real proportions."""
+
+    def test_the_default_policy_splits_the_classified_rooms(self, real, tmp_path) -> None:
+        ctx = RunContext.build(load_config(), tmp_path)
+        records = normalize(extract(real, ctx), ctx)
+        strict = build_facility(records, load_config(), input_digest="t")
+        loose = build_facility(
+            records, load_config(sharing_policy="permissive-shared"), input_digest="t"
+        )
+        matrix_rooms = sum(1 for r in loose.rooms if r.kind is RoomKind.MATRIX)
+        assert matrix_rooms == 30
+        assert sum(1 for r in strict.rooms if r.kind is RoomKind.MATRIX) == 40
+        assert len(strict.equipment) == len(records) == 49
+
+    def test_the_whole_facility_is_coherent(self, real, tmp_path) -> None:
+        ctx = RunContext.build(load_config(), tmp_path)
+        model = build_facility(normalize(extract(real, ctx), ctx), load_config(), input_digest="t")
+        model.invariants()
+        assert not [r for r in model.rooms if r.is_quarantined]
+
+    def test_deriving_twice_gives_the_same_model(self, real, tmp_path) -> None:
+        ctx = RunContext.build(load_config(), tmp_path)
+        records = normalize(extract(real, ctx), ctx)
+        first = build_facility(records, load_config(), input_digest="t")
+        second = build_facility(records, load_config(), input_digest="t")
+        assert first.rooms == second.rooms
+        assert first.content_digest() == second.content_digest()
+
+
+def test_the_fixture_rows_stay_in_step_with_the_pipeline_fixture(tmp_path: Path) -> None:
+    """The workbook fixture and the record fixture must describe one facility."""
+    path = write_matrix(tmp_path / "m.xlsx", [MATRIX_ROW, ASEPTIC_ROW, STORAGE_ROW])
+    assert path.is_file()

@@ -403,6 +403,23 @@
     "role_patterns": {
       "material_reception": "(?i)goods receipt|material reception|receipt & verification|raw material receipt",
       "finished_goods_terminus": "(?i)controlled storage|post-release|finished goods storage"
+    },
+    "containment": {
+      "negative_pressure_implies": true,
+      "text_patterns": [
+        {
+          "id": "cont_explicit",
+          "pattern": "(?i)containment|contained\\b"
+        },
+        {
+          "id": "cont_negative",
+          "pattern": "(?i)negative\\s*pressure"
+        },
+        {
+          "id": "cont_potent",
+          "pattern": "(?i)\\bOEB\\s*[45]\\b|high\\s*potent|\\bHPAPI\\b"
+        }
+      ]
     }
   },
   "dimensions": {
@@ -1269,31 +1286,155 @@
   },
   "support_rooms": {
     "qc_fixed": [
-      "QC Chemical Laboratory",
-      "QC Microbiology Laboratory",
-      "Environmental Monitoring & Sample Storage"
+      {
+        "id": "qc_chemical",
+        "name": "QC Chemical Laboratory",
+        "zone": "Quality Control",
+        "zone_class": "UNCLASSIFIED_CNC"
+      },
+      {
+        "id": "qc_microbiology",
+        "name": "QC Microbiology Laboratory",
+        "zone": "Quality Control",
+        "zone_class": "UNCLASSIFIED_CNC"
+      },
+      {
+        "id": "qc_environmental",
+        "name": "Environmental Monitoring & Sample Storage",
+        "zone": "Quality Control",
+        "zone_class": "UNCLASSIFIED_CNC"
+      }
     ],
     "utility_fixed": [
-      "HVAC / AHU Plant Room",
-      "Electrical Room"
+      {
+        "id": "ut_hvac",
+        "name": "HVAC / AHU Plant Room",
+        "zone": "Utilities",
+        "zone_class": "UNCLASSIFIED_CNC"
+      },
+      {
+        "id": "ut_electrical",
+        "name": "Electrical Room",
+        "zone": "Utilities",
+        "zone_class": "UNCLASSIFIED_CNC"
+      }
     ],
     "utility_conditional": [
       {
         "id": "uc_wfi",
-        "room": "WFI Generation & Storage",
+        "name": "WFI Generation & Storage",
+        "zone": "Utilities",
+        "zone_class": "UNCLASSIFIED_CNC",
         "when_utility_matches": "(?i)\\bwfi\\b|water for injection"
       },
       {
         "id": "uc_pw",
-        "room": "Purified Water Generation & Storage",
+        "name": "Purified Water Generation & Storage",
+        "zone": "Utilities",
+        "zone_class": "UNCLASSIFIED_CNC",
         "when_utility_matches": "(?i)purified water"
       },
       {
         "id": "uc_can",
-        "room": "Compressed Air / Nitrogen Utility Room",
+        "name": "Compressed Air / Nitrogen Utility Room",
+        "zone": "Utilities",
+        "zone_class": "UNCLASSIFIED_CNC",
         "when_utility_matches": "(?i)compressed air|nitrogen|vacuum"
       }
     ]
+  },
+  "sharing": {
+    "policy_id": "sterile-core-dedicated",
+    "grouping": "greedy_clique_cover",
+    "criteria": [
+      {
+        "id": "c1_cross_contamination",
+        "origin": "spec",
+        "spec_ref": "12",
+        "title": "No product incompatibility, cross-contamination or sensitization risk between the sharing drugs at the applicable potency/toxicology thresholds",
+        "test": "explicit_compatibility",
+        "when_unstated": "assume_satisfied",
+        "report": true,
+        "note": "Decided from an explicit compatibility/segregation column where the input carries one, which the spec makes authoritative and tags CONFIRMED. A bare Equipment Matrix states no potency or toxicology threshold, so where the column is absent the criterion is presumed satisfied and every affected room is listed for reviewer confirmation."
+      },
+      {
+        "id": "c2_cleaning_validation",
+        "origin": "spec",
+        "spec_ref": "12",
+        "title": "Cleaning validation between the sharing drugs is demonstrably feasible",
+        "test": "unstated",
+        "when_unstated": "assume_satisfied",
+        "report": true,
+        "note": "A cleaning-validation study is not an Equipment Matrix field, so this generator has no basis on which to decide it. Presumed satisfied and reported. Where the input carries a cleaning-method or cleaning-validation column, set `test` to `field_agreement` and `field` to `cleaning_validation` to require the sharing drugs to declare the same method."
+      },
+      {
+        "id": "c3_concurrent_production",
+        "origin": "spec",
+        "spec_ref": "12",
+        "title": "The sharing drugs do not require concurrent production; campaign scheduling is feasible",
+        "test": "unstated",
+        "when_unstated": "assume_satisfied",
+        "report": true,
+        "note": "Campaign feasibility depends on demand timelines that no Equipment Matrix column carries. Presumed satisfied and reported."
+      },
+      {
+        "id": "c4_process_technology",
+        "origin": "spec",
+        "spec_ref": "12",
+        "title": "Process technology and equipment/container-closure requirements are compatible across the sharing drugs",
+        "test": "unstated",
+        "when_unstated": "assume_satisfied",
+        "report": true,
+        "note": "Presumed satisfied and reported. Set `test` to `field_agreement` with `field` set to `equipment_category` to require the sharing drugs to bring the same equipment classes to the room; that reading is available from the input but is stricter than the spec states, so it is not the default."
+      },
+      {
+        "id": "c5_regulatory_segregation",
+        "origin": "spec",
+        "spec_ref": "12, 12c",
+        "title": "No regulatory restriction mandates physical segregation for any sharing drug",
+        "test": "segregation_stems",
+        "when_unstated": "assume_satisfied",
+        "report": false,
+        "note": "The one spec criterion a bare Equipment Matrix can decide. A drug whose name or ingredient matches a stem in `vocab.segregation_stems` is never shared with anything, regardless of the other four criteria."
+      },
+      {
+        "id": "p1_classified_dedicated",
+        "origin": "policy",
+        "spec_ref": "12",
+        "title": "Classified processing rooms are dedicated per product",
+        "test": "classified_zone_dedicated",
+        "min_scale": 1,
+        "when_unstated": "assume_satisfied",
+        "report": false,
+        "note": "A house policy rather than a spec clause: in a sterile facility every Grade D or better processing room is dedicated per product, on the reading that cross-contamination control in a classified core cannot rest on changeover alone. Disabled by the permissive-shared policy pack, where §12's five criteria decide on their own."
+      }
+    ],
+    "compatibility_vocab": {
+      "shared": "(?i)^\\s*(shared|compatible|yes|y|share)\\b",
+      "dedicated": "(?i)dedicat|segregat|not\\s*shared|incompatible|exclusive|^\\s*(no|n)\\b"
+    }
+  },
+  "change_rooms": {
+    "enabled": true,
+    "zone": "Change Rooms",
+    "boundary_key": "unordered",
+    "class_from": "lower",
+    "split_on_containment": true,
+    "name_template": "Change Room ({lower} to {upper})",
+    "entry_name_template": "Entry Airlock ({lower} to {upper})",
+    "exit_name_template": "Exit Airlock ({upper} to {lower})"
+  },
+  "numbering": {
+    "scheme": "auto",
+    "flat_template": "R-{n:02d}",
+    "composite_template": "{building}-{zone_code}-{n:03d}"
+  },
+  "dispatch": {
+    "generate_internal": true,
+    "internal_name": "Internal Dispatch",
+    "detect_pattern": "(?i)internal dispatch",
+    "zone": "Finished Goods & Dispatch",
+    "zone_class": "UNCLASSIFIED_CNC"
   },
   "thresholds": {
     "contrast_min": 4.5,

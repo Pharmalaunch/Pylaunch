@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, ClassVar
@@ -308,3 +309,51 @@ class TestValidation:
         )
         ids = [r["id"] for r in cfg.rules("vocab.zone_class.rules")]
         assert ids[ids.index("house_x") + 1] == "single_a"
+
+
+# ------------------------------------------------------------- packaging
+
+
+class TestPackagedFiles:
+    """Integrity of the shipped JSON, checked at the byte level.
+
+    JSON permits duplicate keys and every parser silently keeps the last one.
+    A stale placeholder left further down a file therefore shadows the real
+    definition with no error anywhere -- which is exactly how a schema block
+    with an `enum` came to accept any string at all. A parse that succeeds is
+    not evidence that a pack says what it looks like it says.
+    """
+
+    @staticmethod
+    def packs() -> list[Path]:
+        root = Path(__file__).resolve().parents[1] / "src" / "pharma_layout" / "config" / "packs"
+        return sorted(root.rglob("*.json"))
+
+    def test_there_are_packs_to_check(self) -> None:
+        assert self.packs(), "no packaged config found; the guard below would be vacuous"
+
+    def test_no_object_has_a_duplicate_key(self) -> None:
+        offenders: list[str] = []
+
+        for path in self.packs():
+
+            def note(pairs: list[tuple[str, Any]], _p: Path = path) -> dict[str, Any]:
+                seen: set[str] = set()
+                for key, _ in pairs:
+                    if key in seen:
+                        offenders.append(f"{_p.name}: {key!r}")
+                    seen.add(key)
+                return dict(pairs)
+
+            json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=note)
+
+        assert offenders == [], "duplicate JSON keys silently discard the earlier value:\n  " + (
+            "\n  ".join(offenders)
+        )
+
+    def test_every_sub_pack_declares_what_it_is_for(self) -> None:
+        """A policy pack a reader cannot interpret is worse than no pack."""
+        for path in self.packs():
+            if path.parent.name in ("sharing", "skins", "conformance"):
+                data = json.loads(path.read_text(encoding="utf-8"))
+                assert data.get("$comment"), f"{path.name} has no `$comment` explaining it"

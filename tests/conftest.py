@@ -48,15 +48,36 @@ ASEPTIC_ROW: dict[str, str] = {
     "Differential Pressure Requirement": "Positive, cascading: +45-60 Pa to adjacent corridor",
 }
 
+#: The §10 terminus. Derivation refuses to build a facility with no
+#: finished-goods storage node, because the outbound truck route and the
+#: Internal Dispatch pinning both attach to it -- so every fixture that runs the
+#: whole pipeline needs one, exactly as a real matrix does.
+STORAGE_ROW: dict[str, str] = {
+    **MATRIX_ROW,
+    "Manufacturing Stage": "Finished Goods",
+    "Manufacturing Operation": "Controlled Storage (Post-Release)",
+    "Process Sequence Number": "300",
+    "Equipment Category": "Storage Rack",
+    "Equipment Name": "Pallet Racking",
+    "Equipment Model Name": "Selective Pallet Rack, 6 m",
+    "Utility Requirements": "Electrical Power, HVAC",
+    "Differential Pressure Requirement": "Ambient / not applicable",
+}
+
+#: The rows every whole-pipeline fixture uses: reception, an aseptic step, and
+#: the finished-goods terminus. Small enough to reason about, complete enough
+#: that role detection, grade resolution and the change-room walk all fire.
+DEFAULT_ROWS: tuple[dict[str, str], ...] = (MATRIX_ROW, ASEPTIC_ROW, STORAGE_ROW)
+
 
 def write_matrix(path: Path, rows: list[dict[str, str]] | None = None) -> Path:
     """Write a single-sheet Equipment Matrix workbook."""
-    frame = pd.DataFrame(rows if rows is not None else [MATRIX_ROW, ASEPTIC_ROW])
+    frame = pd.DataFrame(rows if rows is not None else list(DEFAULT_ROWS))
     frame.to_excel(path, sheet_name="Equipment Matrix", index=False)
     return path
 
 
 @pytest.fixture
 def matrix(tmp_path: Path) -> Path:
-    """A two-row Equipment Matrix: one unclassified, one aseptic."""
+    """A three-row Equipment Matrix: reception, aseptic filling, FG storage."""
     return write_matrix(tmp_path / "matrix.xlsx")

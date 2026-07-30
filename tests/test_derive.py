@@ -11,34 +11,10 @@ from pharma_layout.derive.attributes import AttributeResolver
 from pharma_layout.derive.dimensions import DimensionResolver, shelf_pack
 from pharma_layout.errors import DeriveError
 from pharma_layout.model.dim import Dim
-from pharma_layout.model.entities import SourceRecord
 from pharma_layout.model.enums import Confidence, PressureRegime, ZoneClass
 from pharma_layout.model.units import Metres
 from pharma_layout.normalize.resolver import VocabularyReport
-
-
-def record(**over: object) -> SourceRecord:
-    base = {
-        "sid": "EM-0001",
-        "row_index": 2,
-        "drug": "Product A",
-        "ingredient": None,
-        "option": None,
-        "stage": "Filling",
-        "operation": "Aseptic Liquid Filling",
-        "process_seq": 10,
-        "equipment_category": "Liquid Filling Line",
-        "equipment_name": "Filler",
-        "equipment_model": None,
-        "equipment_function": None,
-        "qty": 1,
-        "qty_confidence": Confidence.CONFIRMED,
-        "utilities": (),
-        "cleanroom_grade_raw": "Grade A/B",
-        "hvac_classification_raw": "ISO 5 (Grade A)",
-        "differential_pressure_raw": "Positive, cascading",
-    }
-    return SourceRecord(**{**base, **over})  # type: ignore[arg-type]
+from tests.helpers import record
 
 
 def m(value: str) -> Metres:

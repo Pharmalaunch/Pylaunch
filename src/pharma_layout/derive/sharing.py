@@ -1,0 +1,503 @@
+"""The shared-room engine: which rooms two products may share.
+
+A candidate room drawing rows from two or more products is shared only when
+*every* criterion holds for *every* pair of contributing products. Failing that,
+it splits into one dedicated room per non-shareable product. That single
+decision is the difference between a thirty-room facility and a fifty-room one,
+so the interesting part is not the arithmetic but the disclosure.
+
+**Only two of the five spec criteria are decidable from an Equipment Matrix.**
+Regulatory segregation is decided by the keyword rule the spec itself supplies.
+Product incompatibility is decided by an explicit compatibility column where the
+input carries one. The remaining three -- cleaning-validation feasibility,
+concurrent-production scheduling, process-technology compatibility -- rest on
+studies, demand timelines and container-closure requirements that no matrix
+column states.
+
+The honest treatment of those three is not to quietly pass them. Each is
+evaluated, recorded as *presumed* rather than *satisfied*, and listed as an open
+item naming the rooms it was presumed for. A reviewer then sees exactly which
+sharing decisions rest on something nobody checked. The alternative -- returning
+``shared=True`` with no trace -- is the silent fallback this codebase exists to
+eliminate, and it is exactly how a room count becomes indefensible.
+
+**Every criterion is evaluated, not short-circuited.** A first-failure exit
+would be faster and would give the same verdict, but the Sharing Decision
+register prints the whole row: a reader should see that four criteria held and
+one did not, rather than only the one that fired.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import re
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from pharma_layout.config.resolved import ResolvedConfig
+from pharma_layout.config.schema import validate_regex
+from pharma_layout.errors import DeriveError
+from pharma_layout.model.entities import CriterionResult, SharingDecision, SourceRecord
+from pharma_layout.model.enums import Confidence, ZoneClass
+from pharma_layout.text import slug
+
+__all__ = [
+    "IMPLEMENTED_TESTS",
+    "Criterion",
+    "DrugFacts",
+    "SharingPolicy",
+    "presumption_notes",
+]
+
+#: Where a verdict came from. ``input`` is a statement in the workbook and is
+#: the only source the spec tags CONFIRMED; ``derived`` is a spec-supplied rule
+#: applied to input text; ``policy`` is a house rule; ``presumed`` means nothing
+#: decided it and the configured default applied.
+SOURCE_INPUT = "input"
+SOURCE_DERIVED = "derived"
+SOURCE_POLICY = "policy"
+SOURCE_PRESUMED = "presumed"
+
+#: Predicates this module implements. The schema carries the same list as an
+#: enum, and this is the second line of defence: a policy can be constructed
+#: from a config loaded with validation off, and a test name reaching evaluation
+#: unimplemented would decide a room count by falling into a default branch.
+IMPLEMENTED_TESTS = frozenset(
+    {
+        "explicit_compatibility",
+        "segregation_stems",
+        "field_agreement",
+        "classified_zone_dedicated",
+        "unstated",
+    }
+)
+
+
+@dataclass(frozen=True, slots=True)
+class DrugFacts:
+    """What is known about one product's contribution to one candidate room."""
+
+    drug: str
+    ingredient: str
+    compatibility: str | None
+    records: tuple[SourceRecord, ...]
+
+    @classmethod
+    def of(cls, drug: str, records: Sequence[SourceRecord]) -> DrugFacts:
+        ordered = tuple(sorted(records, key=lambda r: r.sid))
+        return cls(
+            drug=drug,
+            # Any row may carry the ingredient; the lowest-sid one that does is
+            # used so the choice does not depend on iteration order.
+            ingredient=next((r.ingredient for r in ordered if r.ingredient), "") or "",
+            compatibility=next((r.compatibility_raw for r in ordered if r.compatibility_raw), None),
+            records=ordered,
+        )
+
+    def values_of(self, field: str) -> tuple[str, ...]:
+        """The distinct non-empty values this product declares for a field."""
+        seen = {slug(getattr(record, field)) for record in self.records}
+        return tuple(sorted(v for v in seen if v))
+
+
+@dataclass(frozen=True, slots=True)
+class Criterion:
+    """One sharing criterion and the predicate that decides it."""
+
+    id: str
+    origin: str
+    spec_ref: str
+    title: str
+    test: str
+    field: str | None
+    min_scale: int | None
+    assume_satisfied_when_unstated: bool
+    report: bool
+    note: str
+
+    @property
+    def is_policy(self) -> bool:
+        return self.origin == "policy"
+
+
+def _record_fields() -> frozenset[str]:
+    return frozenset(f.name for f in dataclasses.fields(SourceRecord))
+
+
+@dataclass(frozen=True, slots=True)
+class SharingPolicy:
+    """The configured criteria, applied to candidate rooms."""
+
+    policy_id: str
+    grouping: str
+    criteria: tuple[Criterion, ...]
+    stems: tuple[str, ...]
+    shared_pattern: re.Pattern[str]
+    dedicated_pattern: re.Pattern[str]
+
+    @classmethod
+    def from_config(cls, config: ResolvedConfig) -> SharingPolicy:
+        timeout = config.integer("limits.regex_timeout_ms")
+        known = _record_fields()
+        criteria = tuple(_criterion(raw, known) for raw in config.rules("sharing.criteria"))
+        grouping = config.text("sharing.grouping")
+        if grouping != "greedy_clique_cover":
+            raise DeriveError(
+                "E-DRV-006",
+                f"Unknown sharing grouping strategy {grouping!r}.",
+                remediation="`sharing.grouping` accepts greedy_clique_cover. A strategy with no "
+                "implementation must not fall through to a default, because the fallback would "
+                "silently change the room count.",
+                context={"grouping": grouping},
+            )
+        return cls(
+            policy_id=config.text("sharing.policy_id"),
+            grouping=grouping,
+            criteria=criteria,
+            stems=tuple(str(s).casefold() for s in config.seq("vocab.segregation_stems")),
+            shared_pattern=validate_regex(
+                config.text("sharing.compatibility_vocab.shared"),
+                rule_id="compatibility.shared",
+                where="sharing.compatibility_vocab.shared",
+                timeout_ms=timeout,
+            ),
+            dedicated_pattern=validate_regex(
+                config.text("sharing.compatibility_vocab.dedicated"),
+                rule_id="compatibility.dedicated",
+                where="sharing.compatibility_vocab.dedicated",
+                timeout_ms=timeout,
+            ),
+        )
+
+    # ------------------------------------------------------------- evaluation
+
+    def decide(self, facts: Sequence[DrugFacts], zone_class: ZoneClass) -> SharingDecision:
+        """Evaluate every criterion for every pair of contributing products."""
+        ordered = sorted(facts, key=lambda f: f.drug)
+        results: list[CriterionResult] = []
+        for i, left in enumerate(ordered):
+            for right in ordered[i + 1 :]:
+                results.extend(self._pair(left, right, zone_class))
+
+        shared = all(r.shared for r in results)
+        return SharingDecision(
+            shared=shared,
+            confidence=self._confidence(tuple(results)),
+            results=tuple(results),
+            rationale=self._rationale(tuple(results), shared=shared, drugs=len(ordered)),
+        )
+
+    def groups(
+        self, facts: Sequence[DrugFacts], zone_class: ZoneClass
+    ) -> tuple[tuple[str, ...], ...]:
+        """Partition products into groups that may share one room.
+
+        A room shared by three products needs all three pairs to be compatible,
+        so every group must be a clique. Greedy first-fit over sorted names is
+        deterministic and always yields valid groups; it is not guaranteed
+        minimal, which is registered as an assumption rather than presented as
+        an optimum.
+        """
+        ordered = sorted(facts, key=lambda f: f.drug)
+        compatible = {
+            (left.drug, right.drug): all(r.shared for r in self._pair(left, right, zone_class))
+            for i, left in enumerate(ordered)
+            for right in ordered[i + 1 :]
+        }
+
+        def may_share(a: str, b: str) -> bool:
+            return compatible[(a, b)] if (a, b) in compatible else compatible[(b, a)]
+
+        cover: list[list[str]] = []
+        for entry in ordered:
+            for group in cover:
+                if all(may_share(member, entry.drug) for member in group):
+                    group.append(entry.drug)
+                    break
+            else:
+                cover.append([entry.drug])
+        return tuple(tuple(group) for group in cover)
+
+    # ----------------------------------------------------------------- detail
+
+    def _pair(
+        self, left: DrugFacts, right: DrugFacts, zone_class: ZoneClass
+    ) -> tuple[CriterionResult, ...]:
+        return tuple(
+            self._evaluate(criterion, left, right, zone_class) for criterion in self.criteria
+        )
+
+    def _evaluate(
+        self, criterion: Criterion, left: DrugFacts, right: DrugFacts, zone_class: ZoneClass
+    ) -> CriterionResult:
+        match criterion.test:
+            case "explicit_compatibility":
+                verdict = self._explicit(left, right)
+            case "segregation_stems":
+                verdict = self._stems(left, right)
+            case "field_agreement":
+                verdict = self._agreement(criterion, left, right)
+            case "classified_zone_dedicated":
+                verdict = self._classified(criterion, zone_class)
+            case "unstated":
+                verdict = None
+            case _:  # pragma: no cover - refused at construction
+                raise DeriveError(
+                    "E-DRV-005",
+                    f"Sharing criterion {criterion.id!r} names test {criterion.test!r}, "
+                    "which has no implementation.",
+                    remediation="Set `test` to one of explicit_compatibility, "
+                    "segregation_stems, field_agreement, classified_zone_dedicated, unstated.",
+                    context={"criterion": criterion.id, "test": criterion.test},
+                )
+
+        if verdict is None:
+            verdict = self._presume(criterion)
+        shared, source, rule_suffix, rationale = verdict
+        return CriterionResult(
+            criterion_id=criterion.id,
+            drug_a=left.drug,
+            drug_b=right.drug,
+            shared=shared,
+            source=source,
+            rule_id=f"{criterion.id}.{rule_suffix}",
+            rationale=rationale,
+        )
+
+    def _presume(self, criterion: Criterion) -> tuple[bool, str, str, str]:
+        if criterion.assume_satisfied_when_unstated:
+            return (
+                True,
+                SOURCE_PRESUMED,
+                "presumed",
+                "Nothing in the input decides this criterion; it is presumed satisfied and "
+                "listed for reviewer confirmation.",
+            )
+        return (
+            False,
+            SOURCE_PRESUMED,
+            "unresolved",
+            "Nothing in the input decides this criterion, and the configuration requires a "
+            "positive clearance before two products may share a room.",
+        )
+
+    def _explicit(self, left: DrugFacts, right: DrugFacts) -> tuple[bool, str, str, str] | None:
+        stated = [(f.drug, f.compatibility) for f in (left, right) if f.compatibility]
+        if not stated:
+            return None
+        for drug, text in stated:
+            if self.dedicated_pattern.search(text):
+                return (
+                    False,
+                    SOURCE_INPUT,
+                    "explicit_dedicated",
+                    f"{drug} declares {text!r} in its compatibility column, which the input "
+                    "makes authoritative.",
+                )
+        if all(self.shared_pattern.search(text) for _, text in stated):
+            return (
+                True,
+                SOURCE_INPUT,
+                "explicit_shared",
+                "Both products declare sharing permitted; an explicit input statement overrides "
+                "the keyword fallback.",
+            )
+        # Something was written and neither pattern read it. That is a stated
+        # value nobody could interpret, which is a reviewer question rather than
+        # silence -- so it does not take the unstated path.
+        unreadable = ", ".join(f"{drug}={text!r}" for drug, text in stated)
+        return (
+            True,
+            SOURCE_PRESUMED,
+            "unreadable",
+            f"The compatibility column states {unreadable}, which matches neither the shared nor "
+            "the dedicated pattern. Presumed satisfied and flagged; extend "
+            "`sharing.compatibility_vocab` to read it.",
+        )
+
+    def _stems(self, left: DrugFacts, right: DrugFacts) -> tuple[bool, str, str, str]:
+        for facts in (left, right):
+            haystack = f"{facts.drug} {facts.ingredient}".casefold()
+            hit = next((stem for stem in self.stems if stem in haystack), None)
+            if hit is not None:
+                return (
+                    False,
+                    SOURCE_DERIVED,
+                    f"stem_{slug(hit)}",
+                    f"{facts.drug} matches the segregation stem {hit!r}, so it is never shared "
+                    "with any other product regardless of the other criteria.",
+                )
+        return (
+            True,
+            SOURCE_DERIVED,
+            "no_stem",
+            "Neither product's name or ingredient matches a segregation stem.",
+        )
+
+    def _agreement(
+        self, criterion: Criterion, left: DrugFacts, right: DrugFacts
+    ) -> tuple[bool, str, str, str] | None:
+        field = criterion.field
+        if field is None:  # pragma: no cover - refused at construction
+            raise DeriveError(
+                "E-DRV-005",
+                f"Sharing criterion {criterion.id!r} uses field_agreement without naming a field.",
+                remediation="Add a `field` naming a source-record field.",
+                context={"criterion": criterion.id},
+            )
+        ours, theirs = left.values_of(field), right.values_of(field)
+        if not ours or not theirs:
+            return None
+        if ours == theirs:
+            return (
+                True,
+                SOURCE_INPUT,
+                "agrees",
+                f"Both products declare the same {field.replace('_', ' ')} in this room.",
+            )
+        return (
+            False,
+            SOURCE_INPUT,
+            "differs",
+            f"{left.drug} declares {', '.join(ours)} and {right.drug} declares "
+            f"{', '.join(theirs)} for {field.replace('_', ' ')}.",
+        )
+
+    def _classified(
+        self, criterion: Criterion, zone_class: ZoneClass
+    ) -> tuple[bool, str, str, str] | None:
+        floor = criterion.min_scale
+        if floor is None:  # pragma: no cover - refused at construction
+            raise DeriveError(
+                "E-DRV-005",
+                f"Sharing criterion {criterion.id!r} uses classified_zone_dedicated without a "
+                "`min_scale`.",
+                remediation="Add `min_scale`, the cleanliness scale at or above which a room is "
+                "dedicated per product. 1 is Grade D.",
+                context={"criterion": criterion.id},
+            )
+        if int(zone_class) >= floor:
+            return (
+                False,
+                SOURCE_POLICY,
+                "classified",
+                f"{zone_class.label} is at or above the dedication threshold, so this room is "
+                "dedicated per product under the facility's sharing policy.",
+            )
+        return (
+            True,
+            SOURCE_POLICY,
+            "unclassified",
+            f"{zone_class.label} is below the dedication threshold.",
+        )
+
+    # -------------------------------------------------------------- reporting
+
+    @staticmethod
+    def _confidence(results: tuple[CriterionResult, ...]) -> Confidence:
+        """Tag the decision by what actually decided it.
+
+        The spec is explicit that an input-declared compatibility statement is
+        CONFIRMED and the keyword fallback is ASSUMED. Extended here to the two
+        remaining sources: a house policy is a deliberate rule rather than a
+        guess, so DERIVED; a presumption is ASSUMED.
+        """
+        deciding = next((r for r in results if not r.shared), None)
+        if deciding is not None:
+            return {
+                SOURCE_INPUT: Confidence.CONFIRMED,
+                SOURCE_DERIVED: Confidence.DERIVED,
+                SOURCE_POLICY: Confidence.DERIVED,
+                SOURCE_PRESUMED: Confidence.ASSUMED,
+            }[deciding.source]
+        if any(r.source == SOURCE_PRESUMED for r in results):
+            return Confidence.ASSUMED
+        if all(r.source == SOURCE_INPUT for r in results):
+            return Confidence.CONFIRMED
+        return Confidence.DERIVED
+
+    @staticmethod
+    def _rationale(results: tuple[CriterionResult, ...], *, shared: bool, drugs: int) -> str:
+        if not shared:
+            deciding = next(r for r in results if not r.shared)
+            return (
+                f"Dedicated per product: {deciding.rationale} "
+                f"({deciding.criterion_id}, {drugs} products contributing)."
+            )
+        presumed = sorted({r.criterion_id for r in results if r.source == SOURCE_PRESUMED})
+        if presumed:
+            return (
+                f"Shared across {drugs} products. {len(presumed)} criteria were presumed rather "
+                f"than decided from the input ({', '.join(presumed)}); each is listed as an open "
+                "item for reviewer confirmation."
+            )
+        return f"Shared across {drugs} products; every criterion decided from the input."
+
+
+def _criterion(raw: Mapping[str, Any], known_fields: frozenset[str]) -> Criterion:
+    """Build one criterion, refusing anything with no implementation.
+
+    Validation happens here rather than at evaluation time so a mis-typed test
+    name fails on the first run with a config error, not on the first input that
+    happens to reach that branch.
+    """
+    cid = str(raw["id"])
+    test = str(raw["test"])
+    field = None if "field" not in raw else str(raw["field"])
+
+    if test not in IMPLEMENTED_TESTS:
+        raise DeriveError(
+            "E-DRV-005",
+            f"Sharing criterion {cid!r} names test {test!r}, which has no implementation.",
+            remediation=f"Set `test` to one of: {', '.join(sorted(IMPLEMENTED_TESTS))}",
+            context={"criterion": cid, "test": test},
+        )
+    if test == "field_agreement" and (field is None or field not in known_fields):
+        raise DeriveError(
+            "E-DRV-005",
+            f"Sharing criterion {cid!r} compares source-record field {field!r}, which does not "
+            "exist.",
+            remediation=f"Set `field` to one of: {', '.join(sorted(known_fields))}",
+            context={"criterion": cid, "field": str(field)},
+        )
+    if test == "classified_zone_dedicated" and "min_scale" not in raw:
+        raise DeriveError(
+            "E-DRV-005",
+            f"Sharing criterion {cid!r} uses classified_zone_dedicated without a `min_scale`.",
+            remediation="Add `min_scale`: the cleanliness scale at or above which a room is "
+            "dedicated per product. 1 is Grade D, 3 is Grade B.",
+            context={"criterion": cid},
+        )
+
+    return Criterion(
+        id=cid,
+        origin=str(raw["origin"]),
+        spec_ref=str(raw["spec_ref"]),
+        title=str(raw["title"]),
+        test=test,
+        field=field,
+        min_scale=None if "min_scale" not in raw else int(raw["min_scale"]),
+        assume_satisfied_when_unstated=str(raw["when_unstated"]) == "assume_satisfied",
+        report=bool(raw["report"]),
+        note=str(raw["note"]),
+    )
+
+
+def presumption_notes(
+    decisions: Sequence[tuple[str, SharingDecision]], criteria: Sequence[Criterion]
+) -> tuple[tuple[Criterion, tuple[str, ...]], ...]:
+    """Group presumed criteria by the rooms they were presumed for.
+
+    One appendix entry per criterion naming its rooms, rather than one per room
+    naming its criteria: a reviewer confirming cleaning-validation feasibility
+    wants the list of rooms in front of them at once.
+    """
+    by_id: dict[str, list[str]] = {}
+    for room_id, decision in decisions:
+        for result in decision.results:
+            if result.source == SOURCE_PRESUMED:
+                rooms = by_id.setdefault(result.criterion_id, [])
+                if room_id not in rooms:
+                    rooms.append(room_id)
+    return tuple((c, tuple(by_id[c.id])) for c in criteria if c.report and c.id in by_id)

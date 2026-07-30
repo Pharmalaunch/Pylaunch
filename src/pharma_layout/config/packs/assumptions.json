@@ -720,6 +720,150 @@
       "rationale": "The spec requires a single shared perimeter road serving all truck and dispatch courts.",
       "evidence": null,
       "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-081",
+      "key": "sharing.policy_id",
+      "tag": "ASSUMED",
+      "spec_ref": "12",
+      "rationale": "The spec states five criteria for sharing but leaves the facility's own posture open. sterile-core-dedicated is adopted as the default: it applies the five criteria and additionally dedicates every classified processing room per product. permissive-shared applies the five criteria alone. The choice changes the room count materially and is therefore a reviewer decision, not a default to accept unread.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-082",
+      "key": "sharing.criteria",
+      "tag": "ASSUMED",
+      "spec_ref": "12, 12c",
+      "rationale": "The five criteria are transcribed verbatim from the spec, but only two are decidable from an Equipment Matrix. Regulatory segregation is decided by the keyword rule the spec supplies. Product incompatibility is decided by an explicit compatibility column where the input carries one. Cleaning-validation feasibility, concurrent-production scheduling and process-technology compatibility rest on studies, demand timelines and container-closure requirements that no matrix column states, so each is presumed satisfied and every affected room is listed in Appendix B for reviewer confirmation rather than being quietly treated as decided. A sixth criterion, p1_classified_dedicated, is a house policy rather than a spec clause and is labelled as such in the register.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-083",
+      "key": "sharing.grouping",
+      "tag": "ASSUMED",
+      "spec_ref": "12, 12a",
+      "rationale": "A room shared by three products requires all three pairs to be compatible, so each shared group must be a clique in the compatibility graph. Minimum clique cover is NP-hard; a deterministic greedy first-fit over sorted drug names is used instead. It always produces valid groups and always produces the same groups for the same input, but a smaller cover may exist, so a facility could in principle share one more room than this generator reports.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-084",
+      "key": "sharing.compatibility_vocab",
+      "tag": "ASSUMED",
+      "spec_ref": "12a, 12c",
+      "rationale": "The spec makes an explicit compatibility/segregation column authoritative but never says what such a column contains. These patterns read the common forms. The dedicated pattern is tested first so a cell reading 'not shared' is not matched by the shared pattern.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-085",
+      "key": "vocab.containment.negative_pressure_implies",
+      "tag": "CONFIRMED",
+      "spec_ref": "11",
+      "rationale": "The spec names the orthogonal tag 'Containment/negative-pressure', treating the two as one condition, so a negative pressure regime marks a room contained.",
+      "evidence": null,
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-086",
+      "key": "vocab.containment.text_patterns",
+      "tag": "ASSUMED",
+      "spec_ref": "11, 24",
+      "rationale": "Containment governs whether a boundary generates separate entry and exit airlocks or one combined change room, but the spec supplies no vocabulary for detecting it beyond the negative-pressure pairing. These stems cover the wordings a matrix uses.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-087",
+      "key": "change_rooms.enabled",
+      "tag": "CONFIRMED",
+      "spec_ref": "11",
+      "rationale": "The spec mandates a change room at every cleanliness-boundary crossing and gates its presence. The key exists so a diagnostic run can isolate the engine, not so a delivered package can omit it.",
+      "evidence": null,
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-088",
+      "key": "change_rooms.zone",
+      "tag": "CONFIRMED",
+      "spec_ref": "12d",
+      "rationale": "Change Rooms is one of the ten fixed functional zones the spec enumerates, and is where the zone sequence places personnel transitions.",
+      "evidence": null,
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-089",
+      "key": "change_rooms.boundary_key",
+      "tag": "ASSUMED",
+      "spec_ref": "11, 12a",
+      "rationale": "The de-duplication rule speaks of rooms crossing 'the identical zone-boundary pair', and separately says entry and exit rooms are generated separately only at a contained boundary. Read together, an uncontained boundary is one thing regardless of which direction it is crossed, so CNC-to-Grade-B and Grade-B-to-CNC produce one combined change room. Setting this to directed generates one per direction, which roughly doubles the change-room count.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-090",
+      "key": "change_rooms.class_from",
+      "tag": "ASSUMED",
+      "spec_ref": "11, 12b",
+      "rationale": "A change room gates two classifications and the spec never says which it carries itself. The lower is adopted, on the same principle as the grade table's refusal to guess a classified grade: taking the higher would claim a classification for a room no input row describes. Real gowning suites are frequently classified at the served room's grade, so a reviewer should confirm this per boundary.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-091",
+      "key": "change_rooms.split_on_containment",
+      "tag": "CONFIRMED",
+      "spec_ref": "11",
+      "rationale": "Stated outright: separate entry and exit change rooms are generated only where the origin or destination room carries the containment tag, and all other transitions use a single combined change room.",
+      "evidence": null,
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-092",
+      "key": "dispatch.generate_internal",
+      "tag": "CONFIRMED",
+      "spec_ref": "10",
+      "rationale": "The spec makes an Internal Dispatch room with its own Room_ID, distinct from Finished Goods Storage, a mandatory two-Room_ID requirement enforced by the Dispatch gate.",
+      "evidence": null,
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-093",
+      "key": "dispatch.detect_pattern",
+      "tag": "ASSUMED",
+      "spec_ref": "10",
+      "rationale": "Where the matrix already carries an Internal Dispatch operation, generating a second one would produce two rooms for one function. This pattern recognises the existing room. The spec requires the entity to exist but does not say how to tell whether it already does.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-094",
+      "key": "dispatch.zone",
+      "tag": "CONFIRMED",
+      "spec_ref": "10, 12d",
+      "rationale": "Internal Dispatch sits in the Finished Goods & Dispatch zone, which is one of the ten fixed zones and the one the finished-goods chain terminates in.",
+      "evidence": null,
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-095",
+      "key": "dispatch.zone_class",
+      "tag": "ASSUMED",
+      "spec_ref": "10, 12b",
+      "rationale": "The generated dispatch room has no matrix row and therefore no stated grade. Unclassified/CNC is the safe default the grade table prescribes for an absent value; claiming a classified grade for a dispatch bay would be a guess.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-096",
+      "key": "numbering.scheme",
+      "tag": "CONFIRMED",
+      "spec_ref": "9, 8a",
+      "rationale": "The spec uses flat room ids for a single building and composite building-zone-number ids once a campus has more than one, and multi-building is triggered automatically by the segregation stems rather than chosen. Auto reproduces that; the two pinned values exist for a reviewer who wants one form regardless.",
+      "evidence": null,
+      "review_status": "spec_stated"
     }
   ]
 }

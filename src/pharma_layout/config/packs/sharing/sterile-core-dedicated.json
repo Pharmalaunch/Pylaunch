@@ -1,0 +1,6 @@
+{
+  "$comment": "The default sharing policy, restated so `--sharing-policy sterile-core-dedicated` is an explicit, recorded choice rather than the absence of a flag. It changes nothing about the built-in pack; the policy_id it stamps on the model is what tells a reader which policy produced the room count.",
+  "sharing": {
+    "policy_id": "sterile-core-dedicated"
+  }
+}

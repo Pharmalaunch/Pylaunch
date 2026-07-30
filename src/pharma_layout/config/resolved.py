@@ -116,8 +116,7 @@ class ResolvedConfig:
         shown = value if not isinstance(value, str) else repr(value)
         return ConfigError(
             "E-CFG-002",
-            f"Configuration key `{path}` should be {want}, got "
-            f"{type(value).__name__} ({shown}).",
+            f"Configuration key `{path}` should be {want}, got {type(value).__name__} ({shown}).",
             remediation=f"Set `{path}` to {want}.",
             context={"path": path, "origin": self.origin(path)},
         )
@@ -195,8 +194,7 @@ class ResolvedConfig:
         if not isinstance(value, bool):
             raise ConfigError(
                 "E-CFG-002",
-                f"Configuration key `{path}` should be true or false, got "
-                f"{type(value).__name__}.",
+                f"Configuration key `{path}` should be true or false, got {type(value).__name__}.",
                 remediation=f"Set `{path}` to true or false.",
                 context={"path": path, "origin": self.origin(path)},
             )

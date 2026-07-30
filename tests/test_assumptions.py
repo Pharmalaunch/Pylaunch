@@ -87,9 +87,9 @@ class TestConfigReference:
         be a silent gap rather than an obvious one.
         """
         missing = missing_descriptions()
-        assert (
-            missing == ()
-        ), f"{len(missing)} schema key(s) have no `description`:\n  " + "\n  ".join(missing)
+        assert missing == (), (
+            f"{len(missing)} schema key(s) have no `description`:\n  " + "\n  ".join(missing)
+        )
 
     def test_reference_renders_and_covers_the_sections(self) -> None:
         text = render_markdown()

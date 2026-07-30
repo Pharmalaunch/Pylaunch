@@ -170,8 +170,7 @@ class FacilityDataModel:
                 if end not in known:
                     raise InvariantError(
                         "E-INV-048",
-                        f"Flow leg {leg.kind.value}#{leg.ordinal} references unknown "
-                        f"room {end!r}.",
+                        f"Flow leg {leg.kind.value}#{leg.ordinal} references unknown room {end!r}.",
                         context={"room_id": end},
                     )
 

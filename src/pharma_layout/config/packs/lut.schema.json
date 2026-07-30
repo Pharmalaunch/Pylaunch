@@ -18,6 +18,10 @@
     "icons",
     "site",
     "support_rooms",
+    "sharing",
+    "change_rooms",
+    "dispatch",
+    "numbering",
     "thresholds",
     "conformance",
     "output",
@@ -60,6 +64,34 @@
       "minItems": 2,
       "maxItems": 2,
       "description": "An [L, W] pair in metres."
+    },
+    "supportRoom": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "zone",
+        "zone_class"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/identifier",
+          "description": "Stable handle, so a project config can retarget one fixed room without restating the list."
+        },
+        "name": {
+          "type": "string",
+          "description": "Room name, reproduced verbatim in the Room Register and on the card."
+        },
+        "zone": {
+          "type": "string",
+          "description": "Functional zone. Stated rather than derived: a support room has no operation text to resolve, and guessing one would place it in the wrong packing cluster."
+        },
+        "zone_class": {
+          "$ref": "#/$defs/zoneClass",
+          "description": "Classification. CNC by default, because no input row states a grade for these rooms and §12b forbids guessing a classified one."
+        }
+      },
+      "description": "A room the facility model always contains, generated once at facility level rather than derived from matrix rows."
     },
     "zoneClass": {
       "enum": [
@@ -239,6 +271,10 @@
     }
   },
   "properties": {
+    "$comment": {
+      "type": "string",
+      "description": "JSON carries no comments, so a config pack explains itself here. No accessor reads it; it exists to be read by a person."
+    },
     "meta": {
       "type": "object",
       "description": "Identity of this lookup pack. Stamped into every output so a drawing states which table produced it.",
@@ -501,6 +537,7 @@
         "pressure_abbr",
         "segregation_stems",
         "utility_tokens",
+        "containment",
         "role_patterns"
       ],
       "additionalProperties": false,
@@ -643,6 +680,28 @@
             "type": "string"
           },
           "description": "Utility keyword to the support room generated when any row references it. A utility the input never names produces no room."
+        },
+        "containment": {
+          "type": "object",
+          "required": [
+            "negative_pressure_implies",
+            "text_patterns"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "negative_pressure_implies": {
+              "type": "boolean",
+              "description": "Whether a negative pressure regime alone marks a room contained. The spec pairs the two terms directly; set false to require the text patterns to say so explicitly."
+            },
+            "text_patterns": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/vocabRule"
+              },
+              "description": "Matched against a room's grade, operation and stage text. Any hit marks the room contained."
+            }
+          },
+          "description": "Containment is an orthogonal tag rather than a grade -- a room can be Grade C and contained -- and it is what makes a boundary generate separate entry and exit airlocks instead of one combined change room."
         },
         "role_patterns": {
           "type": "object",
@@ -1102,42 +1161,275 @@
         "qc_fixed": {
           "type": "array",
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/supportRoom"
           },
-          "description": "Generated once per facility, never per drug."
+          "description": "Generated once per facility, never per drug, whichever QC operations the matrix happens to contain."
         },
         "utility_fixed": {
           "type": "array",
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/supportRoom"
           },
-          "description": "Utility rooms always generated at facility level."
+          "description": "Utility rooms always generated at facility level, whichever utilities the matrix names."
         },
         "utility_conditional": {
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/supportRoom"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "when_utility_matches"
+                ],
+                "properties": {
+                  "when_utility_matches": {
+                    "type": "string",
+                    "description": "Generated only where at least one row's Utility Requirements text matches this pattern."
+                  }
+                }
+              }
+            ]
+          },
+          "description": "Generated only when a row's utility requirements reference them. Omitted, never guessed, when unreferenced."
+        }
+      },
+      "description": "Rooms generated at facility level rather than derived from matrix rows. They carry no Source_Record_ID, so the traceability gate exempts them and the register tags them ASSUMED."
+    },
+    "sharing": {
+      "type": "object",
+      "required": [
+        "policy_id",
+        "grouping",
+        "criteria",
+        "compatibility_vocab"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "policy_id": {
+          "type": "string",
+          "description": "Recorded on the model so a reader can tell which policy produced the room count. Selected with `--sharing-policy`."
+        },
+        "grouping": {
+          "enum": [
+            "greedy_clique_cover"
+          ],
+          "description": "How drugs are partitioned once the criteria have been evaluated pairwise. A shared room requires every pair in it to be compatible, so each group must be a clique; the greedy first-fit cover is deterministic but not minimal, and a smaller cover may exist."
+        },
+        "criteria": {
           "type": "array",
           "items": {
             "type": "object",
             "required": [
               "id",
-              "room",
-              "when_utility_matches"
+              "origin",
+              "spec_ref",
+              "title",
+              "test",
+              "when_unstated",
+              "report",
+              "note"
             ],
+            "additionalProperties": false,
             "properties": {
               "id": {
-                "$ref": "#/$defs/identifier"
+                "$ref": "#/$defs/identifier",
+                "description": "Stable handle. Named as the deciding criterion in the Sharing Decision register."
               },
-              "room": {
-                "type": "string"
+              "origin": {
+                "enum": [
+                  "spec",
+                  "policy"
+                ],
+                "description": "Whether the criterion restates a spec clause or adds a house rule on top of it. The register prints the distinction so a reader can tell which room splits the spec required."
               },
-              "when_utility_matches": {
-                "type": "string"
+              "spec_ref": {
+                "type": "string",
+                "description": "The clause the criterion comes from, or the clause a policy criterion is applied under."
+              },
+              "title": {
+                "type": "string",
+                "description": "Reader-facing statement of the criterion, as it appears in the register."
+              },
+              "test": {
+                "enum": [
+                  "explicit_compatibility",
+                  "segregation_stems",
+                  "field_agreement",
+                  "classified_zone_dedicated",
+                  "unstated"
+                ],
+                "description": "Which implemented predicate decides it. A value with no implementation is refused at load rather than passing silently."
+              },
+              "field": {
+                "type": "string",
+                "description": "For `field_agreement`: the source-record field whose value the sharing drugs must agree on. Refused at load if no such field exists."
+              },
+              "min_scale": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4,
+                "description": "For `classified_zone_dedicated`: the cleanliness scale at or above which a room is dedicated per product. 1 is Grade D."
+              },
+              "when_unstated": {
+                "enum": [
+                  "assume_satisfied",
+                  "assume_not_satisfied"
+                ],
+                "description": "What to conclude when the input says nothing. `assume_not_satisfied` dedicates every multi-product room the input does not positively clear."
+              },
+              "report": {
+                "type": "boolean",
+                "description": "Whether an unstated verdict is listed as an Appendix B open item. A presumption nobody sees is the silent fallback this generator exists to avoid."
+              },
+              "note": {
+                "type": "string",
+                "description": "Why the criterion is decided this way, reproduced in the register and the appendix."
               }
             }
           },
-          "description": "Generated only when a row's utility requirements reference them. Omitted, never guessed, when unreferenced."
+          "description": "The §12 criteria, evaluated for every pair of drugs contributing to a candidate room. Sharing requires all of them; the first that fails is named as the deciding criterion."
+        },
+        "compatibility_vocab": {
+          "type": "object",
+          "required": [
+            "shared",
+            "dedicated"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "shared": {
+              "type": "string",
+              "description": "Pattern reading an explicit compatibility cell as permitting sharing."
+            },
+            "dedicated": {
+              "type": "string",
+              "description": "Pattern reading an explicit compatibility cell as requiring dedication. Tested first, so a cell saying `not shared` is not read as `shared`."
+            }
+          },
+          "description": "How an explicit compatibility/segregation column is read. Authoritative over the keyword fallback and tagged CONFIRMED."
         }
       },
-      "description": "Rooms generated at facility level rather than derived from matrix rows."
+      "description": "The §12 shared-room engine: which candidate rooms drawing rows from two or more products stay shared, and which split into one dedicated room per product."
+    },
+    "change_rooms": {
+      "type": "object",
+      "required": [
+        "enabled",
+        "zone",
+        "boundary_key",
+        "class_from",
+        "split_on_containment",
+        "name_template",
+        "entry_name_template",
+        "exit_name_template"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Off produces a facility with no personnel transitions, which fails the Transition Rooms gate; provided for diagnosis, not for delivery."
+        },
+        "zone": {
+          "type": "string",
+          "description": "The functional zone generated change rooms are assigned to. Must appear in `zones.sequence`."
+        },
+        "boundary_key": {
+          "enum": [
+            "unordered",
+            "directed"
+          ],
+          "description": "What counts as the same boundary for §11 de-duplication. `unordered` treats CNC-to-B and B-to-CNC as one boundary served by one combined change room, which is what §11 prescribes where neither side is contained. `directed` generates one per crossing direction."
+        },
+        "class_from": {
+          "enum": [
+            "lower",
+            "higher"
+          ],
+          "description": "Which side of the boundary classifies the change room itself. `lower` never claims a classification the input did not state, consistent with §12b's refusal to guess a classified grade."
+        },
+        "split_on_containment": {
+          "type": "boolean",
+          "description": "§11 generates separate entry and exit change rooms only where one side of the boundary is contained; every other transition uses a single combined room."
+        },
+        "name_template": {
+          "type": "string",
+          "description": "Combined change room name. `{lower}` and `{upper}` are the two zone-class labels."
+        },
+        "entry_name_template": {
+          "type": "string",
+          "description": "Entry airlock name, used only at a contained boundary."
+        },
+        "exit_name_template": {
+          "type": "string",
+          "description": "Exit airlock name, used only at a contained boundary."
+        }
+      },
+      "description": "The §11 change-room engine: walk the ordered candidate sequence, and wherever the cleanliness scale changes insert one change room, de-duplicated by boundary."
+    },
+    "numbering": {
+      "type": "object",
+      "required": [
+        "scheme",
+        "flat_template",
+        "composite_template"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "scheme": {
+          "enum": [
+            "auto",
+            "flat",
+            "composite"
+          ],
+          "description": "`auto` uses flat ids for a single building and composite ids once segregation stems force a second, which is what §9 prescribes. The other two pin the scheme regardless."
+        },
+        "flat_template": {
+          "type": "string",
+          "description": "Single-building room id. Substitutes `n`, the position in the packed reading order. Attribute access and indexing are refused at load."
+        },
+        "composite_template": {
+          "type": "string",
+          "description": "Multi-building room id. Substitutes `building`, `zone_code` and `n`, where `n` restarts within each zone."
+        }
+      },
+      "description": "How a position in the packed reading order becomes a Room_ID. Assigned once at the end of derive so registers have something to cite, and again by layout once the packing is known."
+    },
+    "dispatch": {
+      "type": "object",
+      "required": [
+        "generate_internal",
+        "internal_name",
+        "detect_pattern",
+        "zone",
+        "zone_class"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "generate_internal": {
+          "type": "boolean",
+          "description": "§10 makes an Internal Dispatch room with its own Room_ID mandatory, distinct from Finished Goods Storage. Off fails the Dispatch gate."
+        },
+        "internal_name": {
+          "type": "string",
+          "description": "Name of the generated room, used only when the matrix does not already contain one."
+        },
+        "detect_pattern": {
+          "type": "string",
+          "description": "Recognises an Internal Dispatch room already derived from matrix rows, so one is not generated alongside it."
+        },
+        "zone": {
+          "type": "string",
+          "description": "Functional zone for the generated room. Must appear in `zones.sequence`."
+        },
+        "zone_class": {
+          "$ref": "#/$defs/zoneClass",
+          "description": "Classification for the generated room."
+        }
+      },
+      "description": "The §10 Internal Dispatch room. The External Dispatch Court is a site element rather than a room, and is generated by the site strip."
     },
     "thresholds": {
       "type": "object",
@@ -1552,11 +1844,6 @@
           "description": "Operations to treat as one room. Each group names a canonical operation and the aliases folded into it."
         }
       }
-    },
-    "sharing": {
-      "type": "object",
-      "description": "The five conjunctive criteria deciding whether a room derived from two or more products is shared or split per product.",
-      "additionalProperties": true
     },
     "skin": {
       "type": "object",
