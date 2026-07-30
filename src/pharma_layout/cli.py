@@ -16,7 +16,9 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Sequence
+from importlib import metadata
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from pharma_layout import __version__
 from pharma_layout.config.assumptions import as_appendix_rows, load_ledger, summary
@@ -32,9 +34,19 @@ from pharma_layout.errors import (
     PharmaLayoutError,
 )
 from pharma_layout.model.enums import GateStatus
-from pharma_layout.pipeline import RunContext, RunResult, generate
+from pharma_layout.selfcheck import check, required
+
+if TYPE_CHECKING:  # pragma: no cover - imported for annotations only
+    from pharma_layout.pipeline import RunResult
 
 __all__ = ["main"]
+
+# `pipeline` is imported inside the commands that run one, not here. It reaches
+# pandas, numpy and scipy, and importing it at module load makes every command
+# depend on all three -- including `selfcheck`, whose whole job is to report
+# that one of them is missing. It could not: it died in the import that was
+# meant to be its finding, and handed a non-technical reader the traceback
+# this command exists to replace.
 
 
 def _add_config_flags(parser: argparse.ArgumentParser) -> None:
@@ -120,6 +132,11 @@ def build_parser() -> argparse.ArgumentParser:
         cmd.add_argument("directory", type=Path, metavar="DIR")
         _add_config_flags(cmd)
 
+    sub.add_parser(
+        "selfcheck",
+        help="report whether every required library is present and importable",
+    )
+
     app = sub.add_parser("app", help="open the local page, for running without a terminal")
     app.add_argument(
         "--out",
@@ -155,6 +172,37 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     return parser
+
+
+def _cmd_selfcheck() -> int:
+    """Say whether this installation can run, one library at a time.
+
+    Here rather than in :mod:`~pharma_layout.selfcheck` because the library
+    never prints -- the module answers the question and this says the answer
+    out loud, which is the same split every other command follows.
+
+    The launchers call it to decide whether there is anything to install. They
+    used to decide by importing the package, which is a version string and
+    nothing else: it succeeds on an environment where pandas never finished
+    downloading, and the failure then surfaces minutes later as a traceback in
+    front of somebody who was told everything was ready.
+    """
+    try:
+        expected = required()
+    except metadata.PackageNotFoundError:
+        print("    PharmaLayout itself is not installed in this environment.")
+        return EXIT_USAGE
+
+    missing = list(check())
+    if not missing:
+        print(f"    All {len(expected)} required libraries are present.")
+        return EXIT_CLEAN
+
+    print(f"    {len(missing)} of {len(expected)} required libraries are missing or broken:")
+    for item in missing:
+        print(f"      - {item.distribution} ({item.reason})")
+    print("    Delete the .venv folder beside the launcher and run it again.")
+    return EXIT_USAGE
 
 
 def _cmd_config_show(args: argparse.Namespace) -> int:
@@ -230,6 +278,9 @@ def _cmd_generate(args: argparse.Namespace) -> int:
     gate should not have to re-run with a different flag to see the drawing
     that failed.
     """
+    # Deferred deliberately; see the note beside the import block.
+    from pharma_layout.pipeline import RunContext, generate  # noqa: PLC0415
+
     matrix: Path = args.matrix
     if not matrix.is_file():
         raise IngestError(
@@ -333,6 +384,8 @@ def _dispatch(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         return _cmd_generate(args)
     if args.command == "app":
         return _cmd_app(args)
+    if args.command == "selfcheck":
+        return _cmd_selfcheck()
     print(
         f"`pharmalayout {args.command}` is not implemented yet ({_PENDING[args.command]}).",
         file=sys.stderr,

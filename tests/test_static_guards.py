@@ -10,15 +10,19 @@ from __future__ import annotations
 
 import ast
 import dataclasses
+import importlib
 import re
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
+from pharma_layout.cli import main as cli_main
 from pharma_layout.model import entities, fdm
+from pharma_layout.selfcheck import check, required
 
-SRC = Path(__file__).resolve().parents[1] / "src" / "pharma_layout"
+ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / "src" / "pharma_layout"
 
 #: Stages that must be free of wall-clock and randomness. Config loading and the
 #: CLI are excluded: the CLI legitimately reports a duration, and neither
@@ -131,7 +135,17 @@ class TestDeterminism:
 #: exception from a check into a FAIL result -- re-raising would abort the whole
 #: validation pass, and a check that crashed has certainly not passed. Listing
 #: it here keeps the rule intact and the exception visible.
-BROAD_EXCEPT_ALLOWED = {("validate/gate.py", "Gate.run")}
+BROAD_EXCEPT_ALLOWED = {
+    ("validate/gate.py", "Gate.run"),
+    # `selfcheck.check` imports third-party code to find out whether it works.
+    # A partial download raises ImportError, a wheel built for another
+    # architecture raises OSError, and a package whose own __init__ fails
+    # raises whatever that __init__ raises. Narrowing the catch would let one
+    # of those read as "library present", which is the single thing this
+    # function exists to prevent, and it re-raises nothing by design: the
+    # failure is the answer, not an error.
+    ("selfcheck.py", "check"),
+}
 
 
 class TestNoSilentFallbacks:
@@ -320,3 +334,78 @@ class TestErrorTaxonomy:
         """Every prefix in the taxonomy docstring must exist as a class."""
         text = (SRC / "errors.py").read_text(encoding="utf-8")
         assert f"{prefix}-*" in text, f"{prefix} is not described in errors.py"
+
+
+class TestSelfCheck:
+    """Whether an installation can run, asked of the libraries themselves."""
+
+    def test_it_reads_the_installed_metadata_not_a_copy(self) -> None:
+        """A hand-kept list goes stale the first time pyproject.toml changes.
+
+        And it goes stale in the one place where being wrong means telling a
+        person their machine is ready when it is not.
+        """
+        declared = {name for name, _ in required()}
+        assert declared, "no runtime dependencies were found"
+        assert "matplotlib" not in declared, "dropped from pyproject; must not reappear here"
+        assert {"pandas", "numpy", "scipy", "openpyxl", "jsonschema"} <= declared
+
+    def test_the_import_name_is_used_where_it_differs(self) -> None:
+        """`python-docx` imports as `docx`; a distribution name would fail."""
+        modules = dict(required())
+        for distribution, module in modules.items():
+            assert "-" not in module, f"{distribution} -> {module} is not importable as written"
+
+    def test_a_complete_installation_reports_nothing_missing(self) -> None:
+        assert list(check()) == []
+        assert cli_main(["selfcheck"]) == 0
+
+    def test_a_broken_library_is_caught_rather_than_assumed_present(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Recorded as installed and actually usable are different questions.
+
+        A partial download, a wheel for another architecture, a native
+        extension whose own dependency is missing -- each is a successful
+        metadata lookup and a failed import, which is why this imports.
+        """
+        real = importlib.import_module
+
+        def broken(name: str, *args: object, **kwargs: object):
+            if name == "scipy":
+                raise ImportError("libopenblas.dylib not found")
+            return real(name, *args, **kwargs)
+
+        monkeypatch.setattr(importlib, "import_module", broken)
+        missing = list(check())
+        assert [m.distribution for m in missing] == ["scipy"]
+        assert "libopenblas" in missing[0].reason
+        assert cli_main(["selfcheck"]) != 0
+
+    def test_both_launchers_ask_it_rather_than_importing_the_package(self) -> None:
+        """`import pharma_layout` is a version string; it proves nothing.
+
+        Both launchers used to decide readiness with it, which succeeds on an
+        environment where pandas never finished downloading.
+        """
+        for name in ("Start PharmaLayout (Mac).command", "Start PharmaLayout (Windows).bat"):
+            script = (ROOT / name).read_text(encoding="utf-8")
+            assert "selfcheck" in script, name
+            assert '-c "import pharma_layout"' not in script, f"{name} still uses the weak check"
+
+    def test_the_diagnostic_runs_when_the_libraries_do_not(self) -> None:
+        """A check that needs the thing it checks cannot report it missing.
+
+        `pharmalayout selfcheck` died in the import that was meant to be its
+        finding -- the CLI reached the pipeline, the pipeline reached scipy --
+        and handed a non-technical reader the traceback it exists to replace.
+        So the command may not depend on anything it reports on.
+        """
+        tree = ast.parse((SRC / "cli.py").read_text(encoding="utf-8"))
+        top_level = {
+            node.module for node in tree.body if isinstance(node, ast.ImportFrom) and node.module
+        }
+        assert "pharma_layout.pipeline" not in top_level, (
+            "cli imports the pipeline at module load, so selfcheck cannot run "
+            "on the broken installation it is meant to describe"
+        )
