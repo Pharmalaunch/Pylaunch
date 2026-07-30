@@ -97,10 +97,34 @@ class TestPage:
         """No CDN, no external font, no remote anything.
 
         The machine that most needs this may have no route to the internet, and
-        a page that half-loads is worse than one that never tried.
+        a page that half-loads is worse than one that never tried. The typeface
+        is served by this same process from `/font/`, which is why a relative
+        url() is not an offender and a scheme or a protocol-relative host is.
         """
-        for offender in ("http://", "https://", "//cdn", "<link"):
+        for offender in ("http://", "https://", "//cdn", "<link", 'url("//', "url('//"):
             assert offender not in PAGE, offender
+        for reference in re.findall(r"url\(([^)]*)\)", PAGE):
+            assert reference.strip("\"'").startswith("/font/"), reference
+
+    def test_the_typeface_is_packaged_and_served(self, server: int) -> None:
+        """Both weights resolve, and nothing outside the pair does.
+
+        Every rule that sets a weight asks for one of the two that ship. A
+        `font-weight: 600` against a family carrying only 400 and 700 is not an
+        error -- the browser synthesises one, badly -- so the check is that no
+        rule asks for a weight the package cannot answer.
+        """
+        for name in ("JetBrainsMono-Regular.woff2", "JetBrainsMono-Bold.woff2"):
+            status, body, kind = get(server, f"/font/{name}")
+            assert status == 200, name
+            assert kind == "font/woff2", kind
+            assert body[:4] == b"wOF2", "not a WOFF2 payload"
+            assert f'url("/font/{name}")' in PAGE, name
+        assert get(server, "/font/../app.py")[0] == 404
+        assert get(server, "/font/Other-Font.woff2")[0] == 404
+
+        weights = set(re.findall(r"font(?:-weight)?\s*:\s*(\d00)\b", PAGE))
+        assert weights <= {"400", "700"}, weights
 
     def test_every_font_declaration_is_the_one_stack(self) -> None:
         """One typeface across the whole page, named in one place.
@@ -111,7 +135,10 @@ class TestPage:
         check is that nothing re-declares a family of its own: a stray
         `font: 15px Georgia` is how a page ends up in two typefaces.
         """
-        families = re.findall(r"font(?:-family)?\s*:[^;}]*", PAGE)
+        # The @font-face blocks name the family because that is what defines
+        # it; everything else must reach it through the one variable.
+        used = re.sub(r"@font-face\s*\{[^}]*\}", "", PAGE)
+        families = re.findall(r"font(?:-family)?\s*:[^;}]*", used)
         assert families, "no font declarations found; the selector must have moved"
         strays = [f for f in families if "var(--mono)" not in f and "--mono:" not in f]
         assert strays == [], strays

@@ -115,7 +115,7 @@ markers = [
     "determinism: spawns subprocesses; run last",
 ]
 
-[tool.hatch.build.targets.wheel.force-include]
-"src/pharma_layout/config/packs" = "pharma_layout/config/packs"
-
-"src/pharma_layout/web" = "pharma_layout/web"
+# `packages` above already carries every file under src/pharma_layout, data
+# included, so nothing needs forcing in. The one entry that used to sit here
+# for `config/packs` was redundant for the same reason; adding a second for
+# `web/` made the redundancy visible by colliding with itself.

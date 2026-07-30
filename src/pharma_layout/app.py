@@ -58,12 +58,26 @@ from pharma_layout.pipeline import RunContext, derive, extract, generate, normal
 
 __all__ = ["serve"]
 
+#: The two weights the page sets type in, shipped with the package under the
+#: SIL Open Font Licence (``web/OFL.txt``). An explicit tuple rather than a
+#: directory listing: the page asks for a name, and only a name in here
+#: resolves -- the same allow-list discipline the artifact route uses, for the
+#: same reason.
+#:
+#: Served rather than inlined as base64. A data URI would add a third to their
+#: size and bury a quarter of a megabyte of payload in the middle of a
+#: stylesheet nobody could then edit. They come from the same server that
+#: served the page, so there is still nothing external to fail: the offline
+#: guarantee is about *remote* requests, not about a single file.
+_FONTS: Final = ("JetBrainsMono-Regular.woff2", "JetBrainsMono-Bold.woff2")
+
 #: Only these arrive from the page, and only these are ever served back.
 _MEDIA = {
     ".svg": "image/svg+xml",
     ".json": "application/json",
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     ".txt": "text/plain; charset=utf-8",
+    ".woff2": "font/woff2",
 }
 #: Workbook formats the ingest stage reads.
 _ACCEPTED = (".xlsx", ".xlsm")
@@ -127,6 +141,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(HTTPStatus.OK, "text/html; charset=utf-8", PAGE.encode("utf-8"))
         elif path == "/artifact":
             self._artifact(query)
+        elif path.startswith("/font/"):
+            self._font(path.removeprefix("/font/"))
         else:
             self._send(HTTPStatus.NOT_FOUND, "text/plain; charset=utf-8", b"not found")
 
@@ -285,6 +301,21 @@ class _Handler(BaseHTTPRequestHandler):
             "blocking": blocking,
             "review": len(result.model.open_items),
         }
+
+    def _font(self, name: str) -> None:
+        """One of the two packaged weights, by exact name."""
+        if name not in _FONTS:
+            self._send(HTTPStatus.NOT_FOUND, "text/plain; charset=utf-8", b"no such font")
+            return
+        data = (resources.files("pharma_layout.web") / name).read_bytes()
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", _MEDIA[".woff2"])
+        self.send_header("Content-Length", str(len(data)))
+        # Unlike an artifact, a font is identical on every run of every input,
+        # so it is the one response worth letting the browser keep.
+        self.send_header("Cache-Control", "public, max-age=604800, immutable")
+        self.end_headers()
+        self.wfile.write(data)
 
     def _artifact(self, query: str) -> None:
         wanted = ""
