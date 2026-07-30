@@ -825,12 +825,15 @@ function show(data) {
 
   const files = $('files');
   files.textContent = '';
-  for (const name of data.files) {
+  for (const file of data.files) {
     const a = document.createElement('a');
-    a.href = '/artifact?name=' + encodeURIComponent(name);
-    a.download = name;
-    a.className = 'exact';
-    a.textContent = name;
+    a.href = '/artifact?name=' + encodeURIComponent(file.name);
+    // The chip is a label and follows the page into capitals; `download` and
+    // `title` carry the filename exactly, because that is a value somebody
+    // retypes and `FILE2_FLOOR_PLAN.SVG` is not the name of the file.
+    a.download = file.name;
+    a.title = file.name;
+    a.textContent = file.label;
     files.append(a);
   }
   const figure = $('figure');

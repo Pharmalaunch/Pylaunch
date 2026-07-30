@@ -175,7 +175,11 @@ class TestPage:
         assert re.search(r"input\[type=text\][^{]*\{[^}]*text-transform\s*:\s*none", PAGE)
         for marker in ('class="exact" id="log"', 'class="exact" id="where"'):
             assert marker in PAGE, marker
-        assert "a.className = 'exact';" in PAGE, "artifact names must keep their real case"
+        # The download chips are labels and follow the page into capitals; the
+        # filename they stand for is a value, and rides on `download`/`title`
+        # where no transform reaches it.
+        assert "a.download = file.name;" in PAGE, "the real filename must survive the label"
+        assert "a.title = file.name;" in PAGE, "the real filename must be readable somewhere"
 
     def test_the_settings_groups_open_one_at_a_time(self) -> None:
         """Four expanded panels are taller than the column they sit in.
@@ -706,3 +710,37 @@ class TestRunIdentity:
         assert appended, f"expected the append directive in {result['overrides']}"
         assert "append" in appended[0]["value"]
         assert not [o for o in result["overrides"] if o["key"].endswith(".$comment")]
+
+
+class TestArtifactLabels:
+    """A chip is read; a filename is retyped. They are not the same string."""
+
+    def test_the_drawing_is_labelled_rather_than_numbered(self, server: int, matrix: Path) -> None:
+        _, prepared = upload(server, matrix.read_bytes(), matrix.name)
+        _, result = run(server, prepared["token"])
+        labels = {f["name"]: f["label"] for f in result["files"]}
+        assert labels["File2_Floor_Plan.svg"] == "Floor plan"
+        assert labels["model.json"] == "Model"
+        assert labels["validation.json"] == "Validation"
+
+    def test_every_artifact_is_still_fetchable_by_its_real_name(
+        self, server: int, matrix: Path
+    ) -> None:
+        """The label must not become the thing the link asks for."""
+        _, prepared = upload(server, matrix.read_bytes(), matrix.name)
+        _, result = run(server, prepared["token"])
+        for file in result["files"]:
+            status, body, _ = get(server, "/artifact?name=" + file["name"])
+            assert status == 200 and body, file
+        assert get(server, "/artifact?name=Floor%20plan")[0] == 404
+
+    def test_a_renamed_drawing_keeps_its_label(self, server: int, matrix: Path) -> None:
+        """`output.file2_name` is a setting, so the label cannot be a literal.
+
+        Matching the old filename would hand the label to whatever file
+        happened to keep it, and leave the renamed drawing labelled with its
+        own drawing number.
+        """
+        _, prepared = upload(server, matrix.read_bytes(), matrix.name)
+        _, result = run(server, prepared["token"], {"output.svg_pretty": True})
+        assert {f["label"] for f in result["files"]} == {"Floor plan", "Model", "Validation"}

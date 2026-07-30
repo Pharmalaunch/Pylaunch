@@ -474,7 +474,10 @@ class _Handler(BaseHTTPRequestHandler):
             ],
             "log": run_summary(result, config),
             "drawing": drawing,
-            "files": sorted(self.session.artifacts),
+            "files": [
+                {"name": name, "label": _label_for(name, config)}
+                for name in sorted(self.session.artifacts)
+            ],
             "folder": str(out),
             "headline": (
                 f"{counts.rooms} rooms across {counts.room_rows} rows, "
@@ -539,6 +542,27 @@ def _scalar(value: Any) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"
     return str(value)
+
+
+def _label_for(name: str, config: ResolvedConfig) -> str:
+    """What a download chip calls a file, as against what the file is called.
+
+    Those are two different things and the page needs both. `File2_Floor_Plan`
+    is a drawing number, not a name a reader recognises, and the chip is read
+    far more often than the filename is retyped. So the chip carries a label
+    and the link still downloads under the real name -- the `.exact` rule keeps
+    case off values a reader copies, and a label is not one of them.
+
+    Derived from configuration rather than matched against a literal, because
+    `output.file2_name` is a setting: a project that renames the drawing would
+    otherwise get the label on whatever file happened to keep the old name.
+    """
+    known = {
+        str(config.text("output.file2_name")): "Floor plan",
+        "model.json": "Model",
+        "validation.json": "Validation",
+    }
+    return known.get(name, name)
 
 
 def _chosen(payload: Mapping[str, Any], field_name: str) -> str:
