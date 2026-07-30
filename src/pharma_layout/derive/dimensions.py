@@ -1,0 +1,264 @@
+"""Room dimensions: the three-component area formula.
+
+A room's size is the sum of three parts, never averaged and never individually
+capped:
+
+1. **Packed equipment footprint** -- every linked item's footprint, combined by
+   one fixed packing formula so the same equipment set always packs identically.
+2. **Personnel circulation buffer** -- a fixed allowance for operator movement
+   and access around that footprint.
+3. **Process-specific buffer** -- a further allowance where the operation
+   matches a pattern flagged as needing extra clearance, and *omitted entirely*
+   otherwise rather than added as zero-with-a-note.
+
+The sum is an optimum area. Expressing it as a rectangle introduces a second
+constraint: the result must not exceed a fixed multiple of that optimum, so a
+long thin room cannot quietly acquire fifty per cent more floor than the
+calculation justified. Where the target elongation would breach the cap, both
+sides scale back proportionally -- but never below the packed equipment
+footprint, which is an absolute floor. Equipment that does not fit in its own
+room is not a rounding question.
+
+This matters more than it looks. Card geometry is derived from these values, so
+every number here propagates into every coordinate on the drawing.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from decimal import Decimal
+
+from pharma_layout.config.resolved import ResolvedConfig
+from pharma_layout.errors import DeriveError
+from pharma_layout.model.dim import Dim
+from pharma_layout.model.entities import SourceRecord
+from pharma_layout.model.enums import Confidence, Zone
+from pharma_layout.model.trace import RuleTrace
+from pharma_layout.model.units import Metres, SquareMetres
+from pharma_layout.normalize.resolver import RuleSet, VocabularyReport
+from pharma_layout.text import slug
+
+__all__ = ["DimensionResolver", "DimensionResult", "shelf_pack"]
+
+
+@dataclass(frozen=True, slots=True)
+class DimensionResult:
+    dims: Dim
+    confidence: Confidence
+    trace: RuleTrace
+    optimum: SquareMetres
+    footprint: SquareMetres
+
+
+def shelf_pack(footprints: tuple[Dim, ...]) -> SquareMetres:
+    """Combine several equipment footprints into one packed area.
+
+    Next-fit decreasing-height shelving: sort by depth, lay items along a shelf
+    until the row is as wide as it is going to get, start another. Deterministic
+    once the input is sorted, which it always is here.
+
+    The alternative -- summing bare areas -- understates the real footprint
+    because it assumes items tessellate perfectly, and a filling line does not
+    slot into the gap beside a lyophiliser. Shelving keeps the wasted strip
+    above each shorter item, which is closer to how equipment actually sits.
+    """
+    if not footprints:
+        return SquareMetres(Decimal(0))
+
+    ordered = sorted(footprints, key=lambda d: (-d.width.value, -d.length.value))
+    shelf_width = max(d.length for d in ordered)
+
+    total = SquareMetres(Decimal(0))
+    run = Metres(Decimal(0))
+    tallest = Metres(Decimal(0))
+    for item in ordered:
+        if run.value > 0 and (run + item.length).value > shelf_width.value:
+            total = total + shelf_width.by(tallest)
+            run, tallest = Metres(Decimal(0)), Metres(Decimal(0))
+        run = run + item.length
+        tallest = max(tallest, item.width)
+    return total + shelf_width.by(tallest)
+
+
+@dataclass(frozen=True, slots=True)
+class DimensionResolver:
+    """Computes room dimensions from equipment and configuration."""
+
+    footprints: tuple[tuple[str, tuple[Decimal, Decimal]], ...]
+    fallback: tuple[Decimal, Decimal]
+    key_chain: tuple[str, ...]
+    distinct_category_only: bool
+    circulation: Decimal
+    process_buffers: RuleSet
+    elongation: Decimal
+    inflation_cap: Decimal
+    footprint_is_floor: bool
+    by_zone: tuple[tuple[str, tuple[Decimal, Decimal]], ...]
+
+    @classmethod
+    def from_config(cls, config: ResolvedConfig) -> DimensionResolver:
+        role = config.text("dimensions.category_role_default")
+        chains = config.mapping("dimensions.footprint_key_chain_by_role")
+        pair = config.seq("dimensions.equipment_footprint_fallback")
+        return cls(
+            footprints=tuple(
+                sorted(
+                    (slug(k), (Decimal(str(v[0])), Decimal(str(v[1]))))
+                    for k, v in config.mapping("dimensions.equipment_footprint").items()
+                )
+            ),
+            fallback=(Decimal(str(pair[0])), Decimal(str(pair[1]))),
+            key_chain=tuple(str(f) for f in chains[role]),
+            distinct_category_only=config.flag("dimensions.distinct_category_only"),
+            circulation=config.decimal("dimensions.personnel_circulation_buffer_m2"),
+            process_buffers=RuleSet.from_config(
+                "operation",
+                "dimensions.process_buffer_by_pattern",
+                config.rules("dimensions.process_buffer_by_pattern"),
+                config.integer("limits.regex_timeout_ms"),
+            ),
+            elongation=config.decimal("dimensions.elongation_ratio"),
+            inflation_cap=config.decimal("dimensions.max_inflation_multiple"),
+            footprint_is_floor=config.flag("dimensions.footprint_is_absolute_floor"),
+            by_zone=tuple(
+                sorted(
+                    (str(k), (Decimal(str(v[0])), Decimal(str(v[1]))))
+                    for k, v in config.mapping("dimensions.room_dim_assumed_by_zone").items()
+                )
+            ),
+        )
+
+    # ------------------------------------------------------------- footprints
+
+    def footprint_for(self, record: SourceRecord) -> tuple[Dim, str]:
+        """One item's footprint, and the rule that produced it.
+
+        The key chain exists because ``Equipment Category`` means different
+        things across source schemas -- an equipment type in one, an equipment
+        class in another, a facility zone in a third. Trying the configured
+        fields in order lets one table serve all three; the alternative is a
+        whole facility silently receiving the fallback size.
+        """
+        table = dict(self.footprints)
+        for field in self.key_chain:
+            value = getattr(record, field, None) or getattr(record, f"equipment_{field}", None)
+            if not value:
+                continue
+            hit = table.get(slug(value))
+            if hit is not None:
+                return Dim(Metres(hit[0]), Metres(hit[1])), f"footprint.{field}"
+        return Dim(Metres(self.fallback[0]), Metres(self.fallback[1])), "footprint.fallback"
+
+    # ------------------------------------------------------------- dimensions
+
+    def resolve(
+        self,
+        records: tuple[SourceRecord, ...],
+        zone: Zone,
+        operation: str,
+        *,
+        subject: str,
+        report: VocabularyReport,
+    ) -> DimensionResult:
+        """Compute one room's dimensions."""
+        if not records:
+            return self._from_zone(zone)
+
+        chosen = self._contributing(records)
+        packed = shelf_pack(tuple(self.footprint_for(r)[0] for r in chosen))
+
+        extra = Decimal(0)
+        buffer_rule = "process_buffer.none"
+        # Partial by design: the spec omits the buffer entirely for a
+        # non-matching room rather than adding zero.
+        resolution = self.process_buffers.try_resolve(operation, subject=subject, report=report)
+        if resolution is not None and resolution.matched and resolution.value is not None:
+            extra = Decimal(str(resolution.value))
+            buffer_rule = resolution.rule_id
+
+        optimum = packed + SquareMetres(self.circulation) + SquareMetres(extra)
+        dims = self._as_rectangle(optimum, packed)
+
+        trace = RuleTrace.of(
+            "dim.three_component_area",
+            f"{dims.length.value} x {dims.width.value} m",
+            confidence=Confidence.DERIVED,
+            inputs={
+                "items": str(len(chosen)),
+                "packed_footprint_m2": str(packed.value),
+                "circulation_m2": str(self.circulation),
+                "process_buffer_m2": str(extra),
+                "process_buffer_rule": buffer_rule,
+                "optimum_m2": str(optimum.value),
+                "inflation": str(dims.area.ratio_to(optimum).quantize(Decimal("0.001"))),
+            },
+            spec_ref="dimensions.formula",
+        )
+        return DimensionResult(dims, Confidence.DERIVED, trace, optimum, packed)
+
+    def _contributing(self, records: tuple[SourceRecord, ...]) -> tuple[SourceRecord, ...]:
+        """Which records contribute footprint area.
+
+        With ``distinct_category_only`` a repeated category counts once: two
+        identical filling lines listed separately usually mean one line
+        recorded twice across products, not two machines on the floor. The flag
+        exists because that reading is a judgement, not a fact.
+        """
+        if not self.distinct_category_only:
+            return tuple(sorted(records, key=lambda r: r.sid))
+        seen: dict[str, SourceRecord] = {}
+        for record in sorted(records, key=lambda r: r.sid):
+            seen.setdefault(slug(record.equipment_category), record)
+        return tuple(seen[k] for k in sorted(seen))
+
+    def _as_rectangle(self, optimum: SquareMetres, floor: SquareMetres) -> Dim:
+        """Express an area as a rectangle under the inflation cap."""
+        if optimum.value <= 0:
+            raise DeriveError(
+                "E-DRV-004",
+                "A room computed to zero area.",
+                remediation="Check `dimensions.personnel_circulation_buffer_m2`; the spec "
+                "requires a room dimension never be blank, and a zero-area card is a blank "
+                "by another name.",
+                context={"optimum_m2": str(optimum.value)},
+            )
+
+        dims = Dim.from_area(optimum, self.elongation)
+        ceiling = optimum * self.inflation_cap
+        if dims.area.value > ceiling.value:
+            shrink = ceiling.ratio_to(dims.area).sqrt()
+            dims = dims.scaled(shrink)
+
+        if self.footprint_is_floor and floor.value > 0 and dims.area.value < floor.value:
+            grow = floor.ratio_to(dims.area).sqrt()
+            dims = dims.scaled(grow)
+
+        return Dim(dims.length.quantize(1), dims.width.quantize(1))
+
+    def _from_zone(self, zone: Zone) -> DimensionResult:
+        """Fallback for a room with no equipment linkage.
+
+        Tagged ASSUMED rather than DERIVED: nothing about the input determined
+        this size, and the register must say so.
+        """
+        table = dict(self.by_zone)
+        pair = table.get(zone)
+        if pair is None:
+            raise DeriveError(
+                "E-DRV-011",
+                f"No assumed dimensions for zone {zone!r}.",
+                remediation=f"Add it to `dimensions.room_dim_assumed_by_zone`. "
+                f"Known: {', '.join(sorted(table))}",
+                context={"zone": zone},
+            )
+        dims = Dim(Metres(pair[0]), Metres(pair[1]))
+        trace = RuleTrace.of(
+            "dim.zone_default",
+            f"{pair[0]} x {pair[1]} m",
+            confidence=Confidence.ASSUMED,
+            inputs={"zone": zone},
+            spec_ref="dimensions.room_dim_assumed_by_zone",
+            note="No equipment linkage, so the zone's assumed range applies.",
+            matched=False,
+        )
+        return DimensionResult(dims, Confidence.ASSUMED, trace, dims.area, SquareMetres(Decimal(0)))

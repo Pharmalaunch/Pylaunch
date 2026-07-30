@@ -169,13 +169,19 @@ class RuleSet:
             rules=tuple(Rule.compile(r, where=path, timeout_ms=timeout_ms) for r in raw_rules),
         )
 
-    def resolve(
+    def try_resolve(
         self, text: str, *, subject: str = "", report: VocabularyReport | None = None
-    ) -> Resolution:
-        """Apply the rules in order; the first match wins.
+    ) -> Resolution | None:
+        """Apply the rules in order, returning ``None`` when none matches.
 
-        Recording happens here rather than at each call site, so a caller
-        cannot forget to disclose a defaulted value.
+        For rule lists that are deliberately partial. Zone assignment is the
+        case: operation text is consulted first and stage text second, and
+        neither list carries a catch-all because the fallback is a
+        cleanliness-scale default belonging to neither. A catch-all in the first
+        list would stop the second from ever being reached.
+
+        Recording happens here rather than at each call site, so a caller cannot
+        forget to disclose a defaulted value.
         """
         for rule in self.rules:
             match = rule.pattern.search(text)
@@ -185,14 +191,29 @@ class RuleSet:
             if (rule.report_always or not rule.matched) and report is not None:
                 report.note(self.field, text, resolution, subject)
             return resolution
+        return None
 
-        # A rule list with no catch-all is a config defect, not a runtime
+    def resolve(
+        self, text: str, *, subject: str = "", report: VocabularyReport | None = None
+    ) -> Resolution:
+        """Apply the rules in order; the first match wins.
+
+        For a *total* rule list -- one that must always produce a value. Grade,
+        pressure and icon lists are total: they end in a catch-all whose job is
+        to report the value as unmatched rather than let it vanish.
+        """
+        resolution = self.try_resolve(text, subject=subject, report=report)
+        if resolution is not None:
+            return resolution
+
+        # A total rule list with no catch-all is a config defect, not a runtime
         # condition to absorb: it would leave a value with no resolution at all.
         raise ConfigError(
             "E-CFG-029",
             f"No rule in `{self.path}` matched {text[:80]!r}, and there is no catch-all.",
             remediation='Add a final rule with pattern "(?s).*" and `matched: false` so an '
-            "unrecognised value is reported rather than crashing.",
+            "unrecognised value is reported rather than crashing. If the list is meant to be "
+            "partial, the caller should use `try_resolve`.",
             context={"field": self.field, "path": self.path, "value": text[:200]},
         )
 
