@@ -309,10 +309,10 @@
     },
     {
       "id": "A-035",
-      "key": "thresholds.sheet_split_rooms",
+      "key": "sheets.split_threshold_rooms",
       "tag": "CONFIRMED",
       "spec_ref": "18a",
-      "rationale": "More than sixty rooms in one building, or more than one building, produces a hierarchical sheet set.",
+      "rationale": "More than sixty rooms in one building, or more than one building, produces a hierarchical sheet set. Deliberately not the same number as the seventy-five-room composite-numbering threshold of section 9; the pack briefly carried this constant twice, under thresholds and under sheets, and one copy has been removed.",
       "evidence": null,
       "review_status": "spec_stated"
     },
@@ -864,6 +864,69 @@
       "rationale": "The spec uses flat room ids for a single building and composite building-zone-number ids once a campus has more than one, and multi-building is triggered automatically by the segregation stems rather than chosen. Auto reproduces that; the two pinned values exist for a reviewer who wants one form regardless.",
       "evidence": null,
       "review_status": "spec_stated"
+    },
+    {
+      "id": "A-097",
+      "key": "card.header_height_units",
+      "tag": "ASSUMED",
+      "spec_ref": "13a, 24",
+      "rationale": "The card carries a topline, a room-name line and a dimensions line before the first equipment detail line, and the spec gives no height for them. Fifty-one units is the sum measured in the scale spike (15 topline, 14 name, 12 dimensions, 10 separators) and is the same figure the units-per-metre sweep was run against, so the constant and the calibration that chose the scale cannot drift apart.",
+      "evidence": "spike/scale-calibration.md",
+      "review_status": "measured_pending_reviewer"
+    },
+    {
+      "id": "A-098",
+      "key": "layout.row_gap_units",
+      "tag": "ASSUMED",
+      "spec_ref": "7a, 7e, 24",
+      "rationale": "The placement formula adds a fixed gap between stacked rows but supplies no value. This is the walled interface between two Room Rows -- the edge the door rule forbids a door on -- and is set equal to the tight horizontal gap so the envelope reads as one building rather than two bands.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-099",
+      "key": "layout.sheet_margin_units",
+      "tag": "ASSUMED",
+      "spec_ref": "7a, 24",
+      "rationale": "The placement formula calls this zone_pad and gives no value. It is also the exterior space the perimeter truck routes and the site boundary line run through, so it cannot be zero.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-100",
+      "key": "layout.corridor_width_m",
+      "tag": "ASSUMED",
+      "spec_ref": "7d, 24",
+      "rationale": "The spec requires full-width corridor bands carrying a legible letter-spaced label but never states their depth. Set in metres rather than sheet units so the band scales with everything else on the drawing; 2.4 m is a common width for a GMP material corridor and gives about 101 units at the adopted scale, enough for the label.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-101",
+      "key": "layout.door_leaf_m",
+      "tag": "ASSUMED",
+      "spec_ref": "7c, 24",
+      "rationale": "Sets the swing-arc radius of the schematic door symbol. Stated in metres for the same reason as the corridor width. The symbol is a generic adjacency convention rather than a validated door schedule, which the Legend and Appendix A both state.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-102",
+      "key": "layout.phase2_weights",
+      "tag": "ASSUMED",
+      "spec_ref": "7a, 14, 15",
+      "rationale": "The spec names the objectives Phase 2 optimises -- travel, crossovers, congestion, contamination risk, maintenance access, future-modification cost -- but supplies no weighting, and most of them are not computable from an Equipment Matrix. Two that are: the distance between consecutive process steps sharing a Room Row, and the number of zone boundaries crossed within a row. Fragmentation is weighted far above travel because a split functional cluster is a worse outcome than a longer walk inside one.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-103",
+      "key": "conformance.C7_corridor_count",
+      "tag": "CONFLICT",
+      "spec_ref": "7d, 7e",
+      "rationale": "Section 7d states a corridor insertion rule -- one above Room Row 1, then one after every two further rows -- and separately states K = ceil(rows / 2). They disagree for an even row count: the formula omits the leading corridor, giving one where the insertion rule gives two. The insertion rule governs, because it is the concrete procedure and because section 7e derives door edges from it: the second row of a pair doors downward, so without a trailing corridor those doors open into nothing. Setting this key to ceil_formula follows the summary instead.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
     }
   ]
 }

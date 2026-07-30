@@ -31,6 +31,7 @@ from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.derive.facility import build_facility
 from pharma_layout.digest import canonical_json, digest_of
 from pharma_layout.ingest.workbook import RawTable, read_matrix
+from pharma_layout.layout.plan import build_layout
 from pharma_layout.model.dim import DimFormatter
 from pharma_layout.model.entities import ProvenanceNote, SourceRecord
 from pharma_layout.model.enums import Confidence, GateStatus, Severity
@@ -133,27 +134,23 @@ def derive(
 
 
 def layout(model: FacilityDataModel, ctx: RunContext) -> FacilityDataModel:
-    """M0 STUB -- place rooms on sheets. Replaced in P3.
+    """Place every room, renumber from the packed coordinates, plan the sheets.
 
-    Returns the model unchanged, so the renderer draws from dimensions alone.
-    The real implementation packs cards sized from each room's own footprint,
-    wraps rows at the width or ten-room limit, inserts corridor bands, derives
-    door edges from row position, routes the flow overlay and *renumbers* the
-    rooms from the packed coordinates -- the ids derive assigned reflect the
-    candidate order, which §9 forbids as a final numbering.
+    The site strip, vehicle routes, exterior shutters and the flow overlay are
+    still to come; the run report says so rather than letting a reader assume
+    the sheet is complete.
     """
-    _ = ctx
+    placed = build_layout(model, ctx.config, ctx.scale).model
     return replace(
-        model,
-        counts=replace(model.counts, buildings=1, sheets=1),
+        placed,
         open_items=(
-            *model.open_items,
+            *placed.open_items,
             ProvenanceNote(
                 Confidence.ASSUMED,
-                "7a, 9, 18",
-                "Layout and rendering are still stubs in this build: rooms are drawn on a plain "
-                "grid with no corridors, doors, routes or flow overlay, and Room_IDs follow the "
-                "candidate order rather than the packed reading order.",
+                "7b, 7g, 7h, 8b",
+                "The site context strip, bottom utility row, vehicle routes, exterior shutters "
+                "and the material and personnel flow overlay are not yet drawn in this build. "
+                "Room placement, corridors, doors and numbering are.",
             ),
         ),
     )

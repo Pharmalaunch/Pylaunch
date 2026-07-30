@@ -649,6 +649,14 @@
     "pinned_pair_overflow": "new_row",
     "gap_same_zone": 12.0,
     "gap_diff_zone": 24.0,
+    "row_gap_units": 12.0,
+    "sheet_margin_units": 48.0,
+    "corridor_width_m": 2.4,
+    "door_leaf_m": 1.0,
+    "phase2_weights": {
+      "material_travel": 1.0,
+      "zone_fragmentation": 250.0
+    },
     "flow_offset_from_centreline": 9.0,
     "inter_row_transit": "side_margin",
     "flat_id_threshold": 75,
@@ -659,6 +667,7 @@
       180.0,
       130.0
     ],
+    "header_height_units": 51.0,
     "detail_block_line_height": 11.0,
     "model_name_max_chars": 30,
     "equipment_item_cap": null,
@@ -1437,8 +1446,7 @@
     "zone_class": "UNCLASSIFIED_CNC"
   },
   "thresholds": {
-    "contrast_min": 4.5,
-    "sheet_split_rooms": 60
+    "contrast_min": 4.5
   },
   "conformance": {
     "C1_pressure_on_card": "icon_and_label",
@@ -1446,7 +1454,8 @@
     "C3_pressure_abbr_source": "carry_v1",
     "C4_shutter_render": "vector_glyph",
     "C5_stale_gate_names": "remap",
-    "C6_corridor_role": "mixed"
+    "C6_corridor_role": "mixed",
+    "C7_corridor_count": "insertion_rule"
   },
   "gates": {
     "G14_PRESSURE_COMPLETENESS": {

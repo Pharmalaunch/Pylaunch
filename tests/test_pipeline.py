@@ -71,9 +71,17 @@ class TestEndToEnd:
     def test_no_blocking_failures_on_a_clean_run(self, run) -> None:
         assert run.validation.passed, [r.gate_id for r in run.validation.blocking]
 
-    def test_stub_status_is_disclosed(self, run) -> None:
-        """A skeleton run must say so; a silent placeholder is worse than none."""
-        assert any("stub" in n.text.lower() for n in run.model.open_items)
+    def test_what_is_not_yet_drawn_is_disclosed(self, run) -> None:
+        """An incomplete package must say what is missing.
+
+        A reader cannot tell from a drawing that a flow overlay was never
+        attempted; they can only tell that they do not see one, which reads the
+        same as a facility that needed none.
+        """
+        text = " ".join(n.text.lower() for n in run.model.open_items)
+        assert "not yet drawn" in text
+        for missing in ("vehicle route", "shutter", "flow overlay"):
+            assert missing in text
 
 
 class TestDeterminism:

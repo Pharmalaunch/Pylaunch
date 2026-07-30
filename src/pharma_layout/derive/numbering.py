@@ -41,6 +41,7 @@ class Numbering:
     scheme: str
     flat_template: str
     composite_template: str
+    flat_max_rooms: int
     zone_codes: tuple[tuple[str, str], ...]
 
     @classmethod
@@ -51,20 +52,28 @@ class Numbering:
             scheme=config.text("numbering.scheme"),
             flat_template=flat,
             composite_template=composite,
+            flat_max_rooms=config.integer("layout.flat_id_threshold"),
             zone_codes=tuple(
                 sorted((str(k), str(v)) for k, v in config.mapping("zones.codes").items())
             ),
         )
 
-    def resolved_scheme(self, *, buildings: int) -> str:
-        """``auto`` becomes composite only once there is more than one building."""
+    def resolved_scheme(self, *, buildings: int, rooms: int) -> str:
+        """``auto`` follows §9's threshold rule.
+
+        Flat ids for exactly one building with no more than ``flat_id_threshold``
+        rooms; composite otherwise. That threshold is seventy-five and is *not*
+        the sixty-room sheet-splitting trigger of §18a -- two different constants
+        that a single "when it gets big" number would silently conflate, giving
+        composite ids to a facility that only needed a second sheet.
+        """
         if self.scheme != "auto":
             return self.scheme
-        return "composite" if buildings > 1 else "flat"
+        return "flat" if buildings == 1 and rooms <= self.flat_max_rooms else "composite"
 
     def apply(self, rooms: Sequence[Room], *, buildings: int = 1) -> tuple[Room, ...]:
         """Number rooms in the order given, which is the packing order."""
-        scheme = self.resolved_scheme(buildings=buildings)
+        scheme = self.resolved_scheme(buildings=buildings, rooms=len(rooms))
         codes = dict(self.zone_codes)
         if scheme == "flat":
             return tuple(

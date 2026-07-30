@@ -88,7 +88,7 @@
         },
         "zone_class": {
           "$ref": "#/$defs/zoneClass",
-          "description": "Classification. CNC by default, because no input row states a grade for these rooms and §12b forbids guessing a classified one."
+          "description": "Classification. CNC by default, because no input row states a grade for these rooms and \u00a712b forbids guessing a classified one."
         }
       },
       "description": "A room the facility model always contains, generated once at facility level rather than derived from matrix rows."
@@ -852,7 +852,12 @@
         "flow_offset_from_centreline",
         "inter_row_transit",
         "flat_id_threshold",
-        "corridor_door_threshold"
+        "corridor_door_threshold",
+        "row_gap_units",
+        "sheet_margin_units",
+        "corridor_width_m",
+        "door_leaf_m",
+        "phase2_weights"
       ],
       "additionalProperties": false,
       "properties": {
@@ -906,6 +911,41 @@
           "$ref": "#/$defs/nonNegative",
           "description": "Gap between rooms of different clusters in the same row. Wider than the intra-cluster gap, still tight enough that the row reads as one building envelope."
         },
+        "row_gap_units": {
+          "$ref": "#/$defs/nonNegative",
+          "description": "Vertical gap between two stacked Room Rows -- the walled interface they share. Distinct from the horizontal gaps, which encode zone adjacency rather than a wall."
+        },
+        "sheet_margin_units": {
+          "$ref": "#/$defs/nonNegative",
+          "description": "Padding between the sheet edge and the room grid. The spec's placement formula calls this zone_pad."
+        },
+        "corridor_width_m": {
+          "$ref": "#/$defs/positive",
+          "description": "Corridor band depth in metres, scaled to units like every other dimension so the band reads as real circulation space rather than a label strip."
+        },
+        "door_leaf_m": {
+          "$ref": "#/$defs/positive",
+          "description": "Door leaf length in metres, setting the swing-arc radius of the schematic door symbol."
+        },
+        "phase2_weights": {
+          "type": "object",
+          "required": [
+            "material_travel",
+            "zone_fragmentation"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "material_travel": {
+              "$ref": "#/$defs/nonNegative",
+              "description": "Weight on the distance between consecutive process steps sharing a Room Row, in cost units per sheet unit."
+            },
+            "zone_fragmentation": {
+              "$ref": "#/$defs/nonNegative",
+              "description": "Weight on each zone boundary crossed within a Room Row. Large relative to travel, because a split cluster costs more than a longer walk."
+            }
+          },
+          "description": "Relative weights in the Phase 2 objective. The spec names the objectives but supplies no weighting, so these decide which improvement wins."
+        },
         "flow_offset_from_centreline": {
           "$ref": "#/$defs/nonNegative",
           "description": "Parallel offset for overlaid flow traces, measured from the corridor centreline. A fixed-sign offset from the door's own edge would push the line into the room for one of the two door orientations."
@@ -933,6 +973,7 @@
       "description": "Room card content rules, independent of visual skin.",
       "required": [
         "min_size_units",
+        "header_height_units",
         "detail_block_line_height",
         "model_name_max_chars",
         "equipment_item_cap",
@@ -949,6 +990,10 @@
           "minItems": 2,
           "maxItems": 2,
           "description": "Legibility floor, calibrated below the smallest dimensions the area formula typically produces so it stays a rare safeguard rather than the prevailing determinant of card size."
+        },
+        "header_height_units": {
+          "$ref": "#/$defs/positive",
+          "description": "Height the topline, room name and dimensions line occupy before the first equipment detail line. Layout reserves header + items x line height as the card's minimum height, which is the same formula the scale spike used to choose `units_per_metre`."
         },
         "detail_block_line_height": {
           "$ref": "#/$defs/positive",
@@ -1290,7 +1335,7 @@
               }
             }
           },
-          "description": "The §12 criteria, evaluated for every pair of drugs contributing to a candidate room. Sharing requires all of them; the first that fails is named as the deciding criterion."
+          "description": "The \u00a712 criteria, evaluated for every pair of drugs contributing to a candidate room. Sharing requires all of them; the first that fails is named as the deciding criterion."
         },
         "compatibility_vocab": {
           "type": "object",
@@ -1312,7 +1357,7 @@
           "description": "How an explicit compatibility/segregation column is read. Authoritative over the keyword fallback and tagged CONFIRMED."
         }
       },
-      "description": "The §12 shared-room engine: which candidate rooms drawing rows from two or more products stay shared, and which split into one dedicated room per product."
+      "description": "The \u00a712 shared-room engine: which candidate rooms drawing rows from two or more products stay shared, and which split into one dedicated room per product."
     },
     "change_rooms": {
       "type": "object",
@@ -1341,18 +1386,18 @@
             "unordered",
             "directed"
           ],
-          "description": "What counts as the same boundary for §11 de-duplication. `unordered` treats CNC-to-B and B-to-CNC as one boundary served by one combined change room, which is what §11 prescribes where neither side is contained. `directed` generates one per crossing direction."
+          "description": "What counts as the same boundary for \u00a711 de-duplication. `unordered` treats CNC-to-B and B-to-CNC as one boundary served by one combined change room, which is what \u00a711 prescribes where neither side is contained. `directed` generates one per crossing direction."
         },
         "class_from": {
           "enum": [
             "lower",
             "higher"
           ],
-          "description": "Which side of the boundary classifies the change room itself. `lower` never claims a classification the input did not state, consistent with §12b's refusal to guess a classified grade."
+          "description": "Which side of the boundary classifies the change room itself. `lower` never claims a classification the input did not state, consistent with \u00a712b's refusal to guess a classified grade."
         },
         "split_on_containment": {
           "type": "boolean",
-          "description": "§11 generates separate entry and exit change rooms only where one side of the boundary is contained; every other transition uses a single combined room."
+          "description": "\u00a711 generates separate entry and exit change rooms only where one side of the boundary is contained; every other transition uses a single combined room."
         },
         "name_template": {
           "type": "string",
@@ -1367,7 +1412,7 @@
           "description": "Exit airlock name, used only at a contained boundary."
         }
       },
-      "description": "The §11 change-room engine: walk the ordered candidate sequence, and wherever the cleanliness scale changes insert one change room, de-duplicated by boundary."
+      "description": "The \u00a711 change-room engine: walk the ordered candidate sequence, and wherever the cleanliness scale changes insert one change room, de-duplicated by boundary."
     },
     "numbering": {
       "type": "object",
@@ -1384,7 +1429,7 @@
             "flat",
             "composite"
           ],
-          "description": "`auto` uses flat ids for a single building and composite ids once segregation stems force a second, which is what §9 prescribes. The other two pin the scheme regardless."
+          "description": "`auto` uses flat ids for a single building and composite ids once segregation stems force a second, which is what \u00a79 prescribes. The other two pin the scheme regardless."
         },
         "flat_template": {
           "type": "string",
@@ -1410,7 +1455,7 @@
       "properties": {
         "generate_internal": {
           "type": "boolean",
-          "description": "§10 makes an Internal Dispatch room with its own Room_ID mandatory, distinct from Finished Goods Storage. Off fails the Dispatch gate."
+          "description": "\u00a710 makes an Internal Dispatch room with its own Room_ID mandatory, distinct from Finished Goods Storage. Off fails the Dispatch gate."
         },
         "internal_name": {
           "type": "string",
@@ -1429,13 +1474,12 @@
           "description": "Classification for the generated room."
         }
       },
-      "description": "The §10 Internal Dispatch room. The External Dispatch Court is a site element rather than a room, and is generated by the site strip."
+      "description": "The \u00a710 Internal Dispatch room. The External Dispatch Court is a site element rather than a room, and is generated by the site strip."
     },
     "thresholds": {
       "type": "object",
       "required": [
-        "contrast_min",
-        "sheet_split_rooms"
+        "contrast_min"
       ],
       "additionalProperties": false,
       "properties": {
@@ -1443,14 +1487,9 @@
           "type": "number",
           "exclusiveMinimum": 0,
           "description": "Minimum contrast ratio between a foreground element and everything beneath it."
-        },
-        "sheet_split_rooms": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "Room count above which File 2 becomes a multi-sheet set."
         }
       },
-      "description": "Cross-cutting limits that are not layout geometry."
+      "description": "Cross-cutting limits that are not layout geometry. The sheet-splitting room count lives at `sheets.split_threshold_rooms`; it was duplicated here, and two keys for one constant is a divergence waiting to happen."
     },
     "conformance": {
       "type": "object",
@@ -1461,7 +1500,8 @@
         "C3_pressure_abbr_source",
         "C4_shutter_render",
         "C5_stale_gate_names",
-        "C6_corridor_role"
+        "C6_corridor_role",
+        "C7_corridor_count"
       ],
       "additionalProperties": false,
       "properties": {
@@ -1506,6 +1546,13 @@
             "dual"
           ],
           "description": "The layout algorithm mandates two corridors; the row-and-corridor method and the door gate assume one."
+        },
+        "C7_corridor_count": {
+          "enum": [
+            "insertion_rule",
+            "ceil_formula"
+          ],
+          "description": "\u00a77d states both a corridor insertion rule and a summary formula K = ceil(rows/2), and they disagree for an even row count: the formula omits the leading corridor above Room Row 1. The insertion rule governs by default because it is concrete and \u00a77e's door geometry depends on it -- without a trailing corridor, every second row's doors open into nothing."
         }
       }
     },

@@ -356,9 +356,15 @@ class TestOrderingAndNumbering:
             Numbering.from_config(cfg)
         assert exc.value.code == "E-CFG-030"
 
-    def test_the_scheme_stays_flat_for_one_building(self, cfg) -> None:
-        assert Numbering.from_config(cfg).resolved_scheme(buildings=1) == "flat"
-        assert Numbering.from_config(cfg).resolved_scheme(buildings=2) == "composite"
+    def test_the_scheme_follows_both_halves_of_the_threshold(self, cfg) -> None:
+        """§9 goes composite above 75 rooms; §18a splits sheets above 60. Two
+        different constants, and conflating them gives composite ids to a
+        facility that only needed a second sheet."""
+        numbering = Numbering.from_config(cfg)
+        assert numbering.resolved_scheme(buildings=1, rooms=53) == "flat"
+        assert numbering.resolved_scheme(buildings=1, rooms=75) == "flat"
+        assert numbering.resolved_scheme(buildings=1, rooms=76) == "composite"
+        assert numbering.resolved_scheme(buildings=2, rooms=10) == "composite"
 
     def test_composite_ids_restart_within_each_zone(self, cfg) -> None:
         rooms = (

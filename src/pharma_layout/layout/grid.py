@@ -1,0 +1,218 @@
+"""Coordinates, corridor bands and doors.
+
+Positions come straight from the spec's formula: a card's x is the running sum
+of the widths and gaps before it in its row, and a row's y is the running sum of
+the heights before it, where a row's height is its tallest card. Zero overlap
+then holds by construction rather than by a later check -- the check exists to
+prove the construction was not broken, not to establish it.
+
+**Corridor cadence.** Corridor 1 sits above Room Row 1; thereafter one is
+inserted after every complete pair of rows, including the last pair even when no
+row follows it -- the second row of a group doors *downward*, so a missing
+trailing corridor would leave those doors opening into nothing. A final odd row
+gets no corridor of its own and doors upward into the one above. That yields
+``1 + floor(rows / 2)`` corridors.
+
+The spec also states ``K = ceil(rows / 2)``, which disagrees for an even row
+count: it omits the leading corridor. The insertion rule is the operative text --
+it is concrete, and §7e's door geometry depends on it -- so it governs, with the
+discrepancy recorded as conformance item C7.
+
+**Door edges alternate, and that is the point.** Within each pair of rows the
+first doors on its top edge and the second on its bottom, because each borders
+exactly one corridor. A fixed edge is the specific defect the rule exists to
+prevent: every second row's door would open onto the wall it shares with its
+neighbour. The edge is therefore derived from the row's index, never defaulted.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from decimal import Decimal
+
+from pharma_layout.config.resolved import ResolvedConfig
+from pharma_layout.errors import LayoutError
+from pharma_layout.layout.cells import Cell
+from pharma_layout.layout.rows import GapRule, PlannedRow
+from pharma_layout.model.entities import Corridor, Door, Placement, RoomRow
+from pharma_layout.model.enums import Edge
+from pharma_layout.model.geometry import Point, Rect
+from pharma_layout.model.units import Metres, Scale, Units
+
+__all__ = ["Grid", "GridBuilder", "corridor_count", "door_corridor", "door_edge"]
+
+_PAIR = 2
+#: Fraction along an edge where a door's hinge sits. A quarter in from the
+#: leading corner keeps the leaf clear of a neighbouring card's own door.
+_HINGE_AT = Decimal("0.25")
+
+
+def corridor_count(rows: int) -> int:
+    """Corridors for a given row count, per the insertion rule."""
+    return 0 if rows == 0 else 1 + rows // _PAIR
+
+
+def door_edge(row_index: int) -> Edge:
+    """Which edge of its card a room in row ``row_index`` doors onto."""
+    return Edge.TOP if row_index % _PAIR == 0 else Edge.BOTTOM
+
+
+def door_corridor(row_index: int) -> int:
+    """The one corridor band a row borders, numbered from 1."""
+    return row_index // _PAIR + (1 if row_index % _PAIR == 0 else _PAIR)
+
+
+@dataclass(frozen=True, slots=True)
+class Grid:
+    """The placed building: cards, corridor bands, rows and the envelope."""
+
+    placements: tuple[Placement, ...]
+    corridors: tuple[Corridor, ...]
+    rows: tuple[RoomRow, ...]
+    envelope: Rect
+
+
+@dataclass(frozen=True, slots=True)
+class GridBuilder:
+    """Assigns coordinates to planned rows."""
+
+    gap: GapRule
+    row_gap: Units
+    margin: Units
+    corridor_height: Units
+    door_leaf: Units
+    corridor_role: str
+
+    @classmethod
+    def from_config(cls, config: ResolvedConfig, scale: Scale) -> GridBuilder:
+        return cls(
+            gap=GapRule.from_config(config),
+            row_gap=Units(config.decimal("layout.row_gap_units")),
+            margin=Units(config.decimal("layout.sheet_margin_units")),
+            corridor_height=Metres(config.decimal("layout.corridor_width_m")).to_units(scale),
+            door_leaf=Metres(config.decimal("layout.door_leaf_m")).to_units(scale),
+            corridor_role=_corridor_role(config),
+        )
+
+    def build(self, rows: Sequence[PlannedRow], top: Units | None = None) -> Grid:
+        """Stack corridors and rows, then place every card in its row."""
+        if not rows:
+            raise LayoutError(
+                "E-LAY-003",
+                "No Room Rows were planned, so there is no building to place.",
+                remediation="This follows an empty room set, which derive already refuses; "
+                "reaching it means a row planner returned nothing for a non-empty model.",
+                context={"rows": 0},
+            )
+
+        width = Units(max(self.gap.run_width(r.cells).value for r in rows))
+        y = top if top is not None else self.margin
+
+        bands: list[Corridor] = []
+        placements: list[Placement] = []
+        placed_rows: list[RoomRow] = []
+
+        bands.append(self._band(1, y, width))
+        y = y + self.corridor_height
+
+        for index, row in enumerate(rows):
+            y = y + self.row_gap
+            height = Units(max(c.height.value for c in row.cells))
+            edge = door_edge(index)
+            corridor = door_corridor(index)
+            placements.extend(self._row_cards(row, y, index=index, edge=edge, corridor=corridor))
+            placed_rows.append(
+                RoomRow(
+                    number=row.number,
+                    room_ids=tuple(c.room_id for c in row.cells),
+                    corridor=corridor,
+                    door_edge=edge,
+                )
+            )
+            y = y + height
+            if index % _PAIR == 1:
+                y = y + self.row_gap
+                bands.append(self._band(len(bands) + 1, y, width))
+                y = y + self.corridor_height
+
+        envelope = Rect(self.margin, self.margin, width, y - self.margin)
+        self._assert_corridor_count(bands, rows)
+        return Grid(
+            placements=tuple(placements),
+            corridors=tuple(bands),
+            rows=tuple(placed_rows),
+            envelope=envelope,
+        )
+
+    # ----------------------------------------------------------------- private
+
+    def _band(self, number: int, y: Units, width: Units) -> Corridor:
+        return Corridor(
+            number=number,
+            role=self.corridor_role,
+            band=Rect(self.margin, y, width, self.corridor_height),
+        )
+
+    def _row_cards(
+        self, row: PlannedRow, y: Units, *, index: int, edge: Edge, corridor: int
+    ) -> list[Placement]:
+        out: list[Placement] = []
+        x = self.margin
+        for column, cell in enumerate(row.cells):
+            if column:
+                x = x + self.gap.between(row.cells[column - 1], cell)
+            rect = Rect(x, y, cell.width, cell.height)
+            out.append(
+                Placement(
+                    room_id=cell.room_id,
+                    rect=rect,
+                    row=index + 1,
+                    col=column + 1,
+                    door=self._door(cell, rect, edge, corridor),
+                )
+            )
+            x = x + cell.width
+        return out
+
+    def _door(self, cell: Cell, rect: Rect, edge: Edge, corridor: int) -> Door:
+        """One schematic door, on the edge that actually borders the corridor."""
+        offset = Units(rect.width.value * _HINGE_AT)
+        leaf = min(self.door_leaf, Units(rect.width.value * _HINGE_AT))
+        y = rect.y if edge is Edge.TOP else rect.bottom
+        hinge = Point(rect.x + offset, y)
+        return Door(
+            room_id=cell.room_id,
+            corridor=corridor,
+            peer_room_id=None,
+            edge=edge,
+            hinge=hinge,
+            leaf_end=Point(hinge.x + leaf, y),
+            arc_radius=leaf.value,
+        )
+
+    @staticmethod
+    def _assert_corridor_count(bands: Sequence[Corridor], rows: Sequence[PlannedRow]) -> None:
+        expected = corridor_count(len(rows))
+        if len(bands) != expected:
+            raise LayoutError(
+                "E-LAY-004",
+                f"Placed {len(bands)} corridor band(s) for {len(rows)} Room Row(s); "
+                f"the insertion rule requires {expected}.",
+                remediation="This is an internal disagreement between the stacking loop and "
+                "`corridor_count`, which the Corridor Sequencing gate also checks. Report it.",
+                context={"rows": len(rows), "placed": len(bands), "expected": expected},
+            )
+
+
+def _corridor_role(config: ResolvedConfig) -> str:
+    """The corridor's declared flow role.
+
+    The dual-corridor rule and the one-door-per-room rule cannot both hold, and
+    the register explicitly permits a blank for mixed flow -- so the default
+    labels one band as carrying both, rather than silently implying a
+    differentiation the geometry does not have.
+    """
+    if config.text("corridors.role_model") == "mixed":
+        return config.text("corridors.name_template_mixed")
+    return ""

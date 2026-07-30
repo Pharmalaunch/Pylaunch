@@ -90,7 +90,7 @@ def build_facility(
         input_digest=input_digest,
         option_selected=option_selected,
         sharing_policy_id=deriver.policy.policy_id,
-        numbering_scheme=numbering.resolved_scheme(buildings=1),
+        numbering_scheme=numbering.resolved_scheme(buildings=1, rooms=len(rooms)),
         drugs=tuple(sorted({r.drug for r in records})),
         records=tuple(sorted(records, key=lambda r: r.sid)),
         rooms=rooms,

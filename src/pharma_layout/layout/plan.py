@@ -1,0 +1,232 @@
+"""The layout stage: from a derived model to a placed one.
+
+    size cells  ->  wrap into rows  ->  refine  ->  place  ->  renumber  ->  sheets
+
+**Renumbering is the step that is easy to skip and wrong to skip.** Derive
+assigns ids in candidate order so its registers have something to cite, but §9
+requires the final numbering to come from the *packed* reading order -- top to
+bottom, then left to right, ties by room name. Those are different orders the
+moment a card wraps to a new row. Renumbering here means every id that reaches
+File 1, File 2 and every register is the one the sheet actually reads in, and it
+happens through a single rename pass so a stale id cannot survive in one
+structure while another is updated.
+
+The pass has to reach everything that holds a room id: rooms, placements, the
+equipment register, the role tags, and each change room's served-room list. Any
+one of them left behind is a dangling reference the model invariants catch --
+which is why they run immediately afterwards rather than at the end of the run.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
+
+from pharma_layout.config.resolved import ResolvedConfig
+from pharma_layout.derive.numbering import Numbering
+from pharma_layout.errors import LayoutError
+from pharma_layout.layout.cells import CellSizer
+from pharma_layout.layout.grid import Grid, GridBuilder
+from pharma_layout.layout.refine import RefinementReport, Refiner, material_sequence
+from pharma_layout.layout.rows import PlannedRow, RowPlanner, reception_jumps_a_change_room
+from pharma_layout.layout.sheets import SheetPlanner
+from pharma_layout.layout.spatial import overlapping
+from pharma_layout.model.entities import (
+    Building,
+    Door,
+    Placement,
+    ProvenanceNote,
+    RoleTags,
+    Room,
+)
+from pharma_layout.model.enums import Confidence, RoomKind
+from pharma_layout.model.fdm import FacilityDataModel
+from pharma_layout.model.sortkeys import room_id_sort_value
+from pharma_layout.model.units import Scale
+
+__all__ = ["LayoutResult", "build_layout"]
+
+_BUILDING_ID = "B1"
+
+
+@dataclass(frozen=True, slots=True)
+class LayoutResult:
+    model: FacilityDataModel
+    rows: tuple[PlannedRow, ...]
+    refinement: RefinementReport
+
+
+def build_layout(model: FacilityDataModel, config: ResolvedConfig, scale: Scale) -> LayoutResult:
+    """Place every room, renumber from the packed coordinates, plan the sheets."""
+    sizer = CellSizer.from_config(config, scale)
+    cells = tuple(sizer.size(room) for room in model.rooms)
+
+    planner = RowPlanner.from_config(config)
+    displaced = reception_jumps_a_change_room(cells, model.roles)
+    rows = planner.plan(cells, model.roles)
+
+    refiner = Refiner.from_config(config)
+    rows, refinement = refiner.refine(rows, material_sequence(model.rooms))
+
+    grid = GridBuilder.from_config(config, scale).build(rows)
+    _assert_no_overlap(grid)
+
+    numbering = Numbering.from_config(config)
+    renamed = _renumber(model, grid, numbering, buildings=1)
+    model, grid = renamed
+
+    sheets = SheetPlanner.from_config(config).plan(model.rooms, buildings=1)
+    building = Building(
+        building_id=_BUILDING_ID,
+        seq=1,
+        envelope=grid.envelope,
+        rows=grid.rows,
+        corridors=grid.corridors,
+        placements=grid.placements,
+    )
+
+    placed = replace(
+        model,
+        buildings=(building,),
+        sheets=sheets,
+        numbering_scheme=numbering.resolved_scheme(buildings=1, rooms=len(model.rooms)),
+        counts=replace(
+            model.counts,
+            buildings=1,
+            sheets=len(sheets),
+            room_rows=len(grid.rows),
+            corridors=len(grid.corridors),
+        ),
+        assumptions=(*model.assumptions, *_notes(refinement, grid)),
+        open_items=(*model.open_items, *_displacement_note(displaced, model.roles)),
+    )
+    placed.invariants()
+    return LayoutResult(model=placed, rows=rows, refinement=refinement)
+
+
+# ------------------------------------------------------------------ renumber
+
+
+def _renumber(
+    model: FacilityDataModel, grid: Grid, numbering: Numbering, *, buildings: int
+) -> tuple[FacilityDataModel, Grid]:
+    """Assign ids from the packed reading order and rewrite every reference."""
+    by_id = {room.room_id: room for room in model.rooms}
+    ordered = sorted(
+        grid.placements,
+        key=lambda p: (p.rect.y.value, p.rect.x.value, by_id[p.room_id].name),
+    )
+    rooms_in_reading_order = tuple(by_id[p.room_id] for p in ordered)
+    numbered = numbering.apply(rooms_in_reading_order, buildings=buildings)
+    mapping: Mapping[str, str] = {
+        old.room_id: new.room_id for old, new in zip(rooms_in_reading_order, numbered, strict=True)
+    }
+
+    rooms = tuple(
+        sorted(
+            (replace(room, serves=tuple(mapping[s] for s in room.serves)) for room in numbered),
+            key=lambda r: room_id_sort_value(r.room_id),
+        )
+    )
+    placements = tuple(
+        replace(p, room_id=mapping[p.room_id], door=_renamed_door(p, mapping))
+        for p in grid.placements
+    )
+    equipment = tuple(replace(e, room_id=mapping[e.room_id]) for e in model.equipment)
+    roles = RoleTags(
+        material_reception=_mapped(model.roles.material_reception, mapping),
+        terminus=_mapped(model.roles.terminus, mapping),
+        internal_dispatch=_mapped(model.roles.internal_dispatch, mapping),
+    )
+    row_records = tuple(
+        replace(r, room_ids=tuple(mapping[rid] for rid in r.room_ids)) for r in grid.rows
+    )
+
+    return (
+        replace(model, rooms=rooms, equipment=equipment, roles=roles),
+        replace(grid, placements=placements, rows=row_records),
+    )
+
+
+def _renamed_door(placement: Placement, mapping: Mapping[str, str]) -> Door | None:
+    door = placement.door
+    return None if door is None else replace(door, room_id=mapping[door.room_id])
+
+
+def _mapped(room_id: str | None, mapping: Mapping[str, str]) -> str | None:
+    return None if room_id is None else mapping[room_id]
+
+
+# --------------------------------------------------------------------- checks
+
+
+def _assert_no_overlap(grid: Grid) -> None:
+    """Zero overlap holds by construction; this proves the construction held.
+
+    The gate re-runs the same scan against the finished model. Checking here as
+    well means a packing defect is reported at the stage that caused it, with
+    the two rooms named, rather than as a gate failure three stages later.
+    """
+    scan = overlapping(grid.placements)
+    if not scan.clean:
+        shown = ", ".join(f"{a}/{b}" for a, b in scan.pairs[:8])
+        raise LayoutError(
+            "E-LAY-005",
+            f"{len(scan.pairs)} pair(s) of room cards overlap after packing: {shown}.",
+            remediation="The running-sum placement reserves each card's own footprint plus the "
+            "fixed gap, so an overlap means a card grew after its cell was sized. Report it.",
+            context={"pairs": len(scan.pairs), "cards": scan.cards},
+        )
+
+
+def _notes(refinement: RefinementReport, grid: Grid) -> tuple[ProvenanceNote, ...]:
+    """What the placement decided that the input did not state."""
+    notes = [
+        ProvenanceNote(
+            tag=Confidence.ASSUMED,
+            spec_ref="7a, 8g",
+            text=f"Phase 2 refinement ran {refinement.passes_run} pass(es) and applied "
+            f"{len(refinement.swaps_applied)} swap(s), restricted to exchanges within a single "
+            "Room Row. The spec's literal reading permits any swap within a zone, which with "
+            "dimension-scaled cards would re-wrap the sheet for every candidate.",
+            subjects=tuple(f"{a}<->{b}" for a, b in refinement.swaps_applied),
+        ),
+        ProvenanceNote(
+            tag=Confidence.ASSUMED,
+            spec_ref="7c",
+            text=f"{len(grid.corridors)} corridor band(s) were generated for "
+            f"{len(grid.rows)} Room Row(s). Each room carries one schematic door onto the "
+            "corridor bordering its row; this is a generic adjacency convention, not a "
+            "validated door schedule.",
+            subjects=tuple(f"Corridor {c.number}" for c in grid.corridors),
+        ),
+    ]
+    return tuple(notes)
+
+
+def _displacement_note(displaced: bool, roles: RoleTags) -> tuple[ProvenanceNote, ...]:
+    """Disclose a pinning move that reordered the change-room walk."""
+    if not displaced:
+        return ()
+    return (
+        ProvenanceNote(
+            tag=Confidence.ASSUMED,
+            spec_ref="7d, 11, 12a",
+            text="Material Reception was pinned to Row 1 Column 1 from a position after one or "
+            "more change rooms. Those change rooms were placed by walking the candidate sequence "
+            "before pinning, so at least one now gates a cleanliness transition that has moved. "
+            "A reviewer should confirm the personnel transitions on the drawing.",
+            subjects=(roles.material_reception,) if roles.material_reception else (),
+        ),
+    )
+
+
+def unplaced(model: FacilityDataModel) -> Sequence[Room]:
+    """Rooms with no placement, which the invariants also refuse.
+
+    Kept as a named query because the Room Layout gate reports the count and the
+    kinds, and a support room slipping out of the packing order is the failure
+    mode most likely to produce one.
+    """
+    placed = {p.room_id for b in model.buildings for p in b.placements}
+    return [r for r in model.rooms if r.room_id not in placed and r.kind is not RoomKind.MATRIX]
