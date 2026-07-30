@@ -475,7 +475,23 @@ function control(c) {
   box.append(lab);
   if (c.description) box.append(el('p', 'desc', c.description));
 
-  const set = v => { edits[c.key] = v; mark(); };
+  // What the control started at, derived the same way the widget below is
+  // initialised, so "back to where it was" means the same thing to both.
+  const initial = c.kind === 'flag' ? !!c.value : (c.value === 'None' ? '' : c.value);
+  const unchanged = v => {
+    if (c.kind !== 'number') return String(v) === String(initial);
+    if (v === '' || initial === '') return v === initial;
+    return Number(v) === Number(initial);
+  };
+  // Returning a control to its default has to REMOVE the override, not record
+  // one equal to it. This object is two things at once: the count shown at the
+  // foot of the panel, and the --set layer the run is given. Keeping a no-op
+  // entry made the count only ever climb, and put a value the operator did not
+  // choose into the config provenance as though they had.
+  const set = v => {
+    if (unchanged(v)) delete edits[c.key]; else edits[c.key] = v;
+    mark();
+  };
   if (c.kind === 'choice') {
     const wrap = el('div', 'radios');
     for (const opt of c.choices) {

@@ -5,7 +5,7 @@
     "extends": null
   },
   "project": {
-    "name": "PharmaLaunch - Conceptual Facility Layout Package",
+    "name": "PharmaLaunch - Facility Layout",
     "client": null,
     "site": null,
     "drawing_number_file1": "PL-FAC-BD-001",
