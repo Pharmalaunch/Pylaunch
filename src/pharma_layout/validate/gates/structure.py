@@ -158,8 +158,8 @@ def dimension_consistency(ctx: GateContext) -> Sequence[Evidence]:
     spec_ref="§20.13, §25b, §12",
     severity=Severity.ADVISORY,
     narrative="{drugs} product(s), {source_rows} source rows -> {rooms} rooms "
-    "({rooms_dedicated_per_product} dedicated per product), {buildings} building(s), "
-    "{sheets} sheet(s).",
+    "({rooms_dedicated_per_product} dedicated per product under {sharing_policy}), "
+    "{buildings} building(s), {sheets} sheet(s).",
 )
 def scale_performance(ctx: GateContext) -> Sequence[Evidence]:
     """Report what the run processed, and what the sharing engine did with it.

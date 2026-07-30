@@ -1,0 +1,326 @@
+"""The settings a reviewer is offered, assembled from data rather than authored.
+
+A settings page is a second description of the configuration, and a second
+description drifts. So none of this is written out by hand: each control is
+built from the JSON Schema (its type, its allowed values, and the prose saying
+what it is for) joined to the assumption ledger (why the current value was
+chosen, which section of the spec it answers to, and whether a reviewer has
+signed it off). Both already exist, both are already CI-enforced, and a control
+for a key the engine does not read cannot be constructed.
+
+**Three tiers, because a hundred and forty controls is not an interface.** The
+ledger registers every value the generator decided for itself. Most are
+engineering constants a reviewer will never touch -- a buffer area, a footprint
+formula. A few change the building. The tiers are declared here, in one list, so
+the question "what does a client actually get asked?" has a single answer that
+can be read in ten seconds.
+
+**What is not offered is as deliberate as what is.** A key absent from
+``EXPOSED`` is still configurable through a config file or ``--set``; it is
+simply not put in front of somebody who has not asked for it. Nothing here can
+weaken a gate, and nothing here is a place where a value can be entered that the
+schema would not already accept -- the same validation runs whether a value
+arrives from this page or from the command line.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any, Final
+
+from pharma_layout.config.assumptions import load_ledger
+from pharma_layout.config.resolved import ResolvedConfig
+from pharma_layout.config.schema import load_schema
+
+__all__ = ["Control", "Group", "controls", "is_exposed"]
+
+#: Tier 1. Each of these changes what gets built, and a client will have a view.
+_DECISIONS: Final[tuple[str, ...]] = (
+    "sharing.policy_id",
+    "corridors.role_model",
+    "conformance.C1_pressure_on_card",
+    "conformance.C2_detail_block_ellipsis",
+    "conformance.C4_shutter_render",
+    "conformance.C6_corridor_role",
+    "conformance.C7_corridor_count",
+    "conformance.C8_zone_label_placement",
+)
+#: Tier 2. Facts only the client knows; the generator can never derive them.
+_PROJECT: Final[tuple[str, ...]] = (
+    "project.name",
+    "project.client",
+    "project.site",
+    "project.drawing_number_file1",
+    "project.drawing_number_file2",
+    "project.revision",
+    "project.status",
+    "project.drawn_by",
+    "project.checked_by",
+    "project.approved_by",
+)
+#: Tier 3. Engineering constants, offered but folded away by default.
+_ENGINEERING: Final[tuple[str, ...]] = (
+    "layout.units_per_metre",
+    "layout.max_rooms_per_row",
+    "layout.corridor_width_m",
+    "layout.door_leaf_m",
+    "dimensions.personnel_circulation_buffer_m2",
+    "dimensions.elongation_ratio",
+    "campus.perimeter_road",
+    "campus.shared_utilities_at_campus_level",
+)
+#: Tier 4. How the sheet looks. Never changes a room position or a register.
+_PRESENTATION: Final[tuple[str, ...]] = (
+    "card.height_mode",
+    "card.equipment_block",
+    "card.show_dedication_chip",
+    "card.watermark.opacity",
+    "card.watermark.max_aspect",
+    "zone_runs.tint_opacity",
+    "legend.enabled",
+    "schedule.enabled",
+    "output.svg_pretty",
+)
+
+#: Tier title, and the one-line reason the tier exists, in display order.
+GROUPS: Final[tuple[tuple[str, str, tuple[str, ...]], ...]] = (
+    (
+        "Decisions",
+        "These change what gets built. Each one is a place the spec leaves open "
+        "or contradicts itself, so somebody has to choose.",
+        _DECISIONS,
+    ),
+    (
+        "Project",
+        "Facts about this job that no spreadsheet can supply. They appear in the "
+        "title block and on every register.",
+        _PROJECT,
+    ),
+    (
+        "Engineering",
+        "Constants the generator sizes rooms and corridors with. Sensible "
+        "defaults; change them only with a reason.",
+        _ENGINEERING,
+    ),
+    (
+        "Presentation",
+        "How the drawing looks. None of these moves a room, changes a dimension, "
+        "or alters a register value.",
+        _PRESENTATION,
+    ),
+)
+
+EXPOSED: Final[frozenset[str]] = frozenset(key for _, _, keys in GROUPS for key in keys)
+
+#: Plain-language replacements for a handful of keys whose real question is not
+#: the one the config path asks. A reviewer should not have to know what a
+#: sharing policy is to answer whether the plant runs campaigns.
+#:
+#: Where the schema constrains a key by enum, these supply only the wording and
+#: the enum still decides what is offered. Where it does not -- a policy id is a
+#: free string, because a site may add its own pack -- the keys of the mapping
+#: *are* the offered set, and anything outside it stays reachable through a
+#: config file. Offering a text box for a policy id would invite a typo that
+#: fails three stages later.
+_ASKED: Final[Mapping[str, tuple[str, Mapping[str, str]]]] = {
+    "sharing.policy_id": (
+        "How will production be run?",
+        {
+            "permissive-shared": "One product at a time — campaigns with changeover cleaning",
+            "sterile-core-dedicated": "Several products at once — concurrent campaigns",
+        },
+    ),
+    "corridors.role_model": (
+        "Circulation",
+        {
+            "mixed": "One corridor carrying both material and people",
+            "dual": "Separate material and personnel corridors",
+        },
+    ),
+    "card.height_mode": (
+        "Room card height",
+        {"uniform": "Same height for every card", "scaled": "Height scales with the room"},
+    ),
+}
+
+
+#: Controls that name a *pack* rather than set a leaf value, mapped to the
+#: :func:`~pharma_layout.config.loader.load_config` parameter that loads it.
+#:
+#: These cannot go through ``--set``. Writing ``sharing.policy_id=x`` changes
+#: the label the model is stamped with and nothing else -- the criteria the id
+#: stands for live in the pack, and the pack is never read. The result is a run
+#: that reports one policy and applies another, which is worse than an error:
+#: it looks like it worked. Routing them here is what makes the id and its
+#: behaviour arrive together.
+PACK_CONTROLS: Final[Mapping[str, str]] = {"sharing.policy_id": "sharing_policy"}
+
+
+def is_exposed(key: str) -> bool:
+    return key in EXPOSED
+
+
+def split_settings(settings: Mapping[str, Any]) -> tuple[dict[str, str], dict[str, Any]]:
+    """Separate pack selections from ordinary overrides, dropping anything else.
+
+    Returns ``(packs, overrides)`` where ``packs`` is keyed by the loader's own
+    parameter name. A key that is not exposed is discarded rather than passed
+    on: the page can only offer what is in ``EXPOSED``, so anything else on the
+    wire did not come from the page.
+    """
+    packs: dict[str, str] = {}
+    overrides: dict[str, Any] = {}
+    for key, value in settings.items():
+        name = str(key)
+        if not is_exposed(name):
+            continue
+        parameter = PACK_CONTROLS.get(name)
+        if parameter is not None:
+            packs[parameter] = str(value)
+        else:
+            overrides[name] = value
+    return packs, overrides
+
+
+@dataclass(frozen=True, slots=True)
+class Control:
+    """One setting, ready to render: what it is, what it may be, why it is that."""
+
+    key: str
+    label: str
+    kind: str
+    value: Any
+    choices: tuple[tuple[str, str], ...]
+    minimum: float | None
+    maximum: float | None
+    description: str
+    rationale: str
+    spec_ref: str
+    tag: str
+    reviewed: bool
+
+
+@dataclass(frozen=True, slots=True)
+class Group:
+    title: str
+    blurb: str
+    controls: tuple[Control, ...]
+
+
+def controls(config: ResolvedConfig) -> tuple[Group, ...]:
+    """Every offered setting, grouped by tier, with its current value."""
+    schema = load_schema()
+    ledger = {entry.key: entry for entry in load_ledger()}
+    out: list[Group] = []
+    for title, blurb, keys in GROUPS:
+        built = tuple(
+            control
+            for control in (_build(key, config, schema, ledger) for key in keys)
+            if control is not None
+        )
+        if built:
+            out.append(Group(title=title, blurb=blurb, controls=built))
+    return tuple(out)
+
+
+# --------------------------------------------------------------------- private
+
+
+def _build(
+    key: str,
+    config: ResolvedConfig,
+    schema: Mapping[str, Any],
+    ledger: Mapping[str, Any],
+) -> Control | None:
+    """One control, or ``None`` where the key is not in this config version.
+
+    Absence is tolerated rather than raised: a skin or an older pack may not
+    carry every key, and a settings page that refuses to load because one
+    optional setting moved is worse than one that shows the rest.
+    """
+    node = _schema_at(schema, key)
+    if node is None or not config.has(key):
+        return None
+    value = config.raw(key)
+    entry = _ledger_for(key, ledger)
+    asked, labels = _ASKED.get(key, ("", {}))
+    enum = [str(v) for v in node.get("enum", ())] or list(labels)
+    kind = _kind(node, enum, value)
+    return Control(
+        key=key,
+        label=asked or _title(key),
+        kind=kind,
+        value=value,
+        choices=tuple((v, labels.get(v, v)) for v in enum),
+        minimum=_bound(node, "minimum", "exclusiveMinimum"),
+        maximum=_bound(node, "maximum", "exclusiveMaximum"),
+        description=str(node.get("description", "")),
+        rationale="" if entry is None else str(entry.rationale),
+        spec_ref="" if entry is None else str(entry.spec_ref),
+        tag="" if entry is None else str(entry.tag),
+        reviewed=bool(entry is not None and str(entry.review_status) != "pending_reviewer"),
+    )
+
+
+def _kind(node: Mapping[str, Any], enum: Sequence[str], value: Any) -> str:
+    """Which widget renders this.
+
+    ``type`` may be a list -- a nullable project field is ``["string", "null"]``
+    -- so it is normalised to a set before anything is asked of it.
+    """
+    if enum:
+        return "choice"
+    raw = node.get("type")
+    declared = {str(t) for t in (raw if isinstance(raw, list) else [raw] if raw else [])}
+    if "boolean" in declared or isinstance(value, bool):
+        return "flag"
+    if declared & {"number", "integer"}:
+        return "number"
+    return "text"
+
+
+def _bound(node: Mapping[str, Any], *names: str) -> float | None:
+    for name in names:
+        if name in node:
+            return float(node[name])
+    return None
+
+
+def _schema_at(schema: Mapping[str, Any], key: str) -> Mapping[str, Any] | None:
+    """Walk a dotted path into the schema's ``properties`` tree.
+
+    ``$ref`` nodes are resolved one level, which is all the schema uses -- every
+    reference points at a ``$defs`` entry that is itself a plain constraint.
+    """
+    node: Any = schema
+    for part in key.split("."):
+        properties = node.get("properties") if isinstance(node, Mapping) else None
+        if not isinstance(properties, Mapping) or part not in properties:
+            return None
+        node = properties[part]
+    if isinstance(node, Mapping) and "$ref" in node:
+        target = str(node["$ref"]).rsplit("/", 1)[-1]
+        resolved = dict(schema.get("$defs", {}).get(target, {}))
+        # The reference site's own description is the specific one; keep it.
+        resolved.update({k: v for k, v in node.items() if k != "$ref"})
+        node = resolved
+    return node if isinstance(node, Mapping) else None
+
+
+def _ledger_for(key: str, ledger: Mapping[str, Any]) -> Any:
+    """The ledger entry for this key, or the nearest prefix that covers it.
+
+    A prefix registers a whole table -- ``card.watermark`` justifies every value
+    inside it -- so the lookup walks up rather than requiring an entry per leaf.
+    """
+    parts = key.split(".")
+    for cut in range(len(parts), 0, -1):
+        entry = ledger.get(".".join(parts[:cut]))
+        if entry is not None:
+            return entry
+    return None
+
+
+def _title(key: str) -> str:
+    return key.rsplit(".", 1)[-1].replace("_", " ").replace(" units", "").capitalize()

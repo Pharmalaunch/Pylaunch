@@ -24,6 +24,7 @@ from pharma_layout.app import PAGE, Session, _Handler, _safe_stem
 from pharma_layout.config.loader import load_config
 from pharma_layout.launch import output_dir
 from pharma_layout.pipeline import RunContext, generate
+from tests.conftest import DEFAULT_ROWS, write_matrix
 
 
 @pytest.fixture
@@ -51,12 +52,12 @@ def get(port: int, path: str) -> tuple[int, bytes, str]:
         conn.close()
 
 
-def post(port: int, body: bytes, filename: str) -> tuple[int, dict]:
+def upload(port: int, body: bytes, filename: str, route: str = "/prepare") -> tuple[int, dict]:
     conn = HTTPConnection("127.0.0.1", port, timeout=120)
     try:
         conn.request(
             "POST",
-            "/run",
+            route,
             body=body,
             headers={"X-Filename": filename, "Content-Length": str(len(body))},
         )
@@ -64,6 +65,30 @@ def post(port: int, body: bytes, filename: str) -> tuple[int, dict]:
         return response.status, json.loads(response.read())
     finally:
         conn.close()
+
+
+def run(port: int, token: str, settings: dict | None = None) -> tuple[int, dict]:
+    payload = json.dumps({"token": token, "settings": settings or {}}).encode()
+    conn = HTTPConnection("127.0.0.1", port, timeout=180)
+    try:
+        conn.request(
+            "POST",
+            "/run",
+            body=payload,
+            headers={"Content-Type": "application/json", "Content-Length": str(len(payload))},
+        )
+        response = conn.getresponse()
+        return response.status, json.loads(response.read())
+    finally:
+        conn.close()
+
+
+def post(port: int, body: bytes, filename: str) -> tuple[int, dict]:
+    """Upload and generate in one call, the way the page does it in two."""
+    status, prepared = upload(port, body, filename)
+    if status != 200 or not prepared.get("ok"):
+        return status, prepared
+    return run(port, prepared["token"])
 
 
 class TestPage:
@@ -134,7 +159,7 @@ class TestRefusals:
         try:
             # Declared, not sent: the ceiling is checked from the header so the
             # body never reaches memory.
-            conn.putrequest("POST", "/run")
+            conn.putrequest("POST", "/prepare")
             conn.putheader("X-Filename", "big.xlsx")
             conn.putheader("Content-Length", str(999 * 1024 * 1024))
             conn.endheaders()
@@ -173,6 +198,84 @@ class TestRefusals:
         assert stem == expect
         assert "/" not in stem
         assert ".." not in stem
+
+
+@pytest.fixture
+def two_products(tmp_path: Path) -> Path:
+    """The same three operations run by two compatible products.
+
+    One product has nothing to share with, so both sharing postures agree and a
+    test comparing them would pass whether or not the setting was applied.
+    """
+    rows = [
+        {**row, "Drug Name": name, "Ingredient": name.split()[0]}
+        for name in ("Alpha 10 mg", "Beta 20 mg")
+        for row in DEFAULT_ROWS
+    ]
+    return write_matrix(tmp_path / "two.xlsx", rows)
+
+
+class TestSettings:
+    """The middle step: what the run had to assume, and what can be changed."""
+
+    def test_preparing_reports_the_assumptions_without_drawing_anything(
+        self, server: int, matrix: Path
+    ) -> None:
+        """The reason the flow has three steps rather than one."""
+        status, prepared = upload(server, matrix.read_bytes(), matrix.name)
+        assert status == 200 and prepared["ok"], prepared
+        assert prepared["summary"]["products"] >= 1
+        assert prepared["summary"]["rooms"] > 0
+        assert prepared["assumptions"], "a bare matrix always leaves something undecided"
+        for note in prepared["assumptions"]:
+            assert note["text"] and note["tag"]
+            assert len(note["rooms"]) <= note["count"]
+        # Nothing was drawn: preparing must not have produced a sheet.
+        assert get(server, "/artifact?name=File2_Floor_Plan.svg")[0] == 404
+
+    def test_every_offered_control_carries_its_reason(self, server: int, matrix: Path) -> None:
+        """A setting a reviewer cannot see the reason for is one they cannot judge."""
+        _, prepared = upload(server, matrix.read_bytes(), matrix.name)
+        controls = [c for g in prepared["groups"] for c in g["controls"]]
+        assert len(controls) > 20
+        for control in controls:
+            assert control["key"] and control["label"] and control["kind"]
+            if control["kind"] == "choice":
+                assert len(control["choices"]) >= 2, control["key"]
+        decisions = next(g for g in prepared["groups"] if g["title"] == "Decisions")
+        assert all(c["rationale"] and c["spec"] for c in decisions["controls"])
+
+    def test_a_pack_setting_changes_the_building_and_not_just_its_label(
+        self, server: int, two_products: Path
+    ) -> None:
+        """The defect this test exists for shipped in the first draft.
+
+        `sharing.policy_id` names a *pack*. Sent as a plain `--set` override it
+        rewrote the label the model is stamped with and never loaded the
+        criteria the label stands for -- so the page reported one policy, the
+        engine applied another, and the room count did not move. A run that
+        looks like it worked is worse than one that errors.
+        """
+        _, prepared = upload(server, two_products.read_bytes(), two_products.name)
+        token = prepared["token"]
+
+        _, default = run(server, token)
+        _, dedicated = run(server, token, {"sharing.policy_id": "sterile-core-dedicated"})
+        assert default["ok"] and dedicated["ok"]
+        assert default["headline"] != dedicated["headline"]
+        assert "sterile-core-dedicated" in "\n".join(dedicated["log"])
+
+    def test_a_setting_the_page_never_offered_is_ignored(self, server: int, matrix: Path) -> None:
+        """Only what `EXPOSED` lists is applied, whatever arrives on the wire."""
+        _, prepared = upload(server, matrix.read_bytes(), matrix.name)
+        _, plain = run(server, prepared["token"])
+        _, spiked = run(server, prepared["token"], {"limits.max_rooms": "1"})
+        assert spiked["ok"] and spiked["headline"] == plain["headline"]
+
+    def test_a_stale_token_is_refused_rather_than_guessed(self, server: int) -> None:
+        status, payload = run(server, "no-such-upload")
+        assert status == 400
+        assert "again" in payload["error"]
 
 
 class TestLauncher:

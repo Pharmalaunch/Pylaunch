@@ -278,8 +278,13 @@ def run_summary(result: RunResult, cfg: ResolvedConfig) -> list[str]:
         f"lookup version : {cfg.text('meta.lookup_version')}  ({cfg.digest()})",
         f"input digest   : {model.input_digest}",
         f"model digest   : {model.content_digest()}",
-        f"scale          : {counts.source_rows} row(s) -> {counts.rooms} room(s), "
-        f"{counts.buildings} building(s), {counts.sheets} sheet(s)",
+        # §25b asks for D, R and the sheet count to be reported per run "so
+        # scalability is a verified fact per run rather than an assumed property
+        # of the script". The sharing policy is named beside them because it is
+        # what decides whether R moves with D at all.
+        f"scale          : {len(model.drugs)} product(s), {counts.source_rows} row(s) -> "
+        f"{counts.rooms} room(s), {counts.buildings} building(s), {counts.sheets} sheet(s)",
+        f"sharing policy : {cfg.text('sharing.policy_id')}",
         "",
     ]
     for r in validation.results:

@@ -5,6 +5,15 @@ need the drawing cannot get over. This is the front door: double-click a
 launcher, a page opens in the browser already on the machine, drop the Equipment
 Matrix on it, and the floor plan appears beside the full run report.
 
+**Three steps, because the middle one is the point.** Reading the workbook,
+resolving its rooms and deciding what could not be decided from it all happen
+before anything is drawn -- so the page can stop there and show the reviewer
+what the generator had to assume, *for their file*, with the rooms named. Nine
+such items on the calibration matrix. A blank settings form would ask a hundred
+questions and get none of them; this asks the handful the input actually left
+open. The answers come back as configuration overrides, which is what makes them
+land in the config digest and Appendix A rather than in somebody's memory.
+
 **The standard library only, and deliberately.** A desktop toolkit means an
 install step on at least one of the two platforms this has to work on -- Tk is
 absent from the Python this project runs on today -- and an install step is the
@@ -29,17 +38,23 @@ from __future__ import annotations
 import json
 import threading
 import webbrowser
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib import resources
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 from pharma_layout import __version__
 from pharma_layout.cli import run_summary
+from pharma_layout.config.controls import Control, controls, split_settings
 from pharma_layout.config.loader import load_config
+from pharma_layout.config.resolved import ResolvedConfig
+from pharma_layout.digest import digest_of
 from pharma_layout.errors import PharmaLayoutError
-from pharma_layout.pipeline import RunContext, generate
+from pharma_layout.model.entities import ProvenanceNote
+from pharma_layout.pipeline import RunContext, derive, extract, generate, normalize
 
 __all__ = ["serve"]
 
@@ -63,10 +78,16 @@ class Session:
     The artifact list is an allow-list as well as a record: the page can ask for
     a file by name, and only a name this run actually wrote is served. A handler
     that joined a user-supplied name onto a directory would be a path traversal.
+
+    ``uploads`` is the same idea for the other direction. Step two hands back a
+    token rather than a path, and step three exchanges the token for the file it
+    stands for -- so the workbook a run reads is always one this server wrote,
+    never a path the page supplied.
     """
 
     root: Path
     artifacts: dict[str, Path] = field(default_factory=dict)
+    uploads: dict[str, Path] = field(default_factory=dict)
     lock: threading.Lock = field(default_factory=threading.Lock)
 
 
@@ -110,47 +131,136 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(HTTPStatus.NOT_FOUND, "text/plain; charset=utf-8", b"not found")
 
     def do_POST(self) -> None:
-        if self.path != "/run":
+        if self.path == "/prepare":
+            self._prepare()
+        elif self.path == "/run":
+            self._generate()
+        else:
             self._send(HTTPStatus.NOT_FOUND, "text/plain; charset=utf-8", b"not found")
+
+    # --------------------------------------------------------------- step two
+
+    def _prepare(self) -> None:
+        """Read the workbook and resolve its rooms, but draw nothing.
+
+        This is the whole reason the flow has a middle: extract, normalize and
+        derive answer "what did the input leave open?" and none of them needs a
+        renderer. A reviewer sees the questions before a sheet exists, which is
+        the only order in which answering them is worth anything.
+        """
+        body = self._upload()
+        if body is None:
             return
+        name, data = body
+        out = self.session.root / _safe_stem(name)
+        out.mkdir(parents=True, exist_ok=True)
+        source = out / Path(name.replace("\\", "/")).name
+        source.write_bytes(data)
+
+        try:
+            config = load_config(project_dir=source.parent)
+            ctx = RunContext.build(config, out)
+            records = normalize(extract(source, ctx), ctx)
+            model = derive(records, ctx, input_digest=digest_of({"n": len(records)}, length=16))
+        except PharmaLayoutError as exc:
+            self._json(HTTPStatus.OK, {"ok": False, "error": exc.render()})
+            return
+
+        token = _safe_stem(name)
+        self.session.uploads[token] = source
+        self._json(
+            HTTPStatus.OK,
+            {
+                "ok": True,
+                "token": token,
+                "filename": Path(name.replace("\\", "/")).name,
+                "summary": {
+                    "products": len(model.drugs),
+                    "rows": len(model.records),
+                    "rooms": len(model.rooms),
+                    "shared": sum(1 for r in model.rooms if len(r.drugs) > 1),
+                },
+                "products": list(model.drugs),
+                "assumptions": [_assumption(note) for note in model.open_items],
+                "groups": _settings(config),
+            },
+        )
+
+    # ------------------------------------------------------------- step three
+
+    def _generate(self) -> None:
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            payload = json.loads(self.rfile.read(length) or b"{}")
+        except (ValueError, json.JSONDecodeError):
+            self._json(HTTPStatus.BAD_REQUEST, {"error": "The settings did not arrive intact."})
+            return
+
+        source = self.session.uploads.get(str(payload.get("token", "")))
+        if source is None or not source.is_file():
+            self._json(
+                HTTPStatus.BAD_REQUEST,
+                {"error": "That upload is no longer available. Choose the workbook again."},
+            )
+            return
+
+        settings = payload.get("settings") or {}
+        if not isinstance(settings, dict):
+            self._json(HTTPStatus.BAD_REQUEST, {"error": "The settings were not a mapping."})
+            return
+        with self.session.lock:
+            self._json(HTTPStatus.OK, self._run(source, settings))
+
+    # ----------------------------------------------------------------- running
+
+    def _upload(self) -> tuple[str, bytes] | None:
+        """The shared guard for a file arriving on the wire."""
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             self._json(HTTPStatus.BAD_REQUEST, {"error": "The upload had no readable length."})
-            return
+            return None
         if length <= 0:
             self._json(HTTPStatus.BAD_REQUEST, {"error": "No file arrived. Try choosing it again."})
-            return
+            return None
         if length > _MAX_UPLOAD:
             self._json(
                 HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
                 {"error": f"That file is larger than the {_MAX_UPLOAD // (1024 * 1024)} MB limit."},
             )
-            return
-
+            return None
         name = self.headers.get("X-Filename", "matrix.xlsx")
         if not name.lower().endswith(_ACCEPTED):
             self._json(
                 HTTPStatus.UNSUPPORTED_MEDIA_TYPE,
                 {"error": f"Choose an Excel workbook ({' or '.join(_ACCEPTED)}). Got {name!r}."},
             )
-            return
+            return None
+        return name, self.rfile.read(length)
 
-        body = self.rfile.read(length)
-        with self.session.lock:
-            self._json(HTTPStatus.OK, self._run(name, body))
+    def _run(self, source: Path, settings: Mapping[str, Any]) -> dict[str, Any]:
+        """One generation, reported exactly as the terminal reports it.
 
-    # ----------------------------------------------------------------- running
-
-    def _run(self, name: str, body: bytes) -> dict[str, Any]:
-        """One generation, reported exactly as the terminal reports it."""
-        out = self.session.root / _safe_stem(name)
-        out.mkdir(parents=True, exist_ok=True)
-        source = out / Path(name.replace("\\", "/")).name
-        source.write_bytes(body)
-
+        The reviewer's answers arrive as ``--set``-shaped overrides and go
+        through the same loader the command line uses, so an out-of-range value
+        is refused by the schema here exactly as it would be there -- and the
+        choice lands in the config digest, which is what puts it in Appendix A
+        instead of in somebody's memory.
+        """
+        out = source.parent
+        packs, values = split_settings(settings)
+        overrides = tuple(f"{key}={_scalar(value)}" for key, value in sorted(values.items()))
         try:
-            config = load_config(project_dir=source.parent)
+            # Named rather than splatted: these are the loader's three pack
+            # parameters, and spelling them out is what keeps the type checker
+            # able to tell that a pack name reached the parameter it belongs to.
+            config = load_config(
+                project_dir=out,
+                set_overrides=overrides,
+                skin=packs.get("skin"),
+                sharing_policy=packs.get("sharing_policy"),
+                conformance=packs.get("conformance"),
+            )
             result = generate(source, RunContext.build(config, out))
         except PharmaLayoutError as exc:
             # The error classes already carry a remediation written for a
@@ -205,6 +315,64 @@ class _Handler(BaseHTTPRequestHandler):
         """Silence the per-request access log; the page is the interface."""
 
 
+def _scalar(value: Any) -> str:
+    """A setting as ``--set`` spells it.
+
+    Booleans go over the wire as JSON ``true``/``false`` and the loader reads
+    the lowercase spelling, so the one thing this has to get right is not
+    handing it Python's ``True``.
+    """
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value)
+
+
+def _assumption(note: ProvenanceNote) -> dict[str, Any]:
+    """One thing the input did not decide, as a question with its subjects.
+
+    The rooms are carried, capped, and the overflow counted rather than
+    dropped: a reviewer confirming a pressure gap wants to know it is thirteen
+    rooms even when only the first eight are listed beside it.
+    """
+    shown = list(note.subjects[:8])
+    return {
+        "tag": note.tag.name,
+        "spec": note.spec_ref,
+        "text": note.text,
+        "rooms": shown,
+        "more": max(0, len(note.subjects) - len(shown)),
+        "count": len(note.subjects),
+    }
+
+
+def _settings(config: ResolvedConfig) -> list[dict[str, Any]]:
+    """Every offered control, grouped, as the page renders it."""
+    return [
+        {
+            "title": group.title,
+            "blurb": group.blurb,
+            "controls": [_control(c) for c in group.controls],
+        }
+        for group in controls(config)
+    ]
+
+
+def _control(control: Control) -> dict[str, Any]:
+    return {
+        "key": control.key,
+        "label": control.label,
+        "kind": control.kind,
+        "value": _scalar(control.value) if control.kind != "flag" else bool(control.value),
+        "choices": [{"value": v, "label": label} for v, label in control.choices],
+        "min": control.minimum,
+        "max": control.maximum,
+        "description": control.description,
+        "rationale": control.rationale,
+        "spec": control.spec_ref,
+        "tag": control.tag,
+    }
+
+
 def serve(out_dir: Path, *, port: int = 0, open_browser: bool = True) -> None:
     """Run the local page until interrupted.
 
@@ -226,185 +394,9 @@ def serve(out_dir: Path, *, port: int = 0, open_browser: bool = True) -> None:
             print("\nStopped.")
 
 
-PAGE = """<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PharmaLayout</title>
-<style>
-  :root {
-    --paper: #FAF6EF; --ink: #2C2A26; --soft: #57534B; --muted: #8A857A;
-    --line: #DCD5C6; --card: #FFFDF8; --accent: #8A6E2E; --accent-bg: #F7EEDA;
-    --good: #2A6B45; --bad: #8A2E2E;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; padding: 0 24px 64px; background: var(--paper); color: var(--ink);
-    font: 15px/1.55 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
-  }
-  main { max-width: 1080px; margin: 0 auto; }
-  header { padding: 40px 0 24px; border-bottom: 1px solid var(--line); margin-bottom: 32px; }
-  h1 { margin: 0; font: 700 30px/1.2 Georgia, "Times New Roman", serif; }
-  .lede { margin: 8px 0 0; color: var(--soft); max-width: 62ch; }
-  #drop {
-    border: 2px dashed var(--line); border-radius: 12px; background: var(--card);
-    padding: 56px 24px; text-align: center; cursor: pointer; transition: .15s;
-  }
-  #drop:hover, #drop.over { border-color: var(--accent); background: var(--accent-bg); }
-  #drop.busy { cursor: progress; opacity: .6; }
-  #drop strong { display: block; font-size: 19px; margin-bottom: 6px; }
-  #drop span { color: var(--muted); font-size: 14px; }
-  input[type=file] { display: none; }
-  #status { margin: 24px 0 0; padding: 16px 20px; border-radius: 10px; display: none; }
-  #status.show { display: block; }
-  #status.working { background: var(--accent-bg); color: var(--accent); }
-  #status.good { background: #E7F0E9; color: var(--good); }
-  #status.bad { background: #F6E7E7; color: var(--bad); }
-  #status b { display: block; font-size: 17px; margin-bottom: 4px; }
-  #result { display: none; margin-top: 32px; }
-  #result.show { display: block; }
-  .files { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 20px; }
-  .files a {
-    display: inline-block; padding: 8px 14px; border: 1px solid var(--line);
-    border-radius: 999px; background: var(--card); color: var(--ink);
-    text-decoration: none; font-size: 14px;
-  }
-  .files a:hover { border-color: var(--accent); color: var(--accent); }
-  .where { color: var(--muted); font-size: 13px; margin: 0 0 24px; word-break: break-all; }
-  figure { margin: 0 0 32px; border: 1px solid var(--line); border-radius: 10px;
-           background: var(--card); padding: 12px; }
-  figure img { display: block; width: 100%; height: auto; }
-  details { border-top: 1px solid var(--line); padding-top: 20px; }
-  summary { cursor: pointer; font-weight: 600; }
-  pre {
-    margin: 16px 0 0; padding: 18px; background: var(--card); border: 1px solid var(--line);
-    border-radius: 10px; overflow-x: auto; white-space: pre-wrap; word-break: break-word;
-    font: 12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--soft);
-  }
-  footer { margin-top: 48px; color: var(--muted); font-size: 13px; }
-</style>
-</head>
-<body>
-<main>
-  <header>
-    <h1>PharmaLayout</h1>
-    <p class="lede">Turn an Equipment Matrix into a conceptual facility floor plan.
-      Choose the spreadsheet below. Nothing leaves this computer.</p>
-  </header>
-
-  <div id="drop" tabindex="0" role="button" aria-label="Choose an Equipment Matrix spreadsheet">
-    <strong>Drop your Equipment Matrix here</strong>
-    <span>or click to choose a file &nbsp;·&nbsp; .xlsx or .xlsm</span>
-  </div>
-  <input type="file" id="file" accept=".xlsx,.xlsm">
-
-  <div id="status"></div>
-
-  <section id="result">
-    <div class="files" id="files"></div>
-    <p class="where" id="where"></p>
-    <figure id="figure"><img id="drawing" alt="The generated floor plan"></figure>
-    <details open>
-      <summary>Full run report</summary>
-      <pre id="log"></pre>
-    </details>
-  </section>
-
-  <footer>Every value on the drawing is reproduced from the registers in File 1,
-    which remain the authoritative source.</footer>
-</main>
-<script>
-  const drop = document.getElementById('drop');
-  const file = document.getElementById('file');
-  const status = document.getElementById('status');
-  const result = document.getElementById('result');
-  let busy = false;
-
-  const say = (kind, head, body) => {
-    status.className = 'show ' + kind;
-    status.innerHTML = '';
-    const b = document.createElement('b');
-    b.textContent = head;
-    status.appendChild(b);
-    if (body) status.appendChild(document.createTextNode(body));
-  };
-
-  drop.addEventListener('click', () => { if (!busy) file.click(); });
-  drop.addEventListener('keydown', e => {
-    if (!busy && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); file.click(); }
-  });
-  file.addEventListener('change', () => { if (file.files[0]) send(file.files[0]); });
-
-  ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => {
-    e.preventDefault(); if (!busy) drop.classList.add('over');
-  }));
-  ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => {
-    e.preventDefault(); drop.classList.remove('over');
-  }));
-  drop.addEventListener('drop', e => {
-    if (!busy && e.dataTransfer.files[0]) send(e.dataTransfer.files[0]);
-  });
-
-  async function send(f) {
-    busy = true;
-    drop.classList.add('busy');
-    result.classList.remove('show');
-    say('working', 'Working on ' + f.name + '\\u2026', 'This usually takes a few seconds.');
-    try {
-      const res = await fetch('/run', {
-        method: 'POST',
-        headers: { 'X-Filename': f.name, 'Content-Type': 'application/octet-stream' },
-        body: f,
-      });
-      const data = await res.json();
-      if (data.error) { say('bad', 'That did not work.', ' ' + data.error); return; }
-      show(data);
-    } catch (err) {
-      say('bad', 'Could not reach the generator.',
-          ' Is the window that started it still open? (' + err + ')');
-    } finally {
-      busy = false;
-      drop.classList.remove('busy');
-    }
-  }
-
-  function show(data) {
-    const review = data.review
-      ? ' ' + data.review + ' item' + (data.review === 1 ? '' : 's') + ' need a reviewer\\u2019s ' +
-        'confirmation \\u2014 they are listed at the end of the run report.'
-      : '';
-    if (data.ok) {
-      say('good', 'Done. ' + data.headline, ' Every quality check passed.' + review);
-    } else {
-      say('bad', 'Generated, but ' + data.blocking.length + ' check(s) failed.',
-          ' ' + data.blocking.join(', ') + '. The drawing is below so you can see what failed.' +
-          review);
-    }
-    document.getElementById('log').textContent = data.log.join('\\n');
-    document.getElementById('where').textContent = 'Saved in ' + data.folder;
-
-    const files = document.getElementById('files');
-    files.innerHTML = '';
-    for (const name of data.files) {
-      const a = document.createElement('a');
-      a.href = '/artifact?name=' + encodeURIComponent(name);
-      a.download = name;
-      a.textContent = name;
-      files.appendChild(a);
-    }
-    const figure = document.getElementById('figure');
-    if (data.drawing) {
-      document.getElementById('drawing').src =
-        '/artifact?name=' + encodeURIComponent(data.drawing) + '&t=' + Date.now();
-      figure.style.display = '';
-    } else {
-      figure.style.display = 'none';
-    }
-    result.classList.add('show');
-    result.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
-</script>
-</body>
-</html>
-"""
+#: The page itself, kept as a file rather than a string literal. It is an asset,
+#: not code: embedding several hundred lines of CSS and JavaScript in a Python
+#: string means every brace is escaped, no editor highlights it, and the source
+#: linter spends its time complaining about the length of a CSS rule. Read once
+#: at import, so a request never touches the filesystem.
+PAGE: Final = (resources.files("pharma_layout.web") / "index.html").read_text(encoding="utf-8")
