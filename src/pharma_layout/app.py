@@ -53,6 +53,7 @@ from pharma_layout.config.loader import load_config
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.digest import digest_of
 from pharma_layout.errors import PharmaLayoutError
+from pharma_layout.ingest.workbook import options_in
 from pharma_layout.model.entities import ProvenanceNote
 from pharma_layout.pipeline import RunContext, derive, extract, generate, normalize
 
@@ -102,6 +103,10 @@ class Session:
     root: Path
     artifacts: dict[str, Path] = field(default_factory=dict)
     uploads: dict[str, Path] = field(default_factory=dict)
+    #: The equipment option chosen for an upload that stacks several. Held
+    #: against the token rather than resent with the run, so the value the
+    #: pipeline reads is one this server recorded and not one the page asserts.
+    options: dict[str, str] = field(default_factory=dict)
     lock: threading.Lock = field(default_factory=threading.Lock)
 
 
@@ -149,6 +154,8 @@ class _Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         if self.path == "/prepare":
             self._prepare()
+        elif self.path == "/option":
+            self._option()
         elif self.path == "/run":
             self._generate()
         else:
@@ -173,23 +180,82 @@ class _Handler(BaseHTTPRequestHandler):
         source = out / Path(name.replace("\\", "/")).name
         source.write_bytes(data)
 
+        token = _safe_stem(name)
+        self.session.uploads[token] = source
+        self.session.options.pop(token, None)
+
         try:
             config = load_config(project_dir=source.parent)
-            ctx = RunContext.build(config, out)
+            stacked = options_in(source, config)
+        except PharmaLayoutError as exc:
+            self._json(HTTPStatus.OK, {"ok": False, "error": exc.render()})
+            return
+
+        # A workbook that stacks options is asked about rather than refused.
+        # `read_matrix` will not guess between them -- the choice changes the
+        # equipment set and therefore every coordinate on the sheet -- and on
+        # a command line the operator answers by rerunning with `--option`. A
+        # page has one upload and a person in front of it, so it asks here.
+        if len(stacked) > 1:
+            self._json(
+                HTTPStatus.OK,
+                {
+                    "ok": True,
+                    "token": token,
+                    "filename": Path(name.replace("\\", "/")).name,
+                    "needs_option": True,
+                    "options": [{"value": o.value, "rows": o.rows} for o in stacked],
+                },
+            )
+            return
+
+        self._review(token, source, None)
+
+    def _option(self) -> None:
+        """Record the equipment option chosen for a prepared upload, and review it.
+
+        The choice is held here against the token rather than sent back with
+        the run, for the same reason the workbook is: what the page hands over
+        is a name for something this server already has, never a value the run
+        takes on trust. Re-choosing simply replaces it, so going back and
+        picking a different option re-reviews rather than compounding.
+        """
+        payload = self._payload()
+        if payload is None:
+            return
+        token = str(payload.get("token", ""))
+        source = self.session.uploads.get(token)
+        if source is None or not source.is_file():
+            self._json(
+                HTTPStatus.BAD_REQUEST,
+                {"error": "That upload is no longer available. Choose the workbook again."},
+            )
+            return
+        chosen = str(payload.get("option", ""))
+        if not chosen:
+            self._json(HTTPStatus.BAD_REQUEST, {"error": "No equipment option was chosen."})
+            return
+        self.session.options[token] = chosen
+        self._review(token, source, chosen)
+
+    def _review(self, token: str, source: Path, option: str | None) -> None:
+        """Extract, normalize and derive, and answer with what the input left open."""
+        try:
+            config = load_config(project_dir=source.parent)
+            ctx = RunContext.build(config, source.parent, option=option)
             records = normalize(extract(source, ctx), ctx)
             model = derive(records, ctx, input_digest=digest_of({"n": len(records)}, length=16))
         except PharmaLayoutError as exc:
             self._json(HTTPStatus.OK, {"ok": False, "error": exc.render()})
             return
 
-        token = _safe_stem(name)
-        self.session.uploads[token] = source
         self._json(
             HTTPStatus.OK,
             {
                 "ok": True,
                 "token": token,
-                "filename": Path(name.replace("\\", "/")).name,
+                "filename": source.name,
+                "option": option,
                 "summary": {
                     "products": len(model.drugs),
                     "rows": len(model.records),
@@ -205,14 +271,12 @@ class _Handler(BaseHTTPRequestHandler):
     # ------------------------------------------------------------- step three
 
     def _generate(self) -> None:
-        try:
-            length = int(self.headers.get("Content-Length", "0"))
-            payload = json.loads(self.rfile.read(length) or b"{}")
-        except (ValueError, json.JSONDecodeError):
-            self._json(HTTPStatus.BAD_REQUEST, {"error": "The settings did not arrive intact."})
+        payload = self._payload()
+        if payload is None:
             return
 
-        source = self.session.uploads.get(str(payload.get("token", "")))
+        token = str(payload.get("token", ""))
+        source = self.session.uploads.get(token)
         if source is None or not source.is_file():
             self._json(
                 HTTPStatus.BAD_REQUEST,
@@ -225,9 +289,22 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(HTTPStatus.BAD_REQUEST, {"error": "The settings were not a mapping."})
             return
         with self.session.lock:
-            self._json(HTTPStatus.OK, self._run(source, settings))
+            self._json(HTTPStatus.OK, self._run(source, settings, self.session.options.get(token)))
 
     # ----------------------------------------------------------------- running
+
+    def _payload(self) -> dict[str, Any] | None:
+        """The JSON body of a POST, or None with the failure already answered."""
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            body = json.loads(self.rfile.read(length) or b"{}")
+        except (ValueError, json.JSONDecodeError):
+            self._json(HTTPStatus.BAD_REQUEST, {"error": "The request did not arrive intact."})
+            return None
+        if not isinstance(body, dict):
+            self._json(HTTPStatus.BAD_REQUEST, {"error": "The request was not a mapping."})
+            return None
+        return body
 
     def _upload(self) -> tuple[str, bytes] | None:
         """The shared guard for a file arriving on the wire."""
@@ -254,7 +331,7 @@ class _Handler(BaseHTTPRequestHandler):
             return None
         return name, self.rfile.read(length)
 
-    def _run(self, source: Path, settings: Mapping[str, Any]) -> dict[str, Any]:
+    def _run(self, source: Path, settings: Mapping[str, Any], option: str | None) -> dict[str, Any]:
         """One generation, reported exactly as the terminal reports it.
 
         The reviewer's answers arrive as ``--set``-shaped overrides and go
@@ -277,7 +354,7 @@ class _Handler(BaseHTTPRequestHandler):
                 sharing_policy=packs.get("sharing_policy"),
                 conformance=packs.get("conformance"),
             )
-            result = generate(source, RunContext.build(config, out))
+            result = generate(source, RunContext.build(config, out, option=option))
         except PharmaLayoutError as exc:
             # The error classes already carry a remediation written for a
             # person. Rendering it whole is more use than a status code.

@@ -22,6 +22,7 @@ saved. Trusting the declared extent turns a 27 KB file into a million-row scan.
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -41,7 +42,16 @@ from pharma_layout.ingest.headers import (
 )
 from pharma_layout.text import norm
 
-__all__ = ["RawRow", "RawTable", "SheetCandidate", "read_matrix"]
+__all__ = ["OptionCount", "RawRow", "RawTable", "SheetCandidate", "options_in", "read_matrix"]
+
+
+@dataclass(frozen=True, slots=True)
+class OptionCount:
+    """One stacked equipment option, and how many rows carry it."""
+
+    value: str
+    rows: int
+
 
 _CSV_SUFFIXES = frozenset({".csv", ".tsv", ".txt"})
 _EXCEL_SUFFIXES = frozenset({".xlsx", ".xlsm", ".xltx"})
@@ -107,6 +117,54 @@ def read_matrix(
     option: str | None = None,
 ) -> RawTable:
     """Read one Equipment Matrix into canonical-field rows."""
+    chosen, rows, declared, skipped = _scan(path, config, sheet=sheet)
+    options, selected = _resolve_option(rows, option, path)
+    if selected is not None:
+        rows = tuple(r for r in rows if r.get("option") == selected)
+
+    return RawTable(
+        path=str(path),
+        sheet=chosen.sheet,
+        field_map=chosen.field_map,
+        rows=rows,
+        declared_rows=declared,
+        skipped_blank=skipped,
+        options=options,
+        option_selected=selected,
+    )
+
+
+def options_in(
+    path: Path, config: ResolvedConfig, *, sheet: str | None = None
+) -> tuple[OptionCount, ...]:
+    """Which equipment options the workbook stacks, without choosing one.
+
+    Asking the question separately from answering it is what lets a caller
+    *offer* the choice. :func:`read_matrix` refuses to guess between stacked
+    options and says so in an error, which is right for a command line -- the
+    operator reruns with ``--option``. A page cannot rerun anything: it has one
+    upload and a person in front of it, and an error naming three options it
+    will not let them pick is a dead end.
+
+    So the workbook is read down to its rows and no further. Nothing is
+    resolved, nothing is filtered, and an empty result means the file stacks no
+    options at all rather than that it has one this cannot see.
+    """
+    _, rows, _, _ = _scan(path, config, sheet=sheet)
+    counts = Counter(value for row in rows if (value := row.get("option")))
+    return tuple(OptionCount(value=value, rows=counts[value]) for value in sorted(counts))
+
+
+def _scan(
+    path: Path, config: ResolvedConfig, *, sheet: str | None
+) -> tuple[SheetCandidate, tuple[RawRow, ...], int, int]:
+    """Pick the worksheet and pull its rows -- everything before the option.
+
+    Shared by :func:`read_matrix` and :func:`options_in` so the two cannot
+    disagree about which sheet a workbook's options belong to. A second copy of
+    the sheet-scoring rule would be a second answer to that question, and the
+    page would offer options from a sheet the run then does not read.
+    """
     if not path.is_file():
         raise IngestError(
             "E-ING-001",
@@ -139,22 +197,8 @@ def read_matrix(
     if missing_required(chosen.field_map, specs):
         raise describe_gap(chosen.field_map, specs, sheet=chosen.sheet, path=str(path))
 
-    frame = frames[chosen.sheet]
-    rows, declared, skipped = _extract_rows(frame, chosen, config, path)
-    options, selected = _resolve_option(rows, option, path)
-    if selected is not None:
-        rows = tuple(r for r in rows if r.get("option") == selected)
-
-    return RawTable(
-        path=str(path),
-        sheet=chosen.sheet,
-        field_map=chosen.field_map,
-        rows=rows,
-        declared_rows=declared,
-        skipped_blank=skipped,
-        options=options,
-        option_selected=selected,
-    )
+    rows, declared, skipped = _extract_rows(frames[chosen.sheet], chosen, config, path)
+    return chosen, rows, declared, skipped
 
 
 def _load_frames(path: Path, *, sheet: str | None) -> dict[str, pd.DataFrame]:

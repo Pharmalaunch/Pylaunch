@@ -202,6 +202,15 @@
   .ctl .why p { color:var(--soft); font-size:10.5px; margin-top:6px; padding-left:11px;
                 border-left:2px solid var(--line); }
 
+  /* The equipment-option chooser, shown in place of the drop zone when a
+     workbook stacks more than one set. Sized like the drop zone it replaces so
+     step one keeps its shape. */
+  #optionBox { width:100%; max-width:640px; }
+  #optionBox h2 { font-size:14px; letter-spacing:.05em; margin-bottom:6px; }
+  #optionBox .radios { margin-top:14px; }
+  #optionBox .bar { justify-content:flex-start; }
+  #optionBox .rows { font-size:10.5px; color:var(--muted); display:block; }
+
   .radios { display:grid; gap:6px; }
   .radios label { display:flex; gap:9px; align-items:flex-start; padding:9px 11px; cursor:pointer;
                   border:1px solid var(--line); border-radius:8px; font-weight:400;
@@ -279,6 +288,19 @@
       <span>or click to choose a file &nbsp;&middot;&nbsp; .xlsx or .xlsm</span>
     </div>
     <input type="file" id="file" accept=".xlsx,.xlsm">
+
+    <div id="optionBox" hidden>
+      <h2>Which equipment option?</h2>
+      <p class="lede">This workbook stacks more than one equipment set as rows.
+        The choice changes the equipment, every room dimension derived from it and
+        every coordinate on the drawing, so it is never guessed.</p>
+      <div class="radios" id="optionList"></div>
+      <div class="bar">
+        <button class="go" id="useOption" disabled>Use this option</button>
+        <button id="optionBack">Choose a different file</button>
+        <span class="hint" id="optionHint">Pick one to continue.</span>
+      </div>
+    </div>
   </section>
 
   <!-- 2 ------------------------------------------------------------------ -->
@@ -381,15 +403,85 @@ async function prepare(f) {
     });
     const data = await res.json();
     if (!data.ok) { say('bad', 'That did not work.', ' ' + (data.error || '')); return; }
-    prepared = data; edits = {};
-    render(data);
-    hide();
-    step(2);
+    // A workbook that stacks equipment options cannot be reviewed until one is
+    // chosen: every room dimension downstream depends on it. So step one stays
+    // on screen and asks, rather than the run failing later with an error the
+    // page offers no way to answer.
+    if (data.needs_option) { hide(); askOption(data); return; }
+    accept(data);
   } catch (err) {
     say('bad', 'Could not reach the generator.',
         ' Is the window that started it still open? (' + err + ')');
   } finally { busy = false; drop.classList.remove('busy'); }
 }
+
+function accept(data) {
+  prepared = data; edits = {};
+  render(data);
+  hide();
+  step(2);
+}
+
+/* ---- step 1a: the equipment option, when there is more than one ---- */
+const optionBox = $('optionBox'), optionList = $('optionList'), useOption = $('useOption');
+
+function showOptions(on) {
+  optionBox.hidden = !on;
+  drop.hidden = on;
+}
+
+function askOption(data) {
+  let chosen = null;
+  optionList.textContent = '';
+  // Nothing is pre-selected and the button starts disabled. The generator
+  // refuses to pick between these; a page that pre-ticked the first would be
+  // making exactly the choice the refusal exists to prevent, and a reviewer
+  // would have no way to tell they had not made it themselves.
+  for (const opt of data.options) {
+    const l = document.createElement('label');
+    const r = document.createElement('input');
+    r.type = 'radio'; r.name = 'equipment-option'; r.value = opt.value;
+    r.addEventListener('change', () => {
+      chosen = opt.value;
+      useOption.disabled = false;
+      $('optionHint').textContent = opt.rows + ' rows will be read.';
+    });
+    const t = el('span');
+    t.append(el('span', null, opt.value));
+    t.append(el('span', 'rows', opt.rows + ' rows'));
+    l.append(r, t);
+    optionList.append(l);
+  }
+  useOption.disabled = true;
+  $('optionHint').textContent = 'Pick one to continue.';
+  showOptions(true);
+  useOption.onclick = async () => {
+    if (!chosen || busy) return;
+    busy = true; useOption.disabled = true;
+    say('working', 'Reading ' + chosen + '...', 'Working out the rooms. Nothing is drawn yet.');
+    try {
+      const res = await fetch('/option', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: data.token, option: chosen }),
+      });
+      const review = await res.json();
+      if (!review.ok) {
+        say('bad', 'That did not work.', ' ' + (review.error || ''));
+        useOption.disabled = false;
+        return;
+      }
+      showOptions(false);
+      accept(review);
+    } catch (err) {
+      say('bad', 'Could not reach the generator.',
+          ' Is the window that started it still open? (' + err + ')');
+      useOption.disabled = false;
+    } finally { busy = false; }
+  };
+}
+
+$('optionBack').addEventListener('click', () => { hide(); showOptions(false); file.value = ''; });
 
 /* ---- step 2 ---- */
 const el = (tag, cls, text) => {
@@ -411,6 +503,14 @@ function render(d) {
   for (const [n, label] of shown) {
     const s = el('div', 'stat');
     s.append(el('b', null, String(n)), el('span', null, label));
+    stats.append(s);
+  }
+  // Which equipment set this review is of. It determines every dimension
+  // below it, so a reviewer reading the room count needs to see it here
+  // rather than remember what they picked a screen ago.
+  if (d.option) {
+    const s = el('div', 'stat');
+    s.append(el('b', null, d.option), el('span', null, 'Equipment option'));
     stats.append(s);
   }
 
@@ -546,8 +646,12 @@ function mark() {
     : 'No changes to the defaults.';
 }
 
-$('back').addEventListener('click', () => { hide(); step(1); });
-$('again').addEventListener('click', () => { hide(); file.value = ''; step(1); });
+// Both routes back to step one land on the drop zone, not on a chooser left
+// over from the file being replaced.
+$('back').addEventListener('click', () => { hide(); showOptions(false); step(1); });
+$('again').addEventListener('click', () => {
+  hide(); showOptions(false); file.value = ''; step(1);
+});
 
 $('generate').addEventListener('click', async () => {
   const btn = $('generate');

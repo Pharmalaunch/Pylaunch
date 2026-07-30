@@ -16,7 +16,7 @@ import pytest
 from pharma_layout.config.loader import load_config
 from pharma_layout.errors import IngestError, LimitExceeded
 from pharma_layout.ingest.headers import build_field_specs, degraded_notes, resolve_headers
-from pharma_layout.ingest.workbook import read_matrix
+from pharma_layout.ingest.workbook import options_in, read_matrix
 from pharma_layout.model.enums import Confidence
 from pharma_layout.normalize.rows import normalize_rows
 
@@ -192,6 +192,36 @@ class TestOptions:
         assert read_matrix(one_sheet(tmp_path / "m.xlsx", rows), cfg).option_selected == (
             "1 - Premium"
         )
+
+    def test_the_options_can_be_listed_without_choosing_one(self, tmp_path: Path, cfg) -> None:
+        """A caller that means to *offer* the choice needs to ask it separately.
+
+        `read_matrix` refuses to guess and says so in an error, which is the
+        right answer for a command line -- the operator reruns with --option.
+        The page cannot rerun anything, so it asks first and puts the options
+        in front of a person.
+        """
+        rows = [
+            {**ROW, "Option (1/2/3)": "1 - Premium"},
+            {**ROW, "Option (1/2/3)": "2 - Budget", "Process Sequence Number": "20"},
+            {**ROW, "Option (1/2/3)": "2 - Budget", "Process Sequence Number": "30"},
+        ]
+        found = options_in(one_sheet(tmp_path / "m.xlsx", rows), cfg)
+        assert [(o.value, o.rows) for o in found] == [("1 - Premium", 1), ("2 - Budget", 2)]
+
+    def test_listing_options_agrees_with_reading_them(self, tmp_path: Path, cfg) -> None:
+        """Both go through one scan, so neither can name a sheet the other does not."""
+        rows = [
+            {**ROW, "Option (1/2/3)": "1 - Premium"},
+            {**ROW, "Option (1/2/3)": "2 - Budget", "Process Sequence Number": "20"},
+        ]
+        path = one_sheet(tmp_path / "m.xlsx", rows)
+        offered = tuple(o.value for o in options_in(path, cfg))
+        assert offered == read_matrix(path, cfg, option="1").options
+
+    def test_a_workbook_with_no_option_column_offers_nothing(self, tmp_path: Path, cfg) -> None:
+        """Empty means "stacks no options", never "has one this cannot see"."""
+        assert options_in(one_sheet(tmp_path / "m.xlsx", [ROW]), cfg) == ()
 
     def test_an_unknown_option_is_refused(self, tmp_path: Path, cfg) -> None:
         rows = [

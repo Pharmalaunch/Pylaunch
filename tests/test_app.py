@@ -388,3 +388,134 @@ class TestLauncher:
         assert mac.is_file() and windows.is_file()
         for launcher in (mac, windows):
             assert "pharma_layout.launch" in launcher.read_text(encoding="utf-8")
+
+
+@pytest.fixture
+def stacked(tmp_path: Path) -> Path:
+    """A workbook that stacks two equipment options as rows, as the real ones do.
+
+    The two carry different equipment, which is the whole reason the choice
+    exists: identical rows under two labels would let a test pass that never
+    proved the choice reached anything.
+    """
+    rows = [
+        {**row, "Option (1/2/3)": option, "Equipment Model Name": f"{model} ({option})"}
+        for option, model in (("1 - Premium", "Premium unit"), ("2 - Budget", "Budget unit"))
+        for row in DEFAULT_ROWS
+    ]
+    return write_matrix(tmp_path / "stacked.xlsx", rows)
+
+
+def choose(port: int, token: str, option: str) -> tuple[int, dict]:
+    payload = json.dumps({"token": token, "option": option}).encode()
+    conn = HTTPConnection("127.0.0.1", port, timeout=120)
+    try:
+        conn.request(
+            "POST",
+            "/option",
+            body=payload,
+            headers={"Content-Type": "application/json", "Content-Length": str(len(payload))},
+        )
+        response = conn.getresponse()
+        return response.status, json.loads(response.read())
+    finally:
+        conn.close()
+
+
+class TestEquipmentOption:
+    """A workbook that stacks options is asked about, not refused.
+
+    Every Equipment Matrix supplied for this project stacks three, so before
+    this the page could not open a single one of the real files: `read_matrix`
+    raised E-ING-004 and the page had no way to answer it.
+    """
+
+    def test_a_stacked_workbook_offers_its_options_instead_of_failing(
+        self, server: int, stacked: Path
+    ) -> None:
+        status, prepared = upload(server, stacked.read_bytes(), stacked.name)
+        assert status == 200 and prepared["ok"], prepared
+        assert prepared["needs_option"] is True
+        assert [o["value"] for o in prepared["options"]] == ["1 - Premium", "2 - Budget"]
+        assert all(o["rows"] > 0 for o in prepared["options"])
+        # It is an offer, not a run: nothing has been reviewed or drawn.
+        assert "groups" not in prepared
+        assert get(server, "/artifact?name=File2_Floor_Plan.svg")[0] == 404
+
+    def test_choosing_an_option_reviews_the_workbook(self, server: int, stacked: Path) -> None:
+        _, prepared = upload(server, stacked.read_bytes(), stacked.name)
+        status, review = choose(server, prepared["token"], "2 - Budget")
+        assert status == 200 and review["ok"], review
+        assert review["option"] == "2 - Budget"
+        assert review["summary"]["rooms"] > 0
+        assert review["groups"], "the settings form is what step two is for"
+
+    def test_the_chosen_option_reaches_the_drawing(
+        self, server: int, stacked: Path, tmp_path: Path
+    ) -> None:
+        """The claim worth checking: the page's choice is the pipeline's choice.
+
+        Compared against the terminal rather than against itself -- the two
+        front ends running the same option have to produce the same bytes, or
+        the determinism contract holds for only one of them.
+        """
+        _, prepared = upload(server, stacked.read_bytes(), stacked.name)
+        choose(server, prepared["token"], "2 - Budget")
+        status, result = run(server, prepared["token"])
+        assert status == 200 and result["ok"], result
+
+        _, drawn, _ = get(server, "/artifact?name=" + result["drawing"])
+        ctx = RunContext.build(load_config(), tmp_path / "cli", option="2 - Budget")
+        expected = generate(stacked, ctx)
+        wanted = next(p for p in expected.artifacts if p.suffix == ".svg")
+        assert drawn == wanted.read_bytes()
+
+    def test_a_different_option_is_a_different_drawing(self, stacked: Path, tmp_path: Path) -> None:
+        """And it is not vacuous: the choice has to change something."""
+        ctx = RunContext.build(load_config(), tmp_path / "a", option="1 - Premium")
+        one = generate(stacked, ctx)
+        other = generate(
+            stacked, RunContext.build(load_config(), tmp_path / "b", option="2 - Budget")
+        )
+        first = next(p for p in one.artifacts if p.suffix == ".svg").read_bytes()
+        second = next(p for p in other.artifacts if p.suffix == ".svg").read_bytes()
+        assert first != second
+
+    def test_re_choosing_replaces_rather_than_compounds(self, server: int, stacked: Path) -> None:
+        """Going back and picking again re-reviews; it does not stack choices."""
+        _, prepared = upload(server, stacked.read_bytes(), stacked.name)
+        choose(server, prepared["token"], "1 - Premium")
+        _, second = choose(server, prepared["token"], "2 - Budget")
+        assert second["option"] == "2 - Budget"
+
+    def test_re_uploading_does_not_keep_the_last_choice(self, server: int, stacked: Path) -> None:
+        """The token comes from the filename, so the same file reuses it.
+
+        A choice left behind under that token would be applied to the next
+        upload without anyone picking it -- which is the guess the whole flow
+        exists to avoid, arriving by the back door.
+        """
+        _, first = upload(server, stacked.read_bytes(), stacked.name)
+        choose(server, first["token"], "1 - Premium")
+        _, second = upload(server, stacked.read_bytes(), stacked.name)
+        assert second["needs_option"] is True
+        status, result = run(server, second["token"])
+        assert status == 200 and not result["ok"], "an unanswered choice must not run"
+        assert "E-ING-004" in result["error"]
+
+    def test_choosing_without_an_option_is_refused(self, server: int, stacked: Path) -> None:
+        _, prepared = upload(server, stacked.read_bytes(), stacked.name)
+        status, answer = choose(server, prepared["token"], "")
+        assert status == 400 and "option" in answer["error"].lower()
+
+    def test_choosing_against_an_unknown_upload_is_refused(self, server: int) -> None:
+        status, answer = choose(server, "no-such-token", "1 - Premium")
+        assert status == 400 and "upload" in answer["error"].lower()
+
+    def test_a_single_option_workbook_still_goes_straight_to_review(
+        self, server: int, matrix: Path
+    ) -> None:
+        """The chooser must not appear for a file that has nothing to choose."""
+        _, prepared = upload(server, matrix.read_bytes(), matrix.name)
+        assert not prepared.get("needs_option")
+        assert prepared["groups"]
