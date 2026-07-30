@@ -1,0 +1,238 @@
+"""Error taxonomy.
+
+Every failure in this package is a typed error carrying a stable machine-readable
+code, the offending value, and -- where one exists -- the config key that would
+resolve it.  Two rules follow from that and are enforced by
+``tests/test_static_guards.py``:
+
+* No bare ``except:`` and no ``except Exception:`` without re-raising or wrapping
+  into one of these types.  A swallowed exception is indistinguishable from a
+  silent fallback, which this codebase does not permit.
+* No error is raised with a message alone.  ``remediation`` is not optional
+  prose -- it is how a user turns a failure into a config edit without reading
+  the source.
+
+Exit codes are the CLI's contract with scripts and CI:
+
+===  ==========================================================
+  0  clean run
+  1  usage error (argparse)
+  2  ingest rejection -- the input cannot be used
+  3  blocking quality-gate failure
+  4  internal invariant violation (always a bug in this package)
+  5  a declared limit in ``config.limits`` was exceeded
+===  ==========================================================
+"""
+
+from __future__ import annotations
+
+from typing import Final
+
+__all__ = [
+    "EXIT_CLEAN",
+    "EXIT_GATE_FAILURE",
+    "EXIT_INGEST",
+    "EXIT_INTERNAL",
+    "EXIT_LIMIT",
+    "EXIT_USAGE",
+    "ConfigError",
+    "DeriveError",
+    "IngestError",
+    "InvariantError",
+    "LayoutError",
+    "LimitExceeded",
+    "NormalizeError",
+    "PharmaLayoutError",
+    "RenderError",
+    "ValidationFailure",
+]
+
+EXIT_CLEAN: Final = 0
+EXIT_USAGE: Final = 1
+EXIT_INGEST: Final = 2
+EXIT_GATE_FAILURE: Final = 3
+EXIT_INTERNAL: Final = 4
+EXIT_LIMIT: Final = 5
+
+
+class PharmaLayoutError(Exception):
+    """Base for every error this package raises deliberately.
+
+    Parameters
+    ----------
+    code:
+        Stable identifier, e.g. ``E-ING-003``.  Codes are never reused or
+        renumbered -- downstream scripts and the test suite match on them.
+    message:
+        What went wrong, stated as a fact.
+    remediation:
+        What the caller can do about it.  Name the config key, the CLI flag or
+        the input cell.  ``None`` only when the error is an internal bug, where
+        there is nothing the caller can change.
+    context:
+        Structured detail for machine consumers -- offending values, row
+        numbers, candidate matches.  Rendered under the message by the CLI.
+    """
+
+    exit_code: int = EXIT_INTERNAL
+
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        *,
+        remediation: str | None = None,
+        context: dict[str, object] | None = None,
+    ) -> None:
+        self.code = code
+        self.message = message
+        self.remediation = remediation
+        self.context: dict[str, object] = dict(context or {})
+        super().__init__(f"{code}  {message}")
+
+    def render(self) -> str:
+        """Format for the console: code, message, context block, remediation."""
+        lines = [f"{self.severity_word} {self.code}  {self.message}"]
+        if self.context:
+            width = max(len(k) for k in self.context)
+            lines.extend(f"  {k.ljust(width)} : {v}" for k, v in sorted(self.context.items()))
+        if self.remediation:
+            lines.append(f"  -> {self.remediation}")
+        return "\n".join(lines)
+
+    @property
+    def severity_word(self) -> str:
+        return "ERROR"
+
+
+class ConfigError(PharmaLayoutError):
+    """E-CFG-*: the lookup pack, a skin, a policy or an override is unusable.
+
+    Raised at load time, never mid-pipeline, so a malformed config cannot
+    produce a half-written package.
+    """
+
+    exit_code = EXIT_USAGE
+
+
+class IngestError(PharmaLayoutError):
+    """E-ING-*: the input workbook cannot be read as an Equipment Matrix."""
+
+    exit_code = EXIT_INGEST
+
+
+class NormalizeError(PharmaLayoutError):
+    """E-NRM-*: a value cannot be resolved to the canonical vocabulary.
+
+    Only raised in strict mode or on an unresolvable conflict; the ordinary path
+    for an unmatched value is an :class:`~pharma_layout.normalize.vocabulary.UnmatchedValue`
+    report entry plus an Appendix B open item, never an exception.
+    """
+
+    exit_code = EXIT_INGEST
+
+
+class DeriveError(PharmaLayoutError):
+    """E-DRV-*: the canonical model cannot be built from the normalized records.
+
+    These are structural impossibilities -- no rooms derivable, no Material
+    Reception role detectable -- not data-quality complaints.
+    """
+
+    exit_code = EXIT_INGEST
+
+
+class LayoutError(PharmaLayoutError):
+    """E-LAY-*: the model cannot be placed on a sheet under the current config.
+
+    Typically a room wider than the usable row width, or a pinned pair that
+    cannot be positioned.  Always names the two config keys that resolve it.
+    """
+
+    exit_code = EXIT_INGEST
+
+
+class RenderError(PharmaLayoutError):
+    """E-RND-*: a sheet cannot be drawn.
+
+    Recipe below ``min_primitives``, an unresolvable card slot path, or a canvas
+    overflow that the layout stage did not catch.
+    """
+
+    exit_code = EXIT_INGEST
+
+
+class ValidationFailure(PharmaLayoutError):
+    """E-VAL-*: one or more blocking quality gates failed.
+
+    Carries the full gate result set so the CLI can print the matrix rather than
+    just the first failure.  Under the default policy the artifacts are still
+    written -- stamped with a failure banner -- and this is raised afterwards so
+    the exit code reflects reality.
+    """
+
+    exit_code = EXIT_GATE_FAILURE
+
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        *,
+        failed: tuple[str, ...],
+        remediation: str | None = None,
+        context: dict[str, object] | None = None,
+    ) -> None:
+        self.failed = failed
+        super().__init__(code, message, remediation=remediation, context=context)
+
+
+class LimitExceeded(PharmaLayoutError):
+    """E-LIM-*: a ceiling declared in ``config.limits`` was reached.
+
+    Deliberately distinct from an internal error: hitting a limit means the
+    input is larger than this configuration is set up to handle, which is a
+    bounded, reportable outcome rather than an out-of-memory kill.
+    """
+
+    exit_code = EXIT_LIMIT
+
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        *,
+        limit_key: str,
+        limit: object,
+        observed: object,
+        context: dict[str, object] | None = None,
+    ) -> None:
+        ctx: dict[str, object] = {"limit_key": limit_key, "limit": limit, "observed": observed}
+        ctx.update(context or {})
+        super().__init__(
+            code,
+            message,
+            remediation=f"Raise `{limit_key}` in the config, or reduce the input.",
+            context=ctx,
+        )
+
+
+class InvariantError(PharmaLayoutError):
+    """E-INV-*: an internal contract was broken.
+
+    Never the user's fault and never recoverable -- if one of these escapes, the
+    package has a defect.  Carries no remediation because there is nothing the
+    caller can change.
+    """
+
+    exit_code = EXIT_INTERNAL
+
+    def __init__(
+        self, code: str, message: str, *, context: dict[str, object] | None = None
+    ) -> None:
+        super().__init__(
+            code,
+            message,
+            remediation="This is a defect in pharma-layout. Please report it with the run's "
+            "model.json and config digest.",
+            context=context,
+        )

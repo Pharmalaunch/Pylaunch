@@ -1,0 +1,112 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pharma-layout"
+version = "0.1.0"
+description = "Deterministic conceptual pharmaceutical facility layout generator"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Proprietary" }
+
+dependencies = [
+    "pandas>=2.2",
+    "numpy>=1.26",
+    "scipy>=1.13",
+    "matplotlib>=3.8",
+    "openpyxl>=3.1",
+    "python-docx>=1.1",
+    "jsonschema>=4.21",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+    "hypothesis>=6.100",
+    "mypy>=1.10",
+    "ruff>=0.5",
+    "black>=24.4",
+    "pandas-stubs",
+    "types-jsonschema",
+]
+
+[project.scripts]
+pharmalayout = "pharma_layout.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pharma_layout"]
+
+# ----------------------------------------------------------------- black
+[tool.black]
+line-length = 100
+target-version = ["py311"]
+
+# ----------------------------------------------------------------- ruff
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E", "F", "W",      # pycodestyle / pyflakes
+    "I",                # isort
+    "N",                # pep8-naming
+    "UP",               # pyupgrade
+    "B",                # bugbear
+    "SIM",              # simplify
+    "RET",              # return
+    "PTH",              # use pathlib
+    "ARG",              # unused arguments
+    "PL",               # pylint
+    "TRY",              # tryceratops - exception antipatterns
+    "PERF",             # perflint
+    "RUF",              # ruff-specific
+    "BLE",              # blind except
+    "DTZ",              # naive datetime
+    "T20",              # no print
+    "ANN",              # missing annotations
+]
+ignore = [
+    "ANN401",   # Any is permitted at the ingest boundary only (guarded by a separate test)
+    "PLR0913",  # argument count - deliberate in a few pure constructors
+    "TRY003",   # long messages inside raise - our errors carry remediation text by design
+    "N818",     # ValidationFailure / LimitExceeded read better than the -Error suffix
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*"            = ["ANN", "PLR2004", "S101", "T20"]
+"src/pharma_layout/cli.py" = ["T20"]   # the CLI owns all human-facing stdout
+"tools/*"            = ["T20", "ANN"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["pharma_layout"]
+
+# ----------------------------------------------------------------- mypy
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_unreachable = true
+warn_no_return = true
+disallow_any_explicit = false     # permitted at the ingest boundary; see tests/test_static_guards.py
+show_error_codes = true
+files = ["src/pharma_layout"]
+
+[[tool.mypy.overrides]]
+module = ["scipy.*", "matplotlib.*", "docx.*"]
+ignore_missing_imports = true
+
+# ----------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+addopts = "-q --strict-markers --strict-config"
+markers = [
+    "slow: scale and memory-budget tests (deselect with -m 'not slow')",
+    "determinism: spawns subprocesses; run last",
+]
+
+[tool.hatch.build.targets.wheel.force-include]
+"src/pharma_layout/config/packs" = "pharma_layout/config/packs"

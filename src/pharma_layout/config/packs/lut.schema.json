@@ -1,0 +1,522 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pharmalaunch.internal/schema/lut.schema.json",
+  "title": "pharma-layout configuration",
+  "description": "The versioned lookup table. Every value the generator decides is a key here; nothing behavioural is a literal in code. Each key's `description` is the source for the generated config reference, so documentation cannot drift from validation.",
+  "type": "object",
+  "required": ["meta", "project", "format", "limits", "zones", "vocab", "dimensions", "layout", "card", "corridors", "icons", "site", "support_rooms", "thresholds", "conformance", "output", "sheets", "campus", "registers", "ingest", "operation_synonyms"],
+  "additionalProperties": false,
+
+  "$defs": {
+    "colour": {
+      "type": "string",
+      "pattern": "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
+      "description": "A hex colour. Constrained by pattern so a skin cannot inject markup into the emitted SVG."
+    },
+    "fontStack": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9 ,'\\-]+$",
+      "description": "A CSS font stack. Restricted to safe characters for the same reason as `colour`."
+    },
+    "identifier": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_]*$",
+      "description": "A stable lower-snake identifier used as a rule handle."
+    },
+    "nonNegative": { "type": "number", "minimum": 0 },
+    "positive": { "type": "number", "exclusiveMinimum": 0 },
+    "dimensionPair": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/positive" },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "An [L, W] pair in metres."
+    },
+    "zoneClass": {
+      "enum": ["UNCLASSIFIED_CNC", "GRADE_D", "GRADE_C", "GRADE_B", "GRADE_A", "UNRESOLVED"],
+      "description": "One of the five cleanliness classes, ordered CNC < D < C < B < A. UNRESOLVED marks a value that names another row rather than a grade."
+    },
+    "confidence": {
+      "enum": ["ASSUMED", "DERIVED", "CONFIRMED", "CONFLICT"],
+      "description": "Provenance tag. CONFLICT quarantines only the affected room rather than halting the package."
+    },
+    "vocabRule": {
+      "type": "object",
+      "required": ["id", "pattern"],
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier", "description": "Stable handle. Cited by merge directives, the unmatched-vocabulary report and the audit trail." },
+        "pattern": { "type": "string", "description": "Python regular expression, tested most-specific-first. Order is semantic: the first match wins." },
+        "value": { "type": "string", "description": "Literal result when the pattern matches." },
+        "value_from_group": { "type": "integer", "minimum": 1, "description": "Take the result from this capture group instead of a literal, for patterns that extract a grade letter." },
+        "background_from_group": { "type": "integer", "minimum": 1, "description": "For two-zone grade strings, the capture group holding the background grade." },
+        "matched": { "type": "boolean", "description": "Set false on a catch-all so the resolver records the value as unmatched rather than silently defaulted." },
+        "report_always": { "type": "boolean", "description": "Report every hit even when matched, for rules whose correctness a reviewer should confirm." },
+        "severity": { "enum": ["info", "open_item", "conflict"], "description": "How a hit surfaces: informational, an Appendix B open item, or a room-level CONFLICT." },
+        "note": { "type": "string", "description": "Rationale carried into the report so a reviewer sees why the rule exists." },
+        "confidence": { "$ref": "#/$defs/confidence" }
+      },
+      "additionalProperties": false
+    },
+    "iconPart": {
+      "type": "object",
+      "required": ["shape"],
+      "properties": {
+        "shape": { "enum": ["rect", "circle", "ellipse", "path", "repeat"] },
+        "x": { "type": "number" }, "y": { "type": "number" },
+        "w": { "type": "number" }, "h": { "type": "number" },
+        "cx": { "type": "number" }, "cy": { "type": "number" },
+        "r": { "type": "number" }, "rx": { "type": "number" }, "ry": { "type": "number" },
+        "d": { "type": "string", "description": "Path data template. Coordinates are fractions of the parent element, substituted at render time." },
+        "fill": { "type": "string", "description": "A palette slot name (primary, paper, accent, canopy, trunk), not a literal colour." },
+        "stroke": { "type": "string" },
+        "stroke_width_frac": { "type": "number" },
+        "r_basis": { "enum": ["width", "height", "min_dim"], "description": "Which parent dimension a fractional radius is measured against." },
+        "anchor": { "enum": ["top-left", "top-center", "center"] },
+        "count": { "type": "integer", "minimum": 1, "description": "For `repeat`: how many copies." },
+        "axis": { "enum": ["x", "y"] },
+        "start": { "type": "number" }, "step": { "type": "number" },
+        "part": { "$ref": "#/$defs/iconPart" },
+        "w_of": { "type": "object", "description": "Derive width from another measure, e.g. trunk width = 0.3 x canopy radius." },
+        "h_of": { "type": "object" }
+      },
+      "additionalProperties": false
+    }
+  },
+
+  "properties": {
+    "meta": {
+      "type": "object",
+      "description": "Identity of this lookup pack. Stamped into every output so a drawing states which table produced it.",
+      "required": ["lookup_version", "spec_version"],
+      "additionalProperties": false,
+      "properties": {
+        "lookup_version": { "type": "string", "description": "Reader-visible version token, e.g. 'LUT v2.0'. Appears on the File 1 cover and in Appendix A." },
+        "spec_version": { "type": "string", "description": "Which revision of the governing spec this pack encodes." },
+        "extends": { "type": ["string", "null"], "description": "Name of the pack this one overrides, for provenance in a layered setup." }
+      }
+    },
+
+    "project": {
+      "type": "object",
+      "description": "Per-project identity. These were literals in the prototype ('PL-FAC-BD-001', 'Rev A'); nothing here is generator-owned.",
+      "required": ["name", "drawing_number_file1", "drawing_number_file2", "revision", "status", "drawn_by", "show_generation_date"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "description": "Project title shown on both title blocks." },
+        "client": { "type": ["string", "null"], "description": "Client name, omitted from the title block when null." },
+        "site": { "type": ["string", "null"], "description": "Site or plot identifier." },
+        "drawing_number_file1": { "type": "string", "description": "Drawing number for the governing document." },
+        "drawing_number_file2": { "type": "string", "description": "Drawing number for the floor plan." },
+        "revision": { "type": "string", "description": "Revision letter." },
+        "status": { "type": "string", "description": "Status stamp, e.g. 'NOT FOR CONSTRUCTION'." },
+        "drawn_by": { "type": "string" },
+        "checked_by": { "type": ["string", "null"] },
+        "approved_by": { "type": ["string", "null"] },
+        "show_generation_date": { "type": "boolean", "description": "When true, a generation date appears in a footer only -- outside compared content, so the determinism gate ignores it. It never substitutes for the revision." }
+      }
+    },
+
+    "format": {
+      "type": "object",
+      "description": "Number and text formatting. Pinned to invariant rather than inherited from the host: a locale producing '8,0 x 6,0 m' would break both the dimension-consistency gate and byte-reproducibility on a machine you never tested on.",
+      "required": ["locale", "decimal_separator", "thousands_separator", "dim_template", "dim_places", "rounding", "area_places", "ellipsis"],
+      "additionalProperties": false,
+      "properties": {
+        "locale": { "const": "invariant", "description": "Not user-modifiable. Present so the choice is visible rather than implicit." },
+        "decimal_separator": { "type": "string", "maxLength": 1 },
+        "thousands_separator": { "type": "string", "maxLength": 1 },
+        "dim_template": { "type": "string", "description": "Room and equipment dimension format. Must contain {L} and {W}." },
+        "dim_places": { "type": "integer", "minimum": 0, "maximum": 4, "description": "Decimal places on dimension values. The same value feeds the register and the card, so they cannot disagree." },
+        "rounding": { "enum": ["ROUND_HALF_EVEN", "ROUND_HALF_UP", "ROUND_CEILING", "ROUND_FLOOR"], "description": "Decimal rounding mode, fixed once so results are reproducible." },
+        "area_places": { "type": "integer", "minimum": 0, "maximum": 4 },
+        "ellipsis": { "type": "string", "maxLength": 3, "description": "Marker appended to shortened text." }
+      }
+    },
+
+    "limits": {
+      "type": "object",
+      "description": "Hard ceilings, enforced at the stage that can first detect them. A bounded failure naming the limit beats an out-of-memory kill.",
+      "required": ["max_rows", "max_rooms", "max_sheets", "max_svg_bytes", "max_equipment_items_per_room", "regex_timeout_ms", "max_cell_chars", "blank_run_terminator"],
+      "additionalProperties": false,
+      "properties": {
+        "max_rows": { "type": "integer", "minimum": 1, "description": "Matrix rows accepted from one input." },
+        "max_rooms": { "type": "integer", "minimum": 1, "description": "Derived rooms. Guards against a derivation key that fails to group." },
+        "max_sheets": { "type": "integer", "minimum": 1 },
+        "max_svg_bytes": { "type": "integer", "minimum": 1, "description": "Per-sheet ceiling. The canvas streams to disk, so this catches runaway geometry rather than memory pressure." },
+        "max_equipment_items_per_room": { "type": "integer", "minimum": 1, "description": "The equipment detail block has no '+N more' shorthand, so a room with hundreds of items produces a card taller than any sheet." },
+        "regex_timeout_ms": { "type": "integer", "minimum": 1, "description": "Budget for a config-supplied pattern against an adversarial probe. Exceeding it is treated as catastrophic backtracking." },
+        "max_cell_chars": { "type": "integer", "minimum": 1, "description": "Longest accepted spreadsheet cell before clamping." },
+        "blank_run_terminator": { "type": "integer", "minimum": 1, "description": "Consecutive all-blank rows that end the read. Guards against sheets declaring a million phantom rows for fifty real ones." }
+      }
+    },
+
+    "zones": {
+      "type": "object",
+      "description": "The fixed functional-zone sequence. This ordering drives room derivation, zone packing and row linearisation, so it is the single source of truth for which zones exist.",
+      "required": ["sequence", "codes", "short_labels"],
+      "additionalProperties": false,
+      "properties": {
+        "sequence": { "type": "array", "items": { "type": "string" }, "minItems": 1, "uniqueItems": true, "description": "Zones in packing order." },
+        "codes": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Two-letter zone codes used by composite room numbering." },
+        "short_labels": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Uppercase card labels. Also the first thing abbreviated when a topline overflows." }
+      }
+    },
+
+    "vocab": {
+      "type": "object",
+      "description": "Free-text to canonical-value resolution. Every rule is id'd and ordered; the first match wins.",
+      "required": ["zone_class", "hvac_oracle", "zone_assignment", "pressure_regime", "pressure_abbr", "segregation_stems", "utility_tokens", "role_patterns"],
+      "additionalProperties": false,
+      "properties": {
+        "zone_class": {
+          "type": "object",
+          "required": ["two_zone", "governing", "rules"],
+          "additionalProperties": false,
+          "properties": {
+            "two_zone": { "type": "boolean", "description": "Whether a grade string may encode a (critical, background) pair. Real matrices do -- 'Grade A (local zone) with Grade B background' is one value naming two zones." },
+            "governing": { "enum": ["critical", "background"], "description": "Which half of a two-zone pair becomes the room's Zone Class." },
+            "rules": { "type": "array", "items": { "$ref": "#/$defs/vocabRule" }, "minItems": 1 }
+          }
+        },
+        "hvac_oracle": {
+          "type": "object",
+          "description": "Independent cross-check of the grade column against HVAC Classification. The ISO numbers are unambiguous where grade prose is not.",
+          "required": ["enabled", "on_disagreement", "confidence_on_override", "report_to", "iso_rules"],
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "on_disagreement": { "enum": ["prefer_hvac", "prefer_grade", "conflict", "warn", "ask"], "description": "prefer_hvac trusts the ISO number and tags the room DERIVED; conflict quarantines the room; ask prompts and records the answer." },
+            "confidence_on_override": { "$ref": "#/$defs/confidence" },
+            "report_to": { "enum": ["appendix_a", "appendix_b", "none"] },
+            "iso_rules": { "type": "array", "items": { "$ref": "#/$defs/vocabRule" }, "description": "ISO class text to Zone Class." }
+          }
+        },
+        "zone_assignment": {
+          "type": "object",
+          "required": ["operation_rules", "stage_rules", "default_by_scale"],
+          "additionalProperties": false,
+          "properties": {
+            "operation_rules": { "type": "array", "items": { "$ref": "#/$defs/vocabRule" }, "description": "Checked first: cross-cutting functions such as QC that share a stage label with production." },
+            "stage_rules": { "type": "array", "items": { "$ref": "#/$defs/vocabRule" }, "description": "Checked second, most specific first." },
+            "default_by_scale": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Fallback keyed by cleanliness scale 0-4 when neither operation nor stage matches. Recorded as an open item, never silent." }
+          }
+        },
+        "pressure_regime": { "type": "array", "items": { "$ref": "#/$defs/vocabRule" }, "description": "Differential-pressure text to one of the five regimes. An explicit 'N/A' is a sourced statement resolving to AMBIENT_NA; a blank cell is missing and reaches the completeness gate." },
+        "pressure_abbr": {
+          "type": "object",
+          "description": "Abbreviated labels. The v2 spec deleted these strings while still requiring 'its abbreviated text label', so they are carried forward from v1 and registered as an assumption.",
+          "additionalProperties": { "type": "string" }
+        },
+        "segregation_stems": { "type": "array", "items": { "type": "string" }, "description": "Keyword stems that force a product never to share a room, regardless of the other sharing criteria. Matched against drug name and ingredient." },
+        "utility_tokens": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Utility keyword to the support room generated when any row references it. A utility the input never names produces no room." },
+        "role_patterns": {
+          "type": "object",
+          "required": ["material_reception", "finished_goods_terminus"],
+          "additionalProperties": { "type": "string" },
+          "properties": {
+            "material_reception": { "type": "string", "description": "Detects the inbound truck-route endpoint from operation text. Never a literal room id." },
+            "finished_goods_terminus": { "type": "string", "description": "Detects the room that Internal Dispatch is pinned after." }
+          }
+        }
+      }
+    },
+
+    "dimensions": {
+      "type": "object",
+      "description": "Room and equipment sizing. Room dimensions drive card geometry, so every value here propagates into every coordinate on the floor plan.",
+      "required": ["formula", "equipment_packing", "personnel_circulation_buffer_m2", "process_buffer_by_pattern", "elongation_ratio", "max_inflation_multiple", "footprint_is_absolute_floor", "room_dim_assumed_by_zone", "equipment_footprint", "equipment_footprint_fallback", "footprint_key_chain_by_role", "category_role_default", "distinct_category_only"],
+      "additionalProperties": false,
+      "properties": {
+        "formula": { "enum": ["three_component_area", "flat_clearance_v1"], "description": "three_component_area is the v2 rule: packed footprint + circulation buffer + operation-keyed process buffer, summed as an area." },
+        "equipment_packing": {
+          "type": "object",
+          "required": ["algorithm"],
+          "additionalProperties": false,
+          "properties": { "algorithm": { "enum": ["shelf_next_fit_decreasing_height", "bounding_box_sum"], "description": "How multiple equipment footprints combine into one packed area. Fixed so the same equipment set always packs identically." } }
+        },
+        "personnel_circulation_buffer_m2": { "$ref": "#/$defs/nonNegative", "description": "Operator movement and access allowance added around the packed equipment footprint." },
+        "process_buffer_by_pattern": { "type": "array", "items": { "$ref": "#/$defs/vocabRule" }, "description": "Extra area for operations the lookup flags as needing more clearance. Omitted entirely for non-matching rooms." },
+        "elongation_ratio": { "$ref": "#/$defs/positive", "description": "Target L:W ratio when expressing the computed area as a rectangle." },
+        "max_inflation_multiple": { "$ref": "#/$defs/positive", "description": "Ceiling on final area relative to the computed optimum. Both dimensions scale back proportionally if the elongation ratio would exceed it." },
+        "footprint_is_absolute_floor": { "type": "boolean", "description": "The packed equipment footprint is never reduced below, even to meet the inflation cap." },
+        "room_dim_assumed_by_zone": { "type": "object", "additionalProperties": { "$ref": "#/$defs/dimensionPair" }, "description": "Fallback [L, W] for a room with no equipment linkage. Tagged ASSUMED rather than DERIVED." },
+        "equipment_footprint": { "type": "object", "additionalProperties": { "$ref": "#/$defs/dimensionPair" }, "description": "Footprint by equipment category, lower-cased. The source workbook states rated throughput, not footprint, so every entry is an assumption." },
+        "equipment_footprint_fallback": { "$ref": "#/$defs/dimensionPair", "description": "Used when no key in the resolution chain matches. Every use is reported, because a silent fallback here would give a whole facility the same room size." },
+        "footprint_key_chain_by_role": { "type": "object", "additionalProperties": { "type": "array", "items": { "type": "string" } }, "description": "Which source fields to try, in order, per category role. Equipment Category means equipment TYPE in one schema family, equipment CLASS in another and facility ZONE in a third." },
+        "category_role_default": { "enum": ["equipment_type", "equipment_class", "facility_zone"] },
+        "distinct_category_only": { "type": "boolean", "description": "Whether repeated categories in one room contribute their footprint once or per item." }
+      }
+    },
+
+    "layout": {
+      "type": "object",
+      "description": "Placement geometry. Cards are sized from real room dimensions, so these constants convert metres to sheet units and bound the grid.",
+      "required": ["units_per_metre", "usable_row_width_units", "max_rooms_per_row", "corridor_cadence_rows", "phase2_passes", "phase2_swap_scope", "force_row_end_after_internal_dispatch", "pinned_pair_overflow", "gap_same_zone", "gap_diff_zone", "flow_offset_from_centreline", "inter_row_transit", "flat_id_threshold", "corridor_door_threshold"],
+      "additionalProperties": false,
+      "properties": {
+        "units_per_metre": { "$ref": "#/$defs/positive", "description": "Metres to sheet units. Set globally, never per project or per room. Large enough that the narrowest room still holds its topline and every equipment line at legible size." },
+        "usable_row_width_units": { "$ref": "#/$defs/positive", "description": "Width a Room Row may occupy before wrapping." },
+        "max_rooms_per_row": { "type": "integer", "minimum": 1, "description": "Hard cap. A row wraps at whichever of this and the width limit is reached first; wrapping before either is a defect the Row Occupancy gate catches." },
+        "corridor_cadence_rows": { "type": "integer", "minimum": 1, "description": "Room Rows between corridor bands." },
+        "phase2_passes": { "type": "integer", "minimum": 0, "description": "Bounded local-refinement passes." },
+        "phase2_swap_scope": { "enum": ["within_row", "within_zone_rewrap"], "description": "within_row preserves row membership, so a swap cannot change wrapping and cascade into every coordinate. within_zone_rewrap is the literal spec reading and costs a full re-layout per candidate." },
+        "force_row_end_after_internal_dispatch": { "type": "boolean", "description": "Terminate the row after Internal Dispatch so it is guaranteed row-final for its shutter, rather than relying on sequential fill." },
+        "pinned_pair_overflow": { "enum": ["new_row", "shrink_gap", "overflow"], "description": "What to do when the finished-goods pair does not fit the current row's remaining width. new_row keeps them adjacent and row-final." },
+        "gap_same_zone": { "$ref": "#/$defs/nonNegative" },
+        "gap_diff_zone": { "$ref": "#/$defs/nonNegative" },
+        "flow_offset_from_centreline": { "$ref": "#/$defs/nonNegative", "description": "Parallel offset for overlaid flow traces, measured from the corridor centreline. A fixed-sign offset from the door's own edge would push the line into the room for one of the two door orientations." },
+        "inter_row_transit": { "enum": ["side_margin", "direct"], "description": "How a flow leg crosses between Room Rows. side_margin runs past the row's outer edge; direct would cut across cards." },
+        "flat_id_threshold": { "type": "integer", "minimum": 1, "description": "At or below this room count, with one building, room ids are flat R-nn; otherwise composite B1-WH-014." },
+        "corridor_door_threshold": { "$ref": "#/$defs/nonNegative", "description": "Distance threshold for the room-to-room door fallback, which applies only outside the row-and-corridor grid." }
+      }
+    },
+
+    "card": {
+      "type": "object",
+      "description": "Room card content rules, independent of visual skin.",
+      "required": ["min_size_units", "detail_block_line_height", "model_name_max_chars", "equipment_item_cap", "watermark", "topline_priority"],
+      "additionalProperties": false,
+      "properties": {
+        "min_size_units": { "type": "array", "items": { "$ref": "#/$defs/positive" }, "minItems": 2, "maxItems": 2, "description": "Legibility floor, calibrated below the smallest dimensions the area formula typically produces so it stays a rare safeguard rather than the prevailing determinant of card size." },
+        "detail_block_line_height": { "$ref": "#/$defs/positive", "description": "Height per equipment line. Card height grows without a ceiling; width never changes to compensate." },
+        "model_name_max_chars": { "type": "integer", "minimum": 1, "description": "Combined equipment model and name are shortened to this length with an ellipsis." },
+        "equipment_item_cap": { "type": ["integer", "null"], "minimum": 1, "description": "null means no cap: every matrix-linked item gets its own line, with no '+N more' shorthand." },
+        "watermark": {
+          "type": "object",
+          "required": ["one_icon_per", "footprint_ratio", "fill_mode", "opacity", "order"],
+          "additionalProperties": false,
+          "properties": {
+            "one_icon_per": { "enum": ["item", "category"], "description": "item matches the equipment detail block one-for-one; category was the v1 rule." },
+            "footprint_ratio": { "type": "number", "exclusiveMinimum": 0, "maximum": 1, "description": "Fraction of the card the icon group occupies." },
+            "fill_mode": { "enum": ["always_fill", "never_exceed"], "description": "always_fill treats the ratio as a target, never_exceed as a ceiling." },
+            "opacity": { "type": "number", "minimum": 0.22, "maximum": 0.3, "description": "Bounded by the spec so the watermark stays visible without failing the contrast gate." },
+            "order": { "enum": ["room_then_sid", "category_then_sid"], "description": "Icon order. room_then_sid matches the detail block line for line." }
+          }
+        },
+        "topline_priority": { "type": "array", "items": { "type": "string" }, "description": "Degradation order when the topline exceeds the card width, most-expendable first. The room tag and both pressure elements are never in this list -- they are gate subjects." }
+      }
+    },
+
+    "corridors": {
+      "type": "object",
+      "required": ["role_model", "name_template_mixed", "label_template", "label_letter_spacing"],
+      "additionalProperties": false,
+      "properties": {
+        "role_model": { "enum": ["mixed", "dual"], "description": "mixed is one band carrying both flows, which the circulation register explicitly permits. dual splits each band into labelled material and personnel lanes and allows a second door where a room's flows genuinely differ." },
+        "name_template_mixed": { "type": "string" },
+        "label_template": { "type": "string", "description": "Corridor band label. Never abbreviated, truncated or omitted." },
+        "label_letter_spacing": { "$ref": "#/$defs/nonNegative" }
+      }
+    },
+
+    "icons": {
+      "type": "object",
+      "description": "Multi-primitive vector recipes. Coordinates are fractions of the parent element, so an icon scales with its card. A recipe drawing a single unstyled shape fails validation at load rather than failing a gate at the end of a run.",
+      "required": ["recipes", "category_rules", "fallback_recipe", "colours", "site_recipes"],
+      "additionalProperties": false,
+      "properties": {
+        "recipes": { "type": "object", "additionalProperties": { "type": "object", "required": ["parts"], "properties": { "min_primitives": { "type": "integer", "minimum": 1 }, "parts": { "type": "array", "items": { "$ref": "#/$defs/iconPart" } } } } },
+        "category_rules": { "type": "array", "items": { "$ref": "#/$defs/vocabRule" }, "description": "Equipment category keyword to recipe. Never keyed on a literal equipment name or room id." },
+        "fallback_recipe": { "type": "string" },
+        "colours": { "type": "object", "additionalProperties": { "$ref": "#/$defs/colour" } },
+        "site_recipes": { "type": "object", "additionalProperties": { "type": "object" }, "description": "Site and utility pictograms, kept in a separate namespace from equipment watermarks so the legend can state the two sets are distinct." }
+      }
+    },
+
+    "site": {
+      "type": "object",
+      "required": ["context_strip", "bottom_utility_row", "pictograms"],
+      "additionalProperties": false,
+      "properties": {
+        "context_strip": { "type": "array", "items": { "type": "string" }, "description": "Front-of-site elements, left to right. Overridden one-for-one when the input declares its own, and then tagged CONFIRMED rather than ASSUMED." },
+        "bottom_utility_row": { "type": "array", "items": { "type": "string" }, "description": "Service-perimeter elements, left to right." },
+        "pictograms": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Site element to pictogram recipe." }
+      }
+    },
+
+    "support_rooms": {
+      "type": "object",
+      "required": ["qc_fixed", "utility_fixed", "utility_conditional"],
+      "additionalProperties": false,
+      "properties": {
+        "qc_fixed": { "type": "array", "items": { "type": "string" }, "description": "Generated once per facility, never per drug." },
+        "utility_fixed": { "type": "array", "items": { "type": "string" } },
+        "utility_conditional": { "type": "array", "items": { "type": "object", "required": ["id", "room", "when_utility_matches"], "properties": { "id": { "$ref": "#/$defs/identifier" }, "room": { "type": "string" }, "when_utility_matches": { "type": "string" } } }, "description": "Generated only when a row's utility requirements reference them. Omitted, never guessed, when unreferenced." }
+      }
+    },
+
+    "thresholds": {
+      "type": "object",
+      "required": ["contrast_min", "sheet_split_rooms"],
+      "additionalProperties": false,
+      "properties": {
+        "contrast_min": { "type": "number", "exclusiveMinimum": 0, "description": "Minimum contrast ratio between a foreground element and everything beneath it." },
+        "sheet_split_rooms": { "type": "integer", "minimum": 1, "description": "Room count above which File 2 becomes a multi-sheet set." }
+      }
+    },
+
+    "conformance": {
+      "type": "object",
+      "description": "Resolutions for places where the governing spec contradicts itself. Each choice is recorded in Appendix A, so the deviation is visible rather than silently taken.",
+      "required": ["C1_pressure_on_card", "C2_detail_block_ellipsis", "C3_pressure_abbr_source", "C4_shutter_render", "C5_stale_gate_names", "C6_corridor_role"],
+      "additionalProperties": false,
+      "properties": {
+        "C1_pressure_on_card": { "enum": ["icon_and_label", "icon_only"], "description": "The card section says icon only; the pressure-completeness gate demands both. icon_and_label satisfies the gate literally." },
+        "C2_detail_block_ellipsis": { "enum": ["allow", "forbid"], "description": "The card section mandates a 30-character shortening with an ellipsis; the detail-block gate forbids any ellipsis. allow follows the card section and narrows the gate to mean no omitted item." },
+        "C3_pressure_abbr_source": { "enum": ["carry_v1", "custom"], "description": "v2 deleted the five abbreviation strings while still requiring them. carry_v1 reuses the v1 vocabulary rather than inventing one." },
+        "C4_shutter_render": { "enum": ["vector_glyph", "picture_asset"], "description": "v2 mandates an embedded picture; the vector-construction rule and the lookup table both still describe a glyph. vector_glyph scales cleanly and keeps the SVG self-contained." },
+        "C5_stale_gate_names": { "enum": ["remap", "literal"], "description": "Two gates still name card fields the current card layout no longer defines." },
+        "C6_corridor_role": { "enum": ["mixed", "dual"], "description": "The layout algorithm mandates two corridors; the row-and-corridor method and the door gate assume one." }
+      }
+    },
+
+    "gates": {
+      "type": "object",
+      "description": "Per-gate severity and enablement. A blocking failure sets the exit code and stamps a banner on both sheets; advisory records the failure without blocking.",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "severity": { "enum": ["blocking", "advisory"] },
+          "enabled": { "type": "boolean" }
+        }
+      }
+    },
+
+    "output": {
+      "type": "object",
+      "required": ["file1_name", "file2_name", "emit", "svg_pretty", "docx_normalize_zip_timestamps"],
+      "additionalProperties": false,
+      "properties": {
+        "file1_name": { "type": "string" },
+        "file2_name": { "type": "string" },
+        "emit": { "type": "array", "items": { "enum": ["file1", "file2", "model", "geometry", "validation", "decisions", "ingest"] }, "description": "Which artifacts to write." },
+        "svg_pretty": { "type": "boolean", "description": "Newline-separated elements. Costs bytes; makes a golden diff readable." },
+        "docx_normalize_zip_timestamps": { "type": "boolean", "description": "Rewrite archive timestamps to a fixed value. Without it the document differs byte for byte between runs even when its content is identical." }
+      }
+    },
+
+    "sheets": {
+      "type": "object",
+      "required": ["split_threshold_rooms", "split_on_multi_building", "campus_sheet", "legend_index_sheet", "filename_template"],
+      "additionalProperties": false,
+      "properties": {
+        "split_threshold_rooms": { "type": "integer", "minimum": 1 },
+        "split_on_multi_building": { "type": "boolean" },
+        "campus_sheet": { "type": "boolean", "description": "One box per building, when split." },
+        "legend_index_sheet": { "type": "boolean", "description": "Final sheet cross-referencing every room id to its sheet and building." },
+        "filename_template": { "type": "string", "description": "Must contain {index} when splitting is possible." }
+      }
+    },
+
+    "campus": {
+      "type": "object",
+      "description": "Multi-building placement. Inert while one building is derived, but present from the start because retrofitting a building tier into a flat model is far more expensive later. A single segregated product triggers it.",
+      "required": ["separation_distance_m", "building_order", "shared_utilities_at_campus_level", "perimeter_road"],
+      "additionalProperties": false,
+      "properties": {
+        "separation_distance_m": { "type": "object", "additionalProperties": { "$ref": "#/$defs/nonNegative" }, "description": "Minimum separation between buildings hosting incompatible product classes." },
+        "building_order": { "enum": ["ascending_building_id"], "description": "Left-to-right placement order, by registration order of first appearance." },
+        "shared_utilities_at_campus_level": { "type": "boolean", "description": "Model shared utilities once rather than duplicating them per building, unless the input states otherwise." },
+        "perimeter_road": { "type": "boolean" }
+      }
+    },
+
+    "registers": {
+      "type": "object",
+      "description": "Column contracts. The spec fixes these, but extra_columns lets a project add columns without forking the writer.",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["columns", "sort"],
+        "additionalProperties": false,
+        "properties": {
+          "columns": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+          "sort": { "type": "string", "description": "Named sort key. Every register is sorted explicitly; read order never reaches an output." },
+          "extra_columns": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+
+    "ingest": {
+      "type": "object",
+      "required": ["fields", "sentinels", "sheet_pick", "utility_split"],
+      "additionalProperties": false,
+      "properties": {
+        "fields": {
+          "type": "object",
+          "description": "Canonical field to accepted source headers. Matching is on a slug -- case-folded, non-alphanumerics stripped -- so parenthetical suffixes and spacing differences resolve without per-family code.",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["required", "aliases"],
+            "additionalProperties": false,
+            "properties": {
+              "required": { "type": "boolean" },
+              "type": { "enum": ["string", "integer", "number"] },
+              "aliases": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+              "note": { "type": "string", "description": "Shown in the ingest report when the field is absent, explaining what degrades." }
+            }
+          }
+        },
+        "sentinels": {
+          "type": "object",
+          "required": ["not_applicable"],
+          "additionalProperties": false,
+          "properties": { "not_applicable": { "type": "array", "items": { "type": "string" }, "description": "Cell values that state 'deliberately not applicable' rather than 'missing'. The distinction matters: one is a sourced answer, the other reaches a completeness gate." } }
+        },
+        "sheet_pick": {
+          "type": "object",
+          "required": ["strategy", "min_required_hits", "header_scan_rows"],
+          "additionalProperties": false,
+          "properties": {
+            "strategy": { "enum": ["header_quorum"], "description": "Score every worksheet by how many required fields its candidate header row matches. Never sheet index zero -- the first sheet is often a basis or assumptions tab." },
+            "min_required_hits": { "type": "integer", "minimum": 1 },
+            "header_scan_rows": { "type": "integer", "minimum": 1, "description": "How many leading rows to consider as a possible header." }
+          }
+        },
+        "utility_split": {
+          "type": "object",
+          "required": ["paren_aware", "delimiter"],
+          "additionalProperties": false,
+          "properties": {
+            "paren_aware": { "type": "boolean", "description": "Real values contain commas inside parentheses, so a naive split produces fragments like ' as applicable)'." },
+            "delimiter": { "type": "string", "maxLength": 1 }
+          }
+        }
+      }
+    },
+
+    "operation_synonyms": {
+      "type": "object",
+      "description": "Merge operations the derivation key would otherwise treat as distinct rooms. Off by default: merging two rooms is a facility decision, not a text-normalisation one, and must never happen silently.",
+      "required": ["enabled", "report_to", "groups"],
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "report_to": { "enum": ["appendix_a", "appendix_b", "none"] },
+        "groups": { "type": "array", "items": { "type": "object", "required": ["id", "canonical", "aliases"], "properties": { "id": { "$ref": "#/$defs/identifier" }, "canonical": { "type": "string" }, "aliases": { "type": "array", "items": { "type": "string" }, "minItems": 1 } } } }
+      }
+    },
+
+    "sharing": {
+      "type": "object",
+      "description": "The five conjunctive criteria deciding whether a room derived from two or more products is shared or split per product.",
+      "additionalProperties": true
+    },
+
+    "skin": {
+      "type": "object",
+      "description": "Visual treatment: canvas, palette, typography, grid metrics, card slots, legend mode, markers. Selected with --skin.",
+      "additionalProperties": true
+    },
+
+    "overrides": {
+      "type": "object",
+      "description": "Targeted per-room and per-zone overrides.",
+      "additionalProperties": false,
+      "properties": {
+        "by_derivation_key": { "type": "object", "additionalProperties": { "type": "object" }, "description": "Keyed on 'operation|grade', not on room id. Room ids are generated from packed coordinates and shift whenever the room set changes, so a room-id override would silently retarget." },
+        "by_zone": { "type": "object", "additionalProperties": { "type": "object" } }
+      }
+    }
+  }
+}
