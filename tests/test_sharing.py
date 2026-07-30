@@ -29,12 +29,14 @@ def facts(drug: str, **over: object) -> DrugFacts:
 
 @pytest.fixture(scope="module")
 def policy() -> SharingPolicy:
+    """The default: §12's five criteria and nothing else."""
     return SharingPolicy.from_config(load_config())
 
 
 @pytest.fixture(scope="module")
-def permissive() -> SharingPolicy:
-    return SharingPolicy.from_config(load_config(sharing_policy="permissive-shared"))
+def dedicated() -> SharingPolicy:
+    """The opt-in posture that adds a sixth, non-spec criterion."""
+    return SharingPolicy.from_config(load_config(sharing_policy="sterile-core-dedicated"))
 
 
 PAIR = (
@@ -44,24 +46,49 @@ PAIR = (
 
 
 class TestDefaultPolicy:
-    def test_a_classified_room_is_dedicated_per_product(self, policy) -> None:
+    """§12 states five criteria. The default applies those five and no more.
+
+    Two compatible small-molecule injectables carrying no compatibility column
+    and matching no §12c segregation stem share every room, at every grade.
+    That is where §12a's fallback chain lands, and §25b requires the room count
+    entering layout be the deduplicated one rather than D x rooms-per-drug.
+    """
+
+    def test_a_classified_room_is_shared(self, policy) -> None:
         decision = policy.decide(PAIR, ZoneClass.GRADE_B)
-        assert not decision.shared
-        assert decision.deciding_criterion == "p1_classified_dedicated"
+        assert decision.shared
+        assert decision.deciding_criterion is None
+        assert policy.policy_id == "permissive-shared"
 
     def test_an_unclassified_room_stays_shared(self, policy) -> None:
         assert policy.decide(PAIR, ZoneClass.UNCLASSIFIED_CNC).shared
 
-    def test_grade_d_is_already_above_the_threshold(self, policy) -> None:
+    def test_no_grade_dedicates_on_its_own(self, policy) -> None:
+        """Grade is not a sharing criterion under §12; only the five are."""
+        for grade in ZoneClass:
+            if grade is ZoneClass.UNRESOLVED:
+                continue
+            assert policy.decide(PAIR, grade).shared, grade
+
+
+class TestDedicatedPosture:
+    """The opt-in sixth criterion, for a facility running concurrent campaigns."""
+
+    def test_a_classified_room_is_dedicated_per_product(self, dedicated) -> None:
+        decision = dedicated.decide(PAIR, ZoneClass.GRADE_B)
+        assert not decision.shared
+        assert decision.deciding_criterion == "p1_classified_dedicated"
+
+    def test_grade_d_is_already_above_the_threshold(self, dedicated) -> None:
         """`min_scale: 1` is Grade D, not Grade C -- an off-by-one here splits
         or merges every inspection room in the facility."""
-        assert not policy.decide(PAIR, ZoneClass.GRADE_D).shared
-        assert policy.decide(PAIR, ZoneClass.UNCLASSIFIED_CNC).shared
+        assert not dedicated.decide(PAIR, ZoneClass.GRADE_D).shared
+        assert dedicated.decide(PAIR, ZoneClass.UNCLASSIFIED_CNC).shared
 
-    def test_dropping_the_house_policy_shares_the_classified_room(self, permissive) -> None:
-        decision = permissive.decide(PAIR, ZoneClass.GRADE_B)
-        assert decision.shared
-        assert permissive.policy_id == "permissive-shared"
+    def test_the_posture_is_additive_to_the_five(self, dedicated, policy) -> None:
+        """It adds a criterion; it never removes or weakens one."""
+        assert {c.id for c in policy.criteria} < {c.id for c in dedicated.criteria}
+        assert dedicated.policy_id == "sterile-core-dedicated"
 
 
 class TestDisclosure:
@@ -107,24 +134,24 @@ class TestDisclosure:
 
 
 class TestSegregationStems:
-    def test_a_stem_match_is_never_shared(self, permissive) -> None:
-        """Under the permissive policy nothing else would split this room."""
+    def test_a_stem_match_is_never_shared(self, policy) -> None:
+        """Under the default policy nothing else would split this room."""
         pair = (facts("Cefazolin for Injection", ingredient="Cefazolin Sodium"), PAIR[1])
-        decision = permissive.decide(pair, ZoneClass.UNCLASSIFIED_CNC)
+        decision = policy.decide(pair, ZoneClass.UNCLASSIFIED_CNC)
         assert not decision.shared
         assert decision.deciding_criterion == "c5_regulatory_segregation"
 
-    def test_the_matching_stem_is_named_in_the_rationale(self, permissive) -> None:
+    def test_the_matching_stem_is_named_in_the_rationale(self, policy) -> None:
         pair = (facts("Paclitaxel (cytotoxic)", ingredient="Paclitaxel"), PAIR[1])
         deciding = next(
-            r for r in permissive.decide(pair, ZoneClass.UNCLASSIFIED_CNC).results if not r.shared
+            r for r in policy.decide(pair, ZoneClass.UNCLASSIFIED_CNC).results if not r.shared
         )
         assert "cytotox" in deciding.rationale
 
-    def test_the_ingredient_is_checked_as_well_as_the_drug_name(self, permissive) -> None:
+    def test_the_ingredient_is_checked_as_well_as_the_drug_name(self, policy) -> None:
         """A segregated API not named in the product string would go undetected."""
         pair = (facts("Product X 40 mg", ingredient="Amoxicillin Trihydrate"), PAIR[1])
-        assert not permissive.decide(pair, ZoneClass.UNCLASSIFIED_CNC).shared
+        assert not policy.decide(pair, ZoneClass.UNCLASSIFIED_CNC).shared
 
     def test_a_clean_pair_passes_the_criterion_positively(self, policy) -> None:
         """No stem is a decided pass, not a presumption -- the spec supplies the rule."""
@@ -138,32 +165,32 @@ class TestSegregationStems:
 
 
 class TestExplicitCompatibility:
-    def test_a_declared_dedication_overrides_the_keyword_fallback(self, permissive) -> None:
+    def test_a_declared_dedication_overrides_the_keyword_fallback(self, policy) -> None:
         pair = (facts(PAIR[0].drug, compatibility_raw="Dedicated line required"), PAIR[1])
-        decision = permissive.decide(pair, ZoneClass.UNCLASSIFIED_CNC)
+        decision = policy.decide(pair, ZoneClass.UNCLASSIFIED_CNC)
         assert not decision.shared
         assert decision.confidence is Confidence.CONFIRMED
 
-    def test_a_declared_sharing_is_decided_rather_than_presumed(self, permissive) -> None:
+    def test_a_declared_sharing_is_decided_rather_than_presumed(self, policy) -> None:
         pair = tuple(facts(f.drug, compatibility_raw="Shared") for f in PAIR)
         result = next(
             r
-            for r in permissive.decide(pair, ZoneClass.UNCLASSIFIED_CNC).results
+            for r in policy.decide(pair, ZoneClass.UNCLASSIFIED_CNC).results
             if r.criterion_id == "c1_cross_contamination"
         )
         assert result.shared
         assert result.source == SOURCE_INPUT
 
-    def test_dedicated_is_tested_before_shared(self, permissive) -> None:
+    def test_dedicated_is_tested_before_shared(self, policy) -> None:
         """`not shared` must not be read as `shared` by a looser pattern."""
         pair = (facts(PAIR[0].drug, compatibility_raw="Not shared"), PAIR[1])
-        assert not permissive.decide(pair, ZoneClass.UNCLASSIFIED_CNC).shared
+        assert not policy.decide(pair, ZoneClass.UNCLASSIFIED_CNC).shared
 
-    def test_an_unreadable_statement_is_flagged_not_silently_ignored(self, permissive) -> None:
+    def test_an_unreadable_statement_is_flagged_not_silently_ignored(self, policy) -> None:
         pair = (facts(PAIR[0].drug, compatibility_raw="see SOP-114 appendix 3"), PAIR[1])
         result = next(
             r
-            for r in permissive.decide(pair, ZoneClass.UNCLASSIFIED_CNC).results
+            for r in policy.decide(pair, ZoneClass.UNCLASSIFIED_CNC).results
             if r.criterion_id == "c1_cross_contamination"
         )
         assert result.source == SOURCE_PRESUMED
@@ -174,20 +201,24 @@ class TestGrouping:
     def test_a_shared_room_is_one_group(self, policy) -> None:
         assert policy.groups(PAIR, ZoneClass.UNCLASSIFIED_CNC) == ((PAIR[0].drug, PAIR[1].drug),)
 
-    def test_a_dedicated_room_is_one_group_per_product(self, policy) -> None:
-        assert policy.groups(PAIR, ZoneClass.GRADE_B) == ((PAIR[0].drug,), (PAIR[1].drug,))
+    def test_a_dedicated_room_is_one_group_per_product(self, dedicated) -> None:
+        """Grade alone no longer splits, so this needs the posture that does."""
+        assert dedicated.groups(PAIR, ZoneClass.GRADE_B) == ((PAIR[0].drug,), (PAIR[1].drug,))
 
-    def test_only_the_non_shareable_product_splits_out(self, permissive) -> None:
+    def test_grade_alone_does_not_split_under_the_default(self, policy) -> None:
+        assert policy.groups(PAIR, ZoneClass.GRADE_B) == ((PAIR[0].drug, PAIR[1].drug),)
+
+    def test_only_the_non_shareable_product_splits_out(self, policy) -> None:
         """The spec splits per *non-shareable* product, not per product."""
         trio = (
             facts("Alpha 10 mg", ingredient="Alpha"),
             facts("Beta 20 mg", ingredient="Beta"),
             facts("Cefepime 1 g", ingredient="Cefepime"),
         )
-        cover = permissive.groups(trio, ZoneClass.UNCLASSIFIED_CNC)
+        cover = policy.groups(trio, ZoneClass.UNCLASSIFIED_CNC)
         assert cover == (("Alpha 10 mg", "Beta 20 mg"), ("Cefepime 1 g",))
 
-    def test_every_group_is_a_clique(self, permissive) -> None:
+    def test_every_group_is_a_clique(self, policy) -> None:
         """A room shared by three products needs all three pairs compatible.
 
         Asserted as the invariant rather than as an expected cover, so it holds
@@ -199,27 +230,27 @@ class TestGrouping:
             facts("Beta 20 mg", ingredient="Beta"),
         )
         by_name = {f.drug: f for f in trio}
-        for group in permissive.groups(trio, ZoneClass.UNCLASSIFIED_CNC):
+        for group in policy.groups(trio, ZoneClass.UNCLASSIFIED_CNC):
             members = [by_name[d] for d in group]
-            assert permissive.decide(members, ZoneClass.UNCLASSIFIED_CNC).shared
+            assert policy.decide(members, ZoneClass.UNCLASSIFIED_CNC).shared
 
-    def test_the_cover_partitions_every_product_exactly_once(self, permissive) -> None:
+    def test_the_cover_partitions_every_product_exactly_once(self, policy) -> None:
         trio = (
             facts("Alpha 10 mg", ingredient="Alpha"),
             facts("Cefepime 1 g", ingredient="Cefepime"),
             facts("Beta 20 mg", ingredient="Beta"),
         )
-        placed = [d for group in permissive.groups(trio, ZoneClass.UNCLASSIFIED_CNC) for d in group]
+        placed = [d for group in policy.groups(trio, ZoneClass.UNCLASSIFIED_CNC) for d in group]
         assert sorted(placed) == sorted(f.drug for f in trio)
         assert len(placed) == len(set(placed))
 
-    def test_grouping_does_not_depend_on_input_order(self, permissive) -> None:
+    def test_grouping_does_not_depend_on_input_order(self, policy) -> None:
         trio = (
             facts("Alpha 10 mg", ingredient="Alpha"),
             facts("Beta 20 mg", ingredient="Beta"),
             facts("Cefepime 1 g", ingredient="Cefepime"),
         )
-        assert permissive.groups(trio, ZoneClass.UNCLASSIFIED_CNC) == permissive.groups(
+        assert policy.groups(trio, ZoneClass.UNCLASSIFIED_CNC) == policy.groups(
             tuple(reversed(trio)), ZoneClass.UNCLASSIFIED_CNC
         )
 
@@ -316,14 +347,24 @@ class TestConfigurationIsRefusedNotAbsorbed:
 
 
 class TestPolicySourcesAreDistinguishable:
-    def test_a_house_policy_split_is_labelled_as_one(self, policy) -> None:
-        """A reader must be able to tell which splits the spec required."""
-        deciding = next(r for r in policy.decide(PAIR, ZoneClass.GRADE_B).results if not r.shared)
+    def test_a_house_policy_split_is_labelled_as_one(self, dedicated) -> None:
+        """A reader must be able to tell which splits the spec required.
+
+        This is the label that made the old default auditable after the fact:
+        every one of the twenty rooms it split on the calibration matrix came
+        back tagged `policy`, and not one came back tagged `spec`.
+        """
+        results = dedicated.decide(PAIR, ZoneClass.GRADE_B).results
+        deciding = next(r for r in results if not r.shared)
         assert deciding.source == SOURCE_POLICY
-        criterion = next(c for c in policy.criteria if c.id == deciding.criterion_id)
+        criterion = next(c for c in dedicated.criteria if c.id == deciding.criterion_id)
         assert criterion.is_policy
 
     def test_the_five_spec_criteria_are_labelled_spec(self, policy) -> None:
         spec = [c.id for c in policy.criteria if not c.is_policy]
         assert len(spec) == 5
         assert all(c.startswith("c") for c in spec)
+
+    def test_the_default_carries_no_policy_criterion_at_all(self, policy) -> None:
+        """§12 states five criteria; the default must state exactly those five."""
+        assert [c.id for c in policy.criteria if c.is_policy] == []

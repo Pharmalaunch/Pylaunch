@@ -604,8 +604,9 @@ class TestRealMatrix:
         )
         assert row.room_ids[-2] == real_model.roles.terminus
 
-    def test_fifty_three_rooms_stay_on_one_sheet_with_flat_ids(self, real_model) -> None:
-        assert len(real_model.rooms) == 53
+    def test_forty_three_rooms_stay_on_one_sheet_with_flat_ids(self, real_model) -> None:
+        """Fifty-three before the non-spec sixth criterion left the default."""
+        assert len(real_model.rooms) == 43
         assert real_model.numbering_scheme == "flat"
         assert len(real_model.sheets) == 1
 
@@ -1401,8 +1402,17 @@ class TestScale:
     @pytest.fixture(scope="class")
     @classmethod
     def big(cls, tmp_path_factory):
+        """Four hundred rooms, which needs the dedicating posture to produce.
+
+        Under §12 alone these eighty products share every room -- which is the
+        point of the policy and is pinned below -- so a facility large enough
+        to exercise the placement algorithm has to come from somewhere. The
+        opt-in posture is the honest source: it is also where a real four-
+        hundred-room count comes from, since a facility that size is usually
+        one running concurrent campaigns.
+        """
         path = cls._matrix(tmp_path_factory.mktemp("scale") / "big.xlsx", 80)
-        config = load_config()
+        config = load_config(sharing_policy="sterile-core-dedicated")
         ctx = RunContext.build(config, tmp_path_factory.mktemp("out"))
         records = normalize(extract(path, ctx), ctx)
         started = time.monotonic()
@@ -1422,6 +1432,25 @@ class TestScale:
         model, _ = big
         model.invariants()
         assert overlapping(model.buildings[0].placements).clean
+
+    def test_the_default_policy_does_not_scale_rooms_with_products(self, tmp_path_factory) -> None:
+        """§25b: the count entering §7a is deduplicated, not D x rooms-per-drug.
+
+        Stated as a constant across four product counts rather than as a bound,
+        because the property is exact: products of one archetype declaring the
+        same operations at the same grades are the same rooms. A sixth,
+        non-spec criterion made this 26 / 43 / 94 / 349 for D = 1, 2, 5, 20
+        before it was taken out of the default.
+        """
+        config = load_config()
+        counts = []
+        for products in (1, 2, 5, 20):
+            root = tmp_path_factory.mktemp(f"flat{products}")
+            path = self._matrix(root / "m.xlsx", products)
+            ctx = RunContext.build(config, root / "out")
+            model = build_facility(normalize(extract(path, ctx), ctx), config, input_digest="t")
+            counts.append(sum(1 for r in model.rooms if r.kind is RoomKind.MATRIX))
+        assert len(set(counts)) == 1, f"room count moved with product count: {counts}"
 
     def test_composite_numbering_takes_over_above_the_threshold(self, big) -> None:
         """§9's 75-room threshold, which the supplied facility never reaches."""

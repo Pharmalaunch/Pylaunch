@@ -1751,7 +1751,7 @@
     ]
   },
   "sharing": {
-    "policy_id": "sterile-core-dedicated",
+    "policy_id": "permissive-shared",
     "grouping": "greedy_clique_cover",
     "criteria": [
       {
@@ -1803,17 +1803,6 @@
         "when_unstated": "assume_satisfied",
         "report": false,
         "note": "The one spec criterion a bare Equipment Matrix can decide. A drug whose name or ingredient matches a stem in `vocab.segregation_stems` is never shared with anything, regardless of the other four criteria."
-      },
-      {
-        "id": "p1_classified_dedicated",
-        "origin": "policy",
-        "spec_ref": "12",
-        "title": "Classified processing rooms are dedicated per product",
-        "test": "classified_zone_dedicated",
-        "min_scale": 1,
-        "when_unstated": "assume_satisfied",
-        "report": false,
-        "note": "A house policy rather than a spec clause: in a sterile facility every Grade D or better processing room is dedicated per product, on the reading that cross-contamination control in a classified core cannot rest on changeover alone. Disabled by the permissive-shared policy pack, where §12's five criteria decide on their own."
       }
     ],
     "compatibility_vocab": {

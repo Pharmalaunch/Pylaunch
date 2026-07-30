@@ -725,8 +725,8 @@
       "id": "A-081",
       "key": "sharing.policy_id",
       "tag": "ASSUMED",
-      "spec_ref": "12",
-      "rationale": "The spec states five criteria for sharing but leaves the facility's own posture open. sterile-core-dedicated is adopted as the default: it applies the five criteria and additionally dedicates every classified processing room per product. permissive-shared applies the five criteria alone. The choice changes the room count materially and is therefore a reviewer decision, not a default to accept unread.",
+      "spec_ref": "12, 12a, 12c, 25b",
+      "rationale": "Which sharing posture the facility takes. The default applies §12's five criteria and nothing else, which is what §12a's fallback chain resolves to: an explicit compatibility field is authoritative where the input carries one, and where it does not, §12c decides, under which a drug matching no segregation stem 'remains eligible for sharing subject to the other four §12 criteria'. Those four are undecidable from a bare Equipment Matrix, so each is presumed satisfied and reported -- which §12a sanctions explicitly by tagging that path ASSUMED. sterile-core-dedicated adds a sixth criterion dedicating every classified processing room per product. It was previously the default, and that was wrong on three counts: §12 states five criteria and not six, §12a's fallback lands on eligible-for-sharing for a drug matching no stem, and §25b requires the room count entering §7a be the deduplicated count rather than D x (rooms per drug) -- which is precisely what the sixth criterion produced (26, 43, 94 and 349 matrix rooms at one, two, five and twenty products of one archetype, against a flat 26 under §12 alone). It remains available because concurrent-campaign capacity is a real business decision the spec supplies no criterion for, and §12's criterion 3 assumes campaign scheduling is feasible; a facility that has decided otherwise should say so rather than have it inferred.",
       "evidence": null,
       "review_status": "pending_reviewer"
     },

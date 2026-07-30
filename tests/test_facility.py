@@ -120,25 +120,28 @@ class TestGrouping:
 
 
 class TestSplitting:
-    def test_a_classified_room_splits_into_one_room_per_product(self) -> None:
+    def test_two_products_share_one_classified_room_by_default(self) -> None:
+        """§12a's fallback: no compatibility column, no segregation stem, shared."""
         rows = (*THREE_ROWS, record(sid="EM-0004", drug="Beta 20 mg", process_seq=120))
         model = facility(rows)
+        filling = [r for r in model.rooms if r.name == "Aseptic Liquid Filling"]
+        assert len(filling) == 1
+        assert filling[0].sharing is not None and filling[0].sharing.shared
+        assert sorted(filling[0].drugs) == ["Alpha 10 mg", "Beta 20 mg"]
+
+    def test_the_dedicated_posture_splits_it_per_product(self) -> None:
+        rows = (*THREE_ROWS, record(sid="EM-0004", drug="Beta 20 mg", process_seq=120))
+        model = facility(rows, sharing_policy="sterile-core-dedicated")
         filling = [r for r in model.rooms if r.name == "Aseptic Liquid Filling"]
         assert len(filling) == 2
         assert sorted(r.drugs[0] for r in filling) == ["Alpha 10 mg", "Beta 20 mg"]
 
     def test_the_split_rooms_carry_distinct_derivation_keys(self) -> None:
         rows = (*THREE_ROWS, record(sid="EM-0004", drug="Beta 20 mg", process_seq=120))
-        keys = [r.key.render() for r in facility(rows).rooms]
+        keys = [
+            r.key.render() for r in facility(rows, sharing_policy="sterile-core-dedicated").rooms
+        ]
         assert len(keys) == len(set(keys))
-
-    def test_the_permissive_policy_keeps_it_as_one_room(self) -> None:
-        rows = (*THREE_ROWS, record(sid="EM-0004", drug="Beta 20 mg", process_seq=120))
-        model = facility(rows, sharing_policy="permissive-shared")
-        filling = [r for r in model.rooms if r.name == "Aseptic Liquid Filling"]
-        assert len(filling) == 1
-        assert filling[0].sharing is not None
-        assert filling[0].sharing.shared
 
     def test_a_single_product_room_records_no_sharing_decision(self) -> None:
         """There is nobody to share with; a verdict would be a meaningless row."""
@@ -453,17 +456,22 @@ class TestSynonyms:
 class TestRealMatrix:
     """The supplied workbook, which is the only input with real proportions."""
 
-    def test_the_default_policy_splits_the_classified_rooms(self, real, tmp_path) -> None:
+    def test_the_default_shares_and_the_opt_in_posture_splits(self, real, tmp_path) -> None:
+        """The ten rooms the sixth criterion costs, on the real workbook.
+
+        §25b requires the count entering layout be the deduplicated one; the
+        difference between these two numbers is what the non-spec posture adds.
+        """
         ctx = RunContext.build(load_config(), tmp_path)
         records = normalize(extract(real, ctx), ctx)
-        strict = build_facility(records, load_config(), input_digest="t")
-        loose = build_facility(
-            records, load_config(sharing_policy="permissive-shared"), input_digest="t"
+        default = build_facility(records, load_config(), input_digest="t")
+        dedicated = build_facility(
+            records, load_config(sharing_policy="sterile-core-dedicated"), input_digest="t"
         )
-        matrix_rooms = sum(1 for r in loose.rooms if r.kind is RoomKind.MATRIX)
-        assert matrix_rooms == 30
-        assert sum(1 for r in strict.rooms if r.kind is RoomKind.MATRIX) == 40
-        assert len(strict.equipment) == len(records) == 49
+        assert sum(1 for r in default.rooms if r.kind is RoomKind.MATRIX) == 30
+        assert sum(1 for r in dedicated.rooms if r.kind is RoomKind.MATRIX) == 40
+        assert len(default.equipment) == len(records) == 49
+        assert not [r for r in default.rooms if r.key.dedication_token]
 
     def test_the_whole_facility_is_coherent(self, real, tmp_path) -> None:
         ctx = RunContext.build(load_config(), tmp_path)

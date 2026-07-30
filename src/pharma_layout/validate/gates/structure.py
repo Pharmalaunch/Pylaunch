@@ -155,22 +155,60 @@ def dimension_consistency(ctx: GateContext) -> Sequence[Evidence]:
 @gate(
     id="G13_SCALE_PERFORMANCE",
     title="Scale / performance",
-    spec_ref="§20.13, §25b",
+    spec_ref="§20.13, §25b, §12",
     severity=Severity.ADVISORY,
-    narrative="{source_rows} source rows -> {rooms} rooms, {buildings} building(s), "
+    narrative="{drugs} product(s), {source_rows} source rows -> {rooms} rooms "
+    "({rooms_dedicated_per_product} dedicated per product), {buildings} building(s), "
     "{sheets} sheet(s).",
 )
 def scale_performance(ctx: GateContext) -> Sequence[Evidence]:
-    """Report what the run processed and confirm the declared ceilings hold."""
+    """Report what the run processed, and what the sharing engine did with it.
+
+    §25b requires D, R and the sheet count be reported per run "so scalability
+    is a verified fact per run rather than an assumed property of the script".
+    D was the one of the three missing.
+
+    Dedication is reported beside it because the two are the same measurement.
+    §25b requires the count entering §7a be the deduplicated one and not
+    ``D x (rooms per drug)``, and the distance between those is exactly the
+    number of rooms the sharing engine split. Naming the criterion that split
+    each one is what makes the difference readable: a room dedicated by §12c's
+    segregation rule is the spec working, and a room dedicated by a house
+    policy is a facility posture that somebody chose. Both are legitimate; they
+    should not look alike in a report. They did, and a sixth criterion of our
+    own dedicated twenty of twenty rooms on the calibration matrix without that
+    ever appearing in a run summary.
+    """
     model = _model(ctx)
     counts = model.counts
     config = _config(ctx)
     max_rooms = config.integer("limits.max_rooms")
     max_sheets = config.integer("limits.max_sheets")
 
+    origin = {str(rule["id"]): str(rule["origin"]) for rule in config.seq("sharing.criteria")}
+    dedicated = [room for room in model.rooms if room.key.dedication_token]
+    by_criterion: dict[str, int] = {}
+    for room in dedicated:
+        decided = (room.sharing.deciding_criterion if room.sharing else None) or "(unrecorded)"
+        by_criterion[decided] = by_criterion.get(decided, 0) + 1
+    breakdown = tuple(
+        f"{name} ({origin.get(name, 'unknown')}): {n}" for name, n in sorted(by_criterion.items())
+    )
+    unrecorded = by_criterion.get("(unrecorded)", 0)
+
     return (
+        Evidence("drugs", str(len(model.drugs)), str(len(model.drugs))),
         Evidence("source_rows", str(counts.source_rows), str(counts.source_rows)),
         Evidence("rooms", str(counts.rooms), str(counts.rooms)),
+        Evidence(
+            "sharing_policy", config.text("sharing.policy_id"), config.text("sharing.policy_id")
+        ),
+        Evidence(
+            "rooms_dedicated_per_product", str(len(dedicated)), str(len(dedicated)), breakdown
+        ),
+        # A dedicated room that cannot say which criterion dedicated it is a
+        # defect rather than a measurement, so this one has an expectation.
+        Evidence("dedications_without_a_reason", str(unrecorded), "0"),
         Evidence("buildings", str(counts.buildings), str(counts.buildings)),
         Evidence("sheets", str(counts.sheets), str(counts.sheets)),
         Evidence("rooms_within_limit", str(counts.rooms <= max_rooms), "True"),

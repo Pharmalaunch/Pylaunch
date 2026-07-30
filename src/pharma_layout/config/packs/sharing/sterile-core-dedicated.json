@@ -1,6 +1,21 @@
 {
-  "$comment": "The default sharing policy, restated so `--sharing-policy sterile-core-dedicated` is an explicit, recorded choice rather than the absence of a flag. It changes nothing about the built-in pack; the policy_id it stamps on the model is what tells a reader which policy produced the room count.",
+  "$comment": "Adds a sixth criterion on top of §12's five: every Grade D or better processing room is dedicated per product. This is a facility posture, not a regulation, and it is deliberately not the default. §12a's fallback chain ends with a drug matching no §12c segregation stem remaining eligible for sharing subject to the other four criteria, and §25b requires the room count entering §7a be the deduplicated count rather than D x (rooms per drug). Adding this rule makes the count scale with the product list: on the calibration matrix it turns 30 matrix rooms into 40, and at twenty products of one archetype it turns 26 into 349. Choose it where the business genuinely needs concurrent campaigns rather than sequential ones. That is a capacity decision, the spec has no criterion for it, and it therefore has to be stated rather than inferred. Appended rather than inserted: every criterion is evaluated and all must hold, so position cannot change the verdict, only which criterion is reported as having decided -- and a spec criterion should be cited ahead of a house rule.",
   "sharing": {
-    "policy_id": "sterile-core-dedicated"
+    "policy_id": "sterile-core-dedicated",
+    "criteria": {
+      "$append": [
+        {
+          "id": "p1_classified_dedicated",
+          "origin": "policy",
+          "spec_ref": "12",
+          "title": "Classified processing rooms are dedicated per product",
+          "test": "classified_zone_dedicated",
+          "min_scale": 1,
+          "when_unstated": "assume_satisfied",
+          "report": false,
+          "note": "A house policy rather than a spec clause: every Grade D or better processing room is dedicated per product, on the reading that cross-contamination control in a classified core should not rest on changeover alone. It overrides §12a's fallback outcome for every classified room, so it is right only where the facility has decided to run concurrent campaigns."
+        }
+      ]
+    }
   }
 }

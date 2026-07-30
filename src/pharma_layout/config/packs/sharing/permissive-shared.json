@@ -1,11 +1,6 @@
 {
-  "$comment": "Sharing decided by the five §12 criteria alone. Dropping the house policy means a Grade B filling room drawing rows from two products stays one shared room instead of splitting per product, which is a materially smaller facility. Every remaining criterion still applies, so a segregated product is still never shared.",
+  "$comment": "The default sharing policy, restated so `--sharing-policy permissive-shared` is an explicit, recorded choice rather than the absence of a flag. It changes nothing about the built-in pack: sharing is decided by §12's five criteria alone, which is what §12a's fallback chain and §25b's scaling rule between them require. The policy_id it stamps on the model is what tells a reader which policy produced the room count.",
   "sharing": {
-    "policy_id": "permissive-shared",
-    "criteria": {
-      "$disable": [
-        "p1_classified_dedicated"
-      ]
-    }
+    "policy_id": "permissive-shared"
   }
 }
