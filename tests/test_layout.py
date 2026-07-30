@@ -29,7 +29,7 @@ from pharma_layout.layout.sheets import KIND_CAMPUS, KIND_LEGEND_INDEX, SheetPla
 from pharma_layout.layout.site import SiteBuilder
 from pharma_layout.layout.spatial import RectIndex, overlapping
 from pharma_layout.layout.zones import RunSizer
-from pharma_layout.model.entities import Placement, RoleTags
+from pharma_layout.model.entities import DEDICATION_SEPARATOR, Placement, RoleTags
 from pharma_layout.model.enums import (
     Confidence,
     Edge,
@@ -119,6 +119,48 @@ class TestCellSizing:
         tiny = room("R-01", CNC)
         tiny = replace(tiny, dims=replace(tiny.dims, length=tiny.dims.length * Decimal("0.1")))
         assert sizer.size(tiny, NO_DIMS).width == sizer.min_width
+
+    def test_a_dedicated_room_names_the_product_it_serves(self, cfg, scale) -> None:
+        """The chip's whole purpose, and the case §12 actually describes."""
+        sizer = CellSizer.from_config(cfg, scale)
+        one = room("R-01", CNC)
+        one = replace(one, key=replace(one.key, dedication_token="Artesunate 110 mg/vial"))
+        lines = sizer.dedication_lines(one, sizer.width_of(one))
+        assert " ".join(lines) == "for Artesunate 110 mg/vial"
+
+    def test_a_room_dedicated_to_a_group_counts_rather_than_lists(self, cfg, scale) -> None:
+        """A room is dedicated to a compatibility group, not always to one product.
+
+        Where five of fifty products match a §12c segregation stem the other
+        forty-five share one room, and naming all forty-five ran to eighty-two
+        lines -- six times the card's own height. The key still holds every
+        member, because it is an identity; the card states the size.
+        """
+        sizer = CellSizer.from_config(cfg, scale)
+        members = [f"Drug {chr(65 + i)} injection 10 mg/mL" for i in range(45)]
+        many = room("R-01", CNC)
+        many = replace(
+            many, key=replace(many.key, dedication_token=DEDICATION_SEPARATOR.join(members))
+        )
+        lines = sizer.dedication_lines(many, sizer.width_of(many))
+        assert len(lines) <= 3, lines
+        assert "44 more products" in " ".join(lines)
+        # The leading member is kept: a product is in exactly one group, so it
+        # tells two equally-sized rooms apart where a bare count would not.
+        assert members[0] in " ".join(lines)
+
+    def test_the_group_chip_stays_shorter_than_the_list_it_replaces(self, cfg, scale) -> None:
+        """And it is not vacuous: listing them really was the taller option."""
+        sizer = CellSizer.from_config(cfg, scale)
+        members = [f"Drug {chr(65 + i)} injection 10 mg/mL" for i in range(45)]
+        base = room("R-01", CNC)
+        summarised = replace(
+            base, key=replace(base.key, dedication_token=DEDICATION_SEPARATOR.join(members))
+        )
+        listed = replace(base, key=replace(base.key, dedication_token=" ".join(members)))
+        assert len(sizer.dedication_lines(summarised, sizer.width_of(base))) < len(
+            sizer.dedication_lines(listed, sizer.width_of(base))
+        )
 
     def test_height_grows_with_the_equipment_block_and_width_does_not(self, scale) -> None:
         """§13a extends only the height; width encodes the real footprint.

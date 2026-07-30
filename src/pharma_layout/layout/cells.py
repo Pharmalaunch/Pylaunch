@@ -50,7 +50,7 @@ from typing import Final
 
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.metrics import FontMetrics, metrics_for
-from pharma_layout.model.entities import Room
+from pharma_layout.model.entities import DEDICATION_SEPARATOR, Room
 from pharma_layout.model.units import Scale, Units
 from pharma_layout.text import shorten
 
@@ -222,6 +222,8 @@ class CellSizer:
     summary_template: str
     summary_empty: str
     item_max_chars: int | None
+    dedication_named_up_to: int
+    dedication_summary_template: str
     qualify_duplicates: bool
     qualifier_max_chars: int | None
     badge_drops: bool
@@ -267,6 +269,8 @@ class CellSizer:
                 if config.text("conformance.C2_detail_block_ellipsis") == "allow"
                 else None
             ),
+            dedication_named_up_to=config.integer("card.dedication_named_up_to"),
+            dedication_summary_template=config.text("card.dedication_summary_template"),
             qualify_duplicates=config.text("card.duplicate_line_qualifier") == "source_drug",
             qualifier_max_chars=config.optional_integer("card.qualifier_max_chars"),
             badge_drops=config.text("card.identity_row_overflow") == "badge_to_own_line",
@@ -375,14 +379,34 @@ class CellSizer:
         Two products whose names share a long prefix -- ``Artesunate Powder for
         Injecti…`` against ``Artesunate Powder for Inject…`` -- defeat the chip
         the moment a limit falls mid-prefix, and telling those two rooms apart
-        is the entire reason the chip exists.
+        is the entire reason the chip exists. So nothing here is truncated.
+
+        **Above a size the chip counts rather than lists.** A room is dedicated
+        to a compatibility *group*, and the room key names every member of it
+        so that two dedicated copies of one operation cannot collide. That key
+        is an identity; printing it was treating it as a caption. Where five of
+        fifty products match a §12c segregation stem the other forty-five share
+        one room, and naming all forty-five ran to eighty-two lines -- a card of
+        1096 units against 178 for the same room type without the block, and
+        about eighty per cent of the sheet's height.
+
+        The summary keeps the leading product name rather than only a count.
+        A product belongs to exactly one group in the cover, so that name is
+        unique to the group and still tells two equally-sized rooms apart --
+        which is the property this chip exists for and a bare count would lose.
         """
         token = room.key.dedication_token
         if not token:
             return ()
-        return self.metrics.wrap(
-            f"for {token}", self.dedication_size, self.inner_width(width).value
-        )
+        members = token.split(DEDICATION_SEPARATOR)
+        if len(members) > self.dedication_named_up_to:
+            others = len(members) - 1
+            text = self.dedication_summary_template.format(
+                first=members[0], n=others, s="" if others == 1 else "s"
+            )
+        else:
+            text = f"for {token}"
+        return self.metrics.wrap(text, self.dedication_size, self.inner_width(width).value)
 
     def summary_of(self, room: Room) -> str:
         """The card's one line about its equipment, when the block is elsewhere.

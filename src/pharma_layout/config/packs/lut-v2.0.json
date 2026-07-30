@@ -706,6 +706,8 @@
     "qualifier_max_chars": null,
     "zone_letter_spacing": 1.2,
     "show_dedication_chip": true,
+    "dedication_named_up_to": 2,
+    "dedication_summary_template": "for {first} + {n} more product{s}",
     "zone_class_fill": {
       "GRADE_A": "#E3D3C8",
       "GRADE_B": "#C3D6E2",

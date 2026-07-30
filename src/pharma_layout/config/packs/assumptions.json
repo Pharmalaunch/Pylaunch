@@ -1323,6 +1323,24 @@
       "rationale": "Whether File 2 sets its text in capitals. Applied to the strings themselves rather than through a CSS text-transform, because SVG viewers honour that property unevenly and this file is embedded in File 1, printed and converted -- a case that appears in one renderer and nowhere else is worse than none. It is therefore what the geometry ledger records, and the presentation tests fold case rather than comparing spellings. Valid only against a monospaced `palette.metrics`, and refused otherwise at the point it would take effect: the sheet is laid out from measurements taken before the case is applied, and capitals are the same width in a monospaced face and about a third wider in a proportional one. Dimensions are exempt under either setting, because the unit symbol is case-sensitive -- `m` is metres and `M` is mega -- and because that run is what §20's dimension gate compares against the Room Register character for character. The registers in File 1 keep the value as written; the drawing is a presentation of it.",
       "evidence": null,
       "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-148",
+      "key": "card.dedication_named_up_to",
+      "tag": "ASSUMED",
+      "spec_ref": "13a, 12",
+      "rationale": "Where the dedication chip stops naming products and starts counting them. Section 12 describes dedication per product, and against one or two the chip names them outright -- which is the whole reason it exists, since two change rooms differing only in their closing words are otherwise indistinguishable. But a room is dedicated to a compatibility *group*, and a group is as large as the sharing engine makes it: on a fifty-product matrix where five products match a section 12c segregation stem, the other forty-five share one room, and naming all forty-five ran to eighty-two lines. That card measured 1096 units against 178 for the same room type with no chip, and the block accounted for roughly eighty per cent of a 22,599-unit sheet. Two is the largest set that still reads as a statement rather than a list. Raise it to name more, at the cost of card height; the full membership is in File 1's Sharing Decision register either way, which the title block already names as authoritative.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-149",
+      "key": "card.dedication_summary_template",
+      "tag": "ASSUMED",
+      "spec_ref": "13a, 12",
+      "rationale": "What the chip says once it stops listing. A bare count would leave two rooms each serving forty-five products reading identically, which is the failure the chip was added to prevent, so the leading product name is kept: a product belongs to exactly one group in the cover, so the first name is unique to that group and discriminates. Nothing is lost by not listing the rest -- the drawing is a presentation and File 1's Sharing Decision register carries the membership, which the title block states is authoritative for every value shown.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
     }
   ]
 }

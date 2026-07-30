@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal
+from typing import Final
 
 from pharma_layout.model.dim import Dim
 from pharma_layout.model.enums import (
@@ -36,6 +37,7 @@ from pharma_layout.model.geometry import Point, Polyline, Rect
 from pharma_layout.model.trace import RuleTrace
 
 __all__ = [
+    "DEDICATION_SEPARATOR",
     "Building",
     "Corridor",
     "Door",
@@ -94,6 +96,14 @@ class SourceRecord:
         """
         model = (self.equipment_model or "").strip()
         return f"{model} {self.equipment_name}".strip() if model else self.equipment_name
+
+
+#: What joins the products a dedicated room serves inside its key. Derive
+#: composes the key and the card reads it back to count the group, so the two
+#: have to agree -- and derive may not import from layout, the stage order
+#: being forward-only. It is therefore stated once here, beside the key itself,
+#: which is the earliest module both already depend on.
+DEDICATION_SEPARATOR: Final = "+"
 
 
 @dataclass(frozen=True, slots=True, order=True)

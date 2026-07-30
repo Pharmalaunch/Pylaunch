@@ -1,0 +1,14 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "pharmalayout-app",
+      "runtimeExecutable": "/opt/homebrew/opt/python@3.12/bin/python3.12",
+      "runtimeArgs": [
+        "-c",
+        "import sys; sys.path[:0] = ['.venv/lib/python3.12/site-packages', 'src']; from pharma_layout.cli import main; sys.argv = ['pharmalayout', 'app', '--port', '8787', '--no-browser', '--out', 'out/preview']; raise SystemExit(main())"
+      ],
+      "port": 8787
+    }
+  ]
+}

@@ -47,6 +47,7 @@ from pharma_layout.derive.dimensions import DimensionResolver
 from pharma_layout.derive.sharing import DrugFacts, SharingPolicy
 from pharma_layout.errors import LimitExceeded
 from pharma_layout.model.entities import (
+    DEDICATION_SEPARATOR,
     Equipment,
     Room,
     RoomKey,
@@ -305,7 +306,7 @@ class RoomDeriver:
                 classification,
                 tuple(by_name[d] for d in members),
                 decision=decision,
-                token="+".join(members),
+                token=DEDICATION_SEPARATOR.join(members),
                 report=report,
             )
             for members in cover

@@ -1162,6 +1162,15 @@
           "type": "boolean",
           "description": "Whether a room dedicated to one product names it on the card. §13a's field set does not distinguish two rooms split from one operation -- both carry the same verbatim Room Name -- so without this a reader sees the same label twice and cannot tell which product each serves. Additive to the spec's fields, never a replacement for one."
         },
+        "dedication_named_up_to": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "How many products a dedicated room may name outright before the chip states a count instead. The chip exists to say which product a dedicated room serves, and one or two can simply be said. A room dedicated to a compatibility *group* can hold far more: on a fifty-product matrix one room served forty-five, and naming them ran to eighty-two lines and made the card six times taller than a room without the block -- about eighty per cent of the whole sheet's height."
+        },
+        "dedication_summary_template": {
+          "type": "string",
+          "description": "The chip above `dedication_named_up_to`. `{first}` is the first product in the group by name, `{n}` the number of others and `{s}` a plural suffix. `{first}` is not decoration: a product belongs to exactly one group, so naming the leading one keeps two rooms serving equally many products distinguishable, which a bare count would not."
+        },
         "zone_class_fill": {
           "type": "object",
           "additionalProperties": {
