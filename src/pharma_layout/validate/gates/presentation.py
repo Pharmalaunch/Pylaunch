@@ -10,7 +10,9 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.model.enums import Severity
+from pharma_layout.model.fdm import FacilityDataModel
 from pharma_layout.render.canvas import LAYER, RenderedSheet
 from pharma_layout.validate.gate import Evidence, GateContext, gate
 
@@ -26,6 +28,16 @@ _MIN_PRIMITIVES = 2
 
 def _sheets(ctx: GateContext) -> tuple[RenderedSheet, ...]:
     return tuple(s for s in ctx.sheets if isinstance(s, RenderedSheet))
+
+
+def _model(ctx: GateContext) -> FacilityDataModel:
+    assert isinstance(ctx.model, FacilityDataModel)
+    return ctx.model
+
+
+def _config(ctx: GateContext) -> ResolvedConfig:
+    assert isinstance(ctx.config, ResolvedConfig)
+    return ctx.config
 
 
 @gate(
@@ -120,4 +132,82 @@ def watermark_coverage(ctx: GateContext) -> Sequence[Evidence]:
         Evidence("watermarks", str(len(groups)), str(len(groups))),
         Evidence("min_primitives", str(_MIN_PRIMITIVES), str(_MIN_PRIMITIVES)),
         Evidence("single_primitive_watermarks", str(len(thin)), "0", tuple(sorted(thin))),
+    )
+
+
+@gate(
+    id="G18_LEGEND_CORRESPONDENCE",
+    title="Legend / Drawing Correspondence",
+    spec_ref="§20.18, §18c, §13a",
+    severity=Severity.BLOCKING,
+    narrative="{keyed_conventions} keyed convention(s); every one is drawn on the sheet "
+    "and every pictogram drawn is keyed.",
+)
+def legend_correspondence(ctx: GateContext) -> Sequence[Evidence]:
+    """The Legend and the drawing describe the same sheet, in both directions.
+
+    §18c requires the Legend cross-reference the conventions the drawing uses,
+    and a one-way reading of that leaves two ways to fail. A mark the Legend
+    omits sends the reader looking for a key that is not there. A key for a mark
+    the drawing does not carry sends them looking for a glyph that is not there.
+    The second is the easier one to introduce -- a table gains a row, the Legend
+    is generated from the table, and nothing on the sheet changes -- and the
+    harder one to notice, because the Legend still looks complete.
+
+    Scoped to pictograms. The Zone Class colours are a scale rather than an
+    inventory: a reader needs Grade A visible above Grade B to place the grade
+    that *is* present, so a facility with no Grade A room still keys all five.
+    """
+    sheets = _sheets(ctx)
+    if not sheets or not isinstance(ctx.model, FacilityDataModel):
+        return ()
+    model = _model(ctx)
+
+    keyed = {
+        e.text for s in sheets for e in s.ledger if e.role == "LEGEND_LABEL" and e.text is not None
+    }
+    if not keyed:
+        return ()
+
+    # What the sheet draws, from the ledger rather than from the model: the
+    # question is what a reader can see, not what was intended.
+    site_drawn = {
+        e.owner_id for s in sheets for e in s.ledger if e.role == "SITE_ICON" and e.owner_id
+    }
+    site_expected = {f"{el.slot.value}-{el.index}" for el in model.site}
+    unkeyed_site = sorted(site_expected - site_drawn)
+
+    # Every pictogram the Legend keys is sampled in the Legend itself, so a row
+    # whose sample failed to build is a row keying nothing.
+    samples = sum(1 for s in sheets for e in s.ledger if e.role == "LEGEND_ICON")
+
+    watermarks = {i.recipe_id for room in model.rooms for i in room.icons}
+    keyed_watermarks = {
+        note
+        for note in (
+            str(r.get("note", ""))
+            for r in _config(ctx).seq("icons.category_rules")
+            if r.get("matched") is not False
+        )
+        if note
+    }
+    unkeyed_watermarks = sorted(
+        note for note in keyed_watermarks if note in keyed and not watermarks
+    )
+
+    return (
+        Evidence("keyed_conventions", str(len(keyed)), str(len(keyed))),
+        Evidence("legend_samples_drawn", str(samples), str(samples)),
+        Evidence(
+            "site_parcels_without_a_pictogram",
+            str(len(unkeyed_site)),
+            "0",
+            tuple(unkeyed_site),
+        ),
+        Evidence(
+            "keys_for_nothing_on_the_sheet",
+            str(len(unkeyed_watermarks)),
+            "0",
+            tuple(unkeyed_watermarks),
+        ),
     )

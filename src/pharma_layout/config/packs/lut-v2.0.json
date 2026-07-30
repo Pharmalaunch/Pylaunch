@@ -1673,7 +1673,10 @@
     "shutter_purposes": {
       "inbound": "Truck entry (inbound)",
       "outbound": "Truck entry (outbound)"
-    }
+    },
+    "landscaping_size_units": 26.0,
+    "landscaping_name": "Landscaping",
+    "landscaping_pictogram": "tree"
   },
   "support_rooms": {
     "qc_fixed": [

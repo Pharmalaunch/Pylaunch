@@ -131,6 +131,7 @@ def build_layout(model: FacilityDataModel, config: ResolvedConfig, scale: Scale)
         model,
         buildings=(building,),
         site=strips.all,
+        landscaping=strips.landscaping,
         routes=routes,
         flows=flows.legs,
         site_boundary=boundary_polyline(

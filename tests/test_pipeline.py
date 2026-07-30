@@ -34,7 +34,7 @@ from pharma_layout.pipeline import (
     generate,
     normalize,
 )
-from pharma_layout.render.legend import LegendPainter
+from pharma_layout.render.legend import Drawn, LegendPainter
 from pharma_layout.render.recipes import RecipeBook
 from pharma_layout.validate.gate import GateContext, registry
 from pharma_layout.validate.runner import run_gates
@@ -242,9 +242,13 @@ class TestCardPresentation:
     def test_the_legend_decodes_every_pictogram_the_sheet_draws(self, run, ctx: RunContext) -> None:
         """A mark the reader looks up and cannot find is worse than no mark."""
         legend = LegendPainter.from_config(ctx.config, HELVETICA)
+        drawn = Drawn.everything(
+            site=(el.pictogram_id for el in run.model.site),
+            watermark=(i.recipe_id for r in run.model.rooms for i in r.icons),
+        )
         keyed = {
             entry.key
-            for _, entries in legend.sections()
+            for _, entries in legend.sections(drawn)
             for entry in entries
             if entry.kind in {"site", "watermark"}
         }
@@ -254,10 +258,14 @@ class TestCardPresentation:
         assert site <= keyed, sorted(site - keyed)
         assert watermark <= keyed, sorted(watermark - keyed)
 
-    def test_the_legend_covers_every_convention_on_the_sheet(self, ctx: RunContext) -> None:
+    def test_the_legend_covers_every_convention_on_the_sheet(self, run, ctx: RunContext) -> None:
         """The sections a reader needs, none of them quietly dropped."""
         legend = LegendPainter.from_config(ctx.config, HELVETICA)
-        headings = {heading for heading, _ in legend.sections()}
+        drawn = Drawn.everything(
+            site=(el.pictogram_id for el in run.model.site),
+            watermark=(i.recipe_id for r in run.model.rooms for i in r.icons),
+        )
+        headings = {heading for heading, _ in legend.sections(drawn)}
         for needed in (
             "ZONE CLASS",
             "CARD ANATOMY",
@@ -267,7 +275,7 @@ class TestCardPresentation:
             "WATERMARK",
         ):
             assert any(needed in h for h in headings), (needed, sorted(headings))
-        kinds = {e.kind for _, entries in legend.sections() for e in entries}
+        kinds = {e.kind for _, entries in legend.sections(drawn) for e in entries}
         # Every convention the sheet draws and the reader cannot infer.
         assert {"swatch", "icon", "unstated", "site", "watermark", "shutter", "door"} <= kinds
 
@@ -420,6 +428,17 @@ class TestGatesCanFail:
         report = self._report(run.model, (replace(run.sheets[0], ledger=sunk),), ctx)
         assert self._status(report, "G16_WATERMARK_LEGIBILITY") is GateStatus.FAIL
 
+    def test_correspondence_gate_catches_a_parcel_with_no_pictogram(
+        self, run, ctx: RunContext
+    ) -> None:
+        """A site parcel drawn as a bare rectangle, which is how it shipped."""
+        stripped = replace(
+            run.sheets[0],
+            ledger=tuple(e for e in run.sheets[0].ledger if e.role != "SITE_ICON"),
+        )
+        report = self._report(run.model, (stripped,), ctx)
+        assert self._status(report, "G18_LEGEND_CORRESPONDENCE") is GateStatus.FAIL
+
     def test_a_crashing_gate_reads_as_failure_not_success(self, run, ctx: RunContext) -> None:
         """The most dangerous failure mode: a check that errors and is ignored."""
         check = registry.get("G11_TRACEABILITY")
@@ -443,6 +462,7 @@ class TestGatesCanFail:
             "G11_TRACEABILITY",
             "G16_WATERMARK_LEGIBILITY",
             "G17_DIMENSION_CONSISTENCY",
+            "G18_LEGEND_CORRESPONDENCE",
             "G20_ILLUSTRATED_PRESENTATION",
         }
         # Advisory reporting gates measure rather than assert, so they have no

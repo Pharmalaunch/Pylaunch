@@ -39,7 +39,7 @@ from pharma_layout.model.geometry import Point, Polyline, Rect
 from pharma_layout.model.units import Scale, Units
 from pharma_layout.render.canvas import Canvas, RenderedSheet
 from pharma_layout.render.card import CardPainter, CardStyle
-from pharma_layout.render.legend import LegendPainter, LegendStyle
+from pharma_layout.render.legend import Drawn, LegendPainter, LegendStyle
 from pharma_layout.render.recipes import RecipeBook, emit
 
 __all__ = ["SheetStyle", "render_sheets"]
@@ -173,6 +173,8 @@ def render_sheets(
         _boundary(canvas, model.site_boundary, shift, style=style, metrics=metrics)
 
     site_icons = RecipeBook.from_config(config, "icons.site_recipes", "icons.site_fallback_recipe")
+    for slot in model.landscaping:
+        _landscaping(canvas, slot, shift, style=style, icons=site_icons, config=config)
     for element in model.site:
         _site_box(canvas, element, shift, style=style, metrics=metrics, icons=site_icons)
 
@@ -205,6 +207,7 @@ def render_sheets(
         legend.paint(
             canvas,
             Rect(box.x, box.y + shift, box.width, box.height),
+            drawn=_conventions(model),
             style=LegendStyle(
                 ink=style.ink,
                 ink_soft=style.ink_soft,
@@ -236,6 +239,19 @@ def render_sheets(
             byte_count=written,
             ledger=canvas.ledger,
         ),
+    )
+
+
+def _conventions(model: FacilityDataModel) -> Drawn:
+    """Which keyed conventions this sheet actually draws.
+
+    One function, read by the legend when it decides what to key and by the
+    correspondence gate when it checks the two agree.
+    """
+    return Drawn.everything(
+        site=(element.pictogram_id for element in model.site),
+        landscaping=bool(model.landscaping),
+        watermark=(icon.recipe_id for room in model.rooms for icon in room.icons),
     )
 
 
@@ -276,7 +292,7 @@ def _legend_box(
         building.envelope.x,
         below + painter.gap,
         building.envelope.width,
-        painter.depth(building.envelope.width),
+        painter.depth(building.envelope.width, _conventions(model)),
     )
 
 
@@ -706,6 +722,27 @@ def _site_box(
             anchor="middle",
             advance=metrics.advance(line, Decimal(10)),
             owner_id=owner,
+        )
+
+
+def _landscaping(
+    canvas: Canvas,
+    slot: Rect,
+    shift: Units,
+    *,
+    style: SheetStyle,
+    icons: RecipeBook,
+    config: ResolvedConfig,
+) -> None:
+    """One planting slot, in a gap the site parcels already left."""
+    for part in icons.build(config.text("site.landscaping_pictogram"), _shifted(slot, shift)):
+        emit(
+            canvas,
+            part,
+            layer="SITE",
+            role="LANDSCAPING",
+            primary=style.site_stroke,
+            palette={"paper": style.paper, "ink": style.ink},
         )
 
 

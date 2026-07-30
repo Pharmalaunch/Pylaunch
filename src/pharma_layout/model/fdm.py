@@ -32,7 +32,7 @@ from pharma_layout.model.entities import (
     SourceRecord,
     VehicleRoute,
 )
-from pharma_layout.model.geometry import Polyline
+from pharma_layout.model.geometry import Polyline, Rect
 
 __all__ = ["FacilityDataModel", "ScaleCounts"]
 
@@ -78,6 +78,9 @@ class FacilityDataModel:
     open_items: tuple[ProvenanceNote, ...]
     counts: ScaleCounts
     site_boundary: Polyline | None = None
+    #: Planting slots in the gaps the site parcels leave. Decoration §7f asks
+    #: for, placed in layout so the renderer stays a renderer.
+    landscaping: tuple[Rect, ...] = ()
 
     # Index built on demand. Excluded from equality and repr so it can never
     # participate in the field-by-field diff the determinism gate performs.

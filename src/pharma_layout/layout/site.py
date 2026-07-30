@@ -22,6 +22,9 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from decimal import Decimal
+from itertools import pairwise
+from typing import Final
 
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.model.entities import SiteElement
@@ -32,12 +35,21 @@ from pharma_layout.model.units import Units
 __all__ = ["SiteBuilder", "SiteStrips", "boundary_polyline"]
 
 
+#: Clearance kept either side of a planting slot, so a tree never touches the
+#: parcel beside it.
+_PLANTING_MARGIN: Final = Decimal(4)
+#: Below this a tree glyph is a smudge rather than a tree, and the slot is
+#: skipped instead of being drawn illegibly.
+_MIN_PLANTING: Final = Decimal(12)
+
+
 @dataclass(frozen=True, slots=True)
 class SiteStrips:
     """Both site rows, placed."""
 
     context: tuple[SiteElement, ...]
     utility: tuple[SiteElement, ...]
+    landscaping: tuple[Rect, ...] = ()
 
     @property
     def all(self) -> tuple[SiteElement, ...]:
@@ -60,6 +72,7 @@ class SiteBuilder:
     pictograms: tuple[tuple[str, str], ...]
     box_height: Units
     box_gap: Units
+    tree_size: Units
 
     @classmethod
     def from_config(cls, config: ResolvedConfig) -> SiteBuilder:
@@ -71,6 +84,7 @@ class SiteBuilder:
             ),
             box_height=Units(config.decimal("site.box_height_units")),
             box_gap=Units(config.decimal("site.box_gap_units")),
+            tree_size=Units(config.decimal("site.landscaping_size_units")),
         )
 
     @property
@@ -79,10 +93,50 @@ class SiteBuilder:
 
     def build(self, envelope: Rect, *, above: Units, below: Units) -> SiteStrips:
         """Place both rows, evenly spaced across the building's width."""
+        context = self._row(self.context_names, SiteSlot.CONTEXT_STRIP, envelope, above)
+        utility = self._row(self.utility_names, SiteSlot.UTILITY_ROW, envelope, below)
         return SiteStrips(
-            context=self._row(self.context_names, SiteSlot.CONTEXT_STRIP, envelope, above),
-            utility=self._row(self.utility_names, SiteSlot.UTILITY_ROW, envelope, below),
+            context=context,
+            utility=utility,
+            landscaping=self._landscaping(context, envelope) + self._landscaping(utility, envelope),
         )
+
+    def _landscaping(self, row: tuple[SiteElement, ...], envelope: Rect) -> tuple[Rect, ...]:
+        """A planting slot in each gap the parcels leave, and at both ends.
+
+        §7f asks for landscaping on the site, and a strip of parcels with bare
+        paper between them does not read as a site. Placed here rather than in
+        the renderer for the same reason every other rectangle is: the renderer
+        draws what it is given, and a second thing computing positions is a
+        second layout engine.
+
+        The gaps are what the row already leaves, so nothing moves to make room
+        and a slot too narrow to plant is simply not planted.
+        """
+        if not row or self.tree_size.value <= 0:
+            return ()
+        gaps = [(envelope.x, row[0].rect.x)]
+        gaps += [(a.rect.right, b.rect.x) for a, b in pairwise(row)]
+        gaps.append((row[-1].rect.right, envelope.right))
+
+        slots: list[Rect] = []
+        for left, right in gaps:
+            # The slot fits the gap rather than the gap having to fit a fixed
+            # slot: the parcels are placed first and are not moved to make room
+            # for planting. A gap too narrow to read as a tree is left empty.
+            side = min(self.tree_size, (right - left) - Units(_PLANTING_MARGIN))
+            if side.value < _MIN_PLANTING:
+                continue
+            centre = Units((left.value + right.value) / Decimal(2))
+            slots.append(
+                Rect(
+                    centre - side / Decimal(2),
+                    row[0].rect.bottom - side - Units(Decimal(4)),
+                    side,
+                    side,
+                )
+            )
+        return tuple(slots)
 
     def _row(
         self, names: Sequence[str], slot: SiteSlot, envelope: Rect, y: Units

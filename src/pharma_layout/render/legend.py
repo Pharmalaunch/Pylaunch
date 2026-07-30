@@ -31,6 +31,7 @@ a scan of the whole box.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Final
@@ -43,7 +44,7 @@ from pharma_layout.model.units import Units
 from pharma_layout.render.canvas import Canvas
 from pharma_layout.render.recipes import RecipeBook, emit
 
-__all__ = ["LegendPainter", "LegendStyle"]
+__all__ = ["Drawn", "LegendPainter", "LegendStyle"]
 
 #: A section costs its heading plus the gap before the next one, in rows.
 _SECTION_ROWS: Final = 2
@@ -84,6 +85,32 @@ class LegendStyle:
 
 
 @dataclass(frozen=True, slots=True)
+class Drawn:
+    """Which conventions this particular sheet actually uses.
+
+    The legend keys the drawing in front of the reader, not the configuration
+    that could have produced it. A row for a pictogram no card carries sends
+    somebody hunting the sheet for a glyph that is not on it, which is the same
+    failure as an unkeyed mark with the direction reversed.
+
+    The Zone Class colours are deliberately not filtered. They are a scale
+    rather than an inventory: a reader needs to see that Grade A sits above
+    Grade B to read the one grade that *is* present, and a key missing its top
+    step no longer shows a scale.
+    """
+
+    site: frozenset[str]
+    watermark: frozenset[str]
+    landscaping: bool = False
+
+    @classmethod
+    def everything(
+        cls, site: Iterable[str], watermark: Iterable[str], *, landscaping: bool = False
+    ) -> Drawn:
+        return cls(site=frozenset(site), watermark=frozenset(watermark), landscaping=landscaping)
+
+
+@dataclass(frozen=True, slots=True)
 class Entry:
     """One keyed row: how to draw its sample, and what the sample means."""
 
@@ -112,6 +139,8 @@ class LegendPainter:
     pressure_abbr: tuple[tuple[str, str], ...]
     unstated_label: str
     unstated_icon: str
+    landscaping_name: str
+    landscaping_icon: str
     watermark_key: tuple[tuple[str, str], ...]
     site_key: tuple[tuple[str, str], ...]
     route_key: tuple[tuple[str, str], ...]
@@ -142,6 +171,8 @@ class LegendPainter:
             pressure_abbr=pairs("vocab.pressure_abbr"),
             unstated_label=config.text("card.pressure_unstated_label"),
             unstated_icon=config.text("card.pressure_unstated_icon"),
+            landscaping_name=config.text("site.landscaping_name"),
+            landscaping_icon=config.text("site.landscaping_pictogram"),
             # The watermark key is generated from the rules that assign the
             # icons, so a rule and its Legend row cannot describe two different
             # things. A rule that never fires -- the fallback -- is skipped:
@@ -169,7 +200,7 @@ class LegendPainter:
 
     # ------------------------------------------------------------------ public
 
-    def sections(self) -> tuple[tuple[str, tuple[Entry, ...]], ...]:
+    def sections(self, drawn: Drawn) -> tuple[tuple[str, tuple[Entry, ...]], ...]:
         """Every convention the sheet draws, grouped by the question it answers.
 
         A convention the drawing uses and the Legend omits is worse than one it
@@ -183,11 +214,11 @@ class LegendPainter:
             ("ROOM CARD ANATOMY", self._card_entries()),
             ("ROOM DIFFERENTIAL PRESSURE REGIME", self._pressure_entries()),
             ("CIRCULATION, FLOW AND ACCESS", self._flow_entries()),
-            ("SITE AND UTILITY PICTOGRAMS", self._site_entries()),
-            ("EQUIPMENT WATERMARK ICONS", self._watermark_entries()),
+            ("SITE AND UTILITY PICTOGRAMS", self._site_entries(drawn)),
+            ("EQUIPMENT WATERMARK ICONS", self._watermark_entries(drawn)),
         )
 
-    def paint(self, canvas: Canvas, box: Rect, *, style: LegendStyle) -> None:
+    def paint(self, canvas: Canvas, box: Rect, *, style: LegendStyle, drawn: Drawn) -> None:
         """Draw the box, the four keyed sections and the required statements."""
         canvas.rect(
             "LEGEND_BOX",
@@ -247,14 +278,14 @@ class LegendPainter:
         )
 
         top = baseline + Units(Decimal(26))
-        for column, row, heading, entries in self._packed():
+        for column, row, heading, entries in self._packed(drawn):
             at = Point(
                 box.x + pad + self._column_width(box) * column,
                 top + self.row_height * row,
             )
             self._section(canvas, heading, entries, at, style=style)
 
-        note_y = top + self.row_height * self._deepest() + Units(Decimal(6))
+        note_y = top + self.row_height * self._deepest(drawn) + Units(Decimal(6))
         for note in self._note_lines(box.width):
             note_y = note_y + Units(self.text_size + Decimal(5))
             canvas.text(
@@ -268,7 +299,7 @@ class LegendPainter:
                 advance=self.metrics.advance(note, self.text_size),
             )
 
-    def depth(self, width: Units) -> Units:
+    def depth(self, width: Units, drawn: Drawn) -> Units:
         """Height the box needs, computed rather than declared.
 
         A declared height is a number that has to be revisited every time a row
@@ -276,13 +307,13 @@ class LegendPainter:
         contents running out through its foot.
         """
         heading_block = Units(self.title_size) + Units(Decimal(48))
-        rows = self.row_height * self._deepest()
+        rows = self.row_height * self._deepest(drawn)
         notes = Units((self.text_size + Decimal(5)) * len(self._note_lines(width)))
         return heading_block + rows + notes + Units(Decimal(22))
 
     # ---------------------------------------------------------------- measuring
 
-    def _packed(self) -> tuple[tuple[int, int, str, tuple[Entry, ...]], ...]:
+    def _packed(self, drawn: Drawn) -> tuple[tuple[int, int, str, tuple[Entry, ...]], ...]:
         """Sections placed into columns, each starting under the last.
 
         The sections are no longer the same length -- the watermark key has
@@ -293,16 +324,16 @@ class LegendPainter:
         """
         used = [0] * self.columns
         placed: list[tuple[int, int, str, tuple[Entry, ...]]] = []
-        for heading, entries in self.sections():
+        for heading, entries in self.sections(drawn):
             column = min(range(self.columns), key=lambda c: (used[c], c))
             placed.append((column, used[column], heading, entries))
             used[column] += len(entries) + _SECTION_ROWS
         return tuple(placed)
 
-    def _deepest(self) -> int:
+    def _deepest(self, drawn: Drawn) -> int:
         """Rows in the deepest column, which is what the box has to hold."""
         used = [0] * self.columns
-        for _, entries in self.sections():
+        for _, entries in self.sections(drawn):
             column = min(range(self.columns), key=lambda c: (used[c], c))
             used[column] += len(entries) + _SECTION_ROWS
         return max(used)
@@ -387,7 +418,7 @@ class LegendPainter:
             ),
         )
 
-    def _site_entries(self) -> tuple[Entry, ...]:
+    def _site_entries(self, drawn: Drawn) -> tuple[Entry, ...]:
         """One row per site parcel the sheet places, from the same table it draws.
 
         Two parcels sharing a glyph share a row: the key is a glyph key, and
@@ -395,14 +426,25 @@ class LegendPainter:
         """
         seen: dict[str, list[str]] = {}
         for recipe, name in self.site_key:
-            seen.setdefault(recipe, []).append(name)
-        return tuple(
-            Entry("site", recipe, " · ".join(names)) for recipe, names in sorted(seen.items())
-        )
+            if recipe in drawn.site:
+                seen.setdefault(recipe, []).append(name)
+        rows = [Entry("site", recipe, " · ".join(names)) for recipe, names in sorted(seen.items())]
+        if drawn.landscaping:
+            rows.append(Entry("site", self.landscaping_icon, self.landscaping_name))
+        return tuple(rows)
 
-    def _watermark_entries(self) -> tuple[Entry, ...]:
-        """What each background pictogram inside a room card stands for."""
-        return tuple(Entry("watermark", recipe, note) for recipe, note in self.watermark_key)
+    def _watermark_entries(self, drawn: Drawn) -> tuple[Entry, ...]:
+        """What each background pictogram inside a room card stands for.
+
+        Only the categories this facility actually has. A key listing a
+        lyophilizer to a reader holding a sheet with no lyophilizer on it is
+        noise at best and a hunt at worst.
+        """
+        return tuple(
+            Entry("watermark", recipe, note)
+            for recipe, note in self.watermark_key
+            if recipe in drawn.watermark
+        )
 
     def _flow_entries(self) -> tuple[Entry, ...]:
         routes = dict(self.route_key)

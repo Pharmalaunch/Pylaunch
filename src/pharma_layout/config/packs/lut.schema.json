@@ -1437,7 +1437,10 @@
         "boundary_offset_units",
         "route_labels",
         "route_endpoints",
-        "shutter_purposes"
+        "shutter_purposes",
+        "landscaping_size_units",
+        "landscaping_name",
+        "landscaping_pictogram"
       ],
       "additionalProperties": false,
       "properties": {
@@ -1540,6 +1543,18 @@
             }
           },
           "description": "Shutter Purpose column of the Exterior Access & Shutter Register."
+        },
+        "landscaping_size_units": {
+          "$ref": "#/$defs/nonNegative",
+          "description": "Side of a planting slot in the site strips. Zero draws none. Slots go in the gaps the parcels already leave, so landscaping never moves a parcel."
+        },
+        "landscaping_name": {
+          "type": "string",
+          "description": "What the Legend calls the planting slots."
+        },
+        "landscaping_pictogram": {
+          "type": "string",
+          "description": "Icon recipe for a planting slot, from `icons.site_recipes`."
         }
       },
       "description": "Site context strip and bottom utility row: the elements framing the building envelope on File 2."

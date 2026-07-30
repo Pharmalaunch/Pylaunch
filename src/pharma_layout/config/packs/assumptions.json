@@ -1100,6 +1100,33 @@
       "review_status": "pending_reviewer"
     },
     {
+      "id": "A-133",
+      "key": "site.landscaping_size_units",
+      "tag": "ASSUMED",
+      "spec_ref": "7f, 18c",
+      "rationale": "Section 7f asks for landscaping on the site and gives it no size. A slot is placed in each gap the site parcels already leave and is sized to that gap rather than the gap being widened to hold it, so planting never moves a parcel and the value is a ceiling rather than a demand. A gap too narrow to read as a tree is left empty instead of being drawn illegibly, and zero disables planting entirely. The Legend keys landscaping only on a sheet that has some, which is the reference sheet's one defect this deliberately does not copy: it keys a Lobby access connector its own drawing never carries.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-134",
+      "key": "site.landscaping_name",
+      "tag": "ASSUMED",
+      "spec_ref": "7f, 18c",
+      "rationale": "What the Legend calls the planting slots. Held in configuration with the rest of the site vocabulary rather than in the renderer, so a house style can rename it.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-135",
+      "key": "site.landscaping_pictogram",
+      "tag": "ASSUMED",
+      "spec_ref": "7f",
+      "rationale": "Which recipe a planting slot draws, named from `icons.site_recipes` on the same footing as every other site pictogram. The tree recipe it points at had to be rewritten first: it used `w_of`, `h_of` and `anchor`, none of which the recipe interpreter implements, so its trunk would have filled the whole slot. Nothing had ever drawn it.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
       "id": "A-128",
       "key": "palette",
       "tag": "ASSUMED",
