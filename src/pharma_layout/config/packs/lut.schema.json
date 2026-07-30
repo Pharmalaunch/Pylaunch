@@ -2511,7 +2511,8 @@
         "label_tracking",
         "ordinal_size",
         "ordinal_template",
-        "tint_opacity"
+        "tint_opacity",
+        "row_tab_template"
       ],
       "additionalProperties": false,
       "properties": {
@@ -2548,6 +2549,10 @@
           "minimum": 0,
           "maximum": 0.5,
           "description": "Opacity of the zone-colour wash behind the header, which is what visually gathers the cards of a run into one group. Bounded well below half: at full strength it would read as a second card behind the row and compete with the Zone Class fills, which carry a different fact."
+        },
+        "row_tab_template": {
+          "type": "string",
+          "description": "The Room Row number, drawn as a solid tab on the leading run header of each row. It is not a left-margin spine, and could not be: the inbound truck route has to cross the sheet's left gutter to reach Material Reception's shutter, so a full-height spine would run through the route on the rows where they meet, and widening the margin does not help because the route crosses whatever gutter there is. The left edge of a row's first header is the same place a reader's eye enters the row and is clear on every row by construction. `{n}` is the row number."
         }
       }
     }

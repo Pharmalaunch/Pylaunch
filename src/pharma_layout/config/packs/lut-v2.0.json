@@ -2297,6 +2297,7 @@
     "label_tracking": 1.8,
     "ordinal_size": 7.6,
     "ordinal_template": "STAGE {n} OF {total}",
-    "tint_opacity": 0.22
+    "tint_opacity": 0.22,
+    "row_tab_template": "ROW {n}"
   }
 }

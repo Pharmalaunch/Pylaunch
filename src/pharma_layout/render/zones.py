@@ -26,7 +26,7 @@ from typing import Final
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.errors import RenderError
 from pharma_layout.layout.cells import line_box
-from pharma_layout.layout.zones import RunSizer
+from pharma_layout.layout.zones import RunHeader, RunSizer
 from pharma_layout.metrics import FontMetrics
 from pharma_layout.model.entities import ZoneRun
 from pharma_layout.model.geometry import Point, Rect
@@ -152,7 +152,9 @@ class ZoneRunPainter:
         baseline.
         """
         colour = self.spine.colour(run.ordinal)
-        header = self.sizer.header(run.zone, run.ordinal, box.width)
+        header = self.sizer.header(
+            run.zone, run.ordinal, box.width, row=run.row if run.leads_row else 0
+        )
         spine_h = self.sizer.spine
         spine_top = box.bottom - self.sizer.spine_inset - spine_h
 
@@ -178,10 +180,11 @@ class ZoneRunPainter:
 
         band = line_box(self.sizer.label_size)
         top = spine_top - band * len(header.label_lines)
+        left = box.x + self.sizer.pad + self._row_tab(canvas, header, box, top, colour, style=style)
         for index, line in enumerate(header.label_lines):
             canvas.text(
                 "ZONE_RUN_LABEL",
-                Point(box.x + self.sizer.pad, _baseline(top + band * index, self.sizer.label_size)),
+                Point(left, _baseline(top + band * index, self.sizer.label_size)),
                 line,
                 layer="LABEL",
                 size=self.sizer.label_size,
@@ -217,6 +220,66 @@ class ZoneRunPainter:
                 ),
                 owner_id=run.zone,
             )
+
+    def _row_tab(
+        self,
+        canvas: Canvas,
+        header: RunHeader,
+        box: Rect,
+        top: Units,
+        colour: str,
+        *,
+        style: ZoneRunStyle,
+    ) -> Units:
+        """The row's number, on the leading run of that row. Returns the width taken.
+
+        It sits here rather than in a spine down the sheet's left margin
+        because that margin is not free: the inbound truck route has to cross
+        it to reach Material Reception's shutter, so a full-height spine would
+        run straight through the route on the two rows where they meet.
+        Skipping those rows would be a silent omission, and widening the margin
+        does not help -- the route crosses whatever gutter there is. The left
+        edge of the row's first header is the same place a reader's eye enters
+        the row, and it is clear on every row by construction.
+        """
+        if not header.row_tab:
+            return Units(Decimal(0))
+        size = self.sizer.ordinal_size
+        text = self.metrics.advance(
+            header.row_tab, size, bold=True, letter_spacing=self.sizer.tab_tracking
+        )
+        pill = Rect(
+            box.x + self.sizer.pad,
+            top,
+            Units(text) + self.sizer.tab_pad * Decimal(2),
+            line_box(self.sizer.label_size),
+        )
+        canvas.rect(
+            "ZONE_RUN_ROW_TAB",
+            pill,
+            layer="LABEL",
+            fill=colour,
+            stroke="none",
+            radius=Decimal(3),
+            owner_id=header.row_tab,
+        )
+        canvas.text(
+            "ZONE_RUN_ROW_TAB_TEXT",
+            Point(
+                pill.x + self.sizer.tab_pad + Units(self.sizer.tab_tracking) / Decimal(2),
+                _baseline(top, size),
+            ),
+            header.row_tab,
+            layer="LABEL",
+            size=size,
+            fill=style.paper,
+            family=style.sans,
+            weight="bold",
+            letter_spacing=self.sizer.tab_tracking,
+            advance=text,
+            owner_id=header.row_tab,
+        )
+        return self.sizer.tab_width(header.row_tab)
 
 
 def _baseline(top: Units, size: Decimal) -> Units:

@@ -46,6 +46,10 @@ _GAP: Final = Decimal(16)
 #: Letter spacing on the stage note. Lighter than the zone name's: it is a
 #: caption, and tracking it as hard would make it compete with the heading.
 _ORDINAL_TRACKING: Final = Decimal("0.8")
+#: Tracking and horizontal padding on the row tab. It is a small solid pill in
+#: a band of light type, so it needs the letters opened up to stay readable.
+_TAB_TRACKING: Final = Decimal("1.0")
+_TAB_PAD: Final = Decimal(9)
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +58,7 @@ class RunHeader:
 
     label_lines: tuple[str, ...]
     ordinal_text: str
+    row_tab: str
     depth: Units
 
 
@@ -68,6 +73,7 @@ class RunSizer:
     label_tracking: Decimal
     ordinal_size: Decimal
     ordinal_template: str
+    row_tab_template: str
     labels: tuple[tuple[str, str], ...]
     total_zones: int
     metrics: FontMetrics
@@ -82,6 +88,7 @@ class RunSizer:
             label_tracking=config.decimal("zone_runs.label_tracking"),
             ordinal_size=config.decimal("zone_runs.ordinal_size"),
             ordinal_template=config.text("zone_runs.ordinal_template"),
+            row_tab_template=config.text("zone_runs.row_tab_template"),
             labels=tuple(
                 sorted((str(k), str(v)) for k, v in config.mapping("zones.short_labels").items())
             ),
@@ -99,12 +106,26 @@ class RunSizer:
     def ordinal_tracking(self) -> Decimal:
         return _ORDINAL_TRACKING
 
+    @property
+    def tab_tracking(self) -> Decimal:
+        return _TAB_TRACKING
+
+    @property
+    def tab_pad(self) -> Units:
+        return Units(_TAB_PAD)
+
     def label_of(self, zone: str) -> str:
         """The zone's reader-facing name, in full and in the same words the card used."""
         return dict(self.labels).get(zone, zone)
 
-    def header(self, zone: str, ordinal: int, width: Units) -> RunHeader:
-        """Everything the header carries, broken to ``width``, and the depth needed."""
+    def header(self, zone: str, ordinal: int, width: Units, *, row: int = 0) -> RunHeader:
+        """Everything the header carries, broken to ``width``, and the depth needed.
+
+        ``row`` is non-zero on the leading run of a Room Row, which is the one
+        that carries the row's number. That tab takes width from the zone name,
+        so it is reserved here rather than drawn over the label -- the reason
+        the sizer needs to be told which run leads its row at all.
+        """
         inner = width - self.pad * 2
         label = self.label_of(zone)
         note = self.ordinal_template.format(n=ordinal, total=self.total_zones)
@@ -113,6 +134,8 @@ class RunSizer:
                 note, self.ordinal_size, bold=True, letter_spacing=_ORDINAL_TRACKING
             )
         )
+        tab = self.row_tab_template.format(n=row) if row else ""
+        inner = inner - self.tab_width(tab)
 
         alone = self._wrap(label, inner)
         beside = self._wrap(label, inner - note_w - Units(_GAP))
@@ -125,8 +148,16 @@ class RunSizer:
         return RunHeader(
             label_lines=lines,
             ordinal_text=note if keeps_note else "",
+            row_tab=tab,
             depth=Units(max(needed.value, self.min_height.value)),
         )
+
+    def tab_width(self, tab: str) -> Units:
+        """Room the row tab occupies, including the gap after it. Zero when absent."""
+        if not tab:
+            return Units(Decimal(0))
+        text = self.metrics.advance(tab, self.ordinal_size, bold=True, letter_spacing=_TAB_TRACKING)
+        return Units(text + _TAB_PAD * 2 + _GAP)
 
     def row_depth(self, headers: Sequence[RunHeader]) -> Units:
         """One depth for the whole row, so every header in it shares a baseline.

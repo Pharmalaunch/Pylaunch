@@ -384,6 +384,13 @@ class ZoneRun:
     ordinal: int
     room_ids: tuple[str, ...]
     band: Rect
+    #: Whether this is the leftmost run in its row, and therefore the one that
+    #: carries the row number. The tab lives on a run header rather than in a
+    #: margin spine because the left gutter is not free: the inbound truck
+    #: route has to cross it to reach Material Reception's shutter, so a
+    #: full-height spine would run through the route on the rows where the two
+    #: meet, and skipping those rows silently is worse than not having it.
+    leads_row: bool = False
 
 
 @dataclass(frozen=True, slots=True)

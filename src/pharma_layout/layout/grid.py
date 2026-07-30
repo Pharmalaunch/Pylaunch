@@ -159,7 +159,7 @@ class GridBuilder:
             columns = self._columns(row, width)
             spans = self._spans(row, columns)
             header_y = y
-            depth = self._header_depth(spans)
+            depth = self._header_depth(spans, row.number)
             y = y + depth
             height = Units(max(c.height.value for c in row.cells))
             edge = door_edge(index)
@@ -310,11 +310,16 @@ class GridBuilder:
             start = index
         return out
 
-    def _header_depth(self, spans: Sequence[_Span]) -> Units:
+    def _header_depth(self, spans: Sequence[_Span], row: int) -> Units:
         """One depth for the row, taken from its deepest header."""
         if not spans:
             return Units(Decimal(0))
-        return self.runs.row_depth([self.runs.header(s.zone, s.ordinal, s.width) for s in spans])
+        return self.runs.row_depth(
+            [
+                self.runs.header(s.zone, s.ordinal, s.width, row=row if index == 0 else 0)
+                for index, s in enumerate(spans)
+            ]
+        )
 
     def _runs(
         self, row: PlannedRow, spans: Sequence[_Span], y: Units, depth: Units
@@ -326,8 +331,9 @@ class GridBuilder:
                 ordinal=span.ordinal,
                 room_ids=span.room_ids,
                 band=Rect(span.x, y, span.width, depth),
+                leads_row=index == 0,
             )
-            for span in spans
+            for index, span in enumerate(spans)
         ]
 
     def _ordinal(self, zone: str) -> int:

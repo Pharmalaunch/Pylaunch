@@ -179,6 +179,26 @@ class TestCardPresentation:
         directed = {f"C{c.number}" for c in building.corridors if c.flows_right is not None}
         assert arrows == directed
 
+    def test_each_row_is_numbered_once_at_its_left_edge(self, run) -> None:
+        """One tab per Room Row, on the run that starts it.
+
+        Not in a left-margin spine: the inbound truck route crosses that gutter
+        to reach Material Reception's shutter, so a full-height spine would run
+        through it. The check is that the count matches the rows and each tab
+        sits at its row's leftmost card -- which is the property the margin
+        would have given.
+        """
+        building = run.model.buildings[0]
+        tabs = [e for s in run.sheets for e in s.ledger if e.role == "ZONE_RUN_ROW_TAB_TEXT"]
+        assert len(tabs) == len(building.rows)
+        assert {e.text for e in tabs} == {f"ROW {r.number}" for r in building.rows}
+
+        leading = {r.row: r for r in building.zone_runs if r.leads_row}
+        assert leading.keys() == {r.number for r in building.rows}
+        for row in building.rows:
+            left = min(p.rect.x.value for p in building.placements if p.room_id in row.room_ids)
+            assert leading[row.number].band.x.value == left
+
     def test_every_room_states_its_zone_class_in_full(self, run) -> None:
         badges = {
             e.owner_id: e.text for s in run.sheets for e in s.ledger if e.role == "ZONE_BADGE_TEXT"
