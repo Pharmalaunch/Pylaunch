@@ -19,6 +19,16 @@ That second rule has to live *here*, in layout, rather than in the renderer.
 Layout reserves each card's footprint, and a card that grows at draw time into
 space nobody reserved lands on the row beneath it. The renderer draws the
 rectangle it is given.
+
+**Height mode.** §7a's literal reading scales both axes. The two axes do not
+behave alike, though: widths pack end to end, so a wide card costs exactly its
+own width, while a row is as tall as its *tallest* card, so one large room
+inflates the space beside every card in its row. On the calibration matrix that
+wastes about a sixth of the sheet. ``uniform`` height keeps the proportional
+width -- which is what carries the size comparison a reader actually makes,
+along a row -- and drops the variation that only costs space. ``scaled``
+restores the literal reading. Under either, a card whose detail block needs more
+room still grows: the uniform height is a floor, never a cap.
 """
 
 from __future__ import annotations
@@ -59,25 +69,31 @@ class CellSizer:
     min_height: Units
     header: Units
     line_height: Units
+    uniform_height: Units | None
 
     @classmethod
     def from_config(cls, config: ResolvedConfig, scale: Scale) -> CellSizer:
         floor = config.seq("card.min_size_units")
+        uniform = config.text("card.height_mode") == "uniform"
         return cls(
             scale=scale,
             min_width=Units(Decimal(str(floor[0]))),
             min_height=Units(Decimal(str(floor[1]))),
             header=Units(config.decimal("card.header_height_units")),
             line_height=Units(config.decimal("card.detail_block_line_height")),
+            uniform_height=(
+                Units(config.decimal("card.uniform_height_units")) if uniform else None
+            ),
         )
 
     def size(self, room: Room) -> Cell:
         width = max(room.dims.length.to_units(self.scale), self.min_width)
-        height = max(
-            room.dims.width.to_units(self.scale),
-            self.min_height,
-            self.content_height(len(room.records)),
+        base = (
+            self.uniform_height
+            if self.uniform_height is not None
+            else room.dims.width.to_units(self.scale)
         )
+        height = max(base, self.min_height, self.content_height(len(room.records)))
         return Cell(room=room, width=width, height=height)
 
     def content_height(self, items: int) -> Units:

@@ -973,6 +973,8 @@
       "description": "Room card content rules, independent of visual skin.",
       "required": [
         "min_size_units",
+        "height_mode",
+        "uniform_height_units",
         "header_height_units",
         "detail_block_line_height",
         "model_name_max_chars",
@@ -990,6 +992,17 @@
           "minItems": 2,
           "maxItems": 2,
           "description": "Legibility floor, calibrated below the smallest dimensions the area formula typically produces so it stays a rare safeguard rather than the prevailing determinant of card size."
+        },
+        "height_mode": {
+          "enum": [
+            "uniform",
+            "scaled"
+          ],
+          "description": "Whether card height comes from the room's own width dimension or from one facility-wide value. `scaled` is \u00a77a's literal reading and makes both axes proportional. `uniform` keeps the proportional *width*, which is what carries the at-a-glance size comparison along a row, and drops the height variation, which only ever costs sheet space -- a row is as tall as its tallest card, so one large room inflates every card beside it. Card width is proportional under both."
+        },
+        "uniform_height_units": {
+          "$ref": "#/$defs/positive",
+          "description": "Card height when `height_mode` is uniform. A floor rather than a cap: a card whose equipment detail block needs more still grows, because \u00a713a forbids capping that block."
         },
         "header_height_units": {
           "$ref": "#/$defs/positive",

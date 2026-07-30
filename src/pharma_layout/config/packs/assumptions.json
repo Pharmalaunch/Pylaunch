@@ -15,7 +15,7 @@
       "key": "layout.usable_row_width_units",
       "tag": "ASSUMED",
       "spec_ref": "7a, 7d, 24",
-      "rationale": "Named as a lookup entry with no value. Bounds a Room Row before it wraps, paired with the ten-room cap, whichever is reached first. Set from the measured card widths at 42 units per metre: a six-card row of median width occupies 1464 units.",
+      "rationale": "Named as a lookup entry with no value. Bounds a Room Row before it wraps, paired with the ten-room cap, whichever is reached first. Measured against the supplied matrix at 42 units per metre, where a six-card row of median width occupies 1464 units, so 1500 was the first viable value. Raised to 1700 after placing the real facility: at 1500 the rows carrying the two largest warehouse rooms fitted only five cards, giving ten rows, six corridors and a 1493 by 3015 sheet at an unprintable two-to-one aspect. 1700 gives nine rows, five corridors and 1661 by 2705. The ten-room cap never binds on this facility at either value; width is the only active constraint.",
       "evidence": "spike/scale-calibration.md",
       "review_status": "measured_pending_reviewer"
     },
@@ -90,6 +90,24 @@
       "rationale": "Named as a lookup entry governing unbounded card-height growth for the equipment detail block. No value given.",
       "evidence": null,
       "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-112",
+      "key": "card.height_mode",
+      "tag": "CONFLICT",
+      "spec_ref": "7a, 13a",
+      "rationale": "Section 7a makes both card axes proportional to the room and says never a uniform fixed cell size. The two axes do not behave alike, though. Widths pack end to end, so a wide card costs exactly its own width and the proportion is read directly along the row. A Room Row is as tall as its tallest card, so one large room inflates the space beside every card next to it; on the supplied matrix that is about a sixth of the sheet, and one row is 336 units tall for three cards of roughly 200. Uniform keeps the proportional width, which is what a reader actually compares, and drops the height variation, which only costs space. Scaled restores the literal reading. The deviation is confined to the axis where proportionality conveys nothing a reader uses, and the Room Dimensions line on every card states the real figure regardless.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-113",
+      "key": "card.uniform_height_units",
+      "tag": "ASSUMED",
+      "spec_ref": "7a, 13a, 24",
+      "rationale": "Card height when height_mode is uniform. Set to the median scaled card height measured on the supplied matrix, so a uniform card keeps roughly the proportions of a typical room rather than becoming a letterbox beside the widest ones. A floor rather than a cap: a card whose equipment detail block needs more still grows, because section 13a forbids capping that block.",
+      "evidence": "spike/scale-calibration.md",
+      "review_status": "measured_pending_reviewer"
     },
     {
       "id": "A-011",

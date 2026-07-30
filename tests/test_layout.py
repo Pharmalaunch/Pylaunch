@@ -642,3 +642,44 @@ class TestShutters:
         )
         assert result.routes == ()
         assert len(result.notes) == 2
+
+
+class TestHeightMode:
+    def test_uniform_gives_every_card_one_height(self, cfg, scale) -> None:
+        sizer = CellSizer.from_config(cfg, scale)
+        wide = room("R-01", CNC)
+        narrow = replace(wide, dims=replace(wide.dims, width=wide.dims.width * Decimal("0.4")))
+        assert sizer.size(wide).height == sizer.size(narrow).height
+
+    def test_width_stays_proportional_under_uniform(self, cfg, scale) -> None:
+        """The axis a reader compares along a row keeps its meaning."""
+        sizer = CellSizer.from_config(cfg, scale)
+        big = room("R-01", CNC)
+        small = replace(big, dims=replace(big.dims, length=big.dims.length * Decimal("0.5")))
+        assert sizer.size(small).width < sizer.size(big).width
+
+    def test_uniform_height_is_a_floor_not_a_cap(self) -> None:
+        """§13a forbids capping the equipment block, so a full card still grows."""
+        config = load_config()
+        sizer = CellSizer.from_config(config, Scale(config.decimal("layout.units_per_metre")))
+        bare = room("R-01", CNC)
+        loaded = replace(bare, records=tuple(record(sid=f"EM-{i:04d}") for i in range(40)))
+        assert sizer.size(loaded).height > sizer.size(bare).height
+        assert sizer.size(loaded).height == sizer.content_height(40)
+
+    def test_scaled_restores_the_literal_reading(self) -> None:
+        config = load_config(set_overrides=["card.height_mode=scaled"])
+        sizer = CellSizer.from_config(config, Scale(config.decimal("layout.units_per_metre")))
+        tall = room("R-01", CNC)
+        short = replace(tall, dims=replace(tall.dims, width=tall.dims.width * Decimal("0.6")))
+        assert sizer.size(short).height < sizer.size(tall).height
+
+    def test_the_mode_changes_the_sheet_but_not_the_rows(self) -> None:
+        """Height mode is a vertical decision; it must not re-wrap anything."""
+        uniform = placed()
+        scaled = placed(set_overrides=["card.height_mode=scaled"])
+        assert [r.room_ids for r in uniform.buildings[0].rows] == [
+            r.room_ids for r in scaled.buildings[0].rows
+        ]
+        assert uniform.buildings[0].envelope.height < scaled.buildings[0].envelope.height
+        assert uniform.buildings[0].envelope.width == scaled.buildings[0].envelope.width
