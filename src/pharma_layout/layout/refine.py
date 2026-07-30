@@ -22,6 +22,21 @@ unchanged -- the row's height is the tallest of an unchanged set of cells, and n
 card outside the row moves. So the delta is computed from those two terms alone.
 That is not an approximation for speed; it is the whole difference, and it keeps
 a pass proportional to the row rather than to the facility.
+
+**Only one of those two terms can actually move, and it is the one weighted 1.**
+Read this before tuning ``layout.phase2_weights``. A swap is legal only between
+two cards of the same zone, so the sequence of zones along the row is identical
+before and after it, and :func:`_fragmentation` counts exactly that sequence --
+it is invariant under every move the spec permits. Measured on the calibration
+matrix: 49 legal swaps offered, 0 of them change the term. So
+``zone_fragmentation`` at 250 contributes a constant to every candidate and
+``material_travel`` at 1 decides all of them. Raising the 250 does nothing.
+
+Both restrictions are the spec's -- §8g permits a swap within a zone, and one
+best-improving swap per pass -- so this is documented rather than widened. What
+it means in practice is that Phase 2's ceiling is ``layout.phase2_passes``
+swaps for a facility of any size, and that Phase 1's zone clustering is what
+determines the layout. On the calibration matrix Phase 2 applies none.
 """
 
 from __future__ import annotations

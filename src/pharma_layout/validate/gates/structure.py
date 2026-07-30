@@ -8,16 +8,33 @@ success.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from decimal import Decimal
+from typing import Final
 
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.layout.grid import corridor_count, door_edge
 from pharma_layout.layout.spatial import RectIndex, overlapping
 from pharma_layout.model.dim import DimFormatter
-from pharma_layout.model.enums import FlowKind, RoomKind, Severity
+from pharma_layout.model.enums import Edge, FlowKind, RoomKind, Severity
 from pharma_layout.model.fdm import FacilityDataModel
+from pharma_layout.model.geometry import Rect
+from pharma_layout.model.units import Units
 from pharma_layout.render.canvas import RenderedSheet
 from pharma_layout.validate.gate import Evidence, GateContext, gate
+
+#: Which edge of a rectangle each shutter elevation names. A shutter is on the
+#: outer wall when the edge its card presents matches the envelope's own.
+_WALL_OF: Final[dict[Edge, Callable[[Rect], Units]]] = {
+    Edge.LEFT: lambda r: r.x,
+    Edge.RIGHT: lambda r: r.right,
+    Edge.TOP: lambda r: r.y,
+    Edge.BOTTOM: lambda r: r.bottom,
+}
+#: How far off the wall a shutter may sit. Half a unit absorbs the rounding in
+#: a justified row's gap arithmetic without absorbing a defect; the overrun
+#: this check was written for was 230.
+_SHUTTER_TOLERANCE: Final = Decimal("0.5")
 
 __all__: list[str] = []
 
@@ -271,15 +288,28 @@ def route_boundary_overlap(ctx: GateContext) -> Sequence[Evidence]:
     spec_ref="§7h, §8e, §20",
     severity=Severity.BLOCKING,
     narrative="{roles_detected} exterior roles were detected and {shutters_drawn} carry a "
-    "shutter; {undrawn} are recorded without one.",
+    "shutter; {undrawn} are recorded without one and {interior} sit off the outer wall.",
 )
 def exterior_shutter(ctx: GateContext) -> Sequence[Evidence]:
-    """A detected shutter role must actually carry a shutter on the drawing.
+    """A shutter role must carry a shutter, and it must be on the outer wall.
 
-    The spec makes the failure mode explicit: a role detected and written into
-    the register but left off File 2 fails exactly as if it had never been
+    The spec makes the first failure mode explicit: a role detected and written
+    into the register but left off File 2 fails exactly as if it had never been
     detected. So the gate counts roles against drawn glyphs rather than against
     register rows -- an undetected role is not a failure, an undrawn one is.
+
+    The second was found by measuring a sheet that passed. A roller shutter is
+    an *exterior* opening; drawn anywhere but the building's perimeter it
+    states a truck dock in the middle of the facility. Internal Dispatch is
+    pinned to the last column of its row for exactly this reason, and that was
+    taken as sufficient -- but the row it ends was not justified, so its last
+    column stopped 230 units short of the envelope. The shutter went onto an
+    interior wall and the outbound truck route turned back inside the building
+    to reach it, with every gate passing.
+
+    Pinning is an argument; the elevation is a measurement. Checked against the
+    envelope the shutter's own declared elevation names, so a left-hand dock is
+    held to the left wall rather than to whichever edge happens to be nearer.
     """
     model = _model(ctx)
     detected = [
@@ -292,10 +322,28 @@ def exterior_shutter(ctx: GateContext) -> Sequence[Evidence]:
 
     drawn = {p.room_id for p in model.placements() if p.shutter is not None}
     undrawn = sorted(set(detected) - drawn)
+
+    interior: list[str] = []
+    for building in model.buildings:
+        envelope = building.envelope
+        for placement in building.placements:
+            shutter = placement.shutter
+            if shutter is None:
+                continue
+            wall = _WALL_OF[shutter.elevation](envelope)
+            reached = _WALL_OF[shutter.elevation](placement.rect)
+            off = abs(reached.value - wall.value)
+            if off > _SHUTTER_TOLERANCE:
+                interior.append(
+                    f"{placement.room_id}: {shutter.elevation.value.lower()} shutter is "
+                    f"{off.quantize(Decimal('0.1'))} units inside the envelope"
+                )
+
     return (
         Evidence("roles_detected", str(len(detected)), str(len(detected))),
         Evidence("shutters_drawn", str(len(drawn & set(detected))), str(len(detected))),
         Evidence("undrawn", str(len(undrawn)), "0", tuple(undrawn)),
+        Evidence("interior", str(len(interior)), "0", tuple(sorted(interior))),
     )
 
 

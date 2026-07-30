@@ -51,9 +51,10 @@ from pharma_layout.model.units import Metres, Scale, Units
 __all__ = ["Grid", "GridBuilder", "corridor_count", "door_corridor", "door_edge"]
 
 _PAIR = 2
-#: The one termination reason that means the row was cut by the width it was
-#: given, and can therefore honestly be stretched back out to it.
-_JUSTIFY_WHEN = "row_width"
+#: The one termination reason that means nothing followed the row, so there is
+#: no wall on its right for it to reach. Every other reason means the row was
+#: cut with rooms still to place, and can honestly be stretched back out.
+_NEVER_JUSTIFY = "sequence_end"
 #: Fraction along an edge where a door's hinge sits. A quarter in from the
 #: leading corner keeps the leaf clear of a neighbouring card's own door.
 _HINGE_AT = Decimal("0.25")
@@ -361,15 +362,29 @@ class GridBuilder:
     def _justification(self, row: PlannedRow, width: Units) -> Units:
         """How much to add to each gap so the row finishes flush on the right.
 
-        Only a row that wrapped *because it ran out of width* is justified. A row
-        the planner cut short for a reason of its own -- the forced break after
-        Internal Dispatch, the end of the sequence -- keeps its natural end, the
-        way the last line of a paragraph is not stretched to the margin. Widening
-        the gaps rather than the cards is what keeps this presentational: card
-        width still encodes the room's own length, which is the one thing on the
-        sheet that width is allowed to mean.
+        Every row is justified except the one the room sequence simply ran out
+        on, which keeps its natural end the way the last line of a paragraph is
+        not stretched to the margin. Widening the gaps rather than the cards is
+        what keeps this presentational: card width still encodes the room's own
+        length, which is the one thing on the sheet that width is allowed to
+        mean.
+
+        **The forced row has to be justified, and it is not a matter of taste.**
+        It used to be excluded along with the last one, on the reasoning that a
+        row the planner cut short for a reason of its own should keep its
+        natural end. That reasoning defeats the rule it sits beside. Internal
+        Dispatch is pinned to the last column of its row for one purpose --
+        §7h wants its roller shutter on the building's *outer* wall -- and an
+        unjustified row makes "last column" and "the envelope's edge" two
+        different places. On the calibration matrix they were 230 units apart:
+        the shutter was drawn on an interior wall and the outbound truck route
+        turned back inside the building envelope to reach it. G09 now measures
+        that rather than trusting this comment.
+
+        ``sequence_end`` is reachable by exactly one row, the trailing one, so
+        naming it is naming the last row without having to be told which it is.
         """
-        if row.terminated_by != _JUSTIFY_WHEN or len(row.cells) < _PAIR:
+        if row.terminated_by == _NEVER_JUSTIFY or len(row.cells) < _PAIR:
             return Units(Decimal(0))
         slack = width - self.gap.run_width(row.cells)
         if slack.value <= 0:

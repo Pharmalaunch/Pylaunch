@@ -21,6 +21,7 @@ import pytest
 
 from pharma_layout.config.loader import load_config
 from pharma_layout.errors import DeriveError, RenderError
+from pharma_layout.layout.sheets import SheetPlanner
 from pharma_layout.metrics import HELVETICA, JETBRAINS_MONO, metrics_for
 from pharma_layout.model.dim import Dim
 from pharma_layout.model.entities import Building, Placement, RoleTags, RoomKind
@@ -76,17 +77,37 @@ class TestEndToEnd:
     def test_no_blocking_failures_on_a_clean_run(self, run) -> None:
         assert run.validation.passed, [r.gate_id for r in run.validation.blocking]
 
-    def test_what_is_not_yet_drawn_is_disclosed(self, run) -> None:
+    def test_what_is_not_delivered_is_disclosed(self, run) -> None:
         """An incomplete package must say what is missing.
 
-        A reader cannot tell from a drawing that a flow overlay was never
+        A reader cannot tell from a drawing that an artifact was never
         attempted; they can only tell that they do not see one, which reads the
         same as a facility that needed none.
         """
         text = " ".join(n.text.lower() for n in run.model.open_items)
-        assert "not yet" in text
-        for missing in ("equipment detail block", "watermark", "legend"):
-            assert missing in text
+        assert "file 1" in text
+        assert "no writer for" in text
+
+    def test_the_disclosure_never_names_something_that_is_drawn(self, run) -> None:
+        """The defect the fixed sentence had: it went stale and nobody noticed.
+
+        It kept claiming the card carried no zone badge, no pressure regime, no
+        equipment block and no watermark, and that no legend was generated,
+        long after all five were built. A disclosure that is out of date is
+        worse than none, because someone acts on it. So what the sheet actually
+        emits is checked against what the run says it lacks.
+        """
+        text = " ".join(n.text.lower() for n in run.model.open_items)
+        drawn = {e.role for s in run.sheets for e in s.ledger}
+        for role, claim in (
+            ("ZONE_BADGE_TEXT", "zone class badge"),
+            ("PRESSURE_LABEL", "pressure regime"),
+            ("WATERMARK", "watermark"),
+            ("LEGEND_TITLE", "legend"),
+            ("EQUIPMENT_SUMMARY", "equipment detail block"),
+        ):
+            assert role in drawn, f"expected the sheet to draw {role}"
+            assert claim not in text, f"disclosure claims {claim!r} is missing; it is drawn"
 
 
 class TestCardPresentation:
@@ -769,6 +790,28 @@ class TestGatesCanFail:
         report = self._report(run.model, (replace(run.sheets[0], ledger=widened),), ctx)
         assert self._status(report, "G25_HEADER_CONTAINMENT") is GateStatus.FAIL
 
+    def test_sheet_set_gate_catches_a_package_short_of_its_drawings(
+        self, run, ctx: RunContext
+    ) -> None:
+        """Above sixty rooms §18a plans three sheets and the renderer draws one.
+
+        Planning the set on the model reproduces it: the summary would report
+        three sheets, one file would be written, and nothing else would notice.
+        """
+        planner = SheetPlanner.from_config(ctx.config)
+        rooms = list(run.model.rooms) * 5
+        assert len(rooms) > planner.split_threshold
+        broken = replace(run.model, sheets=planner.plan(rooms, buildings=1))
+        assert len(broken.sheets) == 3
+        report = self._report(broken, run.sheets, ctx)
+        assert self._status(report, "G26_SHEET_SET_DELIVERY") is GateStatus.FAIL
+
+    def test_sheet_set_gate_passes_the_single_sheet_it_plans(self, run, ctx: RunContext) -> None:
+        """And it is not vacuous: this model plans one sheet and one was drawn."""
+        assert len(run.model.sheets) == len(run.sheets) == 1
+        report = self._report(run.model, run.sheets, ctx)
+        assert self._status(report, "G26_SHEET_SET_DELIVERY") is GateStatus.PASS
+
     def test_header_gate_passes_on_the_headers_as_drawn(self, run, ctx: RunContext) -> None:
         """And it is not vacuous: the sheet has headers, and their type fits."""
         assert [e for e in run.sheets[0].ledger if e.role == "ZONE_RUN_LABEL"]
@@ -804,6 +847,7 @@ class TestGatesCanFail:
             "G22_ZONE_RUN_COVERAGE",
             "G23_SCHEDULE_CONTAINMENT",
             "G25_HEADER_CONTAINMENT",
+            "G26_SHEET_SET_DELIVERY",
         }
         # Advisory reporting gates measure rather than assert, so they have no
         # failing case by construction; they are named here deliberately.
@@ -891,6 +935,34 @@ class TestP3GatesCanFail:
         broken = replace(run.model, buildings=(replace(building, placements=stripped),))
         report = self._report(broken, run.sheets, ctx)
         assert self._status(report, "G09_EXTERIOR_SHUTTER") is GateStatus.FAIL
+
+    def test_shutter_gate_catches_a_dock_on_an_interior_wall(self, run, ctx: RunContext) -> None:
+        """The defect measured on a sheet that passed every gate.
+
+        Internal Dispatch is pinned to the last column of its row so its roller
+        shutter lands on the outer wall. That row was not justified, so its last
+        column stopped 230 units short of the envelope: a truck dock in the
+        middle of the facility, with the outbound route turning back inside the
+        building to reach it. Pulling a card off the wall reproduces it.
+        """
+        building = run.model.buildings[0]
+        pulled = tuple(
+            replace(p, rect=Rect(p.rect.x, p.rect.y, p.rect.width - u(60), p.rect.height))
+            if p.shutter is not None and p.shutter.elevation is Edge.RIGHT
+            else p
+            for p in building.placements
+        )
+        assert pulled != building.placements, "expected a right-hand dock to pull"
+        broken = replace(run.model, buildings=(replace(building, placements=pulled),))
+        report = self._report(broken, run.sheets, ctx)
+        assert self._status(report, "G09_EXTERIOR_SHUTTER") is GateStatus.FAIL
+
+    def test_shutter_gate_passes_the_docks_as_placed(self, run, ctx: RunContext) -> None:
+        """And it is not vacuous: both docks exist and both are on the perimeter."""
+        placements = run.model.buildings[0].placements
+        assert sum(1 for p in placements if p.shutter is not None) == 2
+        report = self._report(run.model, run.sheets, ctx)
+        assert self._status(report, "G09_EXTERIOR_SHUTTER") is GateStatus.PASS
 
     def test_corridor_gate_catches_a_dropped_band(self, run, ctx: RunContext) -> None:
         building = run.model.buildings[0]

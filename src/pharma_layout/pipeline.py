@@ -26,6 +26,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Final
 
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.derive.facility import build_facility
@@ -134,27 +135,56 @@ def derive(
 
 
 def layout(model: FacilityDataModel, ctx: RunContext) -> FacilityDataModel:
-    """Place every room, renumber from the packed coordinates, plan the sheets.
-
-    The site strip, vehicle routes, exterior shutters and the flow overlay are
-    still to come; the run report says so rather than letting a reader assume
-    the sheet is complete.
-    """
+    """Place every room, renumber from the packed coordinates, plan the sheets."""
     placed = build_layout(model, ctx.config, ctx.scale).model
-    return replace(
-        placed,
-        open_items=(
-            *placed.open_items,
+    return replace(placed, open_items=(*placed.open_items, *_undelivered(placed, ctx)))
+
+
+def _undelivered(model: FacilityDataModel, ctx: RunContext) -> tuple[ProvenanceNote, ...]:
+    """What this run does not produce, derived rather than recited.
+
+    The note this replaces was a sentence written when the card carried three
+    fields, and it went on being printed after the badge, the pressure regime,
+    the equipment block and the watermark were built and the legend was drawn.
+    A reader was told four present fields were absent -- and, because the
+    sentence was fixed text, was not told about the one thing genuinely
+    missing: above sixty rooms §18a plans a three-sheet set and the renderer
+    draws one of them.
+
+    A disclosure that is out of date is worse than none. Someone acts on it.
+    So each clause is now a question asked of the model at the moment it is
+    written, and a clause disappears when the thing it names gets built.
+    """
+    notes: list[ProvenanceNote] = []
+    planned = len(model.sheets)
+    if planned > 1:
+        notes.append(
             ProvenanceNote(
                 Confidence.ASSUMED,
-                "13a, 18b, 18c",
-                "The room card is not yet the full four-line layout: it carries the room number, "
-                "name and dimensions, but not the zone class badge, the pressure regime icon and "
-                "label, the equipment detail block or the equipment watermark. The legend and "
-                "File 1 are not yet generated.",
-            ),
-        ),
-    )
+                "18a",
+                f"§18a makes File 2 a set of {planned} sheets at this room count -- a campus "
+                "block diagram, a floor plan per building and a legend/index -- and only the "
+                "floor plan is drawn. G26_SHEET_SET_DELIVERY fails the run rather than letting "
+                "the package be read as complete.",
+                subjects=tuple(plan.kind for plan in model.sheets),
+            )
+        )
+    asked = {str(x) for x in ctx.config.seq("output.emit")}
+    absent = sorted(asked - EMITTABLE)
+    if absent:
+        notes.append(
+            ProvenanceNote(
+                Confidence.ASSUMED,
+                "6",
+                f"`output.emit` asks for {', '.join(absent)}, which this build has no writer "
+                f"for; the run produces {', '.join(sorted(asked & EMITTABLE))}. File 1 is the "
+                "governing document carrying the Room, Equipment and Zone registers -- every "
+                "value on the drawing is derived from the model that would populate it, and "
+                "the drawing states File 1 remains authoritative for all of them.",
+                subjects=tuple(absent),
+            )
+        )
+    return tuple(notes)
 
 
 def render(model: FacilityDataModel, ctx: RunContext) -> tuple[RenderedSheet, ...]:
@@ -172,6 +202,15 @@ def validate(
     )
 
 
+#: The `output.emit` targets this build can actually write. Named here so the
+#: gap between what configuration asks for and what the code produces is a set
+#: difference rather than a sentence somebody has to remember to update -- the
+#: pack has listed `file1` since before there was a report stage, and the run
+#: quietly dropped it. A target moves into this set on the day its writer
+#: lands, and the disclosure naming it disappears by itself.
+EMITTABLE: Final[frozenset[str]] = frozenset({"file2", "model", "validation"})
+
+
 def report(
     model: FacilityDataModel,
     sheets: tuple[RenderedSheet, ...],
@@ -179,7 +218,7 @@ def report(
     ctx: RunContext,
 ) -> tuple[Path, ...]:
     """Write the machine artifacts. The governing document arrives in P6."""
-    emit = {str(x) for x in ctx.config.seq("output.emit")}
+    emit = {str(x) for x in ctx.config.seq("output.emit")} & EMITTABLE
     written: list[Path] = []
     ctx.out_dir.mkdir(parents=True, exist_ok=True)
 

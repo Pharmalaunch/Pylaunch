@@ -541,3 +541,42 @@ def _band_holding(rect: Rect, bands: Sequence[Any]) -> Any | None:
         ):
             return band
     return None
+
+
+@gate(
+    id="G26_SHEET_SET_DELIVERY",
+    title="Sheet Set Delivery",
+    spec_ref="§18a, §20",
+    severity=Severity.BLOCKING,
+    narrative="The plan calls for {planned} sheet(s) and {drawn} were drawn; "
+    "{undelivered} are missing from File 2.",
+)
+def sheet_set_delivery(ctx: GateContext) -> Sequence[Evidence]:
+    """File 2 carries every sheet the plan calls for.
+
+    Above sixty rooms §18a turns File 2 from one drawing into a set -- a campus
+    block diagram, a floor plan per building, and a legend/index cross-
+    referencing every Room_ID to its sheet. ``SheetPlanner`` decides that
+    correctly and records it on the model; the renderer draws
+    ``buildings[0]`` and returns one sheet whatever the plan says.
+
+    Below the threshold the two agree and nothing is wrong. At sixty-one rooms
+    the run summary reports three sheets, one file is written, and every gate
+    passes -- a package short two of its drawings, announced as complete. This
+    is the one failure this project is least willing to ship, so it is measured
+    rather than left to the reader to notice.
+
+    The gate does not build the missing sheets. It refuses to call the package
+    delivered without them, and names how many are absent.
+    """
+    model = _model(ctx)
+    planned = len(model.sheets)
+    if not planned:
+        return ()
+    drawn = len(_sheets(ctx))
+    absent = [plan.kind for plan in model.sheets[drawn:]] if drawn < planned else []
+    return (
+        Evidence("planned", str(planned), str(planned)),
+        Evidence("drawn", str(drawn), str(planned)),
+        Evidence("undelivered", str(len(absent)), "0", tuple(absent)),
+    )

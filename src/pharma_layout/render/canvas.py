@@ -350,6 +350,17 @@ class Canvas:
             attrs.append('font-style="italic"')
         if letter_spacing is not None:
             attrs.append(f'letter-spacing="{fmt(letter_spacing, 2)}"')
+        # SVG collapses runs of whitespace unless told not to. Three runs on
+        # this sheet separate their fields with a double space either side of a
+        # middot -- the title block's file note, its revision line and the scale
+        # bar's caption -- and all three were drawn single-spaced. The measured
+        # advance still counted the characters, so the ledger box ran up to 34
+        # units wider than the ink and the containment gates were checking a
+        # string the viewer never set. Declared only where it changes anything,
+        # so the attribute does not land on eight hundred runs that share the
+        # default's behaviour exactly.
+        if "  " in content:
+            attrs.append('xml:space="preserve"')
         ordinal = self.add(layer, f"<text {' '.join(attrs)}>{escape(content)}</text>")
 
         # Anchor determines which side of the point the run extends from, and
