@@ -1,0 +1,725 @@
+{
+  "$comment": "Every value not traceable to the input workbook or to an explicit user config must be registered here. Appendix A is generated from this file, so the delivered document cannot understate what was assumed. `review_status` starts at pending_reviewer and is a deliverable checklist, not decoration.",
+  "assumptions": [
+    {
+      "id": "A-001",
+      "key": "layout.units_per_metre",
+      "tag": "ASSUMED",
+      "spec_ref": "24",
+      "rationale": "The spec names a fixed units-per-metre room-card scale constant but supplies no value. Card geometry is derived from real room dimensions through this constant, so it determines whether the narrowest room can hold its topline and every equipment line at legible size.",
+      "evidence": "spike/scale-calibration.md",
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-002",
+      "key": "layout.usable_row_width_units",
+      "tag": "ASSUMED",
+      "spec_ref": "7a, 7d, 24",
+      "rationale": "Named as a lookup entry with no value. Bounds a Room Row before it wraps; paired with the ten-room cap, whichever is reached first.",
+      "evidence": "spike/scale-calibration.md",
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-003",
+      "key": "card.min_size_units",
+      "tag": "ASSUMED",
+      "spec_ref": "13a, 24",
+      "rationale": "The spec requires the minimum card floor be calibrated below the smallest dimensions the area formula typically produces, so it acts as a rare legibility safeguard rather than the prevailing determinant of card size. It gives no number.",
+      "evidence": "spike/scale-calibration.md",
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-004",
+      "key": "dimensions.personnel_circulation_buffer_m2",
+      "tag": "ASSUMED",
+      "spec_ref": "13c, 24",
+      "rationale": "One of three components of the room-area formula. Named as a fixed versioned allowance for operator movement and access around the packed equipment footprint; no value is given.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-005",
+      "key": "dimensions.process_buffer_by_pattern",
+      "tag": "ASSUMED",
+      "spec_ref": "13c, 24",
+      "rationale": "The third area component, keyed by manufacturing operation or stage pattern. The spec defines the mechanism and states it is omitted entirely for non-matching rooms, but supplies neither the patterns nor the allowances.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-006",
+      "key": "dimensions.elongation_ratio",
+      "tag": "ASSUMED",
+      "spec_ref": "13c",
+      "rationale": "Named as the fixed ratio shaping L relative to W when the computed optimum area is expressed as a rectangle. No value given.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-007",
+      "key": "dimensions.equipment_packing.algorithm",
+      "tag": "ASSUMED",
+      "spec_ref": "13c, 24",
+      "rationale": "The spec requires multiple equipment footprints be combined by the same fixed packing formula on every run, and names it as a lookup entry, but does not specify the algorithm. Shelf next-fit decreasing-height is deterministic and order-independent once inputs are sorted.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-008",
+      "key": "dimensions.equipment_footprint",
+      "tag": "ASSUMED",
+      "spec_ref": "13b, 24",
+      "rationale": "The source workbook expresses equipment capacity as rated throughput, not footprint, so no footprint can be read from the input. Every entry in this table is an engineering estimate by equipment category.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-009",
+      "key": "dimensions.room_dim_assumed_by_zone",
+      "tag": "ASSUMED",
+      "spec_ref": "13c, 24",
+      "rationale": "Fallback dimensions for a room with no equipment linkage. The spec mandates such a lookup keyed by zone and requires the value be tagged ASSUMED rather than DERIVED; it does not supply the ranges.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-010",
+      "key": "card.detail_block_line_height",
+      "tag": "ASSUMED",
+      "spec_ref": "13a, 24",
+      "rationale": "Named as a lookup entry governing unbounded card-height growth for the equipment detail block. No value given.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-011",
+      "key": "layout.flow_offset_from_centreline",
+      "tag": "ASSUMED",
+      "spec_ref": "7g, 24",
+      "rationale": "The spec requires a small fixed gap separating parallel material and personnel traces, measured from each corridor's own centreline, and names it as a lookup entry without a value.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-012",
+      "key": "vocab.pressure_abbr",
+      "tag": "ASSUMED",
+      "spec_ref": "13a, 18c, 20",
+      "rationale": "The current spec revision deleted the five pressure-regime abbreviation strings while the legend and the pressure-completeness gate both still require an abbreviated text label. The vocabulary is therefore undefined anywhere in the spec. These strings are carried forward verbatim from the previous revision rather than invented, because inventing them would breach the rule that no assumed value comes from open-ended judgement.",
+      "evidence": "spec revision diff, section 13a",
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-013",
+      "key": "conformance.C1_pressure_on_card",
+      "tag": "CONFLICT",
+      "spec_ref": "13a, 18c, 20",
+      "rationale": "Section 13a states the pressure regime appears on the card topline as an icon only; the pressure-regime completeness gate, unchanged from the previous revision, requires both the icon and its abbreviated text label and explicitly forbids showing only one. Section 18c sides with 13a. Resolved as icon_and_label so the gate is satisfied literally.",
+      "evidence": "spec revision diff, sections 13a and 20",
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-014",
+      "key": "conformance.C2_detail_block_ellipsis",
+      "tag": "CONFLICT",
+      "spec_ref": "13a, 20",
+      "rationale": "Section 13a mandates shortening the combined equipment model and name to thirty characters with a trailing ellipsis; the equipment detail block completeness gate forbids any truncation or ellipsis anywhere in that block. Resolved by following 13a and reading the gate as forbidding omitted items rather than shortened text.",
+      "evidence": "spec revision diff, sections 13a and 20",
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-015",
+      "key": "conformance.C4_shutter_render",
+      "tag": "CONFLICT",
+      "spec_ref": "7f, 7h, 24",
+      "rationale": "Section 7h mandates the shutter be drawn from an embedded picture asset and explicitly not a primitive-built glyph, while the vector icon construction rule in 7f is unchanged and section 24 still lists exterior shutter glyph dimensions as a lookup entry. Resolved as a multi-primitive vector matching the supplied figure's appearance: the source asset is an 88x85 screenshot crop that pixelates when scaled to a card-sized wall segment, and a raster would also breach 7f.",
+      "evidence": "assets/shutter-figure-s1.png",
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-016",
+      "key": "conformance.C6_corridor_role",
+      "tag": "CONFLICT",
+      "spec_ref": "7a, 7d, 7e, 8d, 20",
+      "rationale": "Section 7a mandates two parallel circulation spines with a room needing both flows carrying one door per corridor; sections 7d and 7e generate a single corridor band per two rows and the door coverage gate fails any room with more than one door onto it. Resolved as mixed, which section 8d explicitly sanctions by permitting a blank corridor role for mixed flow.",
+      "evidence": "spec sections 7a and 8d",
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-017",
+      "key": "vocab.hvac_oracle.on_disagreement",
+      "tag": "DERIVED",
+      "spec_ref": "12b, 21",
+      "rationale": "Cleanroom Grade in real matrices encodes a two-zone pair in free text, and a substring mapper mis-resolves a measurable fraction of rows. HVAC Classification states ISO classes unambiguously and, on the supplied inputs, agrees with the correct reading in every mis-mapped case. Preferring it tags the room DERIVED and records the override as an open item rather than resolving silently.",
+      "evidence": "ingest analysis of the supplied Equipment Matrix workbooks",
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-018",
+      "key": "layout.phase2_swap_scope",
+      "tag": "ASSUMED",
+      "spec_ref": "7a",
+      "rationale": "Section 7a mandates three bounded refinement passes swapping rooms within a zone. That rule was written for uniform fixed cells; with cards sized from real room dimensions a swap changes row wrapping, and therefore row count, corridor count and every coordinate. Restricting swaps to within a row preserves wrapping and keeps each pass linear. The literal reading remains available as within_zone_rewrap.",
+      "evidence": "spec revision diff, section 7a",
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-019",
+      "key": "layout.pinned_pair_overflow",
+      "tag": "ASSUMED",
+      "spec_ref": "7d, 10, 7h",
+      "rationale": "Section 7d pins the finished-goods terminus and Internal Dispatch to the last columns of their row and force-terminates the row after them, but does not say what happens when the pair does not fit the remaining width. Starting a new row keeps the two adjacent as section 10 requires, keeps Internal Dispatch at a row end for its shutter, and respects the ten-room cap.",
+      "evidence": "spec section 7d",
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-020",
+      "key": "project.drawing_number_file1",
+      "tag": "ASSUMED",
+      "spec_ref": "18b",
+      "rationale": "The title block requires a drawing number. The input carries no project-level document register, so a placeholder is supplied and must be replaced before issue.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-021",
+      "key": "site.context_strip",
+      "tag": "ASSUMED",
+      "spec_ref": "8b",
+      "rationale": "The reference-implementation default sequence, used because the input carries no facility-level site-element declaration. Where an input does declare its own set, the substitution overrides one-for-one and is tagged CONFIRMED instead.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-022",
+      "key": "site.bottom_utility_row",
+      "tag": "ASSUMED",
+      "spec_ref": "8b",
+      "rationale": "The reference-implementation default sequence for the service-perimeter row, used because the input carries no facility-level site-element declaration. Where an input does declare its own set, the substitution overrides one-for-one and is tagged CONFIRMED instead.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-023",
+      "key": "campus.separation_distance_m",
+      "tag": "ASSUMED",
+      "spec_ref": "8a",
+      "rationale": "Section 8a requires mandatory separation distances between buildings hosting incompatible product classes but states no distances. Inert until a segregated product forces a second building.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-024",
+      "key": "output.file1_format",
+      "tag": "ASSUMED",
+      "spec_ref": "6",
+      "rationale": "Section 6 requires the governing document in legacy Word 97-2003 binary format. No Python library writes that format, and converting requires an external office suite that may not be present. The document is written as .docx and this deviation is recorded rather than left implicit.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-025",
+      "key": "icons.recipes",
+      "tag": "ASSUMED",
+      "spec_ref": "7f, 13a, 24",
+      "rationale": "The spec describes each pictogram in prose - a cylinder as a body rectangle capped with an ellipse, a skid with two gauge dials - and fixes the landscaping glyph's trunk proportions relative to its canopy radius, but supplies no other geometry. The fractional coordinates in this table are an interpretation of those descriptions.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-026",
+      "key": "layout.max_rooms_per_row",
+      "tag": "CONFIRMED",
+      "spec_ref": "7d",
+      "rationale": "Stated as the fixed maximum Room Row occupancy of ten rooms, applied identically regardless of drug or room count. A row wraps at whichever of this and the usable row width is reached first.",
+      "evidence": null,
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-027",
+      "key": "layout.corridor_cadence_rows",
+      "tag": "CONFIRMED",
+      "spec_ref": "7d",
+      "rationale": "Corridor 1 sits before Room Row 1 and a new corridor follows every two further Room Rows.",
+      "evidence": null,
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-028",
+      "key": "layout.phase2_passes",
+      "tag": "CONFIRMED",
+      "spec_ref": "7a",
+      "rationale": "Bounded local refinement runs exactly three passes.",
+      "evidence": null,
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-029",
+      "key": "layout.flat_id_threshold",
+      "tag": "CONFIRMED",
+      "spec_ref": "9",
+      "rationale": "One building and no more than seventy-five rooms gives flat sequential ids; otherwise composite building-zone-sequence ids.",
+      "evidence": null,
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-030",
+      "key": "layout.corridor_door_threshold",
+      "tag": "CONFIRMED",
+      "spec_ref": "7c",
+      "rationale": "Forty-five units, applying only to the room-to-room fallback outside the row-and-corridor grid.",
+      "evidence": null,
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-031",
+      "key": "layout.gap_same_zone",
+      "tag": "CONFIRMED",
+      "spec_ref": "7c",
+      "rationale": "Ten to twelve units between rooms of the same cluster; the tightest gap the engine supports.",
+      "evidence": null,
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-032",
+      "key": "layout.gap_diff_zone",
+      "tag": "CONFIRMED",
+      "spec_ref": "7c",
+      "rationale": "Twenty to twenty-four units between clusters in the same row, still tight enough to read as one envelope.",
+      "evidence": null,
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-033",
+      "key": "layout.force_row_end_after_internal_dispatch",
+      "tag": "CONFIRMED",
+      "spec_ref": "7d",
+      "rationale": "The row containing the pinned finished-goods pair is force-terminated immediately after Internal Dispatch, never left as a byproduct of sequential fill.",
+      "evidence": null,
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-034",
+      "key": "layout.inter_row_transit",
+      "tag": "CONFIRMED",
+      "spec_ref": "7g",
+      "rationale": "A flow leg between Room Rows exits to the side margin past the row's outer edge and turns into the next corridor; it never cuts diagonally across a room card.",
+      "evidence": null,
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-035",
+      "key": "thresholds.sheet_split_rooms",
+      "tag": "CONFIRMED",
+      "spec_ref": "18a",
+      "rationale": "More than sixty rooms in one building, or more than one building, produces a hierarchical sheet set.",
+      "evidence": null,
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-036",
+      "key": "thresholds.contrast_min",
+      "tag": "CONFIRMED",
+      "spec_ref": "20",
+      "rationale": "Minimum contrast ratio of 4.5 to 1 between any foreground element and everything beneath it.",
+      "evidence": null,
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-037",
+      "key": "dimensions.max_inflation_multiple",
+      "tag": "CONFIRMED",
+      "spec_ref": "13c",
+      "rationale": "Final room area never exceeds 1.15 times the computed optimum; both dimensions scale back proportionally if the elongation ratio would breach it.",
+      "evidence": null,
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-038",
+      "key": "dimensions.footprint_is_absolute_floor",
+      "tag": "CONFIRMED",
+      "spec_ref": "13c",
+      "rationale": "The packed equipment footprint is an absolute minimum that is never reduced below, even to meet the inflation cap.",
+      "evidence": null,
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-039",
+      "key": "dimensions.formula",
+      "tag": "CONFIRMED",
+      "spec_ref": "13c",
+      "rationale": "Room area is the sum of three components - packed equipment footprint, personnel circulation buffer and an operation-keyed process buffer - summed, never averaged and never individually capped.",
+      "evidence": null,
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-040",
+      "key": "card.model_name_max_chars",
+      "tag": "CONFIRMED",
+      "spec_ref": "13a",
+      "rationale": "Equipment model and name are joined and shortened to a fixed maximum of thirty characters.",
+      "evidence": null,
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-041",
+      "key": "card.equipment_item_cap",
+      "tag": "CONFIRMED",
+      "spec_ref": "13a",
+      "rationale": "No item-count cap or plus-N-more shorthand is ever applied to the equipment detail block; every linked item appears as its own line at any drug or room count.",
+      "evidence": null,
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-042",
+      "key": "card.watermark.footprint_ratio",
+      "tag": "CONFIRMED",
+      "spec_ref": "13a",
+      "rationale": "The combined watermark icon set always fills a fixed maximum footprint of eighty-five per cent of card width and height.",
+      "evidence": null,
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-043",
+      "key": "card.watermark.fill_mode",
+      "tag": "CONFIRMED",
+      "spec_ref": "13a",
+      "rationale": "The eighty-five per cent figure is a target the icon set fills, not a ceiling it must stay under.",
+      "evidence": null,
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-044",
+      "key": "card.watermark.one_icon_per",
+      "tag": "CONFIRMED",
+      "spec_ref": "13a",
+      "rationale": "Exactly one icon per Equipment Register item, so the icon count always equals the detail block item count; never a distinct-category count.",
+      "evidence": null,
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-045",
+      "key": "card.watermark.order",
+      "tag": "CONFIRMED",
+      "spec_ref": "13a",
+      "rationale": "Icons follow the same room-then-source-record order as the detail block, one icon per line.",
+      "evidence": null,
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-046",
+      "key": "card.watermark.opacity",
+      "tag": "CONFIRMED",
+      "spec_ref": "13a",
+      "rationale": "Moderate opacity in the range twenty-two to thirty per cent. The chosen value sits inside that band.",
+      "evidence": null,
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-047",
+      "key": "support_rooms.qc_fixed",
+      "tag": "CONFIRMED",
+      "spec_ref": "16a",
+      "rationale": "Always exactly one QC chemical laboratory, one QC microbiology laboratory and one environmental monitoring and sample storage room, generated at facility level and never per drug.",
+      "evidence": null,
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-048",
+      "key": "support_rooms.utility_fixed",
+      "tag": "CONFIRMED",
+      "spec_ref": "17a",
+      "rationale": "Always one HVAC/AHU plant room and one electrical room at facility level.",
+      "evidence": null,
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-049",
+      "key": "support_rooms.utility_conditional",
+      "tag": "CONFIRMED",
+      "spec_ref": "17a",
+      "rationale": "WFI, purified water and compressed air / nitrogen rooms are generated only where a row's utility requirements reference them, and omitted rather than guessed otherwise.",
+      "evidence": null,
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-050",
+      "key": "vocab.segregation_stems",
+      "tag": "CONFIRMED",
+      "spec_ref": "12c",
+      "rationale": "The fallback never-shared keyword stems: beta-lactam, penicillin and cephalosporin forms; hormonal and steroid forms; cytotoxic, oncology and chemotherapy forms; biological, monoclonal, vaccine and live-organism forms.",
+      "evidence": null,
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-051",
+      "key": "site.pictograms",
+      "tag": "CONFIRMED",
+      "spec_ref": "7f",
+      "rationale": "Pictogram assignment per site element is fixed by the spec: truck glyphs for the loading and dispatch courts, a gate glyph for the security post, a parked car for the lobby, and tank or pump glyphs for the utility row.",
+      "evidence": null,
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-052",
+      "key": "vocab.zone_class.rules",
+      "tag": "ASSUMED",
+      "spec_ref": "12b",
+      "rationale": "The grade-mapping table is described in prose with combined patterns matched before single grades. The ordered rule list, its capture groups and the two-zone handling are an interpretation; real inputs encode a critical and background pair in one free-text cell, which the prose does not fully cover.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-053",
+      "key": "vocab.zone_class.two_zone",
+      "tag": "ASSUMED",
+      "spec_ref": "12b",
+      "rationale": "The spec treats Zone Class as single-valued, but real matrices state values such as a local grade within a qualified background. Parsing both halves is an extension, not a spec requirement.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-054",
+      "key": "vocab.zone_class.governing",
+      "tag": "ASSUMED",
+      "spec_ref": "12b",
+      "rationale": "Where a value names two zones, the background governs. Derived from the spec's own treatment of the combined A/B case, where it states the qualified background governs and the higher grade is local first-air within it.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-055",
+      "key": "vocab.zone_assignment.operation_rules",
+      "tag": "ASSUMED",
+      "spec_ref": "12d",
+      "rationale": "The spec requires operation text be checked before stage text and gives quality control as the example of a cross-cutting function. The specific patterns are an interpretation.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-056",
+      "key": "vocab.zone_assignment.stage_rules",
+      "tag": "ASSUMED",
+      "spec_ref": "12d",
+      "rationale": "The spec lists the stage keywords to recognise but not the regular expressions or their precise ordering beyond most-specific-first.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-057",
+      "key": "vocab.zone_assignment.default_by_scale",
+      "tag": "ASSUMED",
+      "spec_ref": "12d",
+      "rationale": "The spec requires an unrecognised stage fall back to a zone-class-based default rather than a guess, and requires the gap be recorded, but does not state the mapping.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-058",
+      "key": "vocab.pressure_regime",
+      "tag": "ASSUMED",
+      "spec_ref": "13a",
+      "rationale": "The five categories are fixed by the spec; the text patterns that map free-text differential-pressure statements onto them are an interpretation. The explicit not-applicable rule is load-bearing: it keeps a sourced 'N/A' out of the completeness gate.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-059",
+      "key": "vocab.role_patterns",
+      "tag": "ASSUMED",
+      "spec_ref": "7b, 10",
+      "rationale": "The spec requires the material reception and finished-goods terminus rooms be detected from role tags or name text and never from a literal room id, but supplies no patterns.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-060",
+      "key": "vocab.utility_tokens",
+      "tag": "ASSUMED",
+      "spec_ref": "17a",
+      "rationale": "The mapping from a utility keyword to the support room it triggers follows the spec's named rooms; the keyword forms are an interpretation.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-061",
+      "key": "vocab.hvac_oracle.enabled",
+      "tag": "ASSUMED",
+      "spec_ref": "12b, 21",
+      "rationale": "The cross-check itself is an addition. The spec treats Cleanroom Grade as the sole source; using HVAC Classification as an independent second reading is a safeguard introduced here after finding grade prose that a substring mapper misreads.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-062",
+      "key": "vocab.hvac_oracle.iso_rules",
+      "tag": "ASSUMED",
+      "spec_ref": "12b",
+      "rationale": "ISO class to cleanroom grade. Explicit grade labels in the source text are preferred over the numeric mapping, because ISO 8 is ambiguous between grades C and D and the source workbooks label their own numbers.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-063",
+      "key": "vocab.hvac_oracle.confidence_on_override",
+      "tag": "ASSUMED",
+      "spec_ref": "21",
+      "rationale": "A room whose grade came from the oracle rather than the stated column is tagged DERIVED, following the spec's confidence vocabulary.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-064",
+      "key": "vocab.hvac_oracle.report_to",
+      "tag": "ASSUMED",
+      "spec_ref": "21",
+      "rationale": "Overrides are listed as open items so a reviewer sees every room whose classification was changed.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-065",
+      "key": "icons.category_rules",
+      "tag": "ASSUMED",
+      "spec_ref": "13a",
+      "rationale": "The spec fixes eight watermark recipes keyed by equipment category keyword. The regular expressions implementing that keying are an interpretation.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-066",
+      "key": "icons.colours",
+      "tag": "ASSUMED",
+      "spec_ref": "13a, 24",
+      "rationale": "The spec requires each category's fill colour be fixed in a versioned icon-colour table but supplies no colours.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-067",
+      "key": "icons.site_recipes",
+      "tag": "ASSUMED",
+      "spec_ref": "7f, 24",
+      "rationale": "Site and utility pictogram geometry. The spec fixes only the landscaping glyph's trunk proportions relative to its canopy radius; the remaining shapes are an interpretation of its prose descriptions.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-068",
+      "key": "icons.fallback_recipe",
+      "tag": "ASSUMED",
+      "spec_ref": "13a",
+      "rationale": "The spec names a generic skid or station fallback for an unmatched category but does not specify it further.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-069",
+      "key": "dimensions.equipment_footprint_fallback",
+      "tag": "ASSUMED",
+      "spec_ref": "13b, 24",
+      "rationale": "Footprint used when no key in the resolution chain matches. Every use is reported, because a silent fallback here would give a whole facility the same room size.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-070",
+      "key": "dimensions.footprint_key_chain_by_role",
+      "tag": "ASSUMED",
+      "spec_ref": "13b",
+      "rationale": "Equipment Category carries different meanings across source schemas - equipment type in one, equipment class in another, facility zone in a third - and it keys both the footprint lookup and the watermark recipe. The per-role resolution chain is an addition the spec does not anticipate.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-071",
+      "key": "dimensions.category_role_default",
+      "tag": "ASSUMED",
+      "spec_ref": "13b",
+      "rationale": "Which reading of Equipment Category to assume when the schema fingerprint is unrecognised.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-072",
+      "key": "dimensions.distinct_category_only",
+      "tag": "ASSUMED",
+      "spec_ref": "13c",
+      "rationale": "Whether a category repeated within one room contributes its footprint once or per item. The spec's packing formula does not say.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-073",
+      "key": "card.topline_priority",
+      "tag": "ASSUMED",
+      "spec_ref": "7f, 13a",
+      "rationale": "The spec forbids a decorative element crowding a mandated foreground element and requires the decoration be repositioned or omitted instead, but gives no degradation order for a topline that overflows a narrow card. Room number and both pressure elements are excluded from degradation because they are gate subjects.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-074",
+      "key": "corridors.role_model",
+      "tag": "ASSUMED",
+      "spec_ref": "7a, 8d",
+      "rationale": "See the conflict entry for the dual-corridor rule. This key selects the reading; mixed is the default the circulation register sanctions.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-075",
+      "key": "conformance.C3_pressure_abbr_source",
+      "tag": "ASSUMED",
+      "spec_ref": "13a",
+      "rationale": "Selects whether the deleted abbreviation strings are carried forward or re-authored.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-076",
+      "key": "conformance.C5_stale_gate_names",
+      "tag": "ASSUMED",
+      "spec_ref": "20",
+      "rationale": "Two gates still name card fields the current card layout no longer defines. This key selects whether they are remapped onto the equipment detail block or read literally.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-077",
+      "key": "ingest.sentinels.not_applicable",
+      "tag": "ASSUMED",
+      "spec_ref": "21",
+      "rationale": "The set of cell values meaning 'deliberately not applicable' rather than 'missing'. The spec requires a missing value be flagged and never silently defaulted, which makes the distinction load-bearing, but does not enumerate the sentinels.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-078",
+      "key": "campus.building_order",
+      "tag": "ASSUMED",
+      "spec_ref": "8a",
+      "rationale": "Left-to-right placement by ascending building id, as the spec states; recorded because the ordering key itself is configurable.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-079",
+      "key": "campus.shared_utilities_at_campus_level",
+      "tag": "ASSUMED",
+      "spec_ref": "8a",
+      "rationale": "The spec requires shared campus utilities be modelled once rather than duplicated per building unless the input states dedicated ones.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-080",
+      "key": "campus.perimeter_road",
+      "tag": "ASSUMED",
+      "spec_ref": "8a",
+      "rationale": "The spec requires a single shared perimeter road serving all truck and dispatch courts.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    }
+  ]
+}

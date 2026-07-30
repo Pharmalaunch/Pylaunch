@@ -4,7 +4,6 @@
     "spec_version": "Room-driven Layout Block Diagram, sections 1-25, rev 2026-07-30",
     "extends": null
   },
-
   "project": {
     "name": "PharmaLaunch - Conceptual Facility Layout Package",
     "client": null,
@@ -18,7 +17,6 @@
     "approved_by": null,
     "show_generation_date": false
   },
-
   "format": {
     "locale": "invariant",
     "decimal_separator": ".",
@@ -29,7 +27,6 @@
     "area_places": 2,
     "ellipsis": "…"
   },
-
   "limits": {
     "max_rows": 250000,
     "max_rooms": 4000,
@@ -40,7 +37,6 @@
     "max_cell_chars": 8000,
     "blank_run_terminator": 50
   },
-
   "zones": {
     "sequence": [
       "Warehouse",
@@ -79,7 +75,6 @@
       "Utilities": "UTILITIES"
     }
   },
-
   "vocab": {
     "zone_class": {
       "two_zone": true,
@@ -190,7 +185,6 @@
         }
       ]
     },
-
     "hvac_oracle": {
       "enabled": true,
       "on_disagreement": "prefer_hvac",
@@ -246,7 +240,6 @@
         }
       ]
     },
-
     "zone_assignment": {
       "operation_rules": [
         {
@@ -263,16 +256,56 @@
         }
       ],
       "stage_rules": [
-        { "id": "st_finished_goods", "pattern": "(?i)finished goods|dispatch", "value": "Finished Goods & Dispatch" },
-        { "id": "st_secondary_pack", "pattern": "(?i)secondary packaging|case pack|palletiz", "value": "Secondary Packaging" },
-        { "id": "st_primary_pack", "pattern": "(?i)primary packaging|inspection|testing|label", "value": "Inspection & Primary Packaging" },
-        { "id": "st_receipt", "pattern": "(?i)receipt|reception", "value": "Warehouse" },
-        { "id": "st_quarantine", "pattern": "(?i)quarantine", "value": "Warehouse" },
-        { "id": "st_sampling", "pattern": "(?i)sampling", "value": "Sampling & Dispensing" },
-        { "id": "st_dispensing", "pattern": "(?i)dispensing|weighing", "value": "Sampling & Dispensing" },
-        { "id": "st_core_aseptic", "pattern": "(?i)preparation|filtration|holding|transfer|filling|closure|blending|container", "value": "Core Aseptic Processing" },
-        { "id": "st_change", "pattern": "(?i)change|gowning|airlock", "value": "Change Rooms" },
-        { "id": "st_utilities", "pattern": "(?i)utility|hvac|electrical|purified water|nitrogen", "value": "Utilities" }
+        {
+          "id": "st_finished_goods",
+          "pattern": "(?i)finished goods|dispatch",
+          "value": "Finished Goods & Dispatch"
+        },
+        {
+          "id": "st_secondary_pack",
+          "pattern": "(?i)secondary packaging|case pack|palletiz",
+          "value": "Secondary Packaging"
+        },
+        {
+          "id": "st_primary_pack",
+          "pattern": "(?i)primary packaging|inspection|testing|label",
+          "value": "Inspection & Primary Packaging"
+        },
+        {
+          "id": "st_receipt",
+          "pattern": "(?i)receipt|reception",
+          "value": "Warehouse"
+        },
+        {
+          "id": "st_quarantine",
+          "pattern": "(?i)quarantine",
+          "value": "Warehouse"
+        },
+        {
+          "id": "st_sampling",
+          "pattern": "(?i)sampling",
+          "value": "Sampling & Dispensing"
+        },
+        {
+          "id": "st_dispensing",
+          "pattern": "(?i)dispensing|weighing",
+          "value": "Sampling & Dispensing"
+        },
+        {
+          "id": "st_core_aseptic",
+          "pattern": "(?i)preparation|filtration|holding|transfer|filling|closure|blending|container",
+          "value": "Core Aseptic Processing"
+        },
+        {
+          "id": "st_change",
+          "pattern": "(?i)change|gowning|airlock",
+          "value": "Change Rooms"
+        },
+        {
+          "id": "st_utilities",
+          "pattern": "(?i)utility|hvac|electrical|purified water|nitrogen",
+          "value": "Utilities"
+        }
       ],
       "default_by_scale": {
         "4": "Core Aseptic Processing",
@@ -282,18 +315,54 @@
         "0": "Warehouse"
       }
     },
-
     "pressure_regime": [
-      { "id": "pr_not_applicable", "pattern": "(?i)^\\s*(?:n/?a|not applicable|nil|none)\\s*$", "value": "AMBIENT_NA", "note": "An explicit 'N/A' is a sourced statement, not a missing value. Resolving it here is what keeps a third of the rows in some matrices out of the completeness gate." },
-      { "id": "pr_cascading", "pattern": "(?i)cascad", "value": "STRONG_POSITIVE" },
-      { "id": "pr_negative", "pattern": "(?i)negative|containment", "value": "NEGATIVE" },
-      { "id": "pr_positive_corridor", "pattern": "(?i)positive", "value": "POSITIVE" },
-      { "id": "pr_neutral", "pattern": "(?i)neutral|slight|room-neutral", "value": "NEUTRAL" },
-      { "id": "pr_ambient", "pattern": "(?i)ambient|not classified|no differential", "value": "AMBIENT_NA" },
-      { "id": "pr_as_per_classification", "pattern": "(?i)as per (?:area )?classification", "value": "UNRESOLVED", "matched": false, "severity": "open_item", "note": "Defers to a classification the cell does not state." },
-      { "id": "pr_unmatched", "pattern": "(?s).*", "value": "UNRESOLVED", "matched": false, "note": "No regime derivable. The room reaches the pressure-completeness gate rather than being defaulted to Ambient." }
+      {
+        "id": "pr_not_applicable",
+        "pattern": "(?i)^\\s*(?:n/?a|not applicable|nil|none)\\s*$",
+        "value": "AMBIENT_NA",
+        "note": "An explicit 'N/A' is a sourced statement, not a missing value. Resolving it here is what keeps a third of the rows in some matrices out of the completeness gate."
+      },
+      {
+        "id": "pr_cascading",
+        "pattern": "(?i)cascad",
+        "value": "STRONG_POSITIVE"
+      },
+      {
+        "id": "pr_negative",
+        "pattern": "(?i)negative|containment",
+        "value": "NEGATIVE"
+      },
+      {
+        "id": "pr_positive_corridor",
+        "pattern": "(?i)positive",
+        "value": "POSITIVE"
+      },
+      {
+        "id": "pr_neutral",
+        "pattern": "(?i)neutral|slight|room-neutral",
+        "value": "NEUTRAL"
+      },
+      {
+        "id": "pr_ambient",
+        "pattern": "(?i)ambient|not classified|no differential",
+        "value": "AMBIENT_NA"
+      },
+      {
+        "id": "pr_as_per_classification",
+        "pattern": "(?i)as per (?:area )?classification",
+        "value": "UNRESOLVED",
+        "matched": false,
+        "severity": "open_item",
+        "note": "Defers to a classification the cell does not state."
+      },
+      {
+        "id": "pr_unmatched",
+        "pattern": "(?s).*",
+        "value": "UNRESOLVED",
+        "matched": false,
+        "note": "No regime derivable. The room reaches the pressure-completeness gate rather than being defaulted to Ambient."
+      }
     ],
-
     "pressure_abbr": {
       "STRONG_POSITIVE": "S.POS",
       "POSITIVE": "POS",
@@ -301,14 +370,27 @@
       "NEGATIVE": "NEG",
       "AMBIENT_NA": "AMB/NA"
     },
-
     "segregation_stems": [
-      "beta-lactam", "betalactam", "penicillin", "cephalosporin", "cillin", "cef",
-      "hormon", "steroid", "estr", "progest", "testoster",
-      "cytotox", "oncolog", "chemother",
-      "biolog", "monoclonal", "vaccine", "live organism", "mab"
+      "beta-lactam",
+      "betalactam",
+      "penicillin",
+      "cephalosporin",
+      "cillin",
+      "cef",
+      "hormon",
+      "steroid",
+      "estr",
+      "progest",
+      "testoster",
+      "cytotox",
+      "oncolog",
+      "chemother",
+      "biolog",
+      "monoclonal",
+      "vaccine",
+      "live organism",
+      "mab"
     ],
-
     "utility_tokens": {
       "WFI": "WFI Generation & Storage",
       "Purified Water": "Purified Water Generation & Storage",
@@ -318,82 +400,227 @@
       "Electrical": "Electrical Room",
       "HVAC": "HVAC / AHU Plant Room"
     },
-
     "role_patterns": {
       "material_reception": "(?i)goods receipt|material reception|receipt & verification|raw material receipt",
       "finished_goods_terminus": "(?i)controlled storage|post-release|finished goods storage"
     }
   },
-
   "dimensions": {
     "formula": "three_component_area",
-    "equipment_packing": { "algorithm": "shelf_next_fit_decreasing_height" },
+    "equipment_packing": {
+      "algorithm": "shelf_next_fit_decreasing_height"
+    },
     "personnel_circulation_buffer_m2": 12.0,
     "process_buffer_by_pattern": [
-      { "id": "pb_aseptic_fill", "pattern": "(?i)filling|stoppering|lyophil", "value": "18.0", "note": "Aseptic filling and lyophilisation need clearance for laminar-flow units and loading access." },
-      { "id": "pb_warehouse", "pattern": "(?i)storage|quarantine|receipt|dispatch", "value": "24.0", "note": "Racking aisles and pallet turning circles." },
-      { "id": "pb_dispensing", "pattern": "(?i)dispensing|weighing|sampling", "value": "8.0" }
+      {
+        "id": "pb_aseptic_fill",
+        "pattern": "(?i)filling|stoppering|lyophil",
+        "value": "18.0",
+        "note": "Aseptic filling and lyophilisation need clearance for laminar-flow units and loading access."
+      },
+      {
+        "id": "pb_warehouse",
+        "pattern": "(?i)storage|quarantine|receipt|dispatch",
+        "value": "24.0",
+        "note": "Racking aisles and pallet turning circles."
+      },
+      {
+        "id": "pb_dispensing",
+        "pattern": "(?i)dispensing|weighing|sampling",
+        "value": "8.0"
+      }
     ],
     "elongation_ratio": 1.35,
     "max_inflation_multiple": 1.15,
     "footprint_is_absolute_floor": true,
-
     "room_dim_assumed_by_zone": {
-      "Warehouse": [12.0, 8.0],
-      "Sampling & Dispensing": [6.0, 4.5],
-      "Change Rooms": [4.5, 3.0],
-      "Core Aseptic Processing": [8.0, 6.0],
-      "Capping": [6.0, 5.0],
-      "Inspection & Primary Packaging": [7.0, 5.0],
-      "Secondary Packaging": [9.0, 6.0],
-      "Finished Goods & Dispatch": [10.0, 8.0],
-      "Quality Control": [7.0, 5.0],
-      "Utilities": [6.0, 5.0]
+      "Warehouse": [
+        12.0,
+        8.0
+      ],
+      "Sampling & Dispensing": [
+        6.0,
+        4.5
+      ],
+      "Change Rooms": [
+        4.5,
+        3.0
+      ],
+      "Core Aseptic Processing": [
+        8.0,
+        6.0
+      ],
+      "Capping": [
+        6.0,
+        5.0
+      ],
+      "Inspection & Primary Packaging": [
+        7.0,
+        5.0
+      ],
+      "Secondary Packaging": [
+        9.0,
+        6.0
+      ],
+      "Finished Goods & Dispatch": [
+        10.0,
+        8.0
+      ],
+      "Quality Control": [
+        7.0,
+        5.0
+      ],
+      "Utilities": [
+        6.0,
+        5.0
+      ]
     },
-
     "equipment_footprint": {
-      "goods receipt station": [2.5, 1.5],
-      "material receipt & verification system": [2.5, 1.5],
-      "quarantine storage system": [6.0, 3.0],
-      "sampling booth": [2.0, 1.5],
-      "dispensing booth": [2.5, 2.0],
-      "weighing station": [1.5, 1.0],
-      "compounding vessel": [2.5, 2.5],
-      "prefiltration skid": [1.8, 1.0],
-      "sterilizing filtration skid": [1.8, 1.0],
-      "bulk hold tank": [2.2, 2.2],
-      "bulk transfer system": [3.0, 1.0],
-      "vial washing machine": [3.5, 1.5],
-      "depyrogenation tunnel": [6.0, 1.8],
-      "liquid filling line": [6.0, 2.5],
-      "stoppering station": [2.0, 1.5],
-      "lyophilizer": [4.0, 3.0],
-      "lyophiliser": [4.0, 3.0],
-      "capping/crimping station": [2.5, 1.5],
-      "ccit tester": [2.0, 1.2],
-      "ccit system": [2.0, 1.2],
-      "container closure integrity tester": [2.0, 1.2],
-      "labeling machine": [3.0, 1.2],
-      "cartoning machine": [4.0, 1.5],
-      "case packer": [3.5, 2.0],
-      "palletizer": [4.0, 3.0],
-      "fg quarantine storage system": [6.0, 3.0],
-      "qc release / lims station": [1.8, 1.0],
-      "controlled storage system": [8.0, 4.0],
-      "sterile powder blending / sizing system": [3.0, 2.5],
-      "sterile powder transfer system": [3.0, 1.0],
-      "aseptic powder filling line": [6.0, 2.5]
+      "goods receipt station": [
+        2.5,
+        1.5
+      ],
+      "material receipt & verification system": [
+        2.5,
+        1.5
+      ],
+      "quarantine storage system": [
+        6.0,
+        3.0
+      ],
+      "sampling booth": [
+        2.0,
+        1.5
+      ],
+      "dispensing booth": [
+        2.5,
+        2.0
+      ],
+      "weighing station": [
+        1.5,
+        1.0
+      ],
+      "compounding vessel": [
+        2.5,
+        2.5
+      ],
+      "prefiltration skid": [
+        1.8,
+        1.0
+      ],
+      "sterilizing filtration skid": [
+        1.8,
+        1.0
+      ],
+      "bulk hold tank": [
+        2.2,
+        2.2
+      ],
+      "bulk transfer system": [
+        3.0,
+        1.0
+      ],
+      "vial washing machine": [
+        3.5,
+        1.5
+      ],
+      "depyrogenation tunnel": [
+        6.0,
+        1.8
+      ],
+      "liquid filling line": [
+        6.0,
+        2.5
+      ],
+      "stoppering station": [
+        2.0,
+        1.5
+      ],
+      "lyophilizer": [
+        4.0,
+        3.0
+      ],
+      "lyophiliser": [
+        4.0,
+        3.0
+      ],
+      "capping/crimping station": [
+        2.5,
+        1.5
+      ],
+      "ccit tester": [
+        2.0,
+        1.2
+      ],
+      "ccit system": [
+        2.0,
+        1.2
+      ],
+      "container closure integrity tester": [
+        2.0,
+        1.2
+      ],
+      "labeling machine": [
+        3.0,
+        1.2
+      ],
+      "cartoning machine": [
+        4.0,
+        1.5
+      ],
+      "case packer": [
+        3.5,
+        2.0
+      ],
+      "palletizer": [
+        4.0,
+        3.0
+      ],
+      "fg quarantine storage system": [
+        6.0,
+        3.0
+      ],
+      "qc release / lims station": [
+        1.8,
+        1.0
+      ],
+      "controlled storage system": [
+        8.0,
+        4.0
+      ],
+      "sterile powder blending / sizing system": [
+        3.0,
+        2.5
+      ],
+      "sterile powder transfer system": [
+        3.0,
+        1.0
+      ],
+      "aseptic powder filling line": [
+        6.0,
+        2.5
+      ]
     },
-    "equipment_footprint_fallback": [2.5, 1.5],
+    "equipment_footprint_fallback": [
+      2.5,
+      1.5
+    ],
     "footprint_key_chain_by_role": {
-      "equipment_type": ["equipment_category"],
-      "equipment_class": ["equipment_category", "equipment_name"],
-      "facility_zone": ["equipment_name", "equipment_function"]
+      "equipment_type": [
+        "equipment_category"
+      ],
+      "equipment_class": [
+        "equipment_category",
+        "equipment_name"
+      ],
+      "facility_zone": [
+        "equipment_name",
+        "equipment_function"
+      ]
     },
     "category_role_default": "equipment_type",
     "distinct_category_only": true
   },
-
   "layout": {
     "units_per_metre": 14.0,
     "usable_row_width_units": 1220.0,
@@ -410,9 +637,11 @@
     "flat_id_threshold": 75,
     "corridor_door_threshold": 45.0
   },
-
   "card": {
-    "min_size_units": [120.0, 74.0],
+    "min_size_units": [
+      120.0,
+      74.0
+    ],
     "detail_block_line_height": 11.0,
     "model_name_max_chars": 30,
     "equipment_item_cap": null,
@@ -423,100 +652,344 @@
       "opacity": 0.26,
       "order": "room_then_sid"
     },
-    "topline_priority": ["ZONE_LABEL", "ZONE_BADGE"]
+    "topline_priority": [
+      "ZONE_LABEL",
+      "ZONE_BADGE"
+    ]
   },
-
   "corridors": {
     "role_model": "mixed",
     "name_template_mixed": "Material + Personnel Corridor (mixed flow - undifferentiated)",
     "label_template": "CORRIDOR {n}",
     "label_letter_spacing": 6.0
   },
-
   "icons": {
     "recipes": {
       "cylinder": {
         "min_primitives": 2,
         "parts": [
-          { "shape": "rect", "x": 0.22, "y": 0.18, "w": 0.56, "h": 0.7, "rx": 0.03 },
-          { "shape": "ellipse", "cx": 0.5, "cy": 0.18, "rx": 0.28, "ry": 0.11 },
-          { "shape": "ellipse", "cx": 0.5, "cy": 0.88, "rx": 0.28, "ry": 0.1 }
+          {
+            "shape": "rect",
+            "x": 0.22,
+            "y": 0.18,
+            "w": 0.56,
+            "h": 0.7,
+            "rx": 0.03
+          },
+          {
+            "shape": "ellipse",
+            "cx": 0.5,
+            "cy": 0.18,
+            "rx": 0.28,
+            "ry": 0.11
+          },
+          {
+            "shape": "ellipse",
+            "cx": 0.5,
+            "cy": 0.88,
+            "rx": 0.28,
+            "ry": 0.1
+          }
         ]
       },
       "skid_gauges": {
         "min_primitives": 2,
         "parts": [
-          { "shape": "rect", "x": 0.1, "y": 0.3, "w": 0.8, "h": 0.48, "rx": 0.04 },
-          { "shape": "circle", "cx": 0.32, "cy": 0.54, "r": 0.1, "r_basis": "min_dim" },
-          { "shape": "circle", "cx": 0.62, "cy": 0.54, "r": 0.1, "r_basis": "min_dim" },
-          { "shape": "rect", "x": 0.2, "y": 0.78, "w": 0.08, "h": 0.16, "rx": 0.01 },
-          { "shape": "rect", "x": 0.72, "y": 0.78, "w": 0.08, "h": 0.16, "rx": 0.01 }
+          {
+            "shape": "rect",
+            "x": 0.1,
+            "y": 0.3,
+            "w": 0.8,
+            "h": 0.48,
+            "rx": 0.04
+          },
+          {
+            "shape": "circle",
+            "cx": 0.32,
+            "cy": 0.54,
+            "r": 0.1,
+            "r_basis": "min_dim"
+          },
+          {
+            "shape": "circle",
+            "cx": 0.62,
+            "cy": 0.54,
+            "r": 0.1,
+            "r_basis": "min_dim"
+          },
+          {
+            "shape": "rect",
+            "x": 0.2,
+            "y": 0.78,
+            "w": 0.08,
+            "h": 0.16,
+            "rx": 0.01
+          },
+          {
+            "shape": "rect",
+            "x": 0.72,
+            "y": 0.78,
+            "w": 0.08,
+            "h": 0.16,
+            "rx": 0.01
+          }
         ]
       },
       "conveyor": {
         "min_primitives": 2,
         "parts": [
-          { "shape": "rect", "x": 0.05, "y": 0.28, "w": 0.9, "h": 0.3, "rx": 0.04 },
-          { "shape": "repeat", "count": 5, "axis": "x", "start": 0.14, "step": 0.18, "part": { "shape": "circle", "cy": 0.72, "r": 0.09, "r_basis": "min_dim" } }
+          {
+            "shape": "rect",
+            "x": 0.05,
+            "y": 0.28,
+            "w": 0.9,
+            "h": 0.3,
+            "rx": 0.04
+          },
+          {
+            "shape": "repeat",
+            "count": 5,
+            "axis": "x",
+            "start": 0.14,
+            "step": 0.18,
+            "part": {
+              "shape": "circle",
+              "cy": 0.72,
+              "r": 0.09,
+              "r_basis": "min_dim"
+            }
+          }
         ]
       },
       "tunnel": {
         "min_primitives": 2,
         "parts": [
-          { "shape": "rect", "x": 0.05, "y": 0.24, "w": 0.9, "h": 0.52, "rx": 0.05 },
-          { "shape": "repeat", "count": 3, "axis": "x", "start": 0.26, "step": 0.22, "part": { "shape": "path", "d": "M{x},{y0} L{x2},{cy} L{x},{y1}", "y": 0.38, "h": 0.24, "w": 0.09, "stroke": "paper", "stroke_width_frac": 0.035, "fill": "none" } }
+          {
+            "shape": "rect",
+            "x": 0.05,
+            "y": 0.24,
+            "w": 0.9,
+            "h": 0.52,
+            "rx": 0.05
+          },
+          {
+            "shape": "repeat",
+            "count": 3,
+            "axis": "x",
+            "start": 0.26,
+            "step": 0.22,
+            "part": {
+              "shape": "path",
+              "d": "M{x},{y0} L{x2},{cy} L{x},{y1}",
+              "y": 0.38,
+              "h": 0.24,
+              "w": 0.09,
+              "stroke": "paper",
+              "stroke_width_frac": 0.035,
+              "fill": "none"
+            }
+          }
         ]
       },
       "filler": {
         "min_primitives": 2,
         "parts": [
-          { "shape": "rect", "x": 0.08, "y": 0.38, "w": 0.84, "h": 0.44, "rx": 0.04 },
-          { "shape": "repeat", "count": 5, "axis": "x", "start": 0.18, "step": 0.16, "part": { "shape": "circle", "cy": 0.3, "r": 0.085, "r_basis": "min_dim" } },
-          { "shape": "rect", "x": 0.16, "y": 0.82, "w": 0.68, "h": 0.1, "rx": 0.02 }
+          {
+            "shape": "rect",
+            "x": 0.08,
+            "y": 0.38,
+            "w": 0.84,
+            "h": 0.44,
+            "rx": 0.04
+          },
+          {
+            "shape": "repeat",
+            "count": 5,
+            "axis": "x",
+            "start": 0.18,
+            "step": 0.16,
+            "part": {
+              "shape": "circle",
+              "cy": 0.3,
+              "r": 0.085,
+              "r_basis": "min_dim"
+            }
+          },
+          {
+            "shape": "rect",
+            "x": 0.16,
+            "y": 0.82,
+            "w": 0.68,
+            "h": 0.1,
+            "rx": 0.02
+          }
         ]
       },
       "lyo": {
         "min_primitives": 2,
         "parts": [
-          { "shape": "rect", "x": 0.12, "y": 0.16, "w": 0.76, "h": 0.62, "rx": 0.05 },
-          { "shape": "circle", "cx": 0.6, "cy": 0.47, "r": 0.17, "r_basis": "min_dim", "fill": "paper" },
-          { "shape": "circle", "cx": 0.6, "cy": 0.47, "r": 0.1, "r_basis": "min_dim" },
-          { "shape": "rect", "x": 0.2, "y": 0.78, "w": 0.12, "h": 0.14, "rx": 0.01 },
-          { "shape": "rect", "x": 0.68, "y": 0.78, "w": 0.12, "h": 0.14, "rx": 0.01 }
+          {
+            "shape": "rect",
+            "x": 0.12,
+            "y": 0.16,
+            "w": 0.76,
+            "h": 0.62,
+            "rx": 0.05
+          },
+          {
+            "shape": "circle",
+            "cx": 0.6,
+            "cy": 0.47,
+            "r": 0.17,
+            "r_basis": "min_dim",
+            "fill": "paper"
+          },
+          {
+            "shape": "circle",
+            "cx": 0.6,
+            "cy": 0.47,
+            "r": 0.1,
+            "r_basis": "min_dim"
+          },
+          {
+            "shape": "rect",
+            "x": 0.2,
+            "y": 0.78,
+            "w": 0.12,
+            "h": 0.14,
+            "rx": 0.01
+          },
+          {
+            "shape": "rect",
+            "x": 0.68,
+            "y": 0.78,
+            "w": 0.12,
+            "h": 0.14,
+            "rx": 0.01
+          }
         ]
       },
       "rack": {
         "min_primitives": 2,
         "parts": [
-          { "shape": "repeat", "count": 3, "axis": "y", "start": 0.18, "step": 0.26, "part": { "shape": "rect", "x": 0.12, "w": 0.76, "h": 0.16, "rx": 0.02 } },
-          { "shape": "rect", "x": 0.12, "y": 0.16, "w": 0.05, "h": 0.74, "rx": 0.01 },
-          { "shape": "rect", "x": 0.83, "y": 0.16, "w": 0.05, "h": 0.74, "rx": 0.01 }
+          {
+            "shape": "repeat",
+            "count": 3,
+            "axis": "y",
+            "start": 0.18,
+            "step": 0.26,
+            "part": {
+              "shape": "rect",
+              "x": 0.12,
+              "w": 0.76,
+              "h": 0.16,
+              "rx": 0.02
+            }
+          },
+          {
+            "shape": "rect",
+            "x": 0.12,
+            "y": 0.16,
+            "w": 0.05,
+            "h": 0.74,
+            "rx": 0.01
+          },
+          {
+            "shape": "rect",
+            "x": 0.83,
+            "y": 0.16,
+            "w": 0.05,
+            "h": 0.74,
+            "rx": 0.01
+          }
         ]
       },
       "station": {
         "min_primitives": 2,
         "parts": [
-          { "shape": "rect", "x": 0.14, "y": 0.26, "w": 0.72, "h": 0.52, "rx": 0.06 },
-          { "shape": "circle", "cx": 0.34, "cy": 0.52, "r": 0.12, "r_basis": "min_dim" },
-          { "shape": "rect", "x": 0.54, "y": 0.44, "w": 0.22, "h": 0.07, "rx": 0.01 },
-          { "shape": "rect", "x": 0.54, "y": 0.58, "w": 0.16, "h": 0.07, "rx": 0.01 }
+          {
+            "shape": "rect",
+            "x": 0.14,
+            "y": 0.26,
+            "w": 0.72,
+            "h": 0.52,
+            "rx": 0.06
+          },
+          {
+            "shape": "circle",
+            "cx": 0.34,
+            "cy": 0.52,
+            "r": 0.12,
+            "r_basis": "min_dim"
+          },
+          {
+            "shape": "rect",
+            "x": 0.54,
+            "y": 0.44,
+            "w": 0.22,
+            "h": 0.07,
+            "rx": 0.01
+          },
+          {
+            "shape": "rect",
+            "x": 0.54,
+            "y": 0.58,
+            "w": 0.16,
+            "h": 0.07,
+            "rx": 0.01
+          }
         ]
       }
     },
-
     "category_rules": [
-      { "id": "ic_vessel", "pattern": "(?i)vessel|tank|hold|compounding|reactor", "value": "cylinder" },
-      { "id": "ic_filtration", "pattern": "(?i)filtration|skid", "value": "skid_gauges" },
-      { "id": "ic_transfer", "pattern": "(?i)transfer|conveyor|bulk transfer", "value": "conveyor" },
-      { "id": "ic_tunnel", "pattern": "(?i)washing|tunnel|depyrogenation", "value": "tunnel" },
-      { "id": "ic_filler", "pattern": "(?i)filling|stoppering|capping|crimping|line", "value": "filler" },
-      { "id": "ic_lyo", "pattern": "(?i)lyophiliz|lyophilis|freeze[- ]dry", "value": "lyo" },
-      { "id": "ic_rack", "pattern": "(?i)storage|quarantine|controlled storage|system", "value": "rack" },
-      { "id": "ic_station", "pattern": "(?i)station|booth|weighing|testing|tester", "value": "station" },
-      { "id": "ic_fallback", "pattern": "(?s).*", "value": "station", "matched": false }
+      {
+        "id": "ic_vessel",
+        "pattern": "(?i)vessel|tank|hold|compounding|reactor",
+        "value": "cylinder"
+      },
+      {
+        "id": "ic_filtration",
+        "pattern": "(?i)filtration|skid",
+        "value": "skid_gauges"
+      },
+      {
+        "id": "ic_transfer",
+        "pattern": "(?i)transfer|conveyor|bulk transfer",
+        "value": "conveyor"
+      },
+      {
+        "id": "ic_tunnel",
+        "pattern": "(?i)washing|tunnel|depyrogenation",
+        "value": "tunnel"
+      },
+      {
+        "id": "ic_filler",
+        "pattern": "(?i)filling|stoppering|capping|crimping|line",
+        "value": "filler"
+      },
+      {
+        "id": "ic_lyo",
+        "pattern": "(?i)lyophiliz|lyophilis|freeze[- ]dry",
+        "value": "lyo"
+      },
+      {
+        "id": "ic_rack",
+        "pattern": "(?i)storage|quarantine|controlled storage|system",
+        "value": "rack"
+      },
+      {
+        "id": "ic_station",
+        "pattern": "(?i)station|booth|weighing|testing|tester",
+        "value": "station"
+      },
+      {
+        "id": "ic_fallback",
+        "pattern": "(?s).*",
+        "value": "station",
+        "matched": false
+      }
     ],
     "fallback_recipe": "station",
-
     "colours": {
       "cylinder": "#7A93A8",
       "skid_gauges": "#8B7BA8",
@@ -527,71 +1000,251 @@
       "rack": "#93A87A",
       "station": "#9A9A8C"
     },
-
     "site_recipes": {
       "tree": {
         "min_primitives": 2,
         "parts": [
-          { "shape": "circle", "cx": 0.5, "cy": 0.32, "r": 0.34, "r_basis": "min_dim", "fill": "canopy" },
-          { "shape": "rect", "x": 0.5, "y": 0.6, "w_of": { "r": 0.34, "factor": 0.3 }, "h_of": { "r": 0.34, "factor": 0.9 }, "anchor": "top-center", "fill": "trunk" }
+          {
+            "shape": "circle",
+            "cx": 0.5,
+            "cy": 0.32,
+            "r": 0.34,
+            "r_basis": "min_dim",
+            "fill": "canopy"
+          },
+          {
+            "shape": "rect",
+            "x": 0.5,
+            "y": 0.6,
+            "w_of": {
+              "r": 0.34,
+              "factor": 0.3
+            },
+            "h_of": {
+              "r": 0.34,
+              "factor": 0.9
+            },
+            "anchor": "top-center",
+            "fill": "trunk"
+          }
         ]
       },
       "truck": {
         "min_primitives": 2,
         "parts": [
-          { "shape": "rect", "x": 0.08, "y": 0.32, "w": 0.55, "h": 0.34, "rx": 0.02 },
-          { "shape": "rect", "x": 0.63, "y": 0.46, "w": 0.28, "h": 0.2, "rx": 0.02 },
-          { "shape": "circle", "cx": 0.25, "cy": 0.7, "r": 0.1, "r_basis": "min_dim" },
-          { "shape": "circle", "cx": 0.74, "cy": 0.7, "r": 0.1, "r_basis": "min_dim" }
+          {
+            "shape": "rect",
+            "x": 0.08,
+            "y": 0.32,
+            "w": 0.55,
+            "h": 0.34,
+            "rx": 0.02
+          },
+          {
+            "shape": "rect",
+            "x": 0.63,
+            "y": 0.46,
+            "w": 0.28,
+            "h": 0.2,
+            "rx": 0.02
+          },
+          {
+            "shape": "circle",
+            "cx": 0.25,
+            "cy": 0.7,
+            "r": 0.1,
+            "r_basis": "min_dim"
+          },
+          {
+            "shape": "circle",
+            "cx": 0.74,
+            "cy": 0.7,
+            "r": 0.1,
+            "r_basis": "min_dim"
+          }
         ]
       },
       "gate": {
         "min_primitives": 2,
         "parts": [
-          { "shape": "rect", "x": 0.08, "y": 0.28, "w": 0.09, "h": 0.46, "rx": 0.01 },
-          { "shape": "rect", "x": 0.83, "y": 0.28, "w": 0.09, "h": 0.46, "rx": 0.01 },
-          { "shape": "circle", "cx": 0.125, "cy": 0.21, "r": 0.08, "r_basis": "min_dim" },
-          { "shape": "circle", "cx": 0.875, "cy": 0.21, "r": 0.08, "r_basis": "min_dim" },
-          { "shape": "rect", "x": 0.17, "y": 0.44, "w": 0.66, "h": 0.09, "rx": 0.01 }
+          {
+            "shape": "rect",
+            "x": 0.08,
+            "y": 0.28,
+            "w": 0.09,
+            "h": 0.46,
+            "rx": 0.01
+          },
+          {
+            "shape": "rect",
+            "x": 0.83,
+            "y": 0.28,
+            "w": 0.09,
+            "h": 0.46,
+            "rx": 0.01
+          },
+          {
+            "shape": "circle",
+            "cx": 0.125,
+            "cy": 0.21,
+            "r": 0.08,
+            "r_basis": "min_dim"
+          },
+          {
+            "shape": "circle",
+            "cx": 0.875,
+            "cy": 0.21,
+            "r": 0.08,
+            "r_basis": "min_dim"
+          },
+          {
+            "shape": "rect",
+            "x": 0.17,
+            "y": 0.44,
+            "w": 0.66,
+            "h": 0.09,
+            "rx": 0.01
+          }
         ]
       },
       "car": {
         "min_primitives": 2,
         "parts": [
-          { "shape": "rect", "x": 0.1, "y": 0.44, "w": 0.8, "h": 0.26, "rx": 0.05 },
-          { "shape": "rect", "x": 0.3, "y": 0.26, "w": 0.4, "h": 0.2, "rx": 0.03 },
-          { "shape": "circle", "cx": 0.28, "cy": 0.71, "r": 0.1, "r_basis": "min_dim" },
-          { "shape": "circle", "cx": 0.72, "cy": 0.71, "r": 0.1, "r_basis": "min_dim" }
+          {
+            "shape": "rect",
+            "x": 0.1,
+            "y": 0.44,
+            "w": 0.8,
+            "h": 0.26,
+            "rx": 0.05
+          },
+          {
+            "shape": "rect",
+            "x": 0.3,
+            "y": 0.26,
+            "w": 0.4,
+            "h": 0.2,
+            "rx": 0.03
+          },
+          {
+            "shape": "circle",
+            "cx": 0.28,
+            "cy": 0.71,
+            "r": 0.1,
+            "r_basis": "min_dim"
+          },
+          {
+            "shape": "circle",
+            "cx": 0.72,
+            "cy": 0.71,
+            "r": 0.1,
+            "r_basis": "min_dim"
+          }
         ]
       },
       "tank": {
         "min_primitives": 2,
         "parts": [
-          { "shape": "rect", "x": 0.28, "y": 0.3, "w": 0.44, "h": 0.44, "rx": 0.02 },
-          { "shape": "ellipse", "cx": 0.5, "cy": 0.3, "rx": 0.22, "ry": 0.09 },
-          { "shape": "ellipse", "cx": 0.5, "cy": 0.74, "rx": 0.22, "ry": 0.08 }
+          {
+            "shape": "rect",
+            "x": 0.28,
+            "y": 0.3,
+            "w": 0.44,
+            "h": 0.44,
+            "rx": 0.02
+          },
+          {
+            "shape": "ellipse",
+            "cx": 0.5,
+            "cy": 0.3,
+            "rx": 0.22,
+            "ry": 0.09
+          },
+          {
+            "shape": "ellipse",
+            "cx": 0.5,
+            "cy": 0.74,
+            "rx": 0.22,
+            "ry": 0.08
+          }
         ]
       },
       "pump": {
         "min_primitives": 2,
         "parts": [
-          { "shape": "rect", "x": 0.16, "y": 0.6, "w": 0.68, "h": 0.16, "rx": 0.02 },
-          { "shape": "circle", "cx": 0.5, "cy": 0.44, "r": 0.22, "r_basis": "min_dim" },
-          { "shape": "circle", "cx": 0.5, "cy": 0.44, "r": 0.09, "r_basis": "min_dim", "fill": "paper" }
+          {
+            "shape": "rect",
+            "x": 0.16,
+            "y": 0.6,
+            "w": 0.68,
+            "h": 0.16,
+            "rx": 0.02
+          },
+          {
+            "shape": "circle",
+            "cx": 0.5,
+            "cy": 0.44,
+            "r": 0.22,
+            "r_basis": "min_dim"
+          },
+          {
+            "shape": "circle",
+            "cx": 0.5,
+            "cy": 0.44,
+            "r": 0.09,
+            "r_basis": "min_dim",
+            "fill": "paper"
+          }
         ]
       },
       "shutter": {
         "min_primitives": 2,
         "parts": [
-          { "shape": "rect", "x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0, "rx": 0.0 },
-          { "shape": "rect", "x": 0.0, "y": 0.0, "w": 1.0, "h": 0.06, "rx": 0.0, "fill": "accent" },
-          { "shape": "rect", "x": 0.0, "y": 0.94, "w": 1.0, "h": 0.06, "rx": 0.0, "fill": "accent" },
-          { "shape": "repeat", "count": 6, "axis": "y", "start": 0.14, "step": 0.14, "part": { "shape": "rect", "x": 0.0, "w": 1.0, "h": 0.02, "rx": 0.0, "fill": "paper" } }
+          {
+            "shape": "rect",
+            "x": 0.0,
+            "y": 0.0,
+            "w": 1.0,
+            "h": 1.0,
+            "rx": 0.0
+          },
+          {
+            "shape": "rect",
+            "x": 0.0,
+            "y": 0.0,
+            "w": 1.0,
+            "h": 0.06,
+            "rx": 0.0,
+            "fill": "accent"
+          },
+          {
+            "shape": "rect",
+            "x": 0.0,
+            "y": 0.94,
+            "w": 1.0,
+            "h": 0.06,
+            "rx": 0.0,
+            "fill": "accent"
+          },
+          {
+            "shape": "repeat",
+            "count": 6,
+            "axis": "y",
+            "start": 0.14,
+            "step": 0.14,
+            "part": {
+              "shape": "rect",
+              "x": 0.0,
+              "w": 1.0,
+              "h": 0.02,
+              "rx": 0.0,
+              "fill": "paper"
+            }
+          }
         ]
       }
     }
   },
-
   "site": {
     "context_strip": [
       "Truck Entry / Inbound Loading Court",
@@ -614,26 +1267,38 @@
       "Fire Water Tank & Pump House": "tank"
     }
   },
-
   "support_rooms": {
     "qc_fixed": [
       "QC Chemical Laboratory",
       "QC Microbiology Laboratory",
       "Environmental Monitoring & Sample Storage"
     ],
-    "utility_fixed": ["HVAC / AHU Plant Room", "Electrical Room"],
+    "utility_fixed": [
+      "HVAC / AHU Plant Room",
+      "Electrical Room"
+    ],
     "utility_conditional": [
-      { "id": "uc_wfi", "room": "WFI Generation & Storage", "when_utility_matches": "(?i)\\bwfi\\b|water for injection" },
-      { "id": "uc_pw", "room": "Purified Water Generation & Storage", "when_utility_matches": "(?i)purified water" },
-      { "id": "uc_can", "room": "Compressed Air / Nitrogen Utility Room", "when_utility_matches": "(?i)compressed air|nitrogen|vacuum" }
+      {
+        "id": "uc_wfi",
+        "room": "WFI Generation & Storage",
+        "when_utility_matches": "(?i)\\bwfi\\b|water for injection"
+      },
+      {
+        "id": "uc_pw",
+        "room": "Purified Water Generation & Storage",
+        "when_utility_matches": "(?i)purified water"
+      },
+      {
+        "id": "uc_can",
+        "room": "Compressed Air / Nitrogen Utility Room",
+        "when_utility_matches": "(?i)compressed air|nitrogen|vacuum"
+      }
     ]
   },
-
   "thresholds": {
     "contrast_min": 4.5,
     "sheet_split_rooms": 60
   },
-
   "conformance": {
     "C1_pressure_on_card": "icon_and_label",
     "C2_detail_block_ellipsis": "allow",
@@ -642,22 +1307,36 @@
     "C5_stale_gate_names": "remap",
     "C6_corridor_role": "mixed"
   },
-
   "gates": {
-    "G14_PRESSURE_COMPLETENESS": { "severity": "advisory" },
-    "G13_SCALE_PERFORMANCE": { "severity": "advisory" },
-    "G10_DIAGRAM_READABILITY": { "severity": "advisory" },
-    "G24_CORRIDOR_REACHABILITY": { "severity": "advisory" }
+    "G14_PRESSURE_COMPLETENESS": {
+      "severity": "advisory"
+    },
+    "G13_SCALE_PERFORMANCE": {
+      "severity": "advisory"
+    },
+    "G10_DIAGRAM_READABILITY": {
+      "severity": "advisory"
+    },
+    "G24_CORRIDOR_REACHABILITY": {
+      "severity": "advisory"
+    }
   },
-
   "output": {
     "file1_name": "File1_Governing_Document.docx",
     "file2_name": "File2_Floor_Plan.svg",
-    "emit": ["file1", "file2", "model", "geometry", "validation", "decisions", "ingest"],
+    "emit": [
+      "file1",
+      "file2",
+      "model",
+      "geometry",
+      "validation",
+      "decisions",
+      "ingest"
+    ],
     "svg_pretty": false,
-    "docx_normalize_zip_timestamps": true
+    "docx_normalize_zip_timestamps": true,
+    "file1_format": "docx"
   },
-
   "sheets": {
     "split_threshold_rooms": 60,
     "split_on_multi_building": true,
@@ -665,7 +1344,6 @@
     "legend_index_sheet": true,
     "filename_template": "File2_Floor_Plan_S{index:02d}.svg"
   },
-
   "campus": {
     "separation_distance_m": {
       "beta_lactam": 30.0,
@@ -678,79 +1356,322 @@
     "shared_utilities_at_campus_level": true,
     "perimeter_road": true
   },
-
   "registers": {
     "room": {
-      "columns": ["Room_ID", "Room Name", "Zone", "Zone Class", "Room Dimensions", "Pressure Regime", "Shared (2+ drugs)", "Source_Record_ID(s)", "Confidence"],
+      "columns": [
+        "Room_ID",
+        "Room Name",
+        "Zone",
+        "Zone Class",
+        "Room Dimensions",
+        "Pressure Regime",
+        "Shared (2+ drugs)",
+        "Source_Record_ID(s)",
+        "Confidence"
+      ],
       "sort": "room_id_asc",
       "extra_columns": []
     },
     "equipment": {
-      "columns": ["Room", "Source_Record_ID", "Equipment", "Category", "Qty", "Dimensions"],
+      "columns": [
+        "Room",
+        "Source_Record_ID",
+        "Equipment",
+        "Category",
+        "Qty",
+        "Dimensions"
+      ],
       "sort": "room_id_then_sid",
       "extra_columns": []
     },
     "appendix_e": {
-      "columns": ["Room_ID", "Room Name", "Source_Record_ID(s)", "Originating product(s)", "Confidence"],
+      "columns": [
+        "Room_ID",
+        "Room Name",
+        "Source_Record_ID(s)",
+        "Originating product(s)",
+        "Confidence"
+      ],
       "sort": "room_id_then_sid",
       "extra_columns": []
     },
     "exterior_access": {
-      "columns": ["Room_ID", "Room Name", "Role", "Exterior Wall Elevation", "Shutter Purpose"],
+      "columns": [
+        "Room_ID",
+        "Room Name",
+        "Role",
+        "Exterior Wall Elevation",
+        "Shutter Purpose"
+      ],
       "sort": "room_id_asc",
       "extra_columns": []
     },
     "corridor_details": {
-      "columns": ["Position", "Box Name"],
+      "columns": [
+        "Position",
+        "Box Name"
+      ],
       "sort": "position_asc",
       "extra_columns": []
     }
   },
-
   "ingest": {
     "fields": {
-      "drug": { "required": true, "type": "string", "aliases": ["Drug Name", "Product Name", "Drug/Product", "Product"] },
-      "ingredient": { "required": false, "type": "string", "aliases": ["Ingredient", "Ingredient Names or Input Material", "Ingredient Names or input material", "API", "Active Ingredient"], "note": "Absent means the segregation keyword check runs against Drug Name alone; a segregated API not named in the drug string would go undetected." },
-      "strength": { "required": false, "type": "string", "aliases": ["Strength", "Dose", "Label Claim"] },
-      "option": { "required": false, "type": "string", "aliases": ["Option", "Option (1/2/3)", "Option Number"] },
-      "dosage_form": { "required": false, "type": "string", "aliases": ["Dosage Form", "Form"] },
-      "stage": { "required": true, "type": "string", "aliases": ["Manufacturing Stage", "Stage", "Process Stage"] },
-      "operation": { "required": true, "type": "string", "aliases": ["Manufacturing Operation", "Operation", "Actual Manufacturing Process", "Process Step", "Step Name"] },
-      "description": { "required": false, "type": "string", "aliases": ["Detailed Process Description", "Description"] },
-      "process_seq": { "required": true, "type": "integer", "aliases": ["Process Sequence Number", "Sequence No", "Seq", "Step No", "Step Number"] },
-      "equipment_category": { "required": true, "type": "string", "aliases": ["Equipment Category", "Category"] },
-      "equipment_name": { "required": true, "type": "string", "aliases": ["Equipment Name", "Equipment"] },
-      "equipment_model": { "required": false, "type": "string", "aliases": ["Equipment Model Number", "Equipment Model Name", "Model Name", "Model", "Equipment Model"], "note": "Required by the input schema but degraded gracefully: without it the card shows the equipment name alone, never an invented model." },
-      "equipment_manufacturer": { "required": false, "type": "string", "aliases": ["Equipment Manufacturer", "Manufacturer", "Vendor"] },
-      "equipment_cost": { "required": false, "type": "number", "aliases": ["Equipment Cost (INR)", "Price in India (INR)", "Cost", "Price"] },
-      "equipment_function": { "required": false, "type": "string", "aliases": ["Equipment Function", "Function"] },
-      "equipment_capacity": { "required": false, "type": "string", "aliases": ["Equipment Capacity", "Capacity", "Model Capacity"] },
-      "qty": { "required": true, "type": "integer", "aliases": ["Number of Equipment Required", "Number of Equipments Required", "Qty", "Quantity", "Count"] },
-      "utilities": { "required": true, "type": "string", "aliases": ["Utility Requirements", "Utilities", "Utility"] },
-      "hvac_classification": { "required": true, "type": "string", "aliases": ["HVAC Classification", "HVAC Class", "HVAC"] },
-      "cleanroom_grade": { "required": true, "type": "string", "aliases": ["Cleanroom Grade", "Cleanroom Grade / HVAC Classification", "Room Classification", "Area Classification", "Grade"] },
-      "differential_pressure": { "required": true, "type": "string", "aliases": ["Differential Pressure Requirement", "DP Requirement", "Pressure Differential", "Differential Pressure"] },
-      "compatibility": { "required": false, "type": "string", "aliases": ["Product Compatibility", "Compatibility", "Shared Room Permitted"], "note": "An explicit compatibility statement overrides the keyword fallback and is tagged CONFIRMED rather than ASSUMED." },
-      "cleaning_validation": { "required": false, "type": "string", "aliases": ["Cleaning Validation Required (Y/N)", "Cleaning Validation", "Cleaning Method"] },
-      "room_ref": { "required": false, "type": "string", "aliases": ["Room", "Room Reference", "Room Requirement"] }
+      "drug": {
+        "required": true,
+        "type": "string",
+        "aliases": [
+          "Drug Name",
+          "Product Name",
+          "Drug/Product",
+          "Product"
+        ]
+      },
+      "ingredient": {
+        "required": false,
+        "type": "string",
+        "aliases": [
+          "Ingredient",
+          "Ingredient Names or Input Material",
+          "Ingredient Names or input material",
+          "API",
+          "Active Ingredient"
+        ],
+        "note": "Absent means the segregation keyword check runs against Drug Name alone; a segregated API not named in the drug string would go undetected."
+      },
+      "strength": {
+        "required": false,
+        "type": "string",
+        "aliases": [
+          "Strength",
+          "Dose",
+          "Label Claim"
+        ]
+      },
+      "option": {
+        "required": false,
+        "type": "string",
+        "aliases": [
+          "Option",
+          "Option (1/2/3)",
+          "Option Number"
+        ]
+      },
+      "dosage_form": {
+        "required": false,
+        "type": "string",
+        "aliases": [
+          "Dosage Form",
+          "Form"
+        ]
+      },
+      "stage": {
+        "required": true,
+        "type": "string",
+        "aliases": [
+          "Manufacturing Stage",
+          "Stage",
+          "Process Stage"
+        ]
+      },
+      "operation": {
+        "required": true,
+        "type": "string",
+        "aliases": [
+          "Manufacturing Operation",
+          "Operation",
+          "Actual Manufacturing Process",
+          "Process Step",
+          "Step Name"
+        ]
+      },
+      "description": {
+        "required": false,
+        "type": "string",
+        "aliases": [
+          "Detailed Process Description",
+          "Description"
+        ]
+      },
+      "process_seq": {
+        "required": true,
+        "type": "integer",
+        "aliases": [
+          "Process Sequence Number",
+          "Sequence No",
+          "Seq",
+          "Step No",
+          "Step Number"
+        ]
+      },
+      "equipment_category": {
+        "required": true,
+        "type": "string",
+        "aliases": [
+          "Equipment Category",
+          "Category"
+        ]
+      },
+      "equipment_name": {
+        "required": true,
+        "type": "string",
+        "aliases": [
+          "Equipment Name",
+          "Equipment"
+        ]
+      },
+      "equipment_model": {
+        "required": false,
+        "type": "string",
+        "aliases": [
+          "Equipment Model Number",
+          "Equipment Model Name",
+          "Model Name",
+          "Model",
+          "Equipment Model"
+        ],
+        "note": "Required by the input schema but degraded gracefully: without it the card shows the equipment name alone, never an invented model."
+      },
+      "equipment_manufacturer": {
+        "required": false,
+        "type": "string",
+        "aliases": [
+          "Equipment Manufacturer",
+          "Manufacturer",
+          "Vendor"
+        ]
+      },
+      "equipment_cost": {
+        "required": false,
+        "type": "number",
+        "aliases": [
+          "Equipment Cost (INR)",
+          "Price in India (INR)",
+          "Cost",
+          "Price"
+        ]
+      },
+      "equipment_function": {
+        "required": false,
+        "type": "string",
+        "aliases": [
+          "Equipment Function",
+          "Function"
+        ]
+      },
+      "equipment_capacity": {
+        "required": false,
+        "type": "string",
+        "aliases": [
+          "Equipment Capacity",
+          "Capacity",
+          "Model Capacity"
+        ]
+      },
+      "qty": {
+        "required": true,
+        "type": "integer",
+        "aliases": [
+          "Number of Equipment Required",
+          "Number of Equipments Required",
+          "Qty",
+          "Quantity",
+          "Count"
+        ]
+      },
+      "utilities": {
+        "required": true,
+        "type": "string",
+        "aliases": [
+          "Utility Requirements",
+          "Utilities",
+          "Utility"
+        ]
+      },
+      "hvac_classification": {
+        "required": true,
+        "type": "string",
+        "aliases": [
+          "HVAC Classification",
+          "HVAC Class",
+          "HVAC"
+        ]
+      },
+      "cleanroom_grade": {
+        "required": true,
+        "type": "string",
+        "aliases": [
+          "Cleanroom Grade",
+          "Cleanroom Grade / HVAC Classification",
+          "Room Classification",
+          "Area Classification",
+          "Grade"
+        ]
+      },
+      "differential_pressure": {
+        "required": true,
+        "type": "string",
+        "aliases": [
+          "Differential Pressure Requirement",
+          "DP Requirement",
+          "Pressure Differential",
+          "Differential Pressure"
+        ]
+      },
+      "compatibility": {
+        "required": false,
+        "type": "string",
+        "aliases": [
+          "Product Compatibility",
+          "Compatibility",
+          "Shared Room Permitted"
+        ],
+        "note": "An explicit compatibility statement overrides the keyword fallback and is tagged CONFIRMED rather than ASSUMED."
+      },
+      "cleaning_validation": {
+        "required": false,
+        "type": "string",
+        "aliases": [
+          "Cleaning Validation Required (Y/N)",
+          "Cleaning Validation",
+          "Cleaning Method"
+        ]
+      },
+      "room_ref": {
+        "required": false,
+        "type": "string",
+        "aliases": [
+          "Room",
+          "Room Reference",
+          "Room Requirement"
+        ]
+      }
     },
-
     "sentinels": {
-      "not_applicable": ["N/A", "NA", "n/a", "-", "—", "–", "TBD", "To be determined", "Nil", "None", "Not applicable"]
+      "not_applicable": [
+        "N/A",
+        "NA",
+        "n/a",
+        "-",
+        "—",
+        "–",
+        "TBD",
+        "To be determined",
+        "Nil",
+        "None",
+        "Not applicable"
+      ]
     },
-
     "sheet_pick": {
       "strategy": "header_quorum",
       "min_required_hits": 8,
       "header_scan_rows": 10
     },
-
     "utility_split": {
       "paren_aware": true,
       "delimiter": ","
     }
   },
-
   "operation_synonyms": {
     "enabled": false,
     "report_to": "appendix_b",
@@ -758,11 +1679,12 @@
       {
         "id": "syn_ccit",
         "canonical": "Container Closure Integrity Testing (CCIT)",
-        "aliases": ["Quality/Defect Inspection (Container Closure Integrity Check)"]
+        "aliases": [
+          "Quality/Defect Inspection (Container Closure Integrity Check)"
+        ]
       }
     ]
   },
-
   "overrides": {
     "by_derivation_key": {},
     "by_zone": {}

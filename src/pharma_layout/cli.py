@@ -1,0 +1,239 @@
+"""Command-line interface.
+
+The CLI owns every byte of human-facing output; the library never prints.  That
+split is what lets the same code run under a progress-reporting terminal, in CI
+with ``--non-interactive``, and inside another program that wants the model
+rather than a console dump.
+
+Exit codes are the contract with scripts: 0 clean, 1 usage, 2 ingest rejection,
+3 blocking gate failure, 4 internal invariant, 5 declared limit exceeded.  They
+come from the error classes themselves, so a new error type cannot accidentally
+exit 0.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+
+from pharma_layout import __version__
+from pharma_layout.config.assumptions import as_appendix_rows, load_ledger, summary
+from pharma_layout.config.docgen import render_assumption_markdown, render_markdown
+from pharma_layout.config.loader import load_config
+from pharma_layout.config.resolved import ResolvedConfig
+from pharma_layout.digest import canonical_json
+from pharma_layout.errors import EXIT_CLEAN, EXIT_USAGE, PharmaLayoutError
+
+__all__ = ["main"]
+
+
+def _add_config_flags(parser: argparse.ArgumentParser) -> None:
+    """Flags every config-consuming subcommand shares."""
+    group = parser.add_argument_group("configuration")
+    group.add_argument("--config", type=Path, metavar="PATH", help="explicit config file")
+    group.add_argument(
+        "--skin", metavar="NAME", help="visual skin: a packaged name or a .json path"
+    )
+    group.add_argument("--sharing-policy", metavar="NAME", help="room-sharing policy")
+    group.add_argument("--conformance", metavar="NAME", help="spec-conflict resolution set")
+    group.add_argument(
+        "--set",
+        dest="set_overrides",
+        action="append",
+        default=[],
+        metavar="KEY=VALUE",
+        help="override one dotted key; repeatable",
+    )
+
+
+def _resolve(args: argparse.Namespace, project_dir: Path | None = None) -> ResolvedConfig:
+    return load_config(
+        config_path=args.config,
+        project_dir=project_dir,
+        skin=args.skin,
+        sharing_policy=args.sharing_policy,
+        conformance=args.conformance,
+        set_overrides=args.set_overrides,
+    )
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="pharmalayout",
+        description="Deterministic conceptual pharmaceutical facility layout generator.",
+    )
+    parser.add_argument("--version", action="version", version=f"pharmalayout {__version__}")
+    sub = parser.add_subparsers(dest="command", metavar="COMMAND")
+
+    inspect = sub.add_parser(
+        "inspect",
+        help="report what would be read from an Equipment Matrix; writes nothing",
+    )
+    inspect.add_argument("matrix", type=Path)
+    inspect.add_argument(
+        "--sheet", metavar="NAME", help="worksheet to read, if auto-detection is wrong"
+    )
+    inspect.add_argument("--option", metavar="VALUE", help="which equipment option to use")
+    _add_config_flags(inspect)
+
+    generate = sub.add_parser("generate", help="produce the layout package")
+    generate.add_argument("matrix", type=Path)
+    generate.add_argument("--out", type=Path, required=True, metavar="DIR")
+    generate.add_argument("--sheet", metavar="NAME")
+    generate.add_argument("--option", metavar="VALUE")
+    generate.add_argument("--decisions", type=Path, metavar="FILE", help="replay recorded answers")
+    generate.add_argument(
+        "--non-interactive",
+        action="store_true",
+        help="never prompt; an unresolved choice becomes an error naming the config key",
+    )
+    generate.add_argument(
+        "--strict",
+        action="store_true",
+        help="write only machine artifacts if any blocking gate fails",
+    )
+    generate.add_argument(
+        "--allow-fail",
+        action="append",
+        default=[],
+        metavar="GATE_ID",
+        help="downgrade a gate to advisory; the downgrade is recorded in Appendix A",
+    )
+    _add_config_flags(generate)
+
+    for name, help_text in (
+        ("render", "re-render from a saved model and geometry, without re-reading the input"),
+        ("validate", "re-run the quality gates against a saved model and geometry"),
+        ("replay", "re-run the whole pipeline from a recorded decisions file"),
+    ):
+        cmd = sub.add_parser(name, help=help_text)
+        cmd.add_argument("directory", type=Path, metavar="DIR")
+        _add_config_flags(cmd)
+
+    explain = sub.add_parser("explain", help="print the full derivation chain for one room")
+    explain.add_argument("directory", type=Path, metavar="DIR")
+    explain.add_argument("room_id", metavar="ROOM_ID")
+
+    config = sub.add_parser("config", help="inspect the configuration")
+    config_sub = config.add_subparsers(dest="config_command", metavar="SUBCOMMAND")
+
+    show = config_sub.add_parser("show", help="print the merged configuration")
+    show.add_argument("--resolved", action="store_true", help="print the whole merged tree")
+    show.add_argument("--provenance", action="store_true", help="print which layer set each key")
+    show.add_argument("--assumptions", action="store_true", help="print the assumption ledger")
+    show.add_argument("--digest", action="store_true", help="print the content digest")
+    show.add_argument("--key", metavar="PATH", help="print one dotted key")
+    _add_config_flags(show)
+
+    docs = config_sub.add_parser("docs", help="generate the configuration reference")
+    docs.add_argument("--out", type=Path, metavar="PATH", help="write here instead of stdout")
+    docs.add_argument(
+        "--assumptions", action="store_true", help="render the assumption ledger instead"
+    )
+
+    return parser
+
+
+def _cmd_config_show(args: argparse.Namespace) -> int:
+    cfg = _resolve(args)
+    nothing_requested = not any(
+        (args.resolved, args.provenance, args.assumptions, args.digest, args.key)
+    )
+
+    if args.key:
+        print(canonical_json(cfg.raw(args.key), indent=2))
+        return EXIT_CLEAN
+
+    if nothing_requested or args.digest:
+        print(f"lookup version : {cfg.text('meta.lookup_version')}")
+        print(f"spec version   : {cfg.text('meta.spec_version')}")
+        print(f"config digest  : {cfg.digest()}")
+        print("layers         :")
+        for layer in cfg.layers:
+            print(f"  {layer.name:<20} {layer.source}")
+
+    if args.resolved:
+        print(canonical_json(cfg.data, indent=2))
+
+    if args.provenance:
+        non_builtin = [(p, s) for p, s in sorted(cfg.provenance.items()) if s != "builtin"]
+        print(f"\n{len(cfg.provenance)} keys resolved; {len(non_builtin)} overridden:")
+        width = max((len(p) for p, _ in non_builtin), default=0)
+        for path, source in non_builtin:
+            print(f"  {path.ljust(width)}  <- {source}")
+        if not non_builtin:
+            print("  (every value comes from the built-in pack)")
+
+    if args.assumptions:
+        ledger = load_ledger()
+        stats = summary(ledger)
+        print(f"\n{stats['total']} registered assumptions: ", end="")
+        print(", ".join(f"{n} {tag}" for tag, n in stats["by_tag"].items()))
+        pending = [a for a in ledger if a.review_status == "pending_reviewer"]
+        print(f"{len(pending)} awaiting reviewer sign-off\n")
+        for a in ledger:
+            print(f"  {a.id}  {a.tag:<9} §{a.spec_ref:<14} {a.key}")
+
+    return EXIT_CLEAN
+
+
+def _cmd_config_docs(args: argparse.Namespace) -> int:
+    text = render_assumption_markdown(as_appendix_rows()) if args.assumptions else render_markdown()
+    if args.out:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(text, encoding="utf-8")
+        print(f"wrote {args.out} ({len(text.splitlines())} lines)")
+    else:
+        print(text, end="")
+    return EXIT_CLEAN
+
+
+def _not_yet(command: str, phase: str) -> int:
+    """Placeholder for a stage still under construction.
+
+    Deliberately loud and specific: a subcommand that silently does nothing is
+    worse than one that says which phase implements it.
+    """
+    print(f"`pharmalayout {command}` is not implemented yet ({phase}).", file=sys.stderr)
+    return EXIT_USAGE
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    if args.command is None:
+        parser.print_help()
+        return EXIT_USAGE
+
+    try:
+        if args.command == "config":
+            if args.config_command == "show":
+                return _cmd_config_show(args)
+            if args.config_command == "docs":
+                return _cmd_config_docs(args)
+            parser.parse_args([*(argv or []), "--help"])
+            return EXIT_USAGE
+
+        phases = {
+            "inspect": "P1 - ingest",
+            "generate": "P1 through P6",
+            "render": "P4 - render",
+            "validate": "P5 - gates",
+            "replay": "P1 through P6",
+            "explain": "P2 - derive",
+        }
+        return _not_yet(args.command, phases[args.command])
+
+    except PharmaLayoutError as exc:
+        print(exc.render(), file=sys.stderr)
+        return exc.exit_code
+    except KeyboardInterrupt:
+        print("\ninterrupted", file=sys.stderr)
+        return EXIT_USAGE
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(main())
