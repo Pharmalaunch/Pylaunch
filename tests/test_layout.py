@@ -20,11 +20,13 @@ from pharma_layout.errors import LayoutError, LimitExceeded
 from pharma_layout.layout.cells import Cell, CellSizer
 from pharma_layout.layout.grid import GridBuilder, corridor_count, door_corridor, door_edge
 from pharma_layout.layout.plan import build_layout
+from pharma_layout.layout.routes import RouteBuilder
 from pharma_layout.layout.rows import GapRule, RowPlanner, reception_jumps_a_change_room
 from pharma_layout.layout.sheets import KIND_CAMPUS, KIND_LEGEND_INDEX, SheetPlanner
+from pharma_layout.layout.site import SiteBuilder
 from pharma_layout.layout.spatial import overlapping
 from pharma_layout.model.entities import Placement, RoleTags
-from pharma_layout.model.enums import Edge, RoomKind, ZoneClass
+from pharma_layout.model.enums import Confidence, Edge, RoomKind, RouteKind, SiteSlot, ZoneClass
 from pharma_layout.model.geometry import Rect, u
 from pharma_layout.model.units import Scale, Units
 from pharma_layout.pipeline import RunContext, extract, normalize
@@ -491,3 +493,152 @@ class TestPinningDisplacement:
 
     def test_no_reception_role_is_not_a_displacement(self) -> None:
         assert not reception_jumps_a_change_room((cell("R-01", 200),), RoleTags())
+
+
+class TestSiteAndRoutes:
+    def test_both_site_rows_are_generated(self) -> None:
+        model = placed()
+        slots = {e.slot for e in model.site}
+        assert slots == {SiteSlot.CONTEXT_STRIP, SiteSlot.UTILITY_ROW}
+        assert len([e for e in model.site if e.slot is SiteSlot.CONTEXT_STRIP]) == 4
+        assert len([e for e in model.site if e.slot is SiteSlot.UTILITY_ROW]) == 3
+
+    def test_the_default_sequence_keeps_its_left_to_right_order(self, cfg) -> None:
+        model = placed()
+        context = [e for e in model.site if e.slot is SiteSlot.CONTEXT_STRIP]
+        assert [e.name for e in context] == [str(x) for x in cfg.seq("site.context_strip")]
+        assert [e.rect.x.value for e in context] == sorted(e.rect.x.value for e in context)
+
+    def test_site_boxes_are_tagged_assumed(self) -> None:
+        """A versioned default is not something the input stated."""
+        assert all(e.confidence is Confidence.ASSUMED for e in placed().site)
+
+    def test_the_strip_sits_above_the_building_and_utilities_below(self) -> None:
+        model = placed()
+        envelope = model.buildings[0].envelope
+        for element in model.site:
+            if element.slot is SiteSlot.CONTEXT_STRIP:
+                assert element.rect.bottom.value <= envelope.y.value
+            else:
+                assert element.rect.y.value >= envelope.bottom.value
+
+    def test_both_routes_are_drawn(self) -> None:
+        model = placed()
+        assert {r.kind for r in model.routes} == {RouteKind.INBOUND, RouteKind.OUTBOUND}
+
+    def test_a_route_never_crosses_a_card_or_a_site_box(self) -> None:
+        """§7b requires a mechanical test, so this is one rather than a look."""
+        model = placed()
+        obstacles = tuple(p.rect for p in model.buildings[0].placements) + tuple(
+            e.rect for e in model.site
+        )
+        for route in model.routes:
+            assert not route.polyline.enters_any(obstacles)
+
+    def test_the_boundary_line_never_crosses_anything_either(self) -> None:
+        model = placed()
+        obstacles = tuple(p.rect for p in model.buildings[0].placements) + tuple(
+            e.rect for e in model.site
+        )
+        assert model.site_boundary is not None
+        assert not model.site_boundary.enters_any(obstacles)
+
+    def test_a_route_never_runs_diagonally(self) -> None:
+        """Every turn on this drawing is orthogonal; a diagonal would be a
+        shortcut across the outer margin toward the grid's face."""
+        for route in placed().routes:
+            for segment in route.polyline.segments():
+                assert segment.a.x == segment.b.x or segment.a.y == segment.b.y
+
+    def test_each_route_ends_at_its_role_room(self) -> None:
+        model = placed()
+        ends = {r.kind: r.endpoint_room_id for r in model.routes}
+        assert ends[RouteKind.INBOUND] == model.roles.material_reception
+        assert ends[RouteKind.OUTBOUND] == model.roles.internal_dispatch
+
+    def test_inbound_and_outbound_differ_only_by_endpoint_and_label(self) -> None:
+        model = placed()
+        labels = {r.label for r in model.routes}
+        assert len(labels) == 2
+        assert all("Truck route" in label for label in labels)
+
+
+class TestShutters:
+    def test_both_roles_carry_one(self) -> None:
+        model = placed()
+        shuttered = {p.room_id for p in model.buildings[0].placements if p.shutter is not None}
+        assert shuttered == {model.roles.material_reception, model.roles.internal_dispatch}
+
+    def test_reception_faces_left_and_dispatch_right(self) -> None:
+        """First column faces the far-left wall, last column the far-right."""
+        model = placed()
+        by_room = {p.room_id: p for p in model.buildings[0].placements}
+        assert by_room[model.roles.material_reception].shutter.elevation is Edge.LEFT
+        assert by_room[model.roles.internal_dispatch].shutter.elevation is Edge.RIGHT
+
+    def test_a_shutter_sits_outside_its_room_never_inside(self) -> None:
+        model = placed()
+        for placement in model.buildings[0].placements:
+            if placement.shutter is None:
+                continue
+            glyph = placement.shutter.glyph
+            assert not glyph.overlaps(placement.rect)
+
+    def test_a_shutter_never_collides_with_its_room_door(self) -> None:
+        model = placed()
+        for placement in model.buildings[0].placements:
+            if placement.shutter is None or placement.door is None:
+                continue
+            assert not placement.shutter.glyph.contains(placement.door.hinge)
+
+    def test_a_mid_row_role_gets_no_shutter_and_says_why(self) -> None:
+        """§7b forbids forcing a route through the rooms beside it."""
+        centre = Placement(
+            room_id="R-02",
+            rect=Rect(u(300), u(200), u(200), u(150)),
+            row=1,
+            col=2,
+            door=None,
+        )
+        neighbours = (
+            Placement(
+                room_id="R-01", rect=Rect(u(50), u(200), u(200), u(150)), row=1, col=1, door=None
+            ),
+            centre,
+            Placement(
+                room_id="R-03", rect=Rect(u(550), u(200), u(200), u(150)), row=1, col=3, door=None
+            ),
+        )
+        config = load_config()
+        strips = SiteBuilder.from_config(config).build(
+            Rect(u(50), u(200), u(700), u(150)), above=u(50), below=u(400)
+        )
+        result = RouteBuilder.from_config(config).build(
+            neighbours,
+            RoleTags(material_reception="R-02", terminus="R-03", internal_dispatch="R-03"),
+            strips,
+            Rect(u(50), u(200), u(700), u(150)),
+        )
+        assert not [p for p in result.placements if p.room_id == "R-02" and p.shutter]
+        assert any("mid-row" in n.text for n in result.notes)
+
+    def test_an_undetected_role_produces_no_route_and_a_note(self) -> None:
+        config = load_config()
+        envelope = Rect(u(50), u(200), u(700), u(150))
+        strips = SiteBuilder.from_config(config).build(envelope, above=u(50), below=u(400))
+        result = RouteBuilder.from_config(config).build(
+            (
+                Placement(
+                    room_id="R-01",
+                    rect=Rect(u(50), u(200), u(200), u(150)),
+                    row=1,
+                    col=1,
+                    door=None,
+                ),
+            ),
+            RoleTags(),
+            strips,
+            envelope,
+        )
+        assert result.routes == ()
+        assert len(result.notes) == 2

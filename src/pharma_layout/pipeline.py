@@ -147,10 +147,10 @@ def layout(model: FacilityDataModel, ctx: RunContext) -> FacilityDataModel:
             *placed.open_items,
             ProvenanceNote(
                 Confidence.ASSUMED,
-                "7b, 7g, 7h, 8b",
-                "The site context strip, bottom utility row, vehicle routes, exterior shutters "
-                "and the material and personnel flow overlay are not yet drawn in this build. "
-                "Room placement, corridors, doors and numbering are.",
+                "7g",
+                "The material and personnel flow overlay is not yet drawn in this build. Room "
+                "placement, corridors, doors, numbering, the site strips, the vehicle routes and "
+                "the exterior shutters are.",
             ),
         ),
     )

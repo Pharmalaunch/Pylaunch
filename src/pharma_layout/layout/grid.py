@@ -107,7 +107,8 @@ class GridBuilder:
             )
 
         width = Units(max(self.gap.run_width(r.cells).value for r in rows))
-        y = top if top is not None else self.margin
+        start = top if top is not None else self.margin
+        y = start
 
         bands: list[Corridor] = []
         placements: list[Placement] = []
@@ -136,7 +137,7 @@ class GridBuilder:
                 bands.append(self._band(len(bands) + 1, y, width))
                 y = y + self.corridor_height
 
-        envelope = Rect(self.margin, self.margin, width, y - self.margin)
+        envelope = Rect(self.margin, start, width, y - start)
         self._assert_corridor_count(bands, rows)
         return Grid(
             placements=tuple(placements),

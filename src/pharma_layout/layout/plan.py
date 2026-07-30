@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
+from decimal import Decimal
 
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.derive.numbering import Numbering
@@ -28,8 +29,10 @@ from pharma_layout.errors import LayoutError
 from pharma_layout.layout.cells import CellSizer
 from pharma_layout.layout.grid import Grid, GridBuilder
 from pharma_layout.layout.refine import RefinementReport, Refiner, material_sequence
+from pharma_layout.layout.routes import RouteBuilder
 from pharma_layout.layout.rows import PlannedRow, RowPlanner, reception_jumps_a_change_room
 from pharma_layout.layout.sheets import SheetPlanner
+from pharma_layout.layout.site import SiteBuilder, boundary_polyline
 from pharma_layout.layout.spatial import overlapping
 from pharma_layout.model.entities import (
     Building,
@@ -38,11 +41,14 @@ from pharma_layout.model.entities import (
     ProvenanceNote,
     RoleTags,
     Room,
+    Shutter,
+    VehicleRoute,
 )
 from pharma_layout.model.enums import Confidence, RoomKind
 from pharma_layout.model.fdm import FacilityDataModel
+from pharma_layout.model.geometry import Rect
 from pharma_layout.model.sortkeys import room_id_sort_value
-from pharma_layout.model.units import Scale
+from pharma_layout.model.units import Scale, Units
 
 __all__ = ["LayoutResult", "build_layout"]
 
@@ -68,12 +74,24 @@ def build_layout(model: FacilityDataModel, config: ResolvedConfig, scale: Scale)
     refiner = Refiner.from_config(config)
     rows, refinement = refiner.refine(rows, material_sequence(model.rooms))
 
-    grid = GridBuilder.from_config(config, scale).build(rows)
+    # The site context strip sits above Corridor 1, so the grid starts below it.
+    site = SiteBuilder.from_config(config)
+    margin = Units(config.decimal("layout.sheet_margin_units"))
+    grid = GridBuilder.from_config(config, scale).build(
+        rows, top=margin + site.box_height + site.box_gap
+    )
     _assert_no_overlap(grid)
 
+    strips = site.build(grid.envelope, above=margin, below=grid.envelope.bottom + site.box_gap)
+    routed = RouteBuilder.from_config(config).build(
+        grid.placements, model.roles, strips, grid.envelope
+    )
+    grid = replace(grid, placements=routed.placements)
+
     numbering = Numbering.from_config(config)
-    renamed = _renumber(model, grid, numbering, buildings=1)
-    model, grid = renamed
+    model, grid, mapping = _renumber(model, grid, numbering, buildings=1)
+    routes = tuple(replace(r, endpoint_room_id=mapping[r.endpoint_room_id]) for r in routed.routes)
+    notes = tuple(_renamed_note(n, mapping) for n in routed.notes)
 
     sheets = SheetPlanner.from_config(config).plan(model.rooms, buildings=1)
     building = Building(
@@ -88,6 +106,12 @@ def build_layout(model: FacilityDataModel, config: ResolvedConfig, scale: Scale)
     placed = replace(
         model,
         buildings=(building,),
+        site=strips.all,
+        routes=routes,
+        site_boundary=boundary_polyline(
+            _sheet_rect(grid.envelope, strips.boxes(), routes, margin),
+            Units(config.decimal("site.boundary_offset_units")),
+        ),
         sheets=sheets,
         numbering_scheme=numbering.resolved_scheme(buildings=1, rooms=len(model.rooms)),
         counts=replace(
@@ -98,7 +122,11 @@ def build_layout(model: FacilityDataModel, config: ResolvedConfig, scale: Scale)
             corridors=len(grid.corridors),
         ),
         assumptions=(*model.assumptions, *_notes(refinement, grid)),
-        open_items=(*model.open_items, *_displacement_note(displaced, model.roles)),
+        open_items=(
+            *model.open_items,
+            *_displacement_note(displaced, model.roles),
+            *notes,
+        ),
     )
     placed.invariants()
     return LayoutResult(model=placed, rows=rows, refinement=refinement)
@@ -109,7 +137,7 @@ def build_layout(model: FacilityDataModel, config: ResolvedConfig, scale: Scale)
 
 def _renumber(
     model: FacilityDataModel, grid: Grid, numbering: Numbering, *, buildings: int
-) -> tuple[FacilityDataModel, Grid]:
+) -> tuple[FacilityDataModel, Grid, Mapping[str, str]]:
     """Assign ids from the packed reading order and rewrite every reference."""
     by_id = {room.room_id: room for room in model.rooms}
     ordered = sorted(
@@ -129,7 +157,12 @@ def _renumber(
         )
     )
     placements = tuple(
-        replace(p, room_id=mapping[p.room_id], door=_renamed_door(p, mapping))
+        replace(
+            p,
+            room_id=mapping[p.room_id],
+            door=_renamed_door(p, mapping),
+            shutter=_renamed_shutter(p, mapping),
+        )
         for p in grid.placements
     )
     equipment = tuple(replace(e, room_id=mapping[e.room_id]) for e in model.equipment)
@@ -145,12 +178,44 @@ def _renumber(
     return (
         replace(model, rooms=rooms, equipment=equipment, roles=roles),
         replace(grid, placements=placements, rows=row_records),
+        mapping,
     )
 
 
 def _renamed_door(placement: Placement, mapping: Mapping[str, str]) -> Door | None:
     door = placement.door
     return None if door is None else replace(door, room_id=mapping[door.room_id])
+
+
+def _renamed_shutter(placement: Placement, mapping: Mapping[str, str]) -> Shutter | None:
+    shutter = placement.shutter
+    return None if shutter is None else replace(shutter, room_id=mapping[shutter.room_id])
+
+
+def _renamed_note(note: ProvenanceNote, mapping: Mapping[str, str]) -> ProvenanceNote:
+    """Rewrite the room ids a route gap cites.
+
+    A note that names a pre-rename id points a reviewer at a room that no longer
+    exists, which is worse than not naming one at all.
+    """
+    subjects = tuple(mapping.get(s, s) for s in note.subjects)
+    text = note.text
+    for old, new in mapping.items():
+        text = text.replace(old, new)
+    return replace(note, subjects=subjects, text=text)
+
+
+def _sheet_rect(
+    envelope: Rect, boxes: Sequence[Rect], routes: Sequence[VehicleRoute], margin: Units
+) -> Rect:
+    """The plot: everything drawn, plus a margin for the boundary line to run in."""
+    extent = envelope
+    for box in boxes:
+        extent = extent.union(box)
+    for route in routes:
+        extent = extent.union(route.polyline.bounds())
+    origin = Units(Decimal(0))
+    return Rect(origin, origin, extent.right + margin, extent.bottom + margin)
 
 
 def _mapped(room_id: str | None, mapping: Mapping[str, str]) -> str | None:

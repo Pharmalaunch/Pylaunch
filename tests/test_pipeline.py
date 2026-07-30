@@ -22,8 +22,8 @@ from pharma_layout.config.loader import load_config
 from pharma_layout.errors import DeriveError
 from pharma_layout.model.dim import Dim
 from pharma_layout.model.entities import Building, Placement, RoomKind
-from pharma_layout.model.enums import GateStatus, Severity
-from pharma_layout.model.geometry import Rect, u
+from pharma_layout.model.enums import Edge, GateStatus, Severity
+from pharma_layout.model.geometry import Point, Polyline, Rect, u
 from pharma_layout.model.units import Metres
 from pharma_layout.pipeline import (
     RunContext,
@@ -80,8 +80,7 @@ class TestEndToEnd:
         """
         text = " ".join(n.text.lower() for n in run.model.open_items)
         assert "not yet drawn" in text
-        for missing in ("vehicle route", "shutter", "flow overlay"):
-            assert missing in text
+        assert "flow overlay" in text
 
 
 class TestDeterminism:
@@ -223,6 +222,11 @@ class TestGatesCanFail:
         """Meta-check: no gate may be added without a test that fails it."""
         covered = {
             "G01_ROOM_LAYOUT",
+            "G02_ROUTE_BOUNDARY_OVERLAP",
+            "G05_DOOR_COVERAGE",
+            "G07_CORRIDOR_SEQUENCING",
+            "G09_EXTERIOR_SHUTTER",
+            "G24_ROW_OCCUPANCY",
             "G11_TRACEABILITY",
             "G16_WATERMARK_LEGIBILITY",
             "G17_DIMENSION_CONSISTENCY",
@@ -276,3 +280,77 @@ class TestStages:
         with pytest.raises(DeriveError) as exc:
             derive((), ctx, input_digest="test")
         assert exc.value.code == "E-DRV-001"
+
+
+class TestP3GatesCanFail:
+    """The four gates P3 added, each broken in the way it exists to catch."""
+
+    def _report(self, model, sheets, ctx: RunContext):
+        return run_gates(
+            GateContext(model=model, sheets=sheets, config=ctx.config, formatter=ctx.formatter),
+            severity_for=ctx.severity_for,
+        )
+
+    def _status(self, report, gate_id: str) -> GateStatus:
+        return next(r.status for r in report.results if r.gate_id == gate_id)
+
+    def test_route_gate_catches_a_line_drawn_over_a_room(self, run, ctx: RunContext) -> None:
+        """§7b requires this be mechanical, not a visual inspection."""
+        card = run.model.placements()[0].rect
+        across = Polyline(
+            (
+                Point(card.x - u(50), card.centre.y),
+                Point(card.right + u(50), card.centre.y),
+            )
+        )
+        broken = replace(run.model, site_boundary=across)
+        report = self._report(broken, run.sheets, ctx)
+        assert self._status(report, "G02_ROUTE_BOUNDARY_OVERLAP") is GateStatus.FAIL
+
+    def test_route_gate_passes_the_real_perimeter_routes(self, run, ctx: RunContext) -> None:
+        report = self._report(run.model, run.sheets, ctx)
+        assert self._status(report, "G02_ROUTE_BOUNDARY_OVERLAP") is GateStatus.PASS
+
+    def test_shutter_gate_catches_a_detected_role_with_no_glyph(self, run, ctx: RunContext) -> None:
+        """A role in the register but not on the drawing fails as if undetected."""
+        building = run.model.buildings[0]
+        stripped = tuple(replace(p, shutter=None) for p in building.placements)
+        broken = replace(run.model, buildings=(replace(building, placements=stripped),))
+        report = self._report(broken, run.sheets, ctx)
+        assert self._status(report, "G09_EXTERIOR_SHUTTER") is GateStatus.FAIL
+
+    def test_corridor_gate_catches_a_dropped_band(self, run, ctx: RunContext) -> None:
+        building = run.model.buildings[0]
+        broken = replace(
+            run.model,
+            buildings=(replace(building, corridors=building.corridors[:-1]),),
+        )
+        report = self._report(broken, run.sheets, ctx)
+        assert self._status(report, "G07_CORRIDOR_SEQUENCING") is GateStatus.FAIL
+
+    def test_door_gate_catches_every_door_on_one_edge(self, run, ctx: RunContext) -> None:
+        """The defect §7e names: a fixed edge, so half the doors face a wall."""
+        building = run.model.buildings[0]
+        flattened = tuple(
+            replace(p, door=replace(p.door, edge=Edge.BOTTOM)) if p.door else p
+            for p in building.placements
+        )
+        broken = replace(run.model, buildings=(replace(building, placements=flattened),))
+        report = self._report(broken, run.sheets, ctx)
+        assert self._status(report, "G05_DOOR_COVERAGE") is GateStatus.FAIL
+
+    def test_door_gate_catches_a_room_with_no_door(self, run, ctx: RunContext) -> None:
+        building = run.model.buildings[0]
+        undoored = (replace(building.placements[0], door=None), *building.placements[1:])
+        broken = replace(run.model, buildings=(replace(building, placements=undoored),))
+        report = self._report(broken, run.sheets, ctx)
+        assert self._status(report, "G05_DOOR_COVERAGE") is GateStatus.FAIL
+
+    def test_row_occupancy_gate_catches_an_eleven_room_row(self, run, ctx: RunContext) -> None:
+        building = run.model.buildings[0]
+        crowded = replace(building.rows[0], room_ids=tuple(f"R-{i:02d}" for i in range(1, 12)))
+        broken = replace(
+            run.model, buildings=(replace(building, rows=(crowded, *building.rows[1:])),)
+        )
+        report = self._report(broken, run.sheets, ctx)
+        assert self._status(report, "G24_ROW_OCCUPANCY") is GateStatus.FAIL

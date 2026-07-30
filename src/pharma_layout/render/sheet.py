@@ -23,10 +23,18 @@ from pathlib import Path
 
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.model.dim import DimFormatter
-from pharma_layout.model.entities import Building, Corridor, Door, Room
-from pharma_layout.model.enums import Edge
+from pharma_layout.model.entities import (
+    Building,
+    Corridor,
+    Door,
+    Room,
+    Shutter,
+    SiteElement,
+    VehicleRoute,
+)
+from pharma_layout.model.enums import Edge, SiteSlot
 from pharma_layout.model.fdm import FacilityDataModel
-from pharma_layout.model.geometry import Point, Rect
+from pharma_layout.model.geometry import Point, Polyline, Rect
 from pharma_layout.model.units import Scale, Units
 from pharma_layout.render.canvas import Canvas, RenderedSheet
 from pharma_layout.render.metrics import HELVETICA, FontMetrics
@@ -56,6 +64,12 @@ class SheetStyle:
     card_stroke: str = "#4a4a3e"
     corridor_fill: str = "#e8e0cd"
     corridor_stroke: str = "#a89f88"
+    site_fill: str = "#dfe4d2"
+    utility_fill: str = "#dcd8cc"
+    site_stroke: str = "#8f957c"
+    boundary: str = "#8a8272"
+    route: str = "#6b4423"
+    shutter_fill: str = "#c9c2b2"
     sans: str = "'Segoe UI',Arial,sans-serif"
     serif: str = "Georgia,'Times New Roman',serif"
 
@@ -75,11 +89,20 @@ def render_sheets(
     out_dir.mkdir(parents=True, exist_ok=True)
     building = model.buildings[0]
 
-    # The banner sits above the envelope, so everything below it shifts down by
-    # the banner's own height rather than the drawing being redrawn to fit.
+    # The banner sits above the plot, so everything below it shifts down by the
+    # banner's own height rather than the drawing being redrawn to fit. Sheet
+    # extents come from everything actually drawn -- the boundary line runs
+    # outside the building, and the truck routes run outside that.
     shift = _BANNER_H + _PAD
-    width = building.envelope.right + _PAD
-    height = building.envelope.bottom + shift + _PAD
+    extent = building.envelope
+    for box in (e.rect for e in model.site):
+        extent = extent.union(box)
+    for line in (*(r.polyline for r in model.routes), *(f.polyline for f in model.flows)):
+        extent = extent.union(line.bounds())
+    if model.site_boundary is not None:
+        extent = extent.union(model.site_boundary.bounds())
+    width = extent.right + _PAD
+    height = extent.bottom + shift + _PAD
 
     canvas = Canvas(
         sheet_id="S01",
@@ -92,6 +115,15 @@ def render_sheets(
     _banner(canvas, model, config=config, style=style, metrics=metrics, width=width)
     _north_arrow(canvas, style=style, width=width)
     _scale_bar(canvas, style=style, metrics=metrics, height=height, scale=scale)
+
+    if model.site_boundary is not None:
+        _boundary(canvas, model.site_boundary, shift, style=style)
+
+    for element in model.site:
+        _site_box(canvas, element, shift, style=style, metrics=metrics)
+
+    for route in model.routes:
+        _route(canvas, route, shift, style=style, metrics=metrics)
 
     for corridor in building.corridors:
         _corridor(canvas, corridor, shift, style=style, metrics=metrics, config=config)
@@ -107,6 +139,8 @@ def render_sheets(
         )
         if placement.door is not None:
             _door(canvas, placement.door, shift, style=style)
+        if placement.shutter is not None:
+            _shutter(canvas, placement.shutter, shift, style=style)
 
     path = out_dir / str(config.text("output.file2_name"))
     with path.open("w", encoding="utf-8", newline="\n") as handle:
@@ -286,6 +320,164 @@ def _door(canvas: Canvas, door: Door, shift: Units, *, style: SheetStyle) -> Non
         fill="none",
         owner_id=door.room_id,
     )
+
+
+def _polyline_d(line: Polyline, shift: Units) -> str:
+    """SVG path data for a polyline, shifted under the banner."""
+    points = [f"{p.x.value},{p.y.value + shift.value}" for p in line.points]
+    return "M" + " L".join(points)
+
+
+def _boundary(canvas: Canvas, line: Polyline, shift: Units, *, style: SheetStyle) -> None:
+    """The property line: outer margin only, never over a room."""
+    canvas.path(
+        "SITE_BOUNDARY",
+        _polyline_d(line, shift),
+        _shifted(line.bounds(), shift),
+        layer="BOUNDARY",
+        stroke=style.boundary,
+        stroke_width=Decimal("1.2"),
+        dash="14 8",
+        fill="none",
+    )
+
+
+def _site_box(
+    canvas: Canvas,
+    element: SiteElement,
+    shift: Units,
+    *,
+    style: SheetStyle,
+    metrics: FontMetrics,
+) -> None:
+    """A rounded, dashed site parcel carrying its name."""
+    box = _shifted(element.rect, shift)
+    landscaped = element.slot is SiteSlot.CONTEXT_STRIP
+    canvas.rect(
+        "SITE_BOX",
+        box,
+        layer="SITE",
+        fill=style.site_fill if landscaped else style.utility_fill,
+        stroke=style.site_stroke,
+        stroke_width=Decimal("1.2"),
+        dash="8 5",
+        radius=Decimal(8),
+        owner_id=f"{element.slot.value}-{element.index}",
+    )
+    shown = metrics.truncate(element.name, Decimal(10), (box.width - _PAD).value)
+    canvas.text(
+        "SITE_LABEL",
+        Point(box.centre.x, box.centre.y + Units(Decimal(4))),
+        shown,
+        layer="LABEL",
+        size=Decimal(10),
+        fill=style.ink,
+        family=style.sans,
+        anchor="middle",
+        advance=metrics.advance(shown, Decimal(10)),
+        owner_id=f"{element.slot.value}-{element.index}",
+    )
+
+
+def _route(
+    canvas: Canvas,
+    route: VehicleRoute,
+    shift: Units,
+    *,
+    style: SheetStyle,
+    metrics: FontMetrics,
+) -> None:
+    """One truck route: bold brown dotted, arrowhead at the shutter.
+
+    Inbound and outbound share the colour deliberately, so vehicle movement
+    reads as one convention; only the endpoint and the label distinguish them.
+    """
+    bounds = _shifted(route.polyline.bounds(), shift)
+    canvas.path(
+        "TRUCK_ROUTE",
+        _polyline_d(route.polyline, shift),
+        bounds,
+        layer="ROUTE",
+        stroke=style.route,
+        stroke_width=Decimal("3.2"),
+        dash="9 7",
+        fill="none",
+        owner_id=route.endpoint_room_id,
+    )
+    end = route.polyline.end
+    tip = Point(end.x, end.y + shift)
+    previous = route.polyline.points[-2]
+    direction = Decimal(-1) if previous.x.value > end.x.value else Decimal(1)
+    head = Decimal(9)
+    canvas.path(
+        "ROUTE_ARROW",
+        f"M{tip.x.value},{tip.y.value} "
+        f"L{tip.x.value - direction * head},{tip.y.value - head / 2} "
+        f"L{tip.x.value - direction * head},{tip.y.value + head / 2} Z",
+        Rect(tip.x - Units(head), tip.y - Units(head), Units(head * 2), Units(head * 2)),
+        layer="ROUTE",
+        stroke=style.route,
+        stroke_width=Decimal("0.8"),
+        fill=style.route,
+        owner_id=route.endpoint_room_id,
+    )
+    label_at = Point(route.polyline.points[1].x, route.polyline.points[1].y + shift)
+    canvas.text(
+        "ROUTE_LABEL",
+        Point(label_at.x + Units(Decimal(8)), label_at.y - Units(Decimal(6))),
+        route.label,
+        layer="ROUTE",
+        size=Decimal(9),
+        fill=style.route,
+        family=style.sans,
+        weight="bold",
+        advance=metrics.advance(route.label, Decimal(9), bold=True),
+        owner_id=route.endpoint_room_id,
+    )
+
+
+def _shutter(canvas: Canvas, shutter: Shutter, shift: Units, *, style: SheetStyle) -> None:
+    """A segmented roller shutter on the room's exterior wall.
+
+    Built from several primitives rather than one bar: the spec's vector rule
+    refuses a single unstyled rectangle as a glyph, and a segmented body is what
+    makes it read as a roller door rather than a thick wall.
+    """
+    box = _shifted(shutter.glyph, shift)
+    canvas.rect(
+        "SHUTTER",
+        box,
+        layer="SHUTTER",
+        fill=style.shutter_fill,
+        stroke=style.ink,
+        stroke_width=Decimal("1.2"),
+        owner_id=shutter.room_id,
+    )
+    slats = 5
+    step = box.height / slats
+    for index in range(1, slats):
+        y = (box.y + step * index).value
+        canvas.path(
+            "SHUTTER_SLAT",
+            f"M{box.x.value},{y} L{box.right.value},{y}",
+            Rect(box.x, Units(y), box.width, Units(Decimal(0))),
+            layer="SHUTTER",
+            stroke=style.ink,
+            stroke_width=Decimal("0.6"),
+            fill="none",
+            owner_id=shutter.room_id,
+        )
+    for rail_y in (box.y, box.bottom):
+        canvas.path(
+            "SHUTTER_RAIL",
+            f"M{box.x.value},{rail_y.value} L{box.right.value},{rail_y.value}",
+            Rect(box.x, rail_y, box.width, Units(Decimal(0))),
+            layer="SHUTTER",
+            stroke=style.ink,
+            stroke_width=Decimal("1.8"),
+            fill="none",
+            owner_id=shutter.room_id,
+        )
 
 
 def _card(

@@ -8,9 +8,10 @@ success.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from itertools import combinations
 
 from pharma_layout.config.resolved import ResolvedConfig
+from pharma_layout.layout.grid import corridor_count, door_edge
+from pharma_layout.layout.spatial import overlapping
 from pharma_layout.model.dim import DimFormatter
 from pharma_layout.model.enums import RoomKind, Severity
 from pharma_layout.model.fdm import FacilityDataModel
@@ -32,6 +33,11 @@ def _model(ctx: GateContext) -> FacilityDataModel:
     return ctx.model
 
 
+def _config(ctx: GateContext) -> ResolvedConfig:
+    assert isinstance(ctx.config, ResolvedConfig)
+    return ctx.config
+
+
 @gate(
     id="G01_ROOM_LAYOUT",
     title="Room Layout (zero overlap)",
@@ -43,21 +49,19 @@ def _model(ctx: GateContext) -> FacilityDataModel:
 def room_layout(ctx: GateContext) -> Sequence[Evidence]:
     """No two room cards may share interior area.
 
-    Pairwise here because M0 places at most a few dozen rooms. P3 replaces the
-    comparison with a spatial index to honour the spec's complexity bound, and
-    keeps this brute-force version as the oracle the index is tested against --
-    which is the right use for it, rather than shipping it.
+    Runs through the spatial index, which is what gives the spec's complexity
+    bound. The brute-force pairwise scan is kept as the oracle the index is
+    tested against rather than as the thing that ships -- an index and a
+    reference implementation that agree on a thousand random rectangle sets is
+    a stronger claim than either alone.
     """
     model = _model(ctx)
     placements = model.placements()
     if not placements:
         return ()
 
-    clashes = [
-        f"{a.room_id}/{b.room_id}"
-        for a, b in combinations(placements, 2)
-        if a.rect.overlaps(b.rect)
-    ]
+    scan = overlapping(placements)
+    clashes = [f"{a}/{b}" for a, b in scan.pairs]
     return (
         Evidence("rooms_tested", str(len(placements)), str(len(placements))),
         Evidence("overlapping_pairs", str(len(clashes)), "0", tuple(sorted(clashes))),
@@ -159,8 +163,7 @@ def scale_performance(ctx: GateContext) -> Sequence[Evidence]:
     """Report what the run processed and confirm the declared ceilings hold."""
     model = _model(ctx)
     counts = model.counts
-    config = ctx.config
-    assert isinstance(config, ResolvedConfig)
+    config = _config(ctx)
     max_rooms = config.integer("limits.max_rooms")
     max_sheets = config.integer("limits.max_sheets")
 
@@ -171,4 +174,182 @@ def scale_performance(ctx: GateContext) -> Sequence[Evidence]:
         Evidence("sheets", str(counts.sheets), str(counts.sheets)),
         Evidence("rooms_within_limit", str(counts.rooms <= max_rooms), "True"),
         Evidence("sheets_within_limit", str(counts.sheets <= max_sheets), "True"),
+    )
+
+
+@gate(
+    id="G02_ROUTE_BOUNDARY_OVERLAP",
+    title="Route / Boundary Overlap",
+    spec_ref="§7b, §7g, §8b, §20",
+    severity=Severity.BLOCKING,
+    narrative="{segments_tested} line segments were tested against {obstacles} room cards and "
+    "site boxes; {intersections} pass through one.",
+)
+def route_boundary_overlap(ctx: GateContext) -> Sequence[Evidence]:
+    """No route, flow leg or boundary line may cross a card or a site box.
+
+    The spec is unusually specific that this is checked mechanically rather than
+    by looking at the drawing: a geometric intersection test between every line
+    segment and every room or box rectangle, returning zero before either file
+    is finalised. So the gate tests exactly that, over the same Liang-Barsky
+    kernel the layout stage used to build the lines -- which means a route that
+    the builder truncated to stay clear is confirmed clear here by an
+    independent pass rather than trusted.
+
+    Applies identically to all three line kinds, without exception, which is the
+    spec's own wording.
+    """
+    model = _model(ctx)
+    lines = [(f"{route.kind.value.lower()} route", route.polyline) for route in model.routes]
+    lines.extend(
+        (f"{leg.kind.value.lower()} flow #{leg.ordinal}", leg.polyline) for leg in model.flows
+    )
+    if model.site_boundary is not None:
+        lines.append(("site boundary", model.site_boundary))
+    if not lines:
+        return ()
+
+    obstacles = tuple(p.rect for p in model.placements()) + tuple(e.rect for e in model.site)
+    offenders = sorted({label for label, line in lines if line.enters_any(obstacles)})
+    segments = sum(len(line.segments()) for _, line in lines)
+    return (
+        Evidence("segments_tested", str(segments), str(segments)),
+        Evidence("obstacles", str(len(obstacles)), str(len(obstacles))),
+        Evidence("intersections", str(len(offenders)), "0", tuple(offenders)),
+    )
+
+
+@gate(
+    id="G09_EXTERIOR_SHUTTER",
+    title="Exterior Access & Shutter",
+    spec_ref="§7h, §8e, §20",
+    severity=Severity.BLOCKING,
+    narrative="{roles_detected} exterior roles were detected and {shutters_drawn} carry a "
+    "shutter; {undrawn} are recorded without one.",
+)
+def exterior_shutter(ctx: GateContext) -> Sequence[Evidence]:
+    """A detected shutter role must actually carry a shutter on the drawing.
+
+    The spec makes the failure mode explicit: a role detected and written into
+    the register but left off File 2 fails exactly as if it had never been
+    detected. So the gate counts roles against drawn glyphs rather than against
+    register rows -- an undetected role is not a failure, an undrawn one is.
+    """
+    model = _model(ctx)
+    detected = [
+        room_id
+        for room_id in (model.roles.material_reception, model.roles.internal_dispatch)
+        if room_id is not None
+    ]
+    if not detected:
+        return ()
+
+    drawn = {p.room_id for p in model.placements() if p.shutter is not None}
+    undrawn = sorted(set(detected) - drawn)
+    return (
+        Evidence("roles_detected", str(len(detected)), str(len(detected))),
+        Evidence("shutters_drawn", str(len(drawn & set(detected))), str(len(detected))),
+        Evidence("undrawn", str(len(undrawn)), "0", tuple(undrawn)),
+    )
+
+
+@gate(
+    id="G07_CORRIDOR_SEQUENCING",
+    title="Corridor Sequencing",
+    spec_ref="§7d, §8c, §8d, §20",
+    severity=Severity.BLOCKING,
+    narrative="{room_rows} Room Rows produced {corridors} corridor bands, numbered "
+    "{numbering}; the insertion rule requires {expected}.",
+)
+def corridor_sequencing(ctx: GateContext) -> Sequence[Evidence]:
+    """Corridor count and numbering follow from the row count, not from a constant.
+
+    Recomputed here from the actual rows rather than read back off the model, so
+    a hardcoded corridor count anywhere would show up as a disagreement.
+    """
+    model = _model(ctx)
+    if not model.buildings:
+        return ()
+
+    building = model.buildings[0]
+    expected = corridor_count(len(building.rows))
+    numbers = [c.number for c in building.corridors]
+    contiguous = numbers == list(range(1, len(numbers) + 1))
+    return (
+        Evidence("room_rows", str(len(building.rows)), str(len(building.rows))),
+        Evidence("corridors", str(len(building.corridors)), str(expected)),
+        Evidence("expected", str(expected), str(expected)),
+        Evidence(
+            "numbering", "contiguous from 1" if contiguous else str(numbers), "contiguous from 1"
+        ),
+    )
+
+
+@gate(
+    id="G05_DOOR_COVERAGE",
+    title="Room-to-Corridor Door Coverage",
+    spec_ref="§7e, §20",
+    severity=Severity.BLOCKING,
+    narrative="{rooms} rooms each carry one corridor door; {without} have none and "
+    "{wrong_edge} open onto the wall shared with the neighbouring row.",
+)
+def door_coverage(ctx: GateContext) -> Sequence[Evidence]:
+    """Every room doors onto the corridor bordering its row, on the right edge.
+
+    The edge check is the substance. Coverage alone would pass a sheet where
+    every door is on the bottom edge -- the specific defect §7e exists to
+    prevent, where every first-row door opens against the wall it shares with
+    the row beneath instead of into the corridor above it.
+    """
+    model = _model(ctx)
+    placements = model.placements()
+    if not placements:
+        return ()
+
+    without = sorted(p.room_id for p in placements if p.door is None)
+    wrong = sorted(
+        p.room_id
+        for p in placements
+        if p.door is not None and p.door.edge is not door_edge(p.row - 1)
+    )
+    return (
+        Evidence("rooms", str(len(placements)), str(len(placements))),
+        Evidence("without", str(len(without)), "0", tuple(without)),
+        Evidence("wrong_edge", str(len(wrong)), "0", tuple(wrong)),
+    )
+
+
+@gate(
+    id="G24_ROW_OCCUPANCY",
+    title="Row Occupancy",
+    spec_ref="§7d, §20",
+    severity=Severity.BLOCKING,
+    narrative="{rows} Room Rows hold at most {widest} rooms against a cap of {cap}; "
+    "{over_cap} exceed it.",
+)
+def row_occupancy(ctx: GateContext) -> Sequence[Evidence]:
+    """No row exceeds the ten-room cap.
+
+    The spec also forbids a *premature* wrap -- a row ended before either limit
+    was reached. That half cannot be checked from geometry alone, because the
+    forced termination after Internal Dispatch is a legitimate early end that
+    looks identical to a defect; the row planner records which limit ended each
+    row, and the reason is what the Appendix carries.
+    """
+    model = _model(ctx)
+    if not model.buildings:
+        return ()
+
+    building = model.buildings[0]
+    cap = _config(ctx).integer("layout.max_rooms_per_row")
+    counts = [len(r.room_ids) for r in building.rows]
+    widest = max(counts, default=0)
+    over = [str(r.number) for r in building.rows if len(r.room_ids) > cap]
+    return (
+        Evidence("rows", str(len(counts)), str(len(counts))),
+        # Informational: the observed value is its own expectation, so a wide
+        # row reports a number rather than failing. `over_cap` is the check.
+        Evidence("widest", str(widest), str(widest)),
+        Evidence("cap", str(cap), str(cap)),
+        Evidence("over_cap", str(len(over)), "0", tuple(over)),
     )

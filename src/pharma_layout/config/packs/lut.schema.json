@@ -1166,7 +1166,15 @@
       "required": [
         "context_strip",
         "bottom_utility_row",
-        "pictograms"
+        "pictograms",
+        "box_height_units",
+        "box_gap_units",
+        "shutter_span_ratio",
+        "shutter_depth_units",
+        "boundary_offset_units",
+        "route_labels",
+        "route_endpoints",
+        "shutter_purposes"
       ],
       "additionalProperties": false,
       "properties": {
@@ -1190,6 +1198,85 @@
             "type": "string"
           },
           "description": "Site element to pictogram recipe."
+        },
+        "box_height_units": {
+          "$ref": "#/$defs/positive",
+          "description": "Depth of one site box. In sheet units, not metres: no input states how deep a truck court is, and a box scaled from an invented depth would read as a measurement next to room cards that are genuinely proportional."
+        },
+        "box_gap_units": {
+          "$ref": "#/$defs/nonNegative",
+          "description": "Gap between site boxes, which are otherwise evenly spaced across the building's width."
+        },
+        "shutter_span_ratio": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "description": "Fraction of the room card's exterior edge the shutter glyph spans."
+        },
+        "shutter_depth_units": {
+          "$ref": "#/$defs/positive",
+          "description": "How far the shutter glyph projects outward from the wall it sits on."
+        },
+        "boundary_offset_units": {
+          "$ref": "#/$defs/nonNegative",
+          "description": "Inset of the site boundary line from the sheet edge. The line runs the outer margin only and is subject to the same never-cross-a-room rule as the routes."
+        },
+        "route_labels": {
+          "type": "object",
+          "required": [
+            "inbound",
+            "outbound"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "inbound": {
+              "type": "string",
+              "description": "Label on the inbound truck route."
+            },
+            "outbound": {
+              "type": "string",
+              "description": "Label on the outbound truck route."
+            }
+          },
+          "description": "Route labels. Inbound and outbound share one colour convention and are distinguished only by their endpoints and these labels."
+        },
+        "route_endpoints": {
+          "type": "object",
+          "required": [
+            "inbound",
+            "outbound"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "inbound": {
+              "type": "string",
+              "description": "Site element the inbound route starts from, named rather than indexed."
+            },
+            "outbound": {
+              "type": "string",
+              "description": "Site element the outbound route starts from, named rather than indexed."
+            }
+          },
+          "description": "Which site element each route starts from, named rather than indexed so reordering the strip does not silently repoint a route."
+        },
+        "shutter_purposes": {
+          "type": "object",
+          "required": [
+            "inbound",
+            "outbound"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "inbound": {
+              "type": "string",
+              "description": "Shutter Purpose recorded for the Material Reception role."
+            },
+            "outbound": {
+              "type": "string",
+              "description": "Shutter Purpose recorded for the Internal Dispatch role."
+            }
+          },
+          "description": "Shutter Purpose column of the Exterior Access & Shutter Register."
         }
       },
       "description": "Site context strip and bottom utility row: the elements framing the building envelope on File 2."

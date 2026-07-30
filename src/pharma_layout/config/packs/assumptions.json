@@ -927,6 +927,78 @@
       "rationale": "Section 7d states a corridor insertion rule -- one above Room Row 1, then one after every two further rows -- and separately states K = ceil(rows / 2). They disagree for an even row count: the formula omits the leading corridor, giving one where the insertion rule gives two. The insertion rule governs, because it is the concrete procedure and because section 7e derives door edges from it: the second row of a pair doors downward, so without a trailing corridor those doors open into nothing. Setting this key to ceil_formula follows the summary instead.",
       "evidence": null,
       "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-104",
+      "key": "site.box_height_units",
+      "tag": "ASSUMED",
+      "spec_ref": "8b, 24",
+      "rationale": "Depth of one Site Context Strip or Bottom Utility Row box. Stated in sheet units rather than metres, unlike every room dimension on the drawing: no input states how deep a truck court or an ETP compound is, and scaling a box from an invented depth would make it read as a measurement alongside cards that are genuinely proportional. Sized for the box to hold its pictogram and its label.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-105",
+      "key": "site.box_gap_units",
+      "tag": "ASSUMED",
+      "spec_ref": "8b",
+      "rationale": "The spec requires the site elements be evenly spaced but gives no separation. Set to twice the tight room gap so the site row reads as separate parcels rather than as one continuous band.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-106",
+      "key": "site.shutter_span_ratio",
+      "tag": "ASSUMED",
+      "spec_ref": "7h, 24",
+      "rationale": "The shutter is sized to span the relevant wall segment, which the spec never quantifies. Six tenths of the card's exterior edge is wide enough to read as a vehicle opening and short enough to leave wall either side of it.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-107",
+      "key": "site.shutter_depth_units",
+      "tag": "ASSUMED",
+      "spec_ref": "7h, 24",
+      "rationale": "How far the shutter glyph projects outward from the wall. No value is given; set so the glyph is visible against the card border without reaching into the truck route lane.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-108",
+      "key": "site.boundary_offset_units",
+      "tag": "ASSUMED",
+      "spec_ref": "8b",
+      "rationale": "Inset of the property line from the sheet edge. The spec routes it along the outer margin of the whole sheet without saying where in that margin; set inside the truck-route lane so the two never coincide.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-109",
+      "key": "site.route_labels",
+      "tag": "CONFIRMED",
+      "spec_ref": "7b, 7f",
+      "rationale": "The spec quotes both label strings verbatim and states that inbound and outbound are distinguished from each other only by their endpoint and their label, never by colour.",
+      "evidence": null,
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-110",
+      "key": "site.route_endpoints",
+      "tag": "CONFIRMED",
+      "spec_ref": "7b, 8b",
+      "rationale": "The inbound route starts at the Truck Entry / Inbound Loading Court and the outbound at the Outbound Dispatch Court, both named site elements of the fixed default sequence. Held as names rather than positions so reordering the strip cannot silently repoint a route.",
+      "evidence": null,
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-111",
+      "key": "site.shutter_purposes",
+      "tag": "CONFIRMED",
+      "spec_ref": "8e",
+      "rationale": "The Exterior Access and Shutter Register states both Shutter Purpose values verbatim.",
+      "evidence": null,
+      "review_status": "spec_stated"
     }
   ]
 }

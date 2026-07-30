@@ -25,7 +25,7 @@
     "dim_places": 1,
     "rounding": "ROUND_HALF_EVEN",
     "area_places": 2,
-    "ellipsis": "…"
+    "ellipsis": "\u2026"
   },
   "limits": {
     "max_rows": 250000,
@@ -1291,6 +1291,23 @@
       "Utility Yard": "pump",
       "ETP / Waste Treatment Plant": "tank",
       "Fire Water Tank & Pump House": "tank"
+    },
+    "box_height_units": 96.0,
+    "box_gap_units": 24.0,
+    "shutter_span_ratio": 0.6,
+    "shutter_depth_units": 10.0,
+    "boundary_offset_units": 20.0,
+    "route_labels": {
+      "inbound": "Truck route (inbound)",
+      "outbound": "Truck route (outbound, side access)"
+    },
+    "route_endpoints": {
+      "inbound": "Truck Entry / Inbound Loading Court",
+      "outbound": "Outbound Dispatch Court"
+    },
+    "shutter_purposes": {
+      "inbound": "Truck entry (inbound)",
+      "outbound": "Truck entry (outbound)"
     }
   },
   "support_rooms": {
@@ -1415,7 +1432,7 @@
         "min_scale": 1,
         "when_unstated": "assume_satisfied",
         "report": false,
-        "note": "A house policy rather than a spec clause: in a sterile facility every Grade D or better processing room is dedicated per product, on the reading that cross-contamination control in a classified core cannot rest on changeover alone. Disabled by the permissive-shared policy pack, where §12's five criteria decide on their own."
+        "note": "A house policy rather than a spec clause: in a sterile facility every Grade D or better processing room is dedicated per product, on the reading that cross-contamination control in a classified core cannot rest on changeover alone. Disabled by the permissive-shared policy pack, where \u00a712's five criteria decide on their own."
       }
     ],
     "compatibility_vocab": {
@@ -1803,8 +1820,8 @@
         "NA",
         "n/a",
         "-",
-        "—",
-        "–",
+        "\u2014",
+        "\u2013",
         "TBD",
         "To be determined",
         "Nil",
