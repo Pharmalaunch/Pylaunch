@@ -1,20 +1,32 @@
 """The legend: a bordered box at the foot of the sheet.
 
 §18c puts it below the Bottom Utility Row, spanning the room-grid width, and it
-is not decoration. Three things on the drawing are unreadable without it.
+is not decoration. Four things on the drawing are unreadable without it.
 
 **The five Zone Class colours.** The card's fill encodes the classification, so
 the key that maps colour to grade is what makes the fill informative rather than
 merely pretty.
 
+**The card's own anatomy.** A room card carries five field families in five
+bands. Naming them once here means a reader does not have to infer from context
+which pill is the room number and which is the classification.
+
 **The pressure-regime icons.** §13a renders pressure as an icon and requires the
 icon-to-category mapping be cross-referenced to its full text label here, so the
 on-card glyph stays unambiguous on its own.
 
-**Two statements the spec requires the drawing to make.** That the door symbol is
-a generic schematic adjacency convention and not a validated door schedule
-(§7c), and that File 1's registers remain authoritative for every value shown
-(§13a). A drawing that omits those invites being read as more than it is.
+**The circulation overlay.** Two flow colours, one route convention and a door
+symbol, none of which carries its meaning on its face.
+
+**And two statements the spec requires the drawing to make.** That the door
+symbol is a generic schematic adjacency convention and not a validated door
+schedule (§7c), and that File 1's registers remain authoritative for every value
+shown (§13a). A drawing that omits those invites being read as more than it is.
+
+**Sections, not one undifferentiated grid.** The entries divide into four kinds
+that answer four different questions, and a reader arrives at the legend with
+one of them. Running them together as sixteen keyed swatches makes every lookup
+a scan of the whole box.
 """
 
 from __future__ import annotations
@@ -28,9 +40,9 @@ from pharma_layout.model.enums import PressureRegime, ZoneClass
 from pharma_layout.model.geometry import Point, Rect
 from pharma_layout.model.units import Units
 from pharma_layout.render.canvas import Canvas
-from pharma_layout.render.recipes import RecipeBook
+from pharma_layout.render.recipes import RecipeBook, emit
 
-__all__ = ["LegendPainter"]
+__all__ = ["LegendPainter", "LegendStyle"]
 
 #: Reader-facing names for the five regimes, so the abbreviation on a card can be
 #: resolved without consulting the spec.
@@ -44,15 +56,47 @@ _REGIME_NAMES = {
 
 
 @dataclass(frozen=True, slots=True)
+class LegendStyle:
+    """The colours the legend has to reproduce from the drawing.
+
+    Held here rather than imported from the sheet, which imports this module.
+    """
+
+    ink: str
+    ink_soft: str
+    ink_muted: str
+    paper: str
+    card_paper: str
+    sans: str
+    serif: str
+    material_flow: str
+    personnel_flow: str
+    route: str
+    corridor_fill: str
+    corridor_stroke: str
+
+
+@dataclass(frozen=True, slots=True)
+class Entry:
+    """One keyed row: how to draw its sample, and what the sample means."""
+
+    kind: str
+    key: str
+    label: str
+
+
+@dataclass(frozen=True, slots=True)
 class LegendPainter:
     """Draws the legend box."""
 
     title: str
-    height: Units
+    subtitle: str
     gap: Units
     columns: int
     swatch: Units
+    row_height: Units
     text_size: Decimal
+    heading_size: Decimal
     title_size: Decimal
     notes: tuple[str, ...]
     fills: tuple[tuple[str, str], ...]
@@ -69,11 +113,13 @@ class LegendPainter:
 
         return cls(
             title=config.text("legend.title"),
-            height=Units(config.decimal("legend.height_units")),
+            subtitle=config.text("legend.subtitle"),
             gap=Units(config.decimal("legend.gap_units")),
             columns=config.integer("legend.column_count"),
             swatch=Units(config.decimal("legend.swatch_units")),
+            row_height=Units(config.decimal("legend.row_height_units")),
             text_size=config.decimal("legend.text_size"),
+            heading_size=config.decimal("legend.heading_size"),
             title_size=config.decimal("legend.title_size"),
             notes=tuple(str(n) for n in config.seq("legend.notes")),
             fills=pairs("card.zone_class_fill"),
@@ -84,118 +130,337 @@ class LegendPainter:
             metrics=metrics,
         )
 
-    def paint(
-        self, canvas: Canvas, box: Rect, *, ink: str, ink_soft: str, paper: str, sans: str
-    ) -> None:
-        """Draw the box, the two colour keys and the required statements."""
+    # ------------------------------------------------------------------ public
+
+    def sections(self) -> tuple[tuple[str, tuple[Entry, ...]], ...]:
+        """The four questions a reader arrives with, and the rows that answer them."""
+        return (
+            ("HVAC / CLEANROOM ZONE CLASS", self._zone_entries()),
+            ("ROOM CARD ANATOMY", self._card_entries()),
+            ("ROOM DIFFERENTIAL PRESSURE REGIME", self._pressure_entries()),
+            ("CIRCULATION, FLOW AND ACCESS", self._flow_entries()),
+        )
+
+    def paint(self, canvas: Canvas, box: Rect, *, style: LegendStyle) -> None:
+        """Draw the box, the four keyed sections and the required statements."""
         canvas.rect(
             "LEGEND_BOX",
             box,
             layer="LEGEND",
-            fill=paper,
-            stroke=ink_soft,
-            stroke_width=Decimal("1.4"),
-            radius=Decimal(6),
+            fill=style.card_paper,
+            stroke=style.ink_muted,
+            stroke_width=Decimal("1.2"),
+            dash="6 5",
+            radius=Decimal(8),
         )
-        pad = Units(Decimal(16))
+        pad = Units(Decimal(22))
+        baseline = box.y + pad + Units(self.title_size)
         canvas.text(
             "LEGEND_TITLE",
-            Point(box.x + pad, box.y + pad + Units(self.title_size)),
+            Point(box.x + pad, baseline),
             self.title,
             layer="LEGEND",
             size=self.title_size,
-            fill=ink,
-            family=sans,
+            fill=style.ink,
+            family=style.serif,
             weight="bold",
-            letter_spacing=Decimal(2),
-            advance=self.metrics.advance(self.title, self.title_size, bold=True)
-            + Decimal(2) * len(self.title),
+            letter_spacing=Decimal(3),
+            advance=self.metrics.advance(
+                self.title, self.title_size, bold=True, letter_spacing=Decimal(3)
+            ),
+        )
+        canvas.text(
+            "LEGEND_SUBTITLE",
+            Point(
+                box.x
+                + pad
+                + Units(
+                    self.metrics.advance(
+                        self.title, self.title_size, bold=True, letter_spacing=Decimal(3)
+                    )
+                )
+                + Units(Decimal(18)),
+                baseline,
+            ),
+            self.subtitle,
+            layer="LEGEND",
+            size=self.text_size,
+            fill=style.ink_muted,
+            family=style.sans,
+            advance=self.metrics.advance(self.subtitle, self.text_size),
+        )
+        rule_y = (baseline + Units(Decimal(10))).value
+        canvas.path(
+            "LEGEND_RULE",
+            f"M{(box.x + pad).value},{rule_y} L{(box.right - pad).value},{rule_y}",
+            Rect(box.x + pad, Units(Decimal(rule_y)), box.width - pad * 2, Units(Decimal(0))),
+            layer="LEGEND",
+            stroke=style.ink_muted,
+            stroke_width=Decimal("0.8"),
+            fill="none",
         )
 
-        top = box.y + pad * 2 + Units(self.title_size)
-        column_w = (box.width - pad * 2) / self.columns
-        row_h = self.swatch + Units(Decimal(8))
+        top = baseline + Units(Decimal(26))
+        for index, (heading, entries) in enumerate(self.sections()):
+            at = Point(box.x + pad + self._column_width(box) * (index % self.columns), top)
+            self._section(canvas, heading, entries, at, style=style)
 
-        entries = self.entries()
-        for index, (kind, key, label) in enumerate(entries):
-            column, row = index % self.columns, index // self.columns
-            at = Point(box.x + pad + column_w * column, top + row_h * row)
-            self._entry(canvas, kind, key, label, at, ink=ink, sans=sans)
-
-        rows = (len(entries) + self.columns - 1) // self.columns
-        note_y = top + row_h * rows + Units(Decimal(6))
-        for note in self.notes:
-            note_y = note_y + Units(self.text_size + Decimal(3))
+        note_y = top + self.row_height * (self._deepest() + 1)
+        for note in self._note_lines(box.width):
+            note_y = note_y + Units(self.text_size + Decimal(5))
             canvas.text(
                 "LEGEND_NOTE",
                 Point(box.x + pad, note_y),
                 note,
                 layer="LEGEND",
                 size=self.text_size,
-                fill=ink_soft,
-                family=sans,
+                fill=style.ink_soft,
+                family=style.sans,
                 advance=self.metrics.advance(note, self.text_size),
             )
 
+    def depth(self, width: Units) -> Units:
+        """Height the box needs, computed rather than declared.
+
+        A declared height is a number that has to be revisited every time a row
+        or a note is added, and the failure when it is not is the box's own
+        contents running out through its foot.
+        """
+        heading_block = Units(self.title_size) + Units(Decimal(48))
+        rows = self.row_height * (self._deepest() + 1)
+        notes = Units((self.text_size + Decimal(5)) * len(self._note_lines(width)))
+        return heading_block + rows + notes + Units(Decimal(22))
+
+    # ---------------------------------------------------------------- measuring
+
+    def _deepest(self) -> int:
+        return max(len(entries) for _, entries in self.sections())
+
+    def _column_width(self, box: Rect) -> Units:
+        return (box.width - Units(Decimal(22)) * 2) / self.columns
+
+    def _note_lines(self, width: Units) -> tuple[str, ...]:
+        """Every note, wrapped to the box. Nothing runs out through the side."""
+        limit = (width - Units(Decimal(22)) * 2).value
+        return tuple(
+            line for note in self.notes for line in self.metrics.wrap(note, self.text_size, limit)
+        )
+
+    def _sample_width(self, entries: tuple[Entry, ...]) -> Units:
+        """One sample column per section, wide enough for its widest sample.
+
+        Measured per section rather than fixed: a colour swatch is a swatch, but
+        the card-anatomy samples are type, and a pill reading ``Grade B`` is
+        wider than any swatch on the sheet. A fixed column puts the label on top
+        of it.
+        """
+        widest = max(
+            (
+                self.metrics.advance(e.key, self.text_size, bold=True) + Decimal(16)
+                for e in entries
+                if e.kind in {"tag", "badge", "zone", "name", "footer"}
+            ),
+            default=Decimal(0),
+        )
+        return max(self.swatch * Decimal("2.4"), Units(widest))
+
+    def _drawn_width(self, entry: Entry, column: Rect) -> Units:
+        """How wide this row's sample actually draws inside its column."""
+        if entry.kind in {"tag", "badge"}:
+            return Units(self.metrics.advance(entry.key, self.text_size, bold=True) + Decimal(16))
+        if entry.kind in {"zone", "name", "footer"}:
+            return Units(self.metrics.advance(entry.key, self.text_size, bold=True))
+        if entry.kind == "icon":
+            return self.swatch
+        return min(column.width, self.swatch * Decimal("2.4"))
+
     # ----------------------------------------------------------------- private
 
-    def entries(self) -> tuple[tuple[str, str, str], ...]:
-        """Every keyed entry, colour swatches then pressure icons."""
-        return self._zone_entries() + self._pressure_entries()
-
-    def _zone_entries(self) -> tuple[tuple[str, str, str], ...]:
+    def _zone_entries(self) -> tuple[Entry, ...]:
         """Cleanest first, so the key reads in the same order as the scale."""
         ordered = sorted(ZoneClass, key=lambda z: -int(z))
-        return tuple(("swatch", z.name, z.label) for z in ordered if z is not ZoneClass.UNRESOLVED)
+        return tuple(
+            Entry("swatch", z.name, z.label) for z in ordered if z is not ZoneClass.UNRESOLVED
+        )
 
-    def _pressure_entries(self) -> tuple[tuple[str, str, str], ...]:
+    def _card_entries(self) -> tuple[Entry, ...]:
+        return (
+            Entry("tag", "R-nn", "Room Number, unique across the facility"),
+            Entry("badge", "Grade B", "Zone Class, matching the colour key"),
+            Entry("zone", "ZONE", "Process zone, in full and never abbreviated"),
+            Entry("name", "Room Name", "Room Name, verbatim and never truncated"),
+            Entry("footer", "⬚", "Room L x W and pressure, foot of every card"),
+        )
+
+    def _pressure_entries(self) -> tuple[Entry, ...]:
         abbr = dict(self.pressure_abbr)
         return tuple(
-            ("icon", regime.value, f"{abbr.get(regime.value, regime.value)} - {name}")
+            Entry("icon", regime.value, f"{abbr.get(regime.value, regime.value)} - {name}")
             for regime, name in _REGIME_NAMES.items()
         )
 
-    def _entry(
+    def _flow_entries(self) -> tuple[Entry, ...]:
+        return (
+            Entry("line_material", "", "Material flow, in process sequence"),
+            Entry("line_personnel", "", "Personnel flow, through the change rooms"),
+            Entry("line_route", "", "Truck route to an external shutter"),
+            Entry("door", "", "Door symbol - schematic adjacency, not a door schedule"),
+            Entry("corridor", "", "Corridor, mixed material and personnel flow"),
+        )
+
+    def _section(
         self,
         canvas: Canvas,
-        kind: str,
-        key: str,
-        label: str,
+        heading: str,
+        entries: tuple[Entry, ...],
         at: Point,
         *,
-        ink: str,
-        sans: str,
+        style: LegendStyle,
     ) -> None:
-        box = Rect(at.x, at.y, self.swatch, self.swatch)
-        if kind == "swatch":
+        canvas.text(
+            "LEGEND_HEADING",
+            at,
+            heading,
+            layer="LEGEND",
+            size=self.heading_size,
+            fill=style.ink_muted,
+            family=style.sans,
+            weight="bold",
+            letter_spacing=Decimal("1.3"),
+            advance=self.metrics.advance(
+                heading, self.heading_size, bold=True, letter_spacing=Decimal("1.3")
+            ),
+        )
+        sample_w = self._sample_width(entries)
+        for index, entry in enumerate(entries):
+            row = Point(at.x, at.y + Units(Decimal(10)) + self.row_height * index)
+            self._entry(canvas, entry, row, sample_w, style=style)
+
+    def _entry(
+        self, canvas: Canvas, entry: Entry, at: Point, sample_w: Units, *, style: LegendStyle
+    ) -> None:
+        box = Rect(at.x, at.y, sample_w, self.swatch)
+        self._sample(canvas, entry, box, style=style)
+        canvas.text(
+            "LEGEND_LABEL",
+            Point(box.right + Units(Decimal(10)), at.y + self.swatch - Units(Decimal(4))),
+            entry.label,
+            layer="LEGEND",
+            size=self.text_size,
+            fill=style.ink,
+            family=style.sans,
+            advance=self.metrics.advance(entry.label, self.text_size),
+        )
+
+    def _sample(self, canvas: Canvas, entry: Entry, column: Rect, *, style: LegendStyle) -> None:
+        """Draw the sample for one row, in the same terms the drawing uses.
+
+        The sample *column* is as wide as the section's widest sample so every
+        label in the section starts on one left edge; the sample itself is only
+        as wide as it needs to be, which is not the same thing.
+        """
+        box = Rect(column.x, column.y, self._drawn_width(entry, column), column.height)
+        mid = (box.y + box.height / Decimal(2)).value
+        if entry.kind == "swatch":
             canvas.rect(
                 "LEGEND_SWATCH",
                 box,
                 layer="LEGEND",
-                fill=dict(self.fills)[key],
-                stroke=dict(self.strokes)[key],
+                fill=dict(self.fills)[entry.key],
+                stroke=dict(self.strokes)[entry.key],
                 stroke_width=Decimal("1.2"),
-                radius=Decimal(3),
+                radius=Decimal(4),
+            )
+        elif entry.kind in {"tag", "badge"}:
+            dark = entry.kind == "badge"
+            canvas.rect(
+                "LEGEND_PILL",
+                box,
+                layer="LEGEND",
+                fill=style.ink if dark else style.card_paper,
+                stroke=style.ink_soft,
+                stroke_width=Decimal(1),
+                radius=box.height.value / Decimal(2),
+            )
+            canvas.text(
+                "LEGEND_PILL_TEXT",
+                Point(box.centre.x, Units(Decimal(mid)) + Units(self.text_size * Decimal("0.36"))),
+                entry.key,
+                layer="LEGEND",
+                size=self.text_size,
+                fill=style.card_paper if dark else style.ink,
+                family=style.sans,
+                weight="bold",
+                anchor="middle",
+                advance=self.metrics.advance(entry.key, self.text_size, bold=True),
+            )
+        elif entry.kind == "icon":
+            # Built from the card's own recipe book, so the sample cannot drift
+            # from the glyph it explains.
+            square = Rect(box.x, box.y, self.swatch, self.swatch)
+            for part in self.icons.build(
+                dict(self.pressure_recipe).get(entry.key, "station"), square
+            ):
+                emit(
+                    canvas,
+                    part,
+                    layer="LEGEND",
+                    role="LEGEND_ICON",
+                    primary=style.ink_soft,
+                    palette={"paper": style.card_paper, "ink": style.ink},
+                )
+        elif entry.kind in {"zone", "name", "footer"}:
+            serif = entry.kind == "name"
+            canvas.text(
+                "LEGEND_TYPE_SAMPLE",
+                Point(box.x, Units(Decimal(mid)) + Units(self.text_size * Decimal("0.36"))),
+                entry.key,
+                layer="LEGEND",
+                size=self.text_size,
+                fill=style.ink if serif else style.ink_muted,
+                family=style.serif if serif else style.sans,
+                weight="bold",
+                letter_spacing=Decimal("1.2") if entry.kind == "zone" else None,
+                advance=self.metrics.advance(entry.key, self.text_size, bold=True),
+            )
+        elif entry.kind.startswith("line_"):
+            colour = {
+                "line_material": style.material_flow,
+                "line_personnel": style.personnel_flow,
+                "line_route": style.route,
+            }[entry.kind]
+            dash = "9 7" if entry.kind == "line_route" else None
+            canvas.path(
+                "LEGEND_LINE",
+                f"M{box.x.value},{mid} L{box.right.value},{mid}",
+                Rect(box.x, Units(Decimal(mid)), box.width, Units(Decimal(0))),
+                layer="LEGEND",
+                stroke=colour,
+                stroke_width=Decimal("2.6"),
+                dash=dash,
+                fill="none",
+            )
+        elif entry.kind == "door":
+            radius = box.height.value
+            canvas.path(
+                "LEGEND_DOOR",
+                f"M{box.x.value},{box.bottom.value} L{box.x.value + radius},{box.bottom.value} "
+                f"M{box.x.value + radius},{box.bottom.value} "
+                f"A{radius},{radius} 0 0 0 {box.x.value},{box.bottom.value - radius}",
+                box,
+                layer="LEGEND",
+                stroke=style.ink,
+                stroke_width=Decimal("1.4"),
+                fill="none",
             )
         else:
-            for part in self.icons.build(dict(self.pressure_recipe).get(key, "station"), box):
-                attrs = dict(part.attrs)
-                canvas.shape(
-                    "LEGEND_ICON",
-                    part.kind,
-                    tuple(attrs.items()),
-                    part.bounds,
-                    layer="LEGEND",
-                    fill=ink if part.fill_slot != "none" else "none",
-                    stroke=None,
-                )
-        canvas.text(
-            "LEGEND_LABEL",
-            Point(at.x + self.swatch + Units(Decimal(7)), at.y + self.swatch - Units(Decimal(3))),
-            label,
-            layer="LEGEND",
-            size=self.text_size,
-            fill=ink,
-            family=sans,
-            advance=self.metrics.advance(label, self.text_size),
-        )
+            canvas.rect(
+                "LEGEND_CORRIDOR",
+                box,
+                layer="LEGEND",
+                fill=style.corridor_fill,
+                stroke=style.corridor_stroke,
+                stroke_width=Decimal("1.2"),
+                dash="6 4",
+                radius=Decimal(4),
+            )

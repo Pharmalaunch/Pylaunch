@@ -28,7 +28,6 @@ from pharma_layout.model.entities import (
     Corridor,
     Door,
     FlowLeg,
-    Room,
     Shutter,
     SiteElement,
     VehicleRoute,
@@ -39,45 +38,59 @@ from pharma_layout.model.geometry import Point, Polyline, Rect
 from pharma_layout.model.units import Scale, Units
 from pharma_layout.render.canvas import Canvas, RenderedSheet
 from pharma_layout.render.card import CardPainter, CardStyle
-from pharma_layout.render.legend import LegendPainter
+from pharma_layout.render.legend import LegendPainter, LegendStyle
 
 __all__ = ["SheetStyle", "render_sheets"]
 
-_PAD = Units(Decimal(24))
-_BANNER_H = Units(Decimal(76))
+_PAD = Units(Decimal(28))
+_BANNER_H = Units(Decimal(96))
+#: Depth of the strip below the legend, which carries the graphic scale bar.
+_FOOTER_H = Units(Decimal(64))
+#: Offset and opacity of the shadow under a corridor band. Cards take theirs
+#: from ``card.shadow_*``; the band matches so the sheet has one light source.
+_BAND_SHADOW = (Decimal("2.5"), Decimal("0.10"))
 
 
 @dataclass(frozen=True, slots=True)
 class SheetStyle:
-    """The handful of visual constants this scope needs.
+    """Every colour and font the sheet draws with.
 
-    A placeholder for the skin system: P4 replaces this with the config-driven
-    palette and typography, at which point nothing here survives except the
-    shape of the call.
+    Loaded from ``palette`` rather than hard-coded. §7f is the clause a reviewer
+    is most likely to want to argue with -- it governs how the whole drawing
+    reads -- and a palette in code is the one part of it they could not change
+    without a release.
     """
 
-    paper: str = "#f6f1e7"
-    banner: str = "#20201c"
-    banner_text: str = "#f4efe3"
-    banner_sub: str = "#cfc9b8"
-    ink: str = "#2b2b26"
-    ink_soft: str = "#5a5a4e"
-    card_fill: str = "#d9d3c6"
-    card_stroke: str = "#4a4a3e"
-    corridor_fill: str = "#e8e0cd"
-    corridor_stroke: str = "#a89f88"
-    site_fill: str = "#dfe4d2"
-    utility_fill: str = "#dcd8cc"
-    site_stroke: str = "#8f957c"
-    boundary: str = "#8a8272"
-    route: str = "#6b4423"
-    material_flow: str = "#2f5f9e"
-    personnel_flow: str = "#3f7d43"
-    chip: str = "#33322c"
-    chip_text: str = "#f4efe3"
-    shutter_fill: str = "#c9c2b2"
-    sans: str = "'Segoe UI',Arial,sans-serif"
-    serif: str = "Georgia,'Times New Roman',serif"
+    paper: str
+    card_paper: str
+    ink: str
+    ink_soft: str
+    ink_muted: str
+    shadow: str
+    banner: str
+    banner_text: str
+    banner_sub: str
+    banner_meta: str
+    accent: str
+    corridor_fill: str
+    corridor_stroke: str
+    corridor_label_fill: str
+    corridor_label_text: str
+    site_fill: str
+    site_stroke: str
+    utility_fill: str
+    utility_stroke: str
+    boundary: str
+    route: str
+    material_flow: str
+    personnel_flow: str
+    shutter_fill: str
+    sans: str
+    serif: str
+
+    @classmethod
+    def from_config(cls, config: ResolvedConfig) -> SheetStyle:
+        return cls(**{f: str(config.text(f"palette.{f}")) for f in cls.__slots__})
 
 
 def render_sheets(
@@ -91,16 +104,19 @@ def render_sheets(
     style: SheetStyle | None = None,
 ) -> tuple[RenderedSheet, ...]:
     """Draw one sheet per building from the packed model."""
-    style = style or SheetStyle()
+    style = style or SheetStyle.from_config(config)
     out_dir.mkdir(parents=True, exist_ok=True)
     building = model.buildings[0]
 
     # The banner sits above the plot, so everything below it shifts down by the
-    # banner's own height rather than the drawing being redrawn to fit.
+    # banner's own height rather than the drawing being redrawn to fit. The foot
+    # of the sheet is deeper than the side margins because the scale bar lives
+    # there, below the legend, and a margin sized for whitespace would put the
+    # two on top of each other.
     shift = _BANNER_H + _PAD
-    extent = _drawn_extent(model, building, config)
+    extent = _drawn_extent(model, building, config, metrics)
     width = extent.right + _PAD
-    height = extent.bottom + shift + _PAD
+    height = extent.bottom + shift + _FOOTER_H
 
     canvas = Canvas(
         sheet_id="S01",
@@ -119,10 +135,17 @@ def render_sheets(
         CardStyle(
             ink=style.ink,
             ink_soft=style.ink_soft,
-            chip=style.chip,
-            chip_text=style.chip_text,
+            ink_muted=style.ink_muted,
+            tag_fill=style.card_paper,
+            tag_stroke=style.ink_soft,
+            tag_text=style.ink,
+            badge_fill=style.ink,
+            badge_text=style.card_paper,
+            footer_fill=style.card_paper,
+            shadow=style.shadow,
             paper=style.paper,
             sans=style.sans,
+            serif=style.serif,
         ),
     )
     legend = LegendPainter.from_config(config, metrics) if config.flag("legend.enabled") else None
@@ -132,7 +155,7 @@ def render_sheets(
     _scale_bar(canvas, style=style, metrics=metrics, height=height, scale=scale)
 
     if model.site_boundary is not None:
-        _boundary(canvas, model.site_boundary, shift, style=style)
+        _boundary(canvas, model.site_boundary, shift, style=style, metrics=metrics)
 
     for element in model.site:
         _site_box(canvas, element, shift, style=style, metrics=metrics)
@@ -159,19 +182,24 @@ def render_sheets(
             _shutter(canvas, placement.shutter, shift, style=style)
 
     if legend is not None:
-        _bottom = max((e.rect.bottom for e in model.site), default=building.envelope.bottom)
+        box = _legend_box(model, building, config, metrics)
         legend.paint(
             canvas,
-            Rect(
-                building.envelope.x,
-                _bottom + shift + legend.gap,
-                building.envelope.width,
-                legend.height,
+            Rect(box.x, box.y + shift, box.width, box.height),
+            style=LegendStyle(
+                ink=style.ink,
+                ink_soft=style.ink_soft,
+                ink_muted=style.ink_muted,
+                paper=style.paper,
+                card_paper=style.card_paper,
+                sans=style.sans,
+                serif=style.serif,
+                material_flow=style.material_flow,
+                personnel_flow=style.personnel_flow,
+                route=style.route,
+                corridor_fill=style.corridor_fill,
+                corridor_stroke=style.corridor_stroke,
             ),
-            ink=style.ink,
-            ink_soft=style.ink_soft,
-            paper="#FFFDF8",
-            sans=style.sans,
         )
 
     path = out_dir / str(config.text("output.file2_name"))
@@ -191,7 +219,9 @@ def render_sheets(
     )
 
 
-def _drawn_extent(model: FacilityDataModel, building: Building, config: ResolvedConfig) -> Rect:
+def _drawn_extent(
+    model: FacilityDataModel, building: Building, config: ResolvedConfig, metrics: FontMetrics
+) -> Rect:
     """Everything actually drawn, so nothing falls off the sheet.
 
     Computed rather than assumed: the boundary line runs outside the building,
@@ -206,18 +236,27 @@ def _drawn_extent(model: FacilityDataModel, building: Building, config: Resolved
     if model.site_boundary is not None:
         extent = extent.union(model.site_boundary.bounds())
     if config.flag("legend.enabled"):
-        extent = extent.union(_legend_box(model, building, config))
+        extent = extent.union(_legend_box(model, building, config, metrics))
     return extent
 
 
-def _legend_box(model: FacilityDataModel, building: Building, config: ResolvedConfig) -> Rect:
-    """The legend spans the room-grid width, below the Bottom Utility Row."""
+def _legend_box(
+    model: FacilityDataModel, building: Building, config: ResolvedConfig, metrics: FontMetrics
+) -> Rect:
+    """The legend spans the room-grid width, below the Bottom Utility Row.
+
+    Its depth comes from the painter that fills it. Sizing the box from a config
+    constant meant every row or note added to the legend had to be paid for by
+    hand, and the failure when it was not is the box's own contents running out
+    through its foot and across the scale bar.
+    """
     below = max((e.rect.bottom for e in model.site), default=building.envelope.bottom)
+    painter = LegendPainter.from_config(config, metrics)
     return Rect(
         building.envelope.x,
-        below + Units(config.decimal("legend.gap_units")),
+        below + painter.gap,
         building.envelope.width,
-        Units(config.decimal("legend.height_units")),
+        painter.depth(building.envelope.width),
     )
 
 
@@ -234,43 +273,102 @@ def _banner(
     metrics: FontMetrics,
     width: Units,
 ) -> None:
-    band = Rect(Units(Decimal(0)), Units(Decimal(0)), width, _BANNER_H)
-    canvas.rect("BANNER", band, layer="SHEET", fill=style.banner)
+    """Title block: what this is, what it is for, and what it is not.
 
+    Three lines, not two. The third says the drawing is one of two files and
+    that File 1's registers are authoritative -- §13a requires the drawing make
+    that statement, and the Legend making it at the foot of a sheet two thousand
+    units tall is not the same as the title block making it at the head.
+    """
+    inset = Units(Decimal(20))
+    band = Rect(inset, inset, width - inset * 2, _BANNER_H - inset)
+    canvas.rect("BANNER", band, layer="SHEET", fill=style.banner, radius=Decimal(4))
+
+    left = band.x + Units(Decimal(26))
     title = config.text("project.name")
     canvas.text(
         "BANNER_TITLE",
-        Point(_PAD, Units(Decimal(32))),
+        Point(left, band.y + Units(Decimal(34))),
         title,
         layer="TITLE",
-        size=Decimal(16),
+        size=Decimal(20),
         fill=style.banner_text,
         family=style.serif,
         weight="bold",
-        advance=metrics.advance(title, Decimal(16), bold=True),
+        advance=metrics.advance(title, Decimal(20), bold=True),
     )
     subtitle = " · ".join(model.drugs) if model.drugs else "no products declared"
     canvas.text(
         "BANNER_SUB",
-        Point(_PAD, Units(Decimal(52))),
+        Point(left, band.y + Units(Decimal(54))),
         subtitle,
         layer="TITLE",
         size=Decimal(11),
         fill=style.banner_sub,
         family=style.sans,
-        advance=metrics.advance(subtitle, Decimal(11)),
+        letter_spacing=Decimal("0.4"),
+        advance=metrics.advance(subtitle, Decimal(11), letter_spacing=Decimal("0.4")),
     )
-    stamp = f"{config.text('project.status')}  ·  Rev {config.text('project.revision')}"
+    note = (
+        f"File 2 of 2  ·  Floor-Plan Adjacency Presentation (§7c)  ·  "
+        f"Drawing {config.text('project.drawing_number_file2')}  ·  "
+        "Registers in File 1 are the authoritative source for every value shown here"
+    )
+    canvas.text(
+        "BANNER_NOTE",
+        Point(left, band.y + Units(Decimal(72))),
+        note,
+        layer="TITLE",
+        size=Decimal("9.5"),
+        fill=style.banner_meta,
+        family=style.sans,
+        advance=metrics.advance(note, Decimal("9.5")),
+    )
+
+    stamp = "ILLUSTRATIVE / NOT-TO-SCALE"
+    stamp_w = Units(metrics.advance(stamp, Decimal(10), bold=True, letter_spacing=Decimal("1.1")))
+    pill = Rect(
+        band.right - Units(Decimal(26)) - stamp_w - Units(Decimal(28)),
+        band.y + Units(Decimal(20)),
+        stamp_w + Units(Decimal(28)),
+        Units(Decimal(28)),
+    )
+    canvas.rect(
+        "BANNER_STAMP_PILL",
+        pill,
+        layer="TITLE",
+        fill="none",
+        stroke=style.accent,
+        stroke_width=Decimal("1.6"),
+        radius=pill.height.value / Decimal(2),
+    )
     canvas.text(
         "BANNER_STAMP",
-        Point(width - _PAD, Units(Decimal(52))),
+        Point(pill.centre.x, pill.y + Units(Decimal(19))),
         stamp,
         layer="TITLE",
         size=Decimal(10),
-        fill=style.banner_sub,
+        fill=style.accent,
+        family=style.sans,
+        weight="bold",
+        anchor="middle",
+        letter_spacing=Decimal("1.1"),
+        advance=stamp_w.value,
+    )
+    revision = (
+        f"{config.text('project.status')}  ·  Rev {config.text('project.revision')}  ·  "
+        f"Drawn by {config.text('project.drawn_by')}"
+    )
+    canvas.text(
+        "BANNER_REVISION",
+        Point(band.right - Units(Decimal(26)), band.y + Units(Decimal(72))),
+        revision,
+        layer="TITLE",
+        size=Decimal("9.5"),
+        fill=style.banner_meta,
         family=style.sans,
         anchor="end",
-        advance=metrics.advance(stamp, Decimal(10)),
+        advance=metrics.advance(revision, Decimal("9.5")),
     )
 
 
@@ -294,22 +392,40 @@ def _north_arrow(canvas: Canvas, *, style: SheetStyle, width: Units) -> None:
 def _scale_bar(
     canvas: Canvas, *, style: SheetStyle, metrics: FontMetrics, height: Units, scale: Scale
 ) -> None:
-    """Graphic scale bar, labelled not-to-scale, at the foot of the drawing area."""
-    y = height - Units(Decimal(16))
-    bar = Rect(_PAD, y - Units(Decimal(6)), Units(Decimal(100)), Units(Decimal(6)))
+    """Graphic scale bar, labelled not-to-scale, at the foot of the drawing area.
+
+    Alternating filled and open divisions rather than a plain outline. An empty
+    rectangle beside the words "not to scale" is ambiguous about which of the
+    two it is; a chequered bar is unmistakably a graphic scale, which is what
+    makes the disclaimer beside it worth printing.
+    """
+    y = height - Units(Decimal(24))
+    divisions = 4
+    step = Units(Decimal(30))
+    bar = Rect(_PAD, y - Units(Decimal(8)), step * divisions, Units(Decimal(8)))
+    for index in range(divisions):
+        canvas.rect(
+            "SCALE_DIVISION",
+            Rect(bar.x + step * index, bar.y, step, bar.height),
+            layer="LABEL",
+            fill=style.ink if index % 2 == 0 else style.paper,
+            stroke="none",
+        )
     canvas.rect(
-        "SCALE_BAR", bar, layer="LABEL", fill="none", stroke=style.ink, stroke_width=Decimal(1)
+        "SCALE_BAR", bar, layer="LABEL", fill="none", stroke=style.ink, stroke_width=Decimal("0.9")
     )
     label = f"NOT TO SCALE / SCHEMATIC  ·  {scale}"
     canvas.text(
         "SCALE_LABEL",
-        Point(_PAD + Units(Decimal(110)), y),
+        Point(bar.right + Units(Decimal(14)), y),
         label,
         layer="LABEL",
-        size=Decimal(9),
+        size=Decimal(10),
         fill=style.ink_soft,
         family=style.sans,
-        advance=metrics.advance(label, Decimal(9)),
+        weight="bold",
+        letter_spacing=Decimal(1),
+        advance=metrics.advance(label, Decimal(10), bold=True, letter_spacing=Decimal(1)),
     )
 
 
@@ -322,33 +438,66 @@ def _corridor(
     metrics: FontMetrics,
     config: ResolvedConfig,
 ) -> None:
-    """A full-width dashed band, labelled so it cannot be read as a room."""
+    """A full-width dashed band, labelled so it cannot be read as a room.
+
+    The number goes in a pill rather than straight onto the band. A tracked run
+    of text over a dashed fill is the one label on the sheet with no quiet
+    background of its own, and the dashes read straight through the letterforms.
+    """
     band = _shifted(corridor.band, shift)
+    offset, opacity = _BAND_SHADOW
+    canvas.rect(
+        "CORRIDOR_SHADOW",
+        Rect(band.x + Units(offset), band.y + Units(offset), band.width, band.height),
+        layer="CARD_SHADOW",
+        fill=style.shadow,
+        radius=Decimal(6),
+        opacity=opacity,
+        owner_id=f"C{corridor.number}",
+    )
     canvas.rect(
         "CORRIDOR_BAND",
         band,
         layer="CORRIDOR",
         fill=style.corridor_fill,
         stroke=style.corridor_stroke,
-        stroke_width=Decimal("1.2"),
-        dash="10 6",
-        radius=Decimal(5),
+        stroke_width=Decimal("1.4"),
+        dash="12 7",
+        radius=Decimal(6),
         owner_id=f"C{corridor.number}",
     )
     label = config.text("corridors.label_template").format(n=corridor.number)
     spacing = config.decimal("corridors.label_letter_spacing")
+    size = Decimal(13)
+    advance = metrics.advance(label, size, bold=True, letter_spacing=spacing)
+    pill = Rect(
+        band.centre.x - Units(advance) / Decimal(2) - Units(Decimal(20)),
+        band.centre.y - Units(Decimal(13)),
+        Units(advance) + Units(Decimal(40)),
+        Units(Decimal(26)),
+    )
+    canvas.rect(
+        "CORRIDOR_LABEL_PILL",
+        pill,
+        layer="LABEL",
+        fill=style.corridor_label_fill,
+        stroke=style.corridor_stroke,
+        stroke_width=Decimal("1.1"),
+        radius=pill.height.value / Decimal(2),
+        owner_id=f"C{corridor.number}",
+    )
     canvas.text(
         "CORRIDOR_LABEL",
-        Point(band.centre.x, band.centre.y + Units(Decimal(4))),
+        Point(pill.centre.x + Units(spacing) / Decimal(2), pill.y + Units(Decimal(18))),
         label,
         layer="LABEL",
-        size=Decimal(12),
-        fill=style.ink_soft,
+        size=size,
+        fill=style.corridor_label_text,
         family=style.sans,
         weight="bold",
         anchor="middle",
         letter_spacing=spacing,
-        advance=metrics.advance(label, Decimal(12), bold=True) + spacing * len(label),
+        advance=advance,
         owner_id=f"C{corridor.number}",
     )
 
@@ -390,17 +539,40 @@ def _polyline_d(line: Polyline, shift: Units) -> str:
     return "M" + " L".join(points)
 
 
-def _boundary(canvas: Canvas, line: Polyline, shift: Units, *, style: SheetStyle) -> None:
-    """The property line: outer margin only, never over a room."""
+def _boundary(
+    canvas: Canvas, line: Polyline, shift: Units, *, style: SheetStyle, metrics: FontMetrics
+) -> None:
+    """The property line: outer margin only, never over a room.
+
+    Labelled, and labelled *assumed*. An unannotated dashed rectangle round a
+    site plan reads as a surveyed boundary, and this one is derived from the
+    building envelope plus a margin -- there is no site survey in an Equipment
+    Matrix. The word is the difference between a convention and a claim.
+    """
+    bounds = _shifted(line.bounds(), shift)
     canvas.path(
         "SITE_BOUNDARY",
         _polyline_d(line, shift),
-        _shifted(line.bounds(), shift),
+        bounds,
         layer="BOUNDARY",
         stroke=style.boundary,
-        stroke_width=Decimal("1.2"),
+        stroke_width=Decimal("1.6"),
         dash="14 8",
         fill="none",
+        opacity=Decimal("0.55"),
+    )
+    label = "SITE BOUNDARY (ASSUMED)"
+    canvas.text(
+        "BOUNDARY_LABEL",
+        Point(bounds.x + Units(Decimal(8)), bounds.y + Units(Decimal(16))),
+        label,
+        layer="BOUNDARY",
+        size=Decimal(10),
+        fill=style.boundary,
+        family=style.sans,
+        weight="bold",
+        letter_spacing=Decimal("1.2"),
+        advance=metrics.advance(label, Decimal(10), bold=True, letter_spacing=Decimal("1.2")),
     )
 
 
@@ -415,12 +587,22 @@ def _site_box(
     """A rounded, dashed site parcel carrying its name."""
     box = _shifted(element.rect, shift)
     landscaped = element.slot is SiteSlot.CONTEXT_STRIP
+    offset, opacity = _BAND_SHADOW
+    canvas.rect(
+        "SITE_SHADOW",
+        Rect(box.x + Units(offset), box.y + Units(offset), box.width, box.height),
+        layer="CARD_SHADOW",
+        fill=style.shadow,
+        radius=Decimal(8),
+        opacity=opacity,
+        owner_id=f"{element.slot.value}-{element.index}",
+    )
     canvas.rect(
         "SITE_BOX",
         box,
         layer="SITE",
         fill=style.site_fill if landscaped else style.utility_fill,
-        stroke=style.site_stroke,
+        stroke=style.site_stroke if landscaped else style.utility_stroke,
         stroke_width=Decimal("1.2"),
         dash="8 5",
         radius=Decimal(8),
@@ -606,90 +788,6 @@ def _flow_leg(canvas: Canvas, leg: FlowLeg, shift: Units, *, style: SheetStyle) 
         stroke_width=Decimal("0.8"),
         fill=colour,
         owner_id=owner,
-    )
-
-
-def _card(
-    canvas: Canvas,
-    room: Room,
-    box: Rect,
-    *,
-    style: SheetStyle,
-    metrics: FontMetrics,
-    formatter: DimFormatter,
-) -> None:
-    """One room card: fill, chrome, room tag, name, dimensions.
-
-    Every text run is measured and truncated to the card's own width, so a long
-    operation name cannot silently overflow into its neighbour.
-    """
-    room_id: str = room.room_id
-    name: str = room.name
-    dims = room.dims
-
-    canvas.rect(
-        "CARD_FILL",
-        box,
-        layer="CARD_FILL",
-        fill=style.card_fill,
-        stroke=style.card_stroke,
-        stroke_width=Decimal("1.6"),
-        radius=Decimal(7),
-        owner_id=room_id,
-    )
-    canvas.rect(
-        "CARD_CHROME",
-        box.inset(Units(Decimal(3))),
-        layer="CARD_CHROME",
-        fill="none",
-        stroke=style.card_stroke,
-        stroke_width=Decimal("0.6"),
-        radius=Decimal(5),
-        owner_id=room_id,
-    )
-
-    pad = Units(Decimal(8))
-    inner = box.width - pad * 2
-
-    canvas.text(
-        "ROOM_TAG",
-        Point(box.x + pad, box.y + Units(Decimal(17))),
-        room_id,
-        layer="CARD_TEXT",
-        size=Decimal(10),
-        fill=style.ink,
-        family=style.sans,
-        weight="bold",
-        advance=metrics.advance(room_id, Decimal(10), bold=True),
-        owner_id=room_id,
-    )
-
-    shown = metrics.truncate(name, Decimal("8.4"), inner.value)
-    canvas.text(
-        "ROOM_NAME",
-        Point(box.x + pad, box.y + Units(Decimal(34))),
-        shown,
-        layer="CARD_TEXT",
-        size=Decimal("8.4"),
-        fill=style.ink,
-        family=style.sans,
-        italic=True,
-        advance=metrics.advance(shown, Decimal("8.4")),
-        owner_id=room_id,
-    )
-
-    rendered = formatter.render(dims)
-    canvas.text(
-        "ROOM_DIM",
-        Point(box.x + pad, box.bottom - Units(Decimal(10))),
-        rendered,
-        layer="CARD_TEXT",
-        size=Decimal(8),
-        fill=style.ink,
-        family=style.sans,
-        weight="bold",
-        advance=metrics.advance(rendered, Decimal(8), bold=True),
-        owner_id=room_id,
     )
 
 

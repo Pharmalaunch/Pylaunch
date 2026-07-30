@@ -33,6 +33,7 @@ from pharma_layout.pipeline import (
     generate,
     normalize,
 )
+from pharma_layout.render.recipes import RecipeBook
 from pharma_layout.validate.gate import GateContext, registry
 from pharma_layout.validate.runner import run_gates
 
@@ -82,6 +83,92 @@ class TestEndToEnd:
         assert "not yet" in text
         for missing in ("equipment detail block", "watermark", "legend"):
             assert missing in text
+
+
+class TestCardPresentation:
+    """What the drawing says on its face, checked against the emitted SVG."""
+
+    def _svg(self, run: RunResult) -> str:
+        return next(p for p in run.artifacts if p.suffix == ".svg").read_text(encoding="utf-8")
+
+    def test_nothing_on_the_sheet_is_set_in_italics(self, run) -> None:
+        assert 'font-style="italic"' not in self._svg(run)
+
+    def test_the_zone_line_carries_the_zone_name_and_never_its_code(
+        self, run, ctx: RunContext
+    ) -> None:
+        """The defect this replaced: a Sampling & Dispensing card reading `SD`.
+
+        Checked against the emitted ledger rather than the sizer, because the
+        degradation that produced `SD` happened in the renderer after layout had
+        already measured the full label.
+        """
+        codes = {str(v) for v in ctx.config.mapping("zones.codes").values()}
+        labels = {str(v) for v in ctx.config.mapping("zones.short_labels").values()}
+        drawn = {
+            e.text
+            for s in run.sheets
+            for e in s.ledger
+            if e.role == "ZONE_LABEL" and e.text is not None
+        }
+        assert drawn
+        assert not drawn & codes
+        # Every drawn run is a whole label or one line of a wrapped one.
+        for text in drawn:
+            assert any(text in label for label in labels), text
+
+    def test_every_room_states_its_zone_class_in_full(self, run) -> None:
+        badges = {
+            e.owner_id: e.text for s in run.sheets for e in s.ledger if e.role == "ZONE_BADGE_TEXT"
+        }
+        assert badges.keys() == {r.room_id for r in run.model.rooms}
+        for room in run.model.rooms:
+            assert badges[room.room_id] == room.zone_class.label
+
+    def test_each_pressure_regime_draws_its_own_glyph(self, ctx: RunContext) -> None:
+        """Five regimes, five distinct pictograms -- built, not merely named.
+
+        Every recipe `card.pressure_icons` named was absent from `icons.recipes`,
+        so all five fell through to the fallback and drew the same shape. Naming
+        is checked by building each one and comparing what comes out, because
+        the failure mode was silent: a missing recipe resolves rather than
+        raises, and the Legend cross-reference §13a requires was then keyed to a
+        glyph carrying no information.
+        """
+        book = RecipeBook.from_config(ctx.config, "icons.recipes", "icons.fallback_recipe")
+        square = Rect(u(0), u(0), u(20), u(20))
+        drawn = {
+            str(regime): tuple(
+                (p.kind, p.attrs, p.fill_slot, p.stroke_slot)
+                for p in book.build(str(recipe), square)
+            )
+            for regime, recipe in ctx.config.mapping("card.pressure_icons").items()
+        }
+        assert len(drawn) == 5
+        assert len(set(drawn.values())) == 5, "two regimes resolve to the same pictogram"
+
+    def test_two_identical_equipment_lines_are_told_apart(self, run) -> None:
+        """A room shared by two products can carry the same machine twice."""
+        for room in run.model.rooms:
+            shown = [r.display_equipment for r in room.records]
+            repeated = {name for name in shown if shown.count(name) > 1}
+            if not repeated:
+                continue
+            qualifiers = [
+                e.text
+                for s in run.sheets
+                for e in s.ledger
+                if e.role == "EQUIPMENT_SOURCE" and e.owner_id == room.room_id
+            ]
+            assert len(qualifiers) == sum(shown.count(n) for n in repeated)
+            assert len(set(qualifiers)) > 1, room.room_id
+
+    def test_the_footer_dimension_is_the_register_value_alone(self, run, ctx) -> None:
+        """The footprint mark is its own run, so G17 compares a clean string."""
+        for sheet in run.sheets:
+            for entry in sheet.ledger:
+                if entry.role == "ROOM_DIM":
+                    assert entry.text == ctx.formatter.render(run.model.room(entry.owner_id).dims)
 
 
 class TestDeterminism:

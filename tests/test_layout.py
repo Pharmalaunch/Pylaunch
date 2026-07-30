@@ -121,14 +121,63 @@ class TestCellSizing:
         assert sizer.size(loaded).height > sizer.size(bare).height
         assert sizer.size(loaded).width == sizer.size(bare).width
 
-    def test_the_content_formula_matches_the_scale_calibration(self, cfg, scale) -> None:
-        """Header plus one line per item, as the spike measured it."""
+    def test_the_content_formula_is_summed_from_the_bands(self, cfg, scale) -> None:
+        """Every band the card draws, and one line per item on top of them.
+
+        The header used to be a single measured constant, which meant a change
+        to a type size moved what the renderer drew without moving what layout
+        reserved. It is summed from the type scale now, so this states the sum
+        rather than restating a number.
+        """
         sizer = CellSizer.from_config(cfg, scale)
         bare = room("R-01", CNC, name="Short")
         width = sizer.width_of(bare)
-        assert sizer.content_height(bare, width) == sizer.header
+        bands = sizer.bands(bare, width)
+
+        header = (
+            sizer.pad
+            + sizer.pill_height(sizer.tag_size)
+            + sizer.gap
+            + sizer.line_box(sizer.zone_size) * len(bands.zone_lines)
+            + sizer.line_box(sizer.name_size) * len(bands.name_lines)
+            + sizer.rule_gap * 2
+        )
+        assert bands.zone_lines and bands.name_lines
+        assert not bands.badge_on_own_line
+        assert sizer.content_height(bare, width) == header + sizer.footer + sizer.pad
+
         loaded = replace(bare, records=tuple(record(sid=f"EM-{i:04d}") for i in range(4)))
-        assert sizer.content_height(loaded, width) == sizer.header + sizer.line_height * 4
+        assert (
+            sizer.content_height(loaded, width)
+            == sizer.content_height(bare, width) + sizer.line_height * 4
+        )
+
+    def test_the_zone_line_is_never_abbreviated_to_a_code(self, cfg, scale) -> None:
+        """The defect this replaced: `SD` where `SAMPLING / DISPENSING` belongs.
+
+        The zone used to share the topline with the room tag, the Zone Class
+        badge and the pressure pair, and lost -- degrading first to a two-letter
+        code and then to nothing. It has a band of its own now, so the only
+        question left is how many lines it takes.
+        """
+        sizer = CellSizer.from_config(cfg, scale)
+        wide = room("R-01", CNC, zone="Sampling & Dispensing")
+        for width in (sizer.min_width, sizer.min_width * 3):
+            lines = sizer.zone_lines(wide, width)
+            joined = " ".join(lines)
+            assert joined == sizer.zone_label(wide)
+            assert joined == "SAMPLING / DISPENSING"
+
+    def test_a_badge_that_cannot_share_the_row_takes_its_own_line(self, cfg, scale) -> None:
+        """No text is lost when the identity row overflows; the card grows."""
+        sizer = CellSizer.from_config(cfg, scale)
+        subject = room("B12-AS-001", CNC)
+        assert sizer.bands(subject, sizer.min_width).badge_on_own_line
+        assert not sizer.bands(subject, sizer.min_width * 3).badge_on_own_line
+        assert (
+            sizer.content_height(subject, sizer.min_width)
+            > sizer.content_height(subject, sizer.min_width * 3) - sizer.line_height
+        )
 
     def test_a_wrapped_name_adds_height_rather_than_being_cut(self, cfg, scale) -> None:
         """The defect this replaced: two rooms differing only in their closing

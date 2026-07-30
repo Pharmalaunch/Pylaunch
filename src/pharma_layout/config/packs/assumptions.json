@@ -669,10 +669,10 @@
     },
     {
       "id": "A-073",
-      "key": "card.topline_priority",
+      "key": "card.identity_row_overflow",
       "tag": "ASSUMED",
       "spec_ref": "7f, 13a",
-      "rationale": "The spec forbids a decorative element crowding a mandated foreground element and requires the decoration be repositioned or omitted instead, but gives no degradation order for a topline that overflows a narrow card. Room number and both pressure elements are excluded from degradation because they are gate subjects.",
+      "rationale": "The spec forbids a decorative element crowding a mandated foreground element and requires the decoration be repositioned or omitted instead, but says nothing about a mandated field that does not fit. Every one of the card's fields is mandated, so nothing may be dropped. The card is laid out in bands instead, one field family per band, which removes the only real contention: the zone name and the Zone Class badge no longer compete with the room tag and the pressure pair for one line, and both are always rendered in full. The single remaining case is a composite room id beside the longest badge on the narrowest card, and there the badge moves to its own line and the card grows. No abbreviation, no omission, and the card's width still encodes the room's real footprint.",
       "evidence": null,
       "review_status": "pending_reviewer"
     },
@@ -885,10 +885,10 @@
     },
     {
       "id": "A-097",
-      "key": "card.header_height_units",
+      "key": "card.rule_gap_units",
       "tag": "ASSUMED",
       "spec_ref": "13a, 24",
-      "rationale": "The card carries a topline, a room-name line and a dimensions line before the first equipment detail line, and the spec gives no height for them. Fifty-one units is the sum measured in the scale spike (15 topline, 14 name, 12 dimensions, 10 separators) and is the same figure the units-per-metre sweep was run against, so the constant and the calibration that chose the scale cannot drift apart.",
+      "rationale": "Clearance either side of the hairline that divides the card's identity block from its equipment detail block. The header height was a single measured constant until the card was laid out in bands; it is now summed from the type scale and the band gaps instead, so the reserved footprint and the drawn card cannot drift apart the way a constant and a type-size change can. This is the one gap that constant contributed which the type scale does not already supply.",
       "evidence": "spike/scale-calibration.md",
       "review_status": "measured_pending_reviewer"
     },
@@ -1041,7 +1041,7 @@
       "key": "card.zone_class_fill",
       "tag": "ASSUMED",
       "spec_ref": "13a, 7f, 18c",
-      "rationale": "Section 13a requires the Zone Class be reflected in the card's fill and border against the Legend, and section 7f requires those five colours be muted, desaturated and warm-toned so the sheet reads as an architectural rendering rather than a data-sheet grid. Neither supplies values. These run cleanest-to-dirtiest through soft green, olive, tan, warm ochre and neutral grey, so the ordering is legible without reading the badge, and every one clears the contrast floor against the card's own text.",
+      "rationale": "Section 13a requires the Zone Class be reflected in the card's fill and border against the Legend, and section 7f requires those five colours be muted, desaturated and warm-toned so the sheet reads as an architectural rendering rather than a data-sheet grid. Neither supplies values. An earlier set ran cleanest-to-dirtiest through five warm tones -- soft green, olive, tan, ochre, neutral -- and satisfied both clauses on paper while failing the purpose: at card size the five sat within a few points of one another and a reader could not tell a Grade B room from a Grade D one without stopping to read the badge, which is the work the fill exists to save. These are separated by hue instead of by value, which survives the reduction to card size, and each is still desaturated and light enough to clear the contrast floor against the card's own text. They match the colours used on the reference sheet supplied for this project.",
       "evidence": null,
       "review_status": "pending_reviewer"
     },
@@ -1096,6 +1096,78 @@
       "tag": "ASSUMED",
       "spec_ref": "18c, 7c, 13a",
       "rationale": "Section 18c makes the legend a bordered box at the foot of the sheet, below the Bottom Utility Row, spanning the room-grid width, and requires it cross-reference the five Zone Class colours and the pressure-regime icon set so an on-card icon stays unambiguous on its own. It supplies no geometry, no column count and no type scale. The notes are not decoration: section 7c requires the drawing state that its door symbol is a schematic adjacency convention rather than a validated door schedule, and section 13a requires it state that File 1's registers remain authoritative for every value shown.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-128",
+      "key": "palette",
+      "tag": "ASSUMED",
+      "spec_ref": "7f, 13a, 18c",
+      "rationale": "Section 7f fixes the register the sheet has to hit -- warm off-white paper, muted desaturated fills, one corner radius and a drop shadow applied uniformly -- and supplies no values for any of it. These were held in code until now, which meant the one clause most likely to be argued over by a reviewer was the one clause they could not change without a release. Every colour is pattern-constrained in the schema, so a house-style pack can be pointed at this section without being able to inject markup into the emitted SVG. The two font stacks are here for the same reason and carry a decision of their own: the serif is used for the room name and the sheet title and nothing else, so the drawing has one voice for what a thing is and another for what is recorded about it.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-129",
+      "key": "card.duplicate_line_qualifier",
+      "tag": "ASSUMED",
+      "spec_ref": "13a, 12",
+      "rationale": "Additive to the field set section 13a defines, and the same argument as the dedication chip. A room shared by two products carries one Equipment Register item per product, and where both rows name the same machine the two detail lines render identically -- the supplied matrix does this in the Goods Receipt and Quarantine Storage rooms. The drawing then appears to show the same scanner twice and offers nothing to tell the two apart, which sends the reader to the register to answer a question the card was already trying to answer. The qualifier names the product each item came from and sits outside the thirty-character model-and-name run, so the specified field is reproduced exactly as section 13a requires.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-130",
+      "key": "card.qualifier_max_chars",
+      "tag": "ASSUMED",
+      "spec_ref": "13a",
+      "rationale": "Length the duplicate-line qualifier is shortened to. Long enough that two products sharing a leading word are still told apart, short enough that the equipment name keeps most of the line. Unlike the equipment run, this is not a value section 13a fixes; it is a cap on an added field.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-123",
+      "key": "card.footer_band_units",
+      "tag": "ASSUMED",
+      "spec_ref": "13a, 7f",
+      "rationale": "Section 13a names the Room Dimensions and the pressure regime as fields of the card but does not say where on it they go. They are given a tinted band pinned to the foot of the card rather than being flowed after the equipment block, because the equipment block has no length cap: flowed, the dimensions line lands at a different height on every card in a row, and a reader comparing room sizes along a row has to find it again on each one. Pinned, the whole row shares one baseline. Twenty-four units is the depth the two runs need at the chosen type scale plus the band's own padding.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-124",
+      "key": "card.corner_radius_units",
+      "tag": "ASSUMED",
+      "spec_ref": "7f",
+      "rationale": "Section 7f requires a fixed corner radius applied uniformly to every card. The clause states the rule and not the number; seven units is the value adopted, and being a single key it cannot be varied per card or per zone, which is what the clause is actually protecting against.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-125",
+      "key": "card.shadow_offset_units",
+      "tag": "ASSUMED",
+      "spec_ref": "7f",
+      "rationale": "Section 7f requires a drop shadow beneath every card so the sheet reads as an architectural rendering. It gives no offset. Two and a half units down and right is the smallest offset that separates a card from the sheet at the adopted scale without the shadow reading as a second card behind the first.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-126",
+      "key": "card.shadow_opacity",
+      "tag": "ASSUMED",
+      "spec_ref": "7f, 20.16",
+      "rationale": "Opacity of the card drop shadow. Bounded in the schema well below half so the shadow can only ever read as depth. It is drawn on its own layer beneath the card fill, so it can never fall across a mandated foreground field and cannot affect the legibility gate.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-127",
+      "key": "card.zone_letter_spacing",
+      "tag": "ASSUMED",
+      "spec_ref": "13a, 7f",
+      "rationale": "Tracking on the zone line, which is set in spaced capitals so it reads as a category heading rather than as a second room name. The value is passed into the wrap measurement rather than applied after it: tracking adds about a character of width every twenty, so wrapping the untracked string and drawing the tracked one overflows the card by exactly what the tracking added.",
       "evidence": null,
       "review_status": "pending_reviewer"
     }

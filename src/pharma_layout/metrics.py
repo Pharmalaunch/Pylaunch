@@ -139,6 +139,8 @@ _WIDTHS: Final[dict[str, int]] = {
     "↓": 584,
     "↔": 584,
     "⇈": 584,  # pressure arrows
+    "▪": 556,  # detail-block bullet
+    "⬚": 900,  # dotted square, the room-footprint mark on the card footer
 }
 
 _FALLBACK: Final = 556  # the modal advance; used for an unmapped codepoint
@@ -217,7 +219,13 @@ class FontMetrics:
         return text + ellipsis
 
     def wrap(
-        self, text: str, size: Decimal, limit: Decimal, *, bold: bool = False
+        self,
+        text: str,
+        size: Decimal,
+        limit: Decimal,
+        *,
+        bold: bool = False,
+        letter_spacing: Decimal | None = None,
     ) -> tuple[str, ...]:
         """Break text into lines that each fit ``limit``, losing nothing.
 
@@ -230,6 +238,12 @@ class FontMetrics:
 
         A single word longer than the limit is emitted whole on its own line.
         Splitting it would reintroduce the ambiguity wrapping exists to avoid.
+
+        ``letter_spacing`` has to be passed here and not applied afterwards. A
+        tracked label -- the zone line is set at 1.2 units of tracking -- gains
+        roughly a character of width every twenty, so wrapping the untracked
+        string and drawing the tracked one overflows the card by exactly the
+        amount the tracking added.
         """
         words = text.split()
         if not words:
@@ -238,7 +252,7 @@ class FontMetrics:
         current = words[0]
         for word in words[1:]:
             candidate = f"{current} {word}"
-            if self.advance(candidate, size, bold=bold) <= limit:
+            if self.advance(candidate, size, bold=bold, letter_spacing=letter_spacing) <= limit:
                 current = candidate
             else:
                 lines.append(current)

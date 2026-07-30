@@ -29,8 +29,9 @@ from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.errors import RenderError
 from pharma_layout.model.geometry import Rect
 from pharma_layout.model.units import Units
+from pharma_layout.render.canvas import Canvas
 
-__all__ = ["Primitive", "RecipeBook"]
+__all__ = ["Primitive", "RecipeBook", "emit"]
 
 #: A pictogram needs at least this many primitives to be one.
 MIN_PRIMITIVES = 2
@@ -180,6 +181,7 @@ class RecipeBook:
         anchors = {
             "x": _num(x0),
             "x2": _num(x1),
+            "xc": _num(x0 + (x1 - x0) / 2),
             "y0": _num(y0),
             "y1": _num(y1),
             "cy": _num(y0 + (y1 - y0) / 2),
@@ -200,6 +202,55 @@ class RecipeBook:
             bounds=Rect(x0, y0, x1 - x0, y1 - y0),
             **_style(part, box),
         )
+
+
+def emit(
+    canvas: Canvas,
+    part: Primitive,
+    *,
+    layer: str,
+    role: str,
+    primary: str,
+    palette: Mapping[str, str],
+    opacity: Decimal | None = None,
+    owner_id: str = "",
+) -> None:
+    """Draw one resolved primitive, resolving its palette slots.
+
+    Shared by every caller that draws a pictogram, and shared for a concrete
+    reason: a ``path`` part is stroked and never filled, and a second emitter
+    that forgot that filled the pressure chevrons instead of stroking them --
+    so all five regimes drew the same illegible sliver, and the icon that §13a
+    requires be unambiguous carried nothing at all.
+    """
+    slots = {**palette, "primary": primary}
+    fill = slots.get(part.fill_slot or "", primary) if part.fill_slot != "none" else "none"
+    stroke = slots.get(part.stroke_slot or "") if part.stroke_slot else None
+    if part.kind == "path":
+        canvas.path(
+            role,
+            dict(part.attrs)["d"],
+            part.bounds,
+            layer=layer,
+            stroke=stroke or primary,
+            stroke_width=part.stroke_width or Decimal(1),
+            fill="none",
+            opacity=opacity,
+            owner_id=owner_id,
+        )
+        return
+    canvas.shape(
+        role,
+        part.kind,
+        part.attrs,
+        part.bounds,
+        layer=layer,
+        fill=fill,
+        stroke=stroke,
+        stroke_width=part.stroke_width,
+        opacity=opacity,
+        owner_id=owner_id,
+    )
 
 
 def _style(part: Mapping[str, Any], box: Rect) -> dict[str, Any]:

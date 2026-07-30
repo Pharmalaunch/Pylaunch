@@ -50,6 +50,7 @@ LAYER: Final[Mapping[str, int]] = {
     "BOUNDARY": 5,
     "SITE": 10,
     "CORRIDOR": 20,
+    "CARD_SHADOW": 25,
     "CARD_FILL": 30,
     "WATERMARK": 40,
     "CARD_CHROME": 50,
@@ -77,7 +78,11 @@ FOREGROUND_ROLES: Final[frozenset[str]] = frozenset(
         "ROOM_DIM",
         "PRESSURE_ICON",
         "PRESSURE_LABEL",
-        "EQUIP_LINE",
+        # Spelled to match what the card actually emits. It read ``EQUIP_LINE``
+        # until the equipment detail block was built, so the role named here
+        # existed on no glyph and the legibility gate silently covered seven
+        # fields instead of eight.
+        "EQUIPMENT_LINE",
     }
 )
 

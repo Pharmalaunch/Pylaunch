@@ -674,49 +674,53 @@
       130.0
     ],
     "height_mode": "uniform",
-    "uniform_height_units": 172.0,
-    "header_height_units": 51.0,
-    "detail_block_line_height": 11.0,
+    "uniform_height_units": 178.0,
+    "detail_block_line_height": 12.5,
+    "footer_band_units": 24.0,
+    "rule_gap_units": 6.0,
+    "corner_radius_units": 7.0,
+    "shadow_offset_units": 2.5,
+    "shadow_opacity": 0.1,
     "model_name_max_chars": 30,
     "equipment_item_cap": null,
     "watermark": {
       "one_icon_per": "item",
       "footprint_ratio": 0.85,
       "fill_mode": "always_fill",
-      "opacity": 0.26,
+      "opacity": 0.28,
       "order": "room_then_sid"
     },
-    "topline_priority": [
-      "ZONE_LABEL",
-      "ZONE_BADGE"
-    ],
+    "identity_row_overflow": "badge_to_own_line",
+    "duplicate_line_qualifier": "source_drug",
+    "qualifier_max_chars": 22,
+    "zone_letter_spacing": 1.2,
     "show_dedication_chip": true,
     "zone_class_fill": {
-      "GRADE_A": "#CBD9C6",
-      "GRADE_B": "#D7DCC4",
-      "GRADE_C": "#E0D8C0",
-      "GRADE_D": "#E3D3BC",
-      "UNCLASSIFIED_CNC": "#DEDACE",
-      "UNRESOLVED": "#D8CFCF"
+      "GRADE_A": "#E3D3C8",
+      "GRADE_B": "#C3D6E2",
+      "GRADE_C": "#C6D8C0",
+      "GRADE_D": "#DCE6D2",
+      "UNCLASSIFIED_CNC": "#EAE3D6",
+      "UNRESOLVED": "#E4D6D4"
     },
     "zone_class_stroke": {
-      "GRADE_A": "#6E8A66",
-      "GRADE_B": "#7E8A5E",
-      "GRADE_C": "#8C7C55",
-      "GRADE_D": "#8E7350",
-      "UNCLASSIFIED_CNC": "#7C7768",
-      "UNRESOLVED": "#8A6C6C"
+      "GRADE_A": "#7A6A62",
+      "GRADE_B": "#63707C",
+      "GRADE_C": "#66735F",
+      "GRADE_D": "#6E7A66",
+      "UNCLASSIFIED_CNC": "#6E6A60",
+      "UNRESOLVED": "#7C6262"
     },
     "text": {
-      "tag_size": 9.5,
-      "zone_size": 7.6,
-      "badge_size": 7.6,
-      "pressure_size": 7.2,
-      "name_size": 9.0,
-      "dims_size": 8.0,
-      "equipment_size": 7.4,
-      "pad_units": 9.0,
-      "line_gap_units": 3.0
+      "tag_size": 10.5,
+      "zone_size": 8.6,
+      "badge_size": 9.5,
+      "pressure_size": 9.0,
+      "name_size": 11.5,
+      "dims_size": 9.5,
+      "equipment_size": 8.6,
+      "pad_units": 11.0,
+      "line_gap_units": 5.0
     },
     "pressure_icons": {
       "STRONG_POSITIVE": "arrows_out_double",
@@ -726,6 +730,34 @@
       "AMBIENT_NA": "dash_open"
     }
   },
+  "palette": {
+    "paper": "#FAF6EF",
+    "card_paper": "#FFFDF8",
+    "ink": "#2C2A26",
+    "ink_soft": "#57534B",
+    "ink_muted": "#8A857A",
+    "shadow": "#000000",
+    "banner": "#191714",
+    "banner_text": "#F5EFE2",
+    "banner_sub": "#C9BFA8",
+    "banner_meta": "#9C9382",
+    "accent": "#C9A227",
+    "corridor_fill": "#F0E5CF",
+    "corridor_stroke": "#C3A96B",
+    "corridor_label_fill": "#F7EEDA",
+    "corridor_label_text": "#8A6E2E",
+    "site_fill": "#E4EAD9",
+    "site_stroke": "#93A87A",
+    "utility_fill": "#EFEADC",
+    "utility_stroke": "#A8A192",
+    "boundary": "#8A7A5C",
+    "route": "#6B4A2A",
+    "material_flow": "#1F63A8",
+    "personnel_flow": "#2A8B4E",
+    "shutter_fill": "#D8D2C2",
+    "sans": "'Helvetica Neue', Helvetica, Arial, sans-serif",
+    "serif": "Georgia, 'Times New Roman', serif"
+  },
   "corridors": {
     "role_model": "mixed",
     "name_template_mixed": "Material + Personnel Corridor (mixed flow - undifferentiated)",
@@ -734,6 +766,133 @@
   },
   "icons": {
     "recipes": {
+    "arrow_out": {
+      "min_primitives": 2,
+      "parts": [
+        {
+          "shape": "rect",
+          "x": 0.42,
+          "y": 0.34,
+          "w": 0.16,
+          "h": 0.56,
+          "rx": 0.06
+        },
+        {
+          "shape": "path",
+          "d": "M{x},{y1} L{xc},{y0} L{x2},{y1}",
+          "x": 0.14,
+          "w": 0.72,
+          "y": 0.08,
+          "h": 0.3,
+          "stroke": "primary",
+          "stroke_width_frac": 0.14,
+          "fill": "none"
+        }
+      ]
+    },
+    "arrows_out_double": {
+      "min_primitives": 2,
+      "parts": [
+        {
+          "shape": "path",
+          "d": "M{x},{y1} L{xc},{y0} L{x2},{y1}",
+          "x": 0.14,
+          "w": 0.72,
+          "y": 0.06,
+          "h": 0.3,
+          "stroke": "primary",
+          "stroke_width_frac": 0.13,
+          "fill": "none"
+        },
+        {
+          "shape": "path",
+          "d": "M{x},{y1} L{xc},{y0} L{x2},{y1}",
+          "x": 0.14,
+          "w": 0.72,
+          "y": 0.42,
+          "h": 0.3,
+          "stroke": "primary",
+          "stroke_width_frac": 0.13,
+          "fill": "none"
+        },
+        {
+          "shape": "rect",
+          "x": 0.18,
+          "y": 0.86,
+          "w": 0.64,
+          "h": 0.1,
+          "rx": 0.05
+        }
+      ]
+    },
+    "arrow_in": {
+      "min_primitives": 2,
+      "parts": [
+        {
+          "shape": "rect",
+          "x": 0.42,
+          "y": 0.1,
+          "w": 0.16,
+          "h": 0.56,
+          "rx": 0.06
+        },
+        {
+          "shape": "path",
+          "d": "M{x},{y0} L{xc},{y1} L{x2},{y0}",
+          "x": 0.14,
+          "w": 0.72,
+          "y": 0.62,
+          "h": 0.3,
+          "stroke": "primary",
+          "stroke_width_frac": 0.14,
+          "fill": "none"
+        }
+      ]
+    },
+    "bar_level": {
+      "min_primitives": 2,
+      "parts": [
+        {
+          "shape": "rect",
+          "x": 0.12,
+          "y": 0.34,
+          "w": 0.76,
+          "h": 0.12,
+          "rx": 0.06
+        },
+        {
+          "shape": "rect",
+          "x": 0.12,
+          "y": 0.58,
+          "w": 0.76,
+          "h": 0.12,
+          "rx": 0.06
+        }
+      ]
+    },
+    "dash_open": {
+      "min_primitives": 2,
+      "parts": [
+        {
+          "shape": "circle",
+          "cx": 0.5,
+          "cy": 0.5,
+          "r": 0.42,
+          "r_basis": "min_dim",
+          "fill": "none",
+          "stroke": "primary",
+          "stroke_width_frac": 0.1
+        },
+        {
+          "shape": "rect",
+          "x": 0.28,
+          "y": 0.44,
+          "w": 0.44,
+          "h": 0.12,
+          "rx": 0.06
+        }
+      ]
+    },
       "cylinder": {
         "min_primitives": 2,
         "parts": [
@@ -1903,16 +2062,18 @@
   "legend": {
     "enabled": true,
     "title": "LEGEND",
-    "height_units": 210.0,
-    "gap_units": 28.0,
+    "subtitle": "Every row below is mandatory on this sheet (§18c).",
+    "gap_units": 32.0,
     "column_count": 4,
-    "swatch_units": 16.0,
-    "text_size": 8.4,
-    "title_size": 11.0,
+    "swatch_units": 17.0,
+    "row_height_units": 24.0,
+    "text_size": 9.5,
+    "heading_size": 9.5,
+    "title_size": 15.0,
     "notes": [
-      "Room card fill and border encode Zone Class. Card width is proportional to the room's L x W; card height is uniform.",
-      "The door symbol is a generic schematic adjacency convention, not a validated door schedule.",
-      "Dimensions and equipment shown here are reproduced from the Room and Equipment Registers in File 1, which remain the authoritative source."
+      "Card fill and border encode Zone Class. Card width is proportional to the room's L x W; card height is uniform, and grows only where the equipment detail block needs the room.",
+      "The door symbol is a generic schematic adjacency convention, not a validated door schedule. Corridor positions, site parcels and the property line are illustrative and not surveyed.",
+      "Dimensions and equipment shown here are reproduced from the Room and Equipment Registers in File 1, which remain the authoritative source for every value on this drawing."
     ]
   }
 }

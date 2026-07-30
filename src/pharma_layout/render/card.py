@@ -1,17 +1,34 @@
 """The room card: every field §13a defines, and one it does not.
 
     ┌──────────────────────────────────────────────────┐
-    │ [R-04]  CORE ASEPTIC        [Grade B] ⇒ S.POS    │  topline
+    │ ( R-04 )                      ( Grade B )        │  identity row
+    │ S A M P L I N G   /   D I S P E N S I N G        │  zone, in full
     │ Raw Material / API Sampling                      │  name, wrapped
-    │ [Artesunate Powder for Injection]               │  product, if dedicated
-    │ 5.6 x 4.1 m                                      │  dimensions
+    │ for Artesunate Powder for Injection              │  product, if dedicated
+    │ ────────────────────────────────────────────     │  rule
     │ ▪ Sampling Booth for Raw M…      2.0 x 1.5 m     │  one line per item
-    └──────────────────────────────────────────────────┘
+    │ ▪ …                                              │
+    │ ┌──────────────────────────────────────────────┐ │
+    │ │ ⬚ 5.6 x 4.1 m                    ⇈ S.POS     │ │  footer band
+    └─┴──────────────────────────────────────────────┴─┘
 
-**The name is never shortened.** It wraps and the card grows downward. Two
-change rooms differing only in their closing words -- ``(… to Grade B)`` against
-``(… to Grade D)`` -- rendered as the same truncated string before this, which
-is not a cosmetic loss but a drawing that shows one room twice.
+**Bands, not a stack of offsets.** Each field family gets a horizontal band of
+its own and the bands are measured once, in :meth:`CellSizer.bands`, by the same
+call that reserved the card's footprint. Nothing here computes a position from
+where the previous field happened to end.
+
+**Nothing is abbreviated to a code.** The zone name used to degrade to its
+two-letter code on a narrow card, so two Sampling & Dispensing rooms read ``SD``
+and the reader had to go to the Legend to decode a field that had the room to
+say what it meant. Giving the zone its own band removes the contention that
+caused it: the identity row holds only the room tag and the Zone Class badge,
+and the zone line has the full card width. A zone name too long for one line
+wraps to two.
+
+**The footer band is pinned to the foot of the card, not flowed after the
+equipment block.** The equipment block has no length cap, so a flowed dimensions
+line lands at a different height on every card in a row. Pinned, a reader
+comparing room sizes along a row reads one baseline.
 
 **The product chip is additive to §13a, and it earns its place.** Where the
 sharing policy splits one operation into a room per product, §12a keeps the same
@@ -19,22 +36,18 @@ derivation key for both, so both carry the same verbatim Room Name. The supplied
 matrix produces ten such pairs. Nothing in the specified field set tells them
 apart, so a reader has to open the register to answer a question the drawing
 should answer. The chip appears only on a dedicated room.
-
-**The topline degrades in a stated order, and never below its subjects.** Zone
-name abbreviates first, then the Zone Class badge drops to its grade letter --
-the fill colour already carries the classification. The Room Number tag and both
-pressure elements are never degraded, because they are what the pressure and
-watermark gates measure.
 """
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
+from typing import Final
 
 from pharma_layout.config.resolved import ResolvedConfig
-from pharma_layout.layout.cells import CellSizer
+from pharma_layout.layout.cells import CardBands, CellSizer
 from pharma_layout.metrics import FontMetrics
 from pharma_layout.model.dim import DimFormatter
 from pharma_layout.model.entities import Equipment, Room
@@ -42,10 +55,25 @@ from pharma_layout.model.enums import PressureRegime, ZoneClass
 from pharma_layout.model.geometry import Point, Rect
 from pharma_layout.model.units import Units
 from pharma_layout.render.canvas import LAYER, Canvas, LedgerEntry
-from pharma_layout.render.recipes import Primitive, RecipeBook, stacked
+from pharma_layout.render.recipes import Primitive, RecipeBook, emit, stacked
 from pharma_layout.text import shorten
 
 __all__ = ["CardPainter", "CardStyle"]
+
+#: Cap-height as a fraction of type size, for optically centring a run in a
+#: band. One rule for every band on the card, so the vertical rhythm is a
+#: property of the design rather than of whoever added a field last.
+_CAP_RATIO: Final = Decimal("0.72")
+#: Inset of the inner chrome line and the footer band from the card edge.
+_CHROME_INSET: Final = Decimal(4)
+#: Bullet before an equipment line, and the mark before the room's dimensions.
+_ITEM_MARK: Final = "▪ "
+_ROOM_MARK: Final = "⬚ "
+
+
+def _baseline(top: Units, size: Decimal, band: Units) -> Units:
+    """Baseline that optically centres ``size`` type in a band of ``band``."""
+    return top + (band + Units(size * _CAP_RATIO)) / Decimal(2)
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,10 +82,17 @@ class CardStyle:
 
     ink: str
     ink_soft: str
-    chip: str
-    chip_text: str
+    ink_muted: str
+    tag_fill: str
+    tag_stroke: str
+    tag_text: str
+    badge_fill: str
+    badge_text: str
+    footer_fill: str
+    shadow: str
     paper: str
     sans: str
+    serif: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,12 +109,16 @@ class CardPainter:
     icon_colours: tuple[tuple[str, str], ...]
     pressure_recipe: tuple[tuple[str, str], ...]
     pressure_abbr: tuple[tuple[str, str], ...]
-    zone_short: tuple[tuple[str, str], ...]
-    zone_codes: tuple[tuple[str, str], ...]
     sizes: tuple[tuple[str, Decimal], ...]
     watermark_ratio: Decimal
     watermark_opacity: Decimal
+    radius: Decimal
+    shadow_offset: Decimal
+    shadow_opacity: Decimal
+    zone_tracking: Decimal
     name_max_chars: int
+    qualifier_max_chars: int
+    qualify_duplicates: bool
     show_dedication: bool
     style: CardStyle
 
@@ -106,8 +145,6 @@ class CardPainter:
             icon_colours=pairs("icons.colours"),
             pressure_recipe=pairs("card.pressure_icons"),
             pressure_abbr=pairs("vocab.pressure_abbr"),
-            zone_short=pairs("zones.short_labels"),
-            zone_codes=pairs("zones.codes"),
             sizes=tuple(
                 sorted(
                     (str(k), config.decimal(f"card.text.{k}")) for k in config.mapping("card.text")
@@ -115,7 +152,13 @@ class CardPainter:
             ),
             watermark_ratio=config.decimal("card.watermark.footprint_ratio"),
             watermark_opacity=config.decimal("card.watermark.opacity"),
+            radius=config.decimal("card.corner_radius_units"),
+            shadow_offset=config.decimal("card.shadow_offset_units"),
+            shadow_opacity=config.decimal("card.shadow_opacity"),
+            zone_tracking=config.decimal("card.zone_letter_spacing"),
             name_max_chars=config.integer("card.model_name_max_chars"),
+            qualifier_max_chars=config.integer("card.qualifier_max_chars"),
+            qualify_duplicates=config.text("card.duplicate_line_qualifier") == "source_drug",
             show_dedication=config.flag("card.show_dedication_chip"),
             style=style,
         )
@@ -129,33 +172,50 @@ class CardPainter:
         box: Rect,
         equipment: Sequence[Equipment] = (),
     ) -> None:
-        """Draw one card: watermark behind, every field above it.
+        """Draw one card: shadow and shell, watermark, then every field above it.
 
-        The shell and watermark go down first so every text field sits strictly
-        above them, which is what the legibility gate checks. Fields then follow
-        one vertical rhythm -- a band per block, a fixed gap between blocks --
-        rather than each one offsetting from wherever the last happened to end.
+        The bands come from the sizer, which is the same call that reserved this
+        card's footprint in the row. Nothing below re-derives a position.
         """
+        bands = self.sizer.bands(room, box.width)
+        footer = self._footer_box(box)
+
         self._shell(canvas, room, box)
-        self._watermark(canvas, room, self._body(box))
-        cursor = self._topline(canvas, room, box)
-        cursor = self._name(canvas, room, box, cursor)
-        cursor = self._dedication(canvas, room, box, cursor)
-        cursor = self._dimensions(canvas, room, box, cursor)
-        self._equipment(canvas, room, box, cursor, equipment)
-
-    def _body(self, box: Rect) -> Rect:
-        """The card below its topline, which is where the watermark belongs.
-
-        Centring the icon set on the whole card puts it under the room number
-        and the class badge -- the two elements a reader looks at first. The
-        band below the topline is the space the watermark actually has.
-        """
-        top = box.y + self.sizer.pad * 2 + Units(self.size("tag_size"))
-        return Rect(box.x, top, box.width, box.bottom - self.sizer.pad - top)
+        self._watermark(canvas, room, self._body(box, bands, footer))
+        self._identity(canvas, room, box, bands)
+        self._zone(canvas, room, box, bands)
+        self._name(canvas, room, box, bands)
+        self._dedication(canvas, room, box, bands)
+        self._rule(canvas, room, box, bands)
+        self._equipment(canvas, room, box, bands, footer=footer, equipment=equipment)
+        self._footer(canvas, room, footer)
 
     def size(self, key: str) -> Decimal:
         return dict(self.sizes)[key]
+
+    # ------------------------------------------------------------------ regions
+
+    def _footer_box(self, box: Rect) -> Rect:
+        """The tinted band at the foot of the card, pinned to its bottom edge."""
+        inset = Units(_CHROME_INSET)
+        return Rect(
+            box.x + inset,
+            box.bottom - inset - self.sizer.footer,
+            box.width - inset * 2,
+            self.sizer.footer,
+        )
+
+    def _body(self, box: Rect, bands: CardBands, footer: Rect) -> Rect:
+        """The band the watermark has: below the rule, above the footer band.
+
+        Centring the icon set on the whole card puts it under the room tag and
+        the Zone Class badge -- the two elements a reader looks at first -- and
+        under the dimensions line, which is a gate subject. The equipment block
+        is where an equipment pictogram belongs anyway, and where a uniform-height
+        card's slack collects, so it is also the largest clear space available.
+        """
+        top = box.y + bands.rule_y
+        return Rect(box.x, top, box.width, footer.y - top)
 
     # ----------------------------------------------------------------- private
 
@@ -166,7 +226,24 @@ class CardPainter:
         return dict(self.strokes)[zone_class.name]
 
     def _shell(self, canvas: Canvas, room: Room, box: Rect) -> None:
-        """Fill and border, both keyed to the Zone Class against the Legend."""
+        """Drop shadow, fill and border, the last two keyed to the Zone Class.
+
+        §7f asks for a drop shadow on every card with one fixed corner radius
+        applied uniformly. The shadow goes on its own layer beneath the card
+        fill, so it can never fall across a field the legibility gate measures.
+        """
+        if self.shadow_offset > 0:
+            offset = Units(self.shadow_offset)
+            canvas.rect(
+                "CARD_SHADOW",
+                Rect(box.x + offset, box.y + offset, box.width, box.height),
+                layer="CARD_SHADOW",
+                fill=self.style.shadow,
+                stroke="none",
+                radius=self.radius,
+                opacity=self.shadow_opacity,
+                owner_id=room.room_id,
+            )
         canvas.rect(
             "CARD_FILL",
             box,
@@ -174,17 +251,18 @@ class CardPainter:
             fill=self._fill(room.zone_class),
             stroke=self._stroke(room.zone_class),
             stroke_width=Decimal("1.6"),
-            radius=Decimal(7),
+            radius=self.radius,
             owner_id=room.room_id,
         )
         canvas.rect(
             "CARD_CHROME",
-            box.inset(Units(Decimal(3))),
+            box.inset(Units(_CHROME_INSET)),
             layer="CARD_CHROME",
             fill="none",
             stroke=self._stroke(room.zone_class),
-            stroke_width=Decimal("0.5"),
-            radius=Decimal(5),
+            stroke_width=Decimal("0.7"),
+            radius=max(Decimal(0), self.radius - _CHROME_INSET),
+            opacity=Decimal("0.55"),
             owner_id=room.room_id,
         )
 
@@ -195,7 +273,7 @@ class CardPainter:
         icons come from the same list, in the same order -- so a reader can map
         an icon to the line above it. A room with no equipment carries none.
         """
-        if not room.icons:
+        if not room.icons or box.height.value <= 0:
             return
         area = Rect(
             box.x + box.width * (Decimal(1) - self.watermark_ratio) / 2,
@@ -217,7 +295,7 @@ class CardPainter:
                     part,
                     layer="WATERMARK",
                     role="WATERMARK_ICON",
-                    default_fill=colours.get(icon.recipe_id, self.style.ink_soft),
+                    default_fill=colours.get(icon.recipe_id, self.style.ink_muted),
                     opacity=self.watermark_opacity,
                     owner_id=room.room_id,
                 )
@@ -251,142 +329,319 @@ class CardPainter:
         opacity: Decimal | None,
         owner_id: str,
     ) -> None:
-        slots = {"paper": self.style.paper, "primary": default_fill, "ink": self.style.ink}
-        fill = slots.get(part.fill_slot or "", default_fill) if part.fill_slot != "none" else "none"
-        stroke = slots.get(part.stroke_slot or "") if part.stroke_slot else None
-        if part.kind == "path":
-            canvas.path(
-                role,
-                dict(part.attrs)["d"],
-                part.bounds,
-                layer=layer,
-                stroke=stroke or default_fill,
-                stroke_width=part.stroke_width or Decimal(1),
-                fill="none",
-                opacity=opacity,
-                owner_id=owner_id,
-            )
-            return
-        canvas.shape(
-            role,
-            part.kind,
-            part.attrs,
-            part.bounds,
+        emit(
+            canvas,
+            part,
             layer=layer,
-            fill=fill,
-            stroke=stroke,
-            stroke_width=part.stroke_width,
+            role=role,
+            primary=default_fill,
+            palette={"paper": self.style.paper, "ink": self.style.ink},
             opacity=opacity,
             owner_id=owner_id,
         )
 
-    def _topline(self, canvas: Canvas, room: Room, box: Rect) -> Units:
-        """Room number, zone, class badge, pressure icon and label."""
-        pad = self.sizer.pad
-        top = box.y + pad + Units(self.size("tag_size"))
-        left = box.x + pad
-        right = box.right - pad
+    # --------------------------------------------------------------- the bands
 
-        tag_w = self._chip(canvas, room.room_id, Point(left, top), room, bold=True)
+    def _identity(self, canvas: Canvas, room: Room, box: Rect, bands: CardBands) -> None:
+        """Room Number left, Zone Class right, both as pills, both in full."""
+        tag_size, badge_size = self.size("tag_size"), self.size("badge_size")
+        badge_text = room.zone_class.label
+        badge_w = self.sizer.pill_width(badge_text, badge_size)
 
-        pressure_w = self._pressure(canvas, room, Point(right, top))
-        badge_text, zone_text = self._topline_texts(room, box, tag_w, pressure_w)
+        self._pill(
+            canvas,
+            room.room_id,
+            Rect(
+                box.x + self.sizer.pad,
+                box.y + bands.tag_top,
+                self.sizer.pill_width(room.room_id, tag_size),
+                self.sizer.pill_height(tag_size),
+            ),
+            role="ROOM_TAG",
+            size=tag_size,
+            fill=self.style.tag_fill,
+            stroke=self.style.tag_stroke,
+            text_colour=self.style.tag_text,
+            owner_id=room.room_id,
+        )
+        self._pill(
+            canvas,
+            badge_text,
+            Rect(
+                box.right - self.sizer.pad - badge_w,
+                box.y + bands.badge_top,
+                badge_w,
+                self.sizer.pill_height(badge_size),
+            ),
+            role="ZONE_BADGE",
+            size=badge_size,
+            fill=self.style.badge_fill,
+            stroke=self._stroke(room.zone_class),
+            text_colour=self.style.badge_text,
+            owner_id=room.room_id,
+        )
 
-        if badge_text:
-            width = self.metrics.advance(badge_text, self.size("badge_size"))
-            badge_x = right - pressure_w - Units(width) - Units(Decimal(16))
-            self._chip(
-                canvas,
-                badge_text,
-                Point(badge_x, top),
-                room,
-                fill=self._stroke(room.zone_class),
-                text_colour=self.style.paper,
-            )
-        if zone_text:
-            canvas.text(
-                "ZONE_LABEL",
-                Point(left + tag_w + Units(Decimal(8)), top),
-                zone_text,
-                layer="CARD_TEXT",
-                size=self.size("zone_size"),
-                fill=self.style.ink_soft,
-                family=self.style.sans,
-                weight="bold",
-                advance=self.metrics.advance(zone_text, self.size("zone_size"), bold=True),
-                owner_id=room.room_id,
-            )
-        return top + Units(self.size("name_size")) + Units(self.size("line_gap_units"))
-
-    def _topline_texts(
-        self, room: Room, box: Rect, tag_w: Units, pressure_w: Units
-    ) -> tuple[str, str]:
-        """Apply the degradation ladder, longest-first, only when needed.
-
-        Zone name abbreviates before the badge, and neither the room tag nor the
-        pressure pair is ever touched -- they are the fields the gates measure.
-        """
-        badge = room.zone_class.label
-        zone = dict(self.zone_short).get(room.zone, room.zone)
-        available = box.width - self.sizer.pad * 2 - tag_w - pressure_w - Units(Decimal(24))
-
-        def run(z: str, b: str) -> Units:
-            return Units(
-                self.metrics.advance(z, self.size("zone_size"), bold=True)
-                + self.metrics.advance(b, self.size("badge_size"))
-            )
-
-        if run(zone, badge).value <= available.value:
-            return badge, zone
-        # Step two is the zone's own two-letter code from the fixed table, not
-        # the first word of its label: "CORE ASEPTIC" chopped to "CORE" reads as
-        # a different zone, while "AS" is unambiguous against the Legend.
-        code = dict(self.zone_codes).get(room.zone, "")
-        if code and run(code, badge).value <= available.value:
-            return badge, code
-        letter = badge.replace("Grade ", "").replace("Unclassified / ", "")
-        if code and run(code, letter).value <= available.value:
-            return letter, code
-        return letter, ""
-
-    def _chip(
+    def _pill(
         self,
         canvas: Canvas,
         text: str,
-        at: Point,
-        room: Room,
+        box: Rect,
         *,
-        bold: bool = False,
-        fill: str | None = None,
-        text_colour: str | None = None,
-    ) -> Units:
-        size = self.size("tag_size" if bold else "badge_size")
-        width = Units(self.metrics.advance(text, size, bold=bold)) + Units(Decimal(10))
-        height = Units(size + Decimal(6))
+        role: str,
+        size: Decimal,
+        fill: str,
+        stroke: str,
+        text_colour: str,
+        owner_id: str,
+    ) -> None:
         canvas.rect(
-            "ROOM_TAG" if bold else "ZONE_BADGE",
-            Rect(at.x, at.y - Units(size), width, height),
+            role,
+            box,
             layer="CARD_TEXT",
-            fill=fill or self.style.chip,
-            stroke="none",
-            radius=Decimal(3),
-            owner_id=room.room_id,
+            fill=fill,
+            stroke=stroke,
+            stroke_width=Decimal(1),
+            radius=box.height.value / Decimal(2),
+            owner_id=owner_id,
         )
         canvas.text(
-            "ROOM_TAG_TEXT" if bold else "ZONE_BADGE_TEXT",
-            Point(at.x + Units(Decimal(5)), at.y - Units(Decimal(1))),
+            f"{role}_TEXT",
+            Point(box.centre.x, _baseline(box.y, size, box.height)),
             text,
             layer="CARD_TEXT",
             size=size,
-            fill=text_colour or (self.style.chip_text if bold else self.style.paper),
+            fill=text_colour,
             family=self.style.sans,
-            weight="bold" if bold else "normal",
-            advance=self.metrics.advance(text, size, bold=bold),
+            weight="bold",
+            anchor="middle",
+            advance=self.metrics.advance(text, size, bold=True),
+            owner_id=owner_id,
+        )
+
+    def _zone(self, canvas: Canvas, room: Room, box: Rect, bands: CardBands) -> None:
+        """The zone name in spaced capitals, in full, wrapped if it must be."""
+        size = self.size("zone_size")
+        band = self.sizer.line_box(size)
+        for index, line in enumerate(bands.zone_lines):
+            canvas.text(
+                "ZONE_LABEL",
+                Point(
+                    box.x + self.sizer.pad,
+                    _baseline(box.y + bands.zone_top + band * index, size, band),
+                ),
+                line,
+                layer="CARD_TEXT",
+                size=size,
+                fill=self.style.ink_muted,
+                family=self.style.sans,
+                weight="bold",
+                letter_spacing=self.zone_tracking,
+                advance=self.metrics.advance(
+                    line, size, bold=True, letter_spacing=self.zone_tracking
+                ),
+                owner_id=room.room_id,
+            )
+
+    def _name(self, canvas: Canvas, room: Room, box: Rect, bands: CardBands) -> None:
+        """The full name, set in the serif face, wrapped over as many lines as it needs."""
+        size = self.size("name_size")
+        band = self.sizer.line_box(size)
+        for index, line in enumerate(bands.name_lines):
+            canvas.text(
+                "ROOM_NAME",
+                Point(
+                    box.x + self.sizer.pad,
+                    _baseline(box.y + bands.name_top + band * index, size, band),
+                ),
+                line,
+                layer="CARD_TEXT",
+                size=size,
+                fill=self.style.ink,
+                family=self.style.serif,
+                weight="bold",
+                advance=self.metrics.advance(line, size, bold=True),
+                owner_id=room.room_id,
+            )
+
+    def _dedication(self, canvas: Canvas, room: Room, box: Rect, bands: CardBands) -> None:
+        """Which product this room is dedicated to, where it is dedicated to one."""
+        if not self.show_dedication:
+            return
+        size = self.size("equipment_size")
+        band = self.sizer.line_box(size)
+        for index, line in enumerate(bands.dedication_lines):
+            canvas.text(
+                "ROOM_DEDICATION",
+                Point(
+                    box.x + self.sizer.pad,
+                    _baseline(box.y + bands.dedication_top + band * index, size, band),
+                ),
+                line,
+                layer="CARD_TEXT",
+                size=size,
+                fill=self.style.ink_soft,
+                family=self.style.sans,
+                advance=self.metrics.advance(line, size),
+                owner_id=room.room_id,
+            )
+
+    def _rule(self, canvas: Canvas, room: Room, box: Rect, bands: CardBands) -> None:
+        """Hairline between what the room *is* and what is *in* it."""
+        y = (box.y + bands.rule_y).value
+        left, right = (box.x + self.sizer.pad).value, (box.right - self.sizer.pad).value
+        canvas.path(
+            "CARD_RULE",
+            f"M{left},{y} L{right},{y}",
+            Rect(
+                box.x + self.sizer.pad,
+                box.y + bands.rule_y,
+                box.width - self.sizer.pad * 2,
+                Units(Decimal(0)),
+            ),
+            layer="CARD_CHROME",
+            stroke=self.style.ink_soft,
+            stroke_width=Decimal("0.8"),
+            fill="none",
+            opacity=Decimal("0.45"),
             owner_id=room.room_id,
         )
-        return width
 
-    def _pressure(self, canvas: Canvas, room: Room, right: Point) -> Units:
+    def _equipment(
+        self,
+        canvas: Canvas,
+        room: Room,
+        box: Rect,
+        bands: CardBands,
+        *,
+        footer: Rect,
+        equipment: Sequence[Equipment],
+    ) -> None:
+        """One line per item: model and name shortened, dimensions in full.
+
+        No cap and no "+N more". The 30-character limit applies to the joined
+        model-and-name run only; the dimensions that follow are reproduced whole
+        from the Equipment Register, which is what makes the line worth reading.
+
+        **A line that would repeat is qualified by the product it came from.** A
+        room shared by two products carries a register item per product, and
+        where both name the same machine the two lines render identically -- the
+        drawing then shows what looks like the same scanner twice and gives the
+        reader nothing to tell them apart. The qualifier sits outside §13a's
+        thirty-character run, so the specified field is untouched and the
+        ambiguity is answered on the card rather than in the register.
+        """
+        size = self.size("equipment_size")
+        band = self.sizer.line_height
+        left = box.x + self.sizer.pad
+        right = box.right - self.sizer.pad
+        cursor = box.y + bands.items_top
+        repeated = Counter(r.display_equipment for r in room.records)
+        for record in sorted(room.records, key=lambda r: r.sid):
+            if (cursor + band).value > footer.y.value:
+                break
+            dims = self._equipment_dims(equipment, record.sid)
+            qualifier = (
+                f"  · {shorten(record.drug, self.qualifier_max_chars)}"
+                if self.qualify_duplicates and repeated[record.display_equipment] > 1
+                else ""
+            )
+            qualifier_w = Units(self.metrics.advance(qualifier, size))
+            # §13a fixes the shortening at thirty characters, and that is the
+            # cap. It is not on its own a fit: on the narrowest card thirty
+            # characters still run into the dimensions column, and two strings
+            # printed over each other are less readable than one shortened
+            # further. So the limit is whichever bites first.
+            available = (
+                right - left - Units(size) - Units(self.metrics.advance(dims, size)) - qualifier_w
+            )
+            label = _ITEM_MARK + self._fit(record.display_equipment, size, available)
+            baseline = _baseline(cursor, size, band)
+            canvas.text(
+                "EQUIPMENT_LINE",
+                Point(left, baseline),
+                label,
+                layer="CARD_TEXT",
+                size=size,
+                fill=self.style.ink,
+                family=self.style.sans,
+                advance=self.metrics.advance(label, size),
+                owner_id=room.room_id,
+            )
+            if qualifier:
+                canvas.text(
+                    "EQUIPMENT_SOURCE",
+                    Point(left + Units(self.metrics.advance(label, size)), baseline),
+                    qualifier,
+                    layer="CARD_TEXT",
+                    size=size,
+                    fill=self.style.ink_muted,
+                    family=self.style.sans,
+                    advance=qualifier_w.value,
+                    owner_id=room.room_id,
+                )
+            if dims:
+                canvas.text(
+                    "EQUIPMENT_DIM",
+                    Point(right, baseline),
+                    dims,
+                    layer="CARD_TEXT",
+                    size=size,
+                    fill=self.style.ink_soft,
+                    family=self.style.sans,
+                    anchor="end",
+                    advance=self.metrics.advance(dims, size),
+                    owner_id=room.room_id,
+                )
+            cursor = cursor + band
+
+    def _footer(self, canvas: Canvas, room: Room, box: Rect) -> None:
+        """Room Dimensions left, pressure regime right, on one shared baseline."""
+        canvas.rect(
+            "CARD_FOOTER",
+            box,
+            layer="CARD_CHROME",
+            fill=self.style.footer_fill,
+            stroke="none",
+            radius=Decimal(3),
+            opacity=Decimal("0.72"),
+            owner_id=room.room_id,
+        )
+        pad = Units(Decimal(7))
+        size = self.size("dims_size")
+        baseline = _baseline(box.y, size, box.height)
+
+        # The footprint mark is its own run rather than a prefix on the value.
+        # G17 compares ROOM_DIM against the Room Register character for
+        # character; a decorative glyph inside that string would make the gate
+        # either fail or -- worse -- have to learn to strip decoration.
+        mark = self.metrics.advance(_ROOM_MARK, size, bold=True) + Decimal(3)
+        canvas.text(
+            "ROOM_DIM_MARK",
+            Point(box.x + pad, baseline),
+            _ROOM_MARK.rstrip(),
+            layer="CARD_TEXT",
+            size=size,
+            fill=self.style.ink_soft,
+            family=self.style.sans,
+            advance=self.metrics.advance(_ROOM_MARK.rstrip(), size),
+            owner_id=room.room_id,
+        )
+        text = self.formatter.render(room.dims)
+        canvas.text(
+            "ROOM_DIM",
+            Point(box.x + pad + Units(mark), baseline),
+            text,
+            layer="CARD_TEXT",
+            size=size,
+            fill=self.style.ink,
+            family=self.style.sans,
+            weight="bold",
+            advance=self.metrics.advance(text, size, bold=True),
+            owner_id=room.room_id,
+        )
+        self._pressure(canvas, room, Point(box.right - pad, baseline))
+
+    def _pressure(self, canvas: Canvas, room: Room, right: Point) -> None:
         """Icon and abbreviated label, both, per the completeness gate.
 
         §13a asks for the icon alone and the gate requires the icon *and* its
@@ -396,15 +651,20 @@ class CardPainter:
         """
         regime = room.pressure.regime
         if regime is None:
-            return Units(Decimal(0))
+            return
         label = dict(self.pressure_abbr)[regime.value]
         size = self.size("pressure_size")
         text_w = Units(self.metrics.advance(label, size, bold=True))
-        glyph = Units(size + Decimal(2))
-        x = right.x - text_w - glyph - Units(Decimal(3))
+        glyph = Units(size + Decimal(3))
+        x = right.x - text_w - glyph - Units(Decimal(5))
         for part in self.pressure_icons.build(
             dict(self.pressure_recipe).get(regime.value, "station"),
-            Rect(x, right.y - Units(size), glyph, glyph),
+            Rect(
+                x,
+                right.y - Units(size * _CAP_RATIO) - (glyph - Units(size)) / Decimal(2),
+                glyph,
+                glyph,
+            ),
         ):
             self._primitive(
                 canvas,
@@ -417,141 +677,17 @@ class CardPainter:
             )
         canvas.text(
             "PRESSURE_LABEL",
-            Point(right.x, right.y - Units(Decimal(1))),
+            right,
             label,
             layer="CARD_TEXT",
             size=size,
-            fill=self.style.ink_soft,
+            fill=self.style.ink,
             family=self.style.sans,
             weight="bold",
             anchor="end",
             advance=self.metrics.advance(label, size, bold=True),
             owner_id=room.room_id,
         )
-        return text_w + glyph + Units(Decimal(6))
-
-    def _name(self, canvas: Canvas, room: Room, box: Rect, cursor: Units) -> Units:
-        """The full name, wrapped over as many lines as it needs."""
-        size = self.size("name_size")
-        for line in self.sizer.name_lines(room, box.width):
-            canvas.text(
-                "ROOM_NAME",
-                Point(box.x + self.sizer.pad, cursor),
-                line,
-                layer="CARD_TEXT",
-                size=size,
-                fill=self.style.ink,
-                family=self.style.sans,
-                italic=True,
-                advance=self.metrics.advance(line, size),
-                owner_id=room.room_id,
-            )
-            cursor = cursor + Units(size + Decimal(2))
-        return cursor
-
-    def _dedication(self, canvas: Canvas, room: Room, box: Rect, cursor: Units) -> Units:
-        """Which product this room is dedicated to, where it is dedicated to one."""
-        token = room.key.dedication_token
-        if not self.show_dedication or not token:
-            return cursor
-        size = self.size("equipment_size")
-        # Wrapped, not shortened. The chip exists to tell two identically named
-        # rooms apart, and two products whose names share a long prefix --
-        # "Artesunate Powder for Injecti…" against "Artesunate Powder for
-        # Inject…" -- would defeat it the moment the limit fell mid-prefix.
-        lines = self.metrics.wrap(f"for {token}", size, self.sizer.inner_width(box.width).value)
-        for line in lines:
-            canvas.text(
-                "ROOM_DEDICATION",
-                Point(box.x + self.sizer.pad, cursor),
-                line,
-                layer="CARD_TEXT",
-                size=size,
-                fill=self.style.ink_soft,
-                family=self.style.sans,
-                advance=self.metrics.advance(line, size),
-                owner_id=room.room_id,
-            )
-            cursor = cursor + Units(size + Decimal(2))
-        return cursor + Units(Decimal(2))
-
-    def _dimensions(self, canvas: Canvas, room: Room, box: Rect, cursor: Units) -> Units:
-        """The register's value, reproduced -- never recomputed for the drawing."""
-        text = self.formatter.render(room.dims)
-        size = self.size("dims_size")
-        canvas.text(
-            "ROOM_DIM",
-            Point(box.x + self.sizer.pad, cursor),
-            text,
-            layer="CARD_TEXT",
-            size=size,
-            fill=self.style.ink,
-            family=self.style.sans,
-            weight="bold",
-            advance=self.metrics.advance(text, size, bold=True),
-            owner_id=room.room_id,
-        )
-        return cursor + Units(size + Decimal(4))
-
-    def _equipment(
-        self,
-        canvas: Canvas,
-        room: Room,
-        box: Rect,
-        cursor: Units,
-        equipment: Sequence[Equipment],
-    ) -> None:
-        """One line per item: model and name shortened, dimensions in full.
-
-        No cap and no "+N more". The 30-character limit applies to the joined
-        model-and-name run only; the dimensions that follow are reproduced whole
-        from the Equipment Register, which is what makes the line worth reading.
-        """
-        size = self.size("equipment_size")
-        line_h = self.sizer.line_height
-        right = box.right - self.sizer.pad
-        gap = self.size("equipment_size")
-        for record in sorted(room.records, key=lambda r: r.sid):
-            if cursor.value > box.bottom.value - self.sizer.pad.value:
-                break
-            dims = self._equipment_dims(equipment, record.sid)
-            # §13a fixes the shortening at thirty characters, and that is the
-            # cap. It is not on its own a fit: on the narrowest card thirty
-            # characters still run into the dimensions column, and two strings
-            # printed over each other are less readable than one shortened
-            # further. So the limit is whichever bites first.
-            available = (
-                right
-                - (box.x + self.sizer.pad)
-                - Units(gap)
-                - Units(self.metrics.advance(dims, size))
-            )
-            label = "▪ " + self._fit(record.display_equipment, size, available - Units(size))
-            canvas.text(
-                "EQUIPMENT_LINE",
-                Point(box.x + self.sizer.pad, cursor),
-                label,
-                layer="CARD_TEXT",
-                size=size,
-                fill=self.style.ink_soft,
-                family=self.style.sans,
-                advance=self.metrics.advance(label, size),
-                owner_id=room.room_id,
-            )
-            if dims:
-                canvas.text(
-                    "EQUIPMENT_DIM",
-                    Point(right, cursor),
-                    dims,
-                    layer="CARD_TEXT",
-                    size=size,
-                    fill=self.style.ink_soft,
-                    family=self.style.sans,
-                    anchor="end",
-                    advance=self.metrics.advance(dims, size),
-                    owner_id=room.room_id,
-                )
-            cursor = cursor + line_h
 
     def _fit(self, text: str, size: Decimal, limit: Units) -> str:
         """Shorten to §13a's character cap, then to the width if that is tighter."""
