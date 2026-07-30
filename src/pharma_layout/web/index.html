@@ -42,20 +42,42 @@
   body {
     margin:0; overflow:hidden;
     background:var(--paper); color:var(--ink);
-    font:14px/1.55 var(--mono); letter-spacing:-.01em;
+    /* Set entirely in capitals. Caps are wider and denser than lower case, so
+       the tracking opens rather than tightens -- the negative letter-spacing
+       that suits mixed-case mono closes capitals into a block. */
+    font:13px/1.6 var(--mono); letter-spacing:.03em; text-transform:uppercase;
     -webkit-font-smoothing:antialiased;
   }
   body.free { overflow:auto; }
 
+  /* Values a reader copies rather than reads: the run report, the folder the
+     drawing was saved in, and the artifact filenames. Case is data in all
+     three -- a path retyped from `/USERS/...` fails on any case-sensitive
+     filesystem, a digest compared by eye against an uppercased one never
+     matches, and `FILE2_FLOOR_PLAN.SVG` is simply not the name of the file.
+     So the transform stops here, and only here. */
+  .exact { text-transform:none; letter-spacing:0; }
+
+  /* Form controls do not inherit `text-transform` -- the browser's own sheet
+     sets it to `none` on them -- so a button keeps its mixed case unless it is
+     told otherwise. A button is a label, so it follows the page.
+     A text field is not: `text-transform` restyles what is shown and leaves
+     `value` exactly as typed, so a project name entered as "Acme Pharma" would
+     read ACME PHARMA on screen and print "Acme Pharma" in the title block. The
+     rule is the same one the paths follow -- text is uppercased, values are
+     not -- so the fields are left alone. */
+  button { text-transform:uppercase; letter-spacing:.06em; }
+  input[type=text], input[type=number] { text-transform:none; letter-spacing:0; }
+
   #app { height:100dvh; display:flex; flex-direction:column; padding:0 24px; }
   body.free #app { height:auto; min-height:100dvh; padding-bottom:64px; }
 
-  h1 { margin:0; font:700 21px/1.2 var(--mono); letter-spacing:-.03em; }
-  h2 { margin:0 0 3px; font:600 15px/1.3 var(--mono); letter-spacing:-.02em; }
-  h3 { margin:0; font:600 13.5px/1.4 var(--mono); }
+  h1 { margin:0; font:700 19px/1.2 var(--mono); letter-spacing:.06em; }
+  h2 { margin:0 0 3px; font:600 13.5px/1.3 var(--mono); letter-spacing:.05em; }
+  h3 { margin:0; font:600 12.5px/1.4 var(--mono); letter-spacing:.05em; }
   p  { margin:0; }
   code, pre, .pill, .stat b { font-family:var(--mono); }
-  .lede { color:var(--soft); font-size:12.5px; max-width:70ch; }
+  .lede { color:var(--soft); font-size:11.5px; max-width:70ch; }
 
   /* ---- fixed chrome ---- */
   .top { flex:0 0 auto; display:flex; align-items:baseline; gap:16px;
@@ -95,7 +117,7 @@
           transition:.18s; }
   #drop:hover, #drop.over { border-color:var(--accent); background:var(--accent-bg); }
   #drop.busy { cursor:progress; opacity:.55; }
-  #drop strong { display:block; font-size:15px; margin-bottom:6px; letter-spacing:-.02em; }
+  #drop strong { display:block; font-size:14px; margin-bottom:6px; letter-spacing:.05em; }
   #drop span { color:var(--muted); font-size:12px; }
   #drop .ico { font-size:26px; display:block; margin-bottom:12px; opacity:.45; }
   input[type=file] { display:none; }
@@ -105,7 +127,7 @@
            gap:8px; margin:14px 0; }
   .stat { background:var(--card); border:1px solid var(--line); border-radius:10px;
           padding:10px 13px; }
-  .stat b { display:block; font:600 19px/1.1 var(--mono); letter-spacing:-.03em; }
+  .stat b { display:block; font:600 19px/1.1 var(--mono); letter-spacing:.02em; }
   .stat span { color:var(--muted); font-size:10px; text-transform:uppercase; letter-spacing:.08em; }
 
   .cols { flex:1 1 auto; min-height:0; display:grid; gap:16px;
@@ -136,7 +158,7 @@
          border-radius:999px; background:var(--warn-bg); color:var(--warn); text-transform:uppercase; }
   .tag.spec { background:var(--info-bg); color:var(--info); }
   .note .ref { color:var(--muted); font-size:11px; margin-left:auto; }
-  .note p { color:var(--soft); font-size:12px; }
+  .note p { color:var(--soft); font-size:11px; }
   .rooms { margin-top:8px; display:flex; flex-wrap:wrap; gap:4px; }
   .pill { font-size:10.5px; padding:3px 7px; border-radius:5px;
           background:var(--line-soft); color:var(--soft); }
@@ -149,19 +171,19 @@
   .group > summary::-webkit-details-marker { display:none; }
   .group > summary::after { content:"+"; margin-left:auto; color:var(--muted); font-size:15px; }
   .group[open] > summary::after { content:"\2212"; }
-  .group > summary .txt p { color:var(--muted); font-size:11.5px; margin-top:2px; }
+  .group > summary .txt p { color:var(--muted); font-size:10.5px; margin-top:3px; }
   .group .body { padding:2px 15px 12px; border-top:1px solid var(--line-soft); }
 
   .ctl { padding:13px 0; border-bottom:1px solid var(--line-soft); }
   .ctl:last-child { border-bottom:0; }
   .ctl .lab { display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; margin-bottom:2px; }
   .ctl label { font-weight:600; font-size:12.5px; }
-  .ctl .desc { color:var(--muted); font-size:11.5px; margin-bottom:9px; }
+  .ctl .desc { color:var(--muted); font-size:11px; margin-bottom:9px; }
   .ctl .why { margin-top:8px; }
   .ctl .why summary { cursor:pointer; color:var(--muted); font-size:11px; list-style:none; }
   .ctl .why summary::-webkit-details-marker { display:none; }
   .ctl .why summary::before { content:"? "; }
-  .ctl .why p { color:var(--soft); font-size:11.5px; margin-top:6px; padding-left:11px;
+  .ctl .why p { color:var(--soft); font-size:10.5px; margin-top:6px; padding-left:11px;
                 border-left:2px solid var(--line); }
 
   .radios { display:grid; gap:6px; }
@@ -209,7 +231,7 @@
   figure img { display:block; width:100%; height:auto; border-radius:3px; }
   pre { margin:12px 0 0; padding:15px; background:var(--card); border:1px solid var(--line);
         border-radius:10px; overflow-x:auto; white-space:pre-wrap; word-break:break-word;
-        font:11.5px/1.6 var(--mono); color:var(--soft); }
+        font:11px/1.65 var(--mono); color:var(--soft); }
   details.report { border-top:1px solid var(--line); padding-top:15px; }
   details.report summary { cursor:pointer; font-weight:600; font-size:12.5px; }
   footer { margin-top:30px; padding-top:16px; border-top:1px solid var(--line);
@@ -274,11 +296,11 @@
   <!-- 3 ------------------------------------------------------------------ -->
   <section class="pane" id="pane3">
     <div class="files" id="files"></div>
-    <p class="where" id="where"></p>
+    <p class="where">Saved in <span class="exact" id="where"></span></p>
     <figure id="figure"><img id="drawing" alt="The generated floor plan"></figure>
     <details class="report" open>
       <summary>Full run report</summary>
-      <pre id="log"></pre>
+      <pre class="exact" id="log"></pre>
     </details>
     <div class="bar"><button id="again">Start again</button></div>
     <footer>Every value on the drawing is reproduced from the registers in File 1,
@@ -510,7 +532,7 @@ function show(data) {
         ' ' + data.blocking.join(', ') + '. The drawing is below.' + review);
   }
   $('log').textContent = data.log.join('\n');
-  $('where').textContent = 'Saved in ' + data.folder;
+  $('where').textContent = data.folder;
 
   const files = $('files');
   files.textContent = '';
@@ -518,6 +540,7 @@ function show(data) {
     const a = document.createElement('a');
     a.href = '/artifact?name=' + encodeURIComponent(name);
     a.download = name;
+    a.className = 'exact';
     a.textContent = name;
     files.append(a);
   }

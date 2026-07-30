@@ -118,6 +118,27 @@ class TestPage:
         for serif in ("Georgia", "Helvetica", "Arial", "sans-serif", "-apple-system"):
             assert serif not in PAGE, serif
 
+    def test_the_page_is_set_in_capitals_but_values_are_not(self) -> None:
+        """Uppercase is a display choice; it must not reach anything copied.
+
+        `text-transform` restyles what is shown and leaves the underlying value
+        untouched, which is exactly the trap. A path read back as `/USERS/...`
+        fails on any case-sensitive filesystem, a digest compared by eye against
+        an uppercased one never matches, `FILE2_FLOOR_PLAN.SVG` is not the name
+        of the file, and a project name typed as "Acme Pharma" would show as
+        ACME PHARMA and still print "Acme Pharma" in the title block. So the run
+        report, the folder, the artifact names and the text fields opt out.
+        """
+        assert re.search(r"\bbody\s*\{[^}]*text-transform\s*:\s*uppercase", PAGE)
+        # Buttons do not inherit it from the browser's own sheet, so they are
+        # set explicitly; a missing rule here leaves them visibly mixed-case.
+        assert re.search(r"\bbutton\s*\{[^}]*text-transform\s*:\s*uppercase", PAGE)
+        assert re.search(r"\.exact\s*\{[^}]*text-transform\s*:\s*none", PAGE)
+        assert re.search(r"input\[type=text\][^{]*\{[^}]*text-transform\s*:\s*none", PAGE)
+        for marker in ('class="exact" id="log"', 'class="exact" id="where"'):
+            assert marker in PAGE, marker
+        assert "a.className = 'exact';" in PAGE, "artifact names must keep their real case"
+
     def test_only_the_floor_plan_view_scrolls(self) -> None:
         """The app fills the viewport; a long list scrolls inside its own box.
 
