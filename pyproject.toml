@@ -10,13 +10,18 @@ readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "Proprietary" }
 
+# Declared because they are imported. `matplotlib` and `python-docx` were here
+# and referenced nowhere -- 26 MB of install, and 26 MB of any frozen build,
+# for nothing. `python-docx` returns when File 1 is written; a dependency
+# declared ahead of its use is indistinguishable from one that is dead.
+#
+# `openpyxl` has no import of its own: pandas loads it to read .xlsx, so a
+# frozen build has to be told about it by name (see the PyInstaller spec).
 dependencies = [
     "pandas>=2.2",
     "numpy>=1.26",
     "scipy>=1.13",
-    "matplotlib>=3.8",
     "openpyxl>=3.1",
-    "python-docx>=1.1",
     "jsonschema>=4.21",
 ]
 

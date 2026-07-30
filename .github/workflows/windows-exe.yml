@@ -1,0 +1,93 @@
+# Builds the Windows executable on a Windows machine you do not have to own.
+#
+# PyInstaller freezes the interpreter and the compiled extensions of the host
+# it runs on, so a Windows .exe can only be produced on Windows -- there is no
+# cross-compile, and building it under Wine produces something that fails in
+# ways nobody can debug. A hosted runner is the way to get one from a Mac.
+#
+# Run it from the Actions tab, or by pushing a tag like v0.1.0. The result is a
+# zip attached to the run, and to the release when the trigger was a tag.
+
+name: Windows executable
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          # The floor `pyproject.toml` declares. Pinned to a minor version
+          # rather than left at "3.x": the bundle contains this interpreter, so
+          # letting the runner pick a newer one would change what ships without
+          # anything in the repository saying so.
+          python-version: "3.12"
+
+      - name: Install the package and PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install .
+          python -m pip install pyinstaller==6.11.1
+
+      - name: Prove it works before freezing it
+        # A build that succeeds and produces something that cannot read a
+        # workbook is worse than a build that fails, because it ships. The
+        # suite runs on the runner, against the real Windows filesystem, before
+        # anything is packaged.
+        run: |
+          python -m pip install pytest
+          python -m pytest -q
+
+      - name: Build
+        working-directory: packaging
+        run: pyinstaller --clean --noconfirm pharmalayout.spec
+
+      - name: Add the reader's instructions beside the executable
+        run: |
+          copy "START HERE.md" packaging\dist\PharmaLayout\
+          copy "README.md" packaging\dist\PharmaLayout\
+
+      - name: Check the bundle carries its data files
+        # The page, the two typeface weights and the configuration packs are
+        # read through importlib.resources and imported by nothing, so they are
+        # exactly what a frozen build drops silently. Missing packs means no
+        # configuration at all; a missing index.html means a blank page.
+        shell: pwsh
+        run: |
+          $root = "packaging\dist\PharmaLayout\_internal\pharma_layout"
+          foreach ($f in @(
+            "web\index.html",
+            "web\JetBrainsMono-Regular.woff2",
+            "web\JetBrainsMono-Bold.woff2",
+            "config\packs\lut-v2.0.json",
+            "config\packs\lut.schema.json",
+            "config\packs\assumptions.json",
+            "config\packs\sharing\permissive-shared.json"
+          )) {
+            if (!(Test-Path "$root\$f")) { throw "the bundle is missing $f" }
+          }
+          Write-Host "every packaged data file is present"
+
+      - name: Zip it
+        run: Compress-Archive -Path packaging\dist\PharmaLayout -DestinationPath PharmaLayout-windows.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PharmaLayout-windows
+          path: PharmaLayout-windows.zip
+
+      - name: Attach it to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: PharmaLayout-windows.zip
