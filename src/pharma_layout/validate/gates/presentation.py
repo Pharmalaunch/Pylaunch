@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Sequence
 from decimal import Decimal
-from itertools import pairwise
+from itertools import combinations, pairwise
 from typing import Any, Final
 
 from pharma_layout.config.resolved import ResolvedConfig
@@ -510,9 +510,24 @@ def header_containment(ctx: GateContext) -> Sequence[Evidence]:
                 )
 
         for group in held.values():
-            group.sort(key=lambda e: e.rect.x.value)
-            for left, following in pairwise(group):
-                over = left.rect.right.value - following.rect.x.value
+            group.sort(key=lambda e: (e.rect.y.value, e.rect.x.value))
+            for left, following in combinations(group, 2):
+                # Only runs sharing a line can overprint. A zone name wide
+                # enough to wrap puts its second line directly beneath the
+                # first at the same left edge, which a purely horizontal
+                # comparison reads as a 95-unit overlap -- and does so only on
+                # a sheet narrow enough to make the label wrap, which is why
+                # this passed at forty rooms and failed at a hundred and
+                # seventy.
+                if (
+                    min(left.rect.bottom.value, following.rect.bottom.value)
+                    - max(left.rect.y.value, following.rect.y.value)
+                    <= _CONTAINMENT_TOLERANCE
+                ):
+                    continue
+                over = min(left.rect.right.value, following.rect.right.value) - max(
+                    left.rect.x.value, following.rect.x.value
+                )
                 if over > _CONTAINMENT_TOLERANCE:
                     collisions.append(
                         f"{(left.text or '')[:24]!r} overprints "
