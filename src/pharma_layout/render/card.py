@@ -129,14 +129,30 @@ class CardPainter:
         box: Rect,
         equipment: Sequence[Equipment] = (),
     ) -> None:
-        """Draw one card: watermark behind, every field above it."""
-        self._watermark(canvas, room, box)
+        """Draw one card: watermark behind, every field above it.
+
+        The shell and watermark go down first so every text field sits strictly
+        above them, which is what the legibility gate checks. Fields then follow
+        one vertical rhythm -- a band per block, a fixed gap between blocks --
+        rather than each one offsetting from wherever the last happened to end.
+        """
         self._shell(canvas, room, box)
+        self._watermark(canvas, room, self._body(box))
         cursor = self._topline(canvas, room, box)
         cursor = self._name(canvas, room, box, cursor)
         cursor = self._dedication(canvas, room, box, cursor)
         cursor = self._dimensions(canvas, room, box, cursor)
         self._equipment(canvas, room, box, cursor, equipment)
+
+    def _body(self, box: Rect) -> Rect:
+        """The card below its topline, which is where the watermark belongs.
+
+        Centring the icon set on the whole card puts it under the room number
+        and the class badge -- the two elements a reader looks at first. The
+        band below the topline is the space the watermark actually has.
+        """
+        top = box.y + self.sizer.pad * 2 + Units(self.size("tag_size"))
+        return Rect(box.x, top, box.width, box.bottom - self.sizer.pad - top)
 
     def size(self, key: str) -> Decimal:
         return dict(self.sizes)[key]
@@ -187,6 +203,7 @@ class CardPainter:
             box.width * self.watermark_ratio,
             box.height * self.watermark_ratio,
         )
+
         colours = dict(self.icon_colours)
         drawn = 0
         for slot, icon in zip(
@@ -493,10 +510,23 @@ class CardPainter:
         size = self.size("equipment_size")
         line_h = self.sizer.line_height
         right = box.right - self.sizer.pad
+        gap = self.size("equipment_size")
         for record in sorted(room.records, key=lambda r: r.sid):
             if cursor.value > box.bottom.value - self.sizer.pad.value:
                 break
-            label = f"▪ {shorten(record.display_equipment, self.name_max_chars)}"
+            dims = self._equipment_dims(equipment, record.sid)
+            # §13a fixes the shortening at thirty characters, and that is the
+            # cap. It is not on its own a fit: on the narrowest card thirty
+            # characters still run into the dimensions column, and two strings
+            # printed over each other are less readable than one shortened
+            # further. So the limit is whichever bites first.
+            available = (
+                right
+                - (box.x + self.sizer.pad)
+                - Units(gap)
+                - Units(self.metrics.advance(dims, size))
+            )
+            label = "▪ " + self._fit(record.display_equipment, size, available - Units(size))
             canvas.text(
                 "EQUIPMENT_LINE",
                 Point(box.x + self.sizer.pad, cursor),
@@ -508,7 +538,6 @@ class CardPainter:
                 advance=self.metrics.advance(label, size),
                 owner_id=room.room_id,
             )
-            dims = self._equipment_dims(equipment, record.sid)
             if dims:
                 canvas.text(
                     "EQUIPMENT_DIM",
@@ -523,6 +552,13 @@ class CardPainter:
                     owner_id=room.room_id,
                 )
             cursor = cursor + line_h
+
+    def _fit(self, text: str, size: Decimal, limit: Units) -> str:
+        """Shorten to §13a's character cap, then to the width if that is tighter."""
+        capped = shorten(text, self.name_max_chars)
+        if limit.value <= 0 or self.metrics.advance(capped, size) <= limit.value:
+            return capped
+        return self.metrics.truncate(capped, size, limit.value)
 
     def _equipment_dims(self, equipment: Sequence[Equipment], sid: str) -> str:
         """The Equipment Register's own value, never shortened or rounded."""

@@ -232,28 +232,30 @@ def _xy(rect: Rect) -> tuple[tuple[str, str], ...]:
     )
 
 
-def stacked(box: Rect, count: int, ratio: Decimal) -> tuple[Rect, ...]:
-    """Split a box into ``count`` equal slots, each inset to ``ratio``.
+#: Widest an icon may be relative to its own height. Beyond this a glyph built
+#: for a roughly square slot reads as a smear rather than a machine.
+_MAX_ASPECT = Decimal("1.6")
 
-    The watermark places one icon per equipment item, in the same order as the
-    detail block, so the reader can map an icon to the line above it. Laying
-    them out in a single fixed grid rather than per-icon keeps that mapping
-    stable however many items a room has.
+
+def stacked(box: Rect, count: int, ratio: Decimal) -> tuple[Rect, ...]:
+    """One slot per icon, stacked vertically and centred.
+
+    §13a is specific about the arrangement: one icon per line, in the same
+    Room_ID-then-Source_Record_ID order as the Equipment Detail Block, so a
+    reader can map an icon to the line above it. A grid breaks that mapping and,
+    on a two-item room, pushes the pair either side of centre where one of them
+    lands under the equipment text.
+
+    Each slot keeps a sane aspect: a glyph drawn for a squarish box stretched
+    across a wide card stops looking like the machine it depicts.
     """
     if count <= 0:
         return ()
-    columns = min(count, 4)
-    rows = (count + columns - 1) // columns
-    cell_w = box.width / columns
-    cell_h = box.height / rows
-    pad_w = cell_w * (Decimal(1) - ratio) / 2
-    pad_h = cell_h * (Decimal(1) - ratio) / 2
+    slot_h = box.height / count
+    height = slot_h * ratio
+    width = min(box.width * ratio, height * _MAX_ASPECT)
+    left = box.x + (box.width - width) / 2
     return tuple(
-        Rect(
-            box.x + cell_w * (index % columns) + pad_w,
-            box.y + cell_h * (index // columns) + pad_h,
-            cell_w * ratio,
-            cell_h * ratio,
-        )
+        Rect(left, box.y + slot_h * index + (slot_h - height) / 2, width, height)
         for index in range(count)
     )
