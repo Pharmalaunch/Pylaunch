@@ -21,6 +21,7 @@ from pathlib import Path
 
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.layout.cells import CellSizer
+from pharma_layout.layout.plan import item_dimensions
 from pharma_layout.metrics import HELVETICA, FontMetrics
 from pharma_layout.model.dim import DimFormatter
 from pharma_layout.model.entities import (
@@ -43,9 +44,17 @@ from pharma_layout.render.legend import LegendPainter, LegendStyle
 __all__ = ["SheetStyle", "render_sheets"]
 
 _PAD = Units(Decimal(28))
-_BANNER_H = Units(Decimal(96))
 #: Depth of the strip below the legend, which carries the graphic scale bar.
 _FOOTER_H = Units(Decimal(64))
+#: Title block: base depth for a one-line product run, and what each further
+#: line of that run adds. The banner grows rather than the products being cut.
+_BANNER_BASE = Units(Decimal(96))
+_BANNER_LINE = Units(Decimal(15))
+_BANNER_INSET = Units(Decimal(20))
+_BANNER_LEFT = Units(Decimal(26))
+#: Width kept clear on the right of the banner for the not-to-scale stamp and
+#: the revision line, so the product run wraps before it reaches them.
+_BANNER_STAMP_RESERVE = Units(Decimal(300))
 #: Offset and opacity of the shadow under a corridor band. Cards take theirs
 #: from ``card.shadow_*``; the band matches so the sheet has one light source.
 _BAND_SHADOW = (Decimal("2.5"), Decimal("0.10"))
@@ -109,13 +118,16 @@ def render_sheets(
     building = model.buildings[0]
 
     # The banner sits above the plot, so everything below it shifts down by the
-    # banner's own height rather than the drawing being redrawn to fit. The foot
-    # of the sheet is deeper than the side margins because the scale bar lives
-    # there, below the legend, and a margin sized for whitespace would put the
-    # two on top of each other.
-    shift = _BANNER_H + _PAD
+    # banner's own height rather than the drawing being redrawn to fit. That
+    # height is measured, not fixed: the product run in the title block wraps,
+    # and a facility making two hundred products states all two hundred. The
+    # foot of the sheet is deeper than the side margins because the scale bar
+    # lives there, below the legend, and a margin sized for whitespace would put
+    # the two on top of each other.
     extent = _drawn_extent(model, building, config, metrics)
     width = extent.right + _PAD
+    banner_h = _banner_height(model, metrics, width)
+    shift = banner_h + _PAD
     height = extent.bottom + shift + _FOOTER_H
 
     canvas = Canvas(
@@ -150,8 +162,8 @@ def render_sheets(
     )
     legend = LegendPainter.from_config(config, metrics) if config.flag("legend.enabled") else None
 
-    _banner(canvas, model, config=config, style=style, metrics=metrics, width=width)
-    _north_arrow(canvas, style=style, width=width)
+    _banner(canvas, model, config=config, style=style, metrics=metrics, band=_band(width, banner_h))
+    _north_arrow(canvas, style=style, width=width, banner=banner_h)
     _scale_bar(canvas, style=style, metrics=metrics, height=height, scale=scale)
 
     if model.site_boundary is not None:
@@ -169,12 +181,15 @@ def render_sheets(
     for leg in model.flows:
         _flow_leg(canvas, leg, shift, style=style)
 
+    # The same map layout measured the equipment block against, from the same
+    # function, so the space reserved and the lines drawn cannot disagree.
+    item_dims = item_dimensions(model, config)
     for placement in building.placements:
         card.paint(
             canvas,
             model.room(placement.room_id),
             _shifted(placement.rect, shift),
-            model.equipment_for(placement.room_id),
+            item_dims,
         )
         if placement.door is not None:
             _door(canvas, placement.door, shift, style=style)
@@ -264,6 +279,27 @@ def _shifted(rect: Rect, dy: Units) -> Rect:
     return Rect(rect.x, rect.y + dy, rect.width, rect.height)
 
 
+def _band(width: Units, height: Units) -> Rect:
+    """The title block's own rectangle, inset from the sheet edge."""
+    return Rect(_BANNER_INSET, _BANNER_INSET, width - _BANNER_INSET * 2, height - _BANNER_INSET)
+
+
+def _products(model: FacilityDataModel) -> str:
+    return " · ".join(model.drugs) if model.drugs else "no products declared"
+
+
+def _banner_height(model: FacilityDataModel, metrics: FontMetrics, width: Units) -> Units:
+    """Base depth, plus a line for every extra line the product run wraps to."""
+    band = _band(width, _BANNER_BASE)
+    lines = metrics.wrap(_products(model), Decimal(11), _banner_text_width(band).value)
+    return _BANNER_BASE + _BANNER_LINE * max(0, len(lines) - 1)
+
+
+def _banner_text_width(band: Rect) -> Units:
+    """Width the product run has, with the stamp and revision block kept clear."""
+    return band.width - _BANNER_LEFT * 2 - _BANNER_STAMP_RESERVE
+
+
 def _banner(
     canvas: Canvas,
     model: FacilityDataModel,
@@ -271,7 +307,7 @@ def _banner(
     config: ResolvedConfig,
     style: SheetStyle,
     metrics: FontMetrics,
-    width: Units,
+    band: Rect,
 ) -> None:
     """Title block: what this is, what it is for, and what it is not.
 
@@ -280,11 +316,9 @@ def _banner(
     that statement, and the Legend making it at the foot of a sheet two thousand
     units tall is not the same as the title block making it at the head.
     """
-    inset = Units(Decimal(20))
-    band = Rect(inset, inset, width - inset * 2, _BANNER_H - inset)
     canvas.rect("BANNER", band, layer="SHEET", fill=style.banner, radius=Decimal(4))
 
-    left = band.x + Units(Decimal(26))
+    left = band.x + _BANNER_LEFT
     title = config.text("project.name")
     canvas.text(
         "BANNER_TITLE",
@@ -297,18 +331,25 @@ def _banner(
         weight="bold",
         advance=metrics.advance(title, Decimal(20), bold=True),
     )
-    subtitle = " · ".join(model.drugs) if model.drugs else "no products declared"
-    canvas.text(
-        "BANNER_SUB",
-        Point(left, band.y + Units(Decimal(54))),
-        subtitle,
-        layer="TITLE",
-        size=Decimal(11),
-        fill=style.banner_sub,
-        family=style.sans,
-        letter_spacing=Decimal("0.4"),
-        advance=metrics.advance(subtitle, Decimal(11), letter_spacing=Decimal("0.4")),
-    )
+    # Wrapped, and against the width the products actually have -- the stamp
+    # pill occupies the right of the band. Every product named on the run is on
+    # the sheet, so a two-product facility and a two-hundred-product one both
+    # state what they cover instead of the second trailing off the edge.
+    cursor = band.y + Units(Decimal(54))
+    for line in metrics.wrap(_products(model), Decimal(11), _banner_text_width(band).value):
+        canvas.text(
+            "BANNER_SUB",
+            Point(left, cursor),
+            line,
+            layer="TITLE",
+            size=Decimal(11),
+            fill=style.banner_sub,
+            family=style.sans,
+            letter_spacing=Decimal("0.4"),
+            advance=metrics.advance(line, Decimal(11), letter_spacing=Decimal("0.4")),
+        )
+        cursor = cursor + Units(Decimal(15))
+
     note = (
         f"File 2 of 2  ·  Floor-Plan Adjacency Presentation (§7c)  ·  "
         f"Drawing {config.text('project.drawing_number_file2')}  ·  "
@@ -316,7 +357,7 @@ def _banner(
     )
     canvas.text(
         "BANNER_NOTE",
-        Point(left, band.y + Units(Decimal(72))),
+        Point(left, band.bottom - Units(Decimal(14))),
         note,
         layer="TITLE",
         size=Decimal("9.5"),
@@ -328,7 +369,7 @@ def _banner(
     stamp = "ILLUSTRATIVE / NOT-TO-SCALE"
     stamp_w = Units(metrics.advance(stamp, Decimal(10), bold=True, letter_spacing=Decimal("1.1")))
     pill = Rect(
-        band.right - Units(Decimal(26)) - stamp_w - Units(Decimal(28)),
+        band.right - _BANNER_LEFT - stamp_w - Units(Decimal(28)),
         band.y + Units(Decimal(20)),
         stamp_w + Units(Decimal(28)),
         Units(Decimal(28)),
@@ -361,7 +402,7 @@ def _banner(
     )
     canvas.text(
         "BANNER_REVISION",
-        Point(band.right - Units(Decimal(26)), band.y + Units(Decimal(72))),
+        Point(band.right - _BANNER_LEFT, band.bottom - Units(Decimal(14))),
         revision,
         layer="TITLE",
         size=Decimal("9.5"),
@@ -372,9 +413,9 @@ def _banner(
     )
 
 
-def _north_arrow(canvas: Canvas, *, style: SheetStyle, width: Units) -> None:
+def _north_arrow(canvas: Canvas, *, style: SheetStyle, width: Units, banner: Units) -> None:
     """Mandatory on every sheet, including every split sheet."""
-    cx, cy = width - _PAD - Units(Decimal(18)), _BANNER_H + Units(Decimal(34))
+    cx, cy = width - _PAD - Units(Decimal(18)), banner + Units(Decimal(34))
     x, y = cx.value, cy.value
     canvas.path(
         "NORTH",

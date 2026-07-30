@@ -103,6 +103,8 @@ class LegendPainter:
     strokes: tuple[tuple[str, str], ...]
     pressure_recipe: tuple[tuple[str, str], ...]
     pressure_abbr: tuple[tuple[str, str], ...]
+    unstated_label: str
+    unstated_icon: str
     icons: RecipeBook
     metrics: FontMetrics
 
@@ -126,6 +128,8 @@ class LegendPainter:
             strokes=pairs("card.zone_class_stroke"),
             pressure_recipe=pairs("card.pressure_icons"),
             pressure_abbr=pairs("vocab.pressure_abbr"),
+            unstated_label=config.text("card.pressure_unstated_label"),
+            unstated_icon=config.text("card.pressure_unstated_icon"),
             icons=RecipeBook.from_config(config, "icons.recipes", "icons.fallback_recipe"),
             metrics=metrics,
         )
@@ -270,7 +274,7 @@ class LegendPainter:
             return Units(self.metrics.advance(entry.key, self.text_size, bold=True) + Decimal(16))
         if entry.kind in {"zone", "name", "footer"}:
             return Units(self.metrics.advance(entry.key, self.text_size, bold=True))
-        if entry.kind == "icon":
+        if entry.kind in {"icon", "unstated"}:
             return self.swatch
         return min(column.width, self.swatch * Decimal("2.4"))
 
@@ -293,10 +297,23 @@ class LegendPainter:
         )
 
     def _pressure_entries(self) -> tuple[Entry, ...]:
+        """The five regimes, and the sixth thing a card's pressure slot can say.
+
+        A room whose input stated no differential pressure carries a marker of
+        its own rather than an empty slot, and a marker the Legend does not
+        decode is worse than no marker at all.
+        """
         abbr = dict(self.pressure_abbr)
-        return tuple(
-            Entry("icon", regime.value, f"{abbr.get(regime.value, regime.value)} - {name}")
-            for regime, name in _REGIME_NAMES.items()
+        return (
+            *(
+                Entry("icon", regime.value, f"{abbr.get(regime.value, regime.value)} - {name}")
+                for regime, name in _REGIME_NAMES.items()
+            ),
+            Entry(
+                "unstated",
+                self.unstated_icon,
+                f"{self.unstated_label} - no requirement in the input",
+            ),
         )
 
     def _flow_entries(self) -> tuple[Entry, ...]:
@@ -394,13 +411,16 @@ class LegendPainter:
                 anchor="middle",
                 advance=self.metrics.advance(entry.key, self.text_size, bold=True),
             )
-        elif entry.kind == "icon":
+        elif entry.kind in {"icon", "unstated"}:
             # Built from the card's own recipe book, so the sample cannot drift
             # from the glyph it explains.
             square = Rect(box.x, box.y, self.swatch, self.swatch)
-            for part in self.icons.build(
-                dict(self.pressure_recipe).get(entry.key, "station"), square
-            ):
+            recipe = (
+                entry.key
+                if entry.kind == "unstated"
+                else dict(self.pressure_recipe).get(entry.key, "station")
+            )
+            for part in self.icons.build(recipe, square):
                 emit(
                     canvas,
                     part,

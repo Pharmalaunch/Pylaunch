@@ -141,8 +141,8 @@
       "key": "conformance.C2_detail_block_ellipsis",
       "tag": "CONFLICT",
       "spec_ref": "13a, 20",
-      "rationale": "Section 13a mandates shortening the combined equipment model and name to thirty characters with a trailing ellipsis; the equipment detail block completeness gate forbids any truncation or ellipsis anywhere in that block. Resolved by following 13a and reading the gate as forbidding omitted items rather than shortened text.",
-      "evidence": "spec revision diff, sections 13a and 20",
+      "rationale": "Section 13a mandates shortening the combined equipment model and name to thirty characters with a trailing ellipsis; the equipment detail block completeness gate forbids any truncation or ellipsis anywhere in that block. Following 13a was tried first and the drawing showed why the gate is right: the longest label the supplied matrix carries is 159 characters, of which thirty is the manufacturer and the model number, so four rooms rendered two equipment lines that were identical character for character and named no machine. Resolved by following the gate. Nothing in the block is shortened; the model-and-name run wraps over as many lines as it needs and the card grows, which is the same treatment the Room Name already gets and for the same reason. Setting this key back to allow restores 13a's literal reading.",
+      "evidence": "spec revision diff, sections 13a and 20; observed on the supplied matrix",
       "review_status": "pending_reviewer"
     },
     {
@@ -1105,6 +1105,24 @@
       "tag": "ASSUMED",
       "spec_ref": "7f, 13a, 18c",
       "rationale": "Section 7f fixes the register the sheet has to hit -- warm off-white paper, muted desaturated fills, one corner radius and a drop shadow applied uniformly -- and supplies no values for any of it. These were held in code until now, which meant the one clause most likely to be argued over by a reviewer was the one clause they could not change without a release. Every colour is pattern-constrained in the schema, so a house-style pack can be pointed at this section without being able to inject markup into the emitted SVG. The two font stacks are here for the same reason and carry a decision of their own: the serif is used for the room name and the sheet title and nothing else, so the drawing has one voice for what a thing is and another for what is recorded about it.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-131",
+      "key": "card.pressure_unstated_label",
+      "tag": "ASSUMED",
+      "spec_ref": "13a, 20.20",
+      "rationale": "Section 13a makes the pressure regime a field of every card and says nothing about a room whose input never stated one -- thirteen rooms on the supplied matrix. Drawing nothing there reads as a field the generator forgot rather than a fact the input never supplied, and the two are not the same thing. The label is deliberately not Ambient: ambient is a positive engineering statement, and defaulting silence to it is exactly the substitution the model refuses upstream when it raises the open item.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-132",
+      "key": "card.pressure_unstated_icon",
+      "tag": "ASSUMED",
+      "spec_ref": "13a, 18c",
+      "rationale": "Icon for the same case, held distinct from all five regime glyphs so a reader cannot mistake `no requirement stated` for a stated one, and drawn in the muted ink the card uses for text that is about the drawing rather than about the facility.",
       "evidence": null,
       "review_status": "pending_reviewer"
     },

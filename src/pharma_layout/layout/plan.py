@@ -35,6 +35,7 @@ from pharma_layout.layout.rows import PlannedRow, RowPlanner, reception_jumps_a_
 from pharma_layout.layout.sheets import SheetPlanner
 from pharma_layout.layout.site import SiteBuilder, boundary_polyline
 from pharma_layout.layout.spatial import overlapping
+from pharma_layout.model.dim import DimFormatter
 from pharma_layout.model.entities import (
     Building,
     Door,
@@ -52,7 +53,19 @@ from pharma_layout.model.geometry import Rect
 from pharma_layout.model.sortkeys import room_id_sort_value
 from pharma_layout.model.units import Scale, Units
 
-__all__ = ["LayoutResult", "build_layout"]
+__all__ = ["LayoutResult", "build_layout", "item_dimensions"]
+
+
+def item_dimensions(model: FacilityDataModel, config: ResolvedConfig) -> Mapping[str, str]:
+    """Each Equipment Register item's dimension string, keyed by source record.
+
+    One function so layout and the renderer cannot produce two different
+    answers. Both need it: layout to reserve the equipment block's height, the
+    card to print the line.
+    """
+    formatter = DimFormatter.from_config(config)
+    return {item.sid: formatter.render(item.dims) for item in model.equipment}
+
 
 _BUILDING_ID = "B1"
 
@@ -67,7 +80,11 @@ class LayoutResult:
 def build_layout(model: FacilityDataModel, config: ResolvedConfig, scale: Scale) -> LayoutResult:
     """Place every room, renumber from the packed coordinates, plan the sheets."""
     sizer = CellSizer.from_config(config, scale)
-    cells = tuple(sizer.size(room) for room in model.rooms)
+    # The same strings the card prints, rendered by the same formatter, because
+    # the equipment block wraps against them: measuring one thing here and
+    # drawing another is how a card comes to overflow the space reserved for it.
+    item_dims = item_dimensions(model, config)
+    cells = tuple(sizer.size(room, item_dims) for room in model.rooms)
 
     planner = RowPlanner.from_config(config)
     displaced = reception_jumps_a_change_room(cells, model.roles)

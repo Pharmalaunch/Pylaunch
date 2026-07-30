@@ -178,6 +178,16 @@ class ResolvedConfig:
             )
         raise self._wrong_type(path, "an integer", value)
 
+    def optional_integer(self, path: str) -> int | None:
+        """An integer, or ``null`` where the schema gives null its own meaning.
+
+        Never a stand-in for "absent": the key must still be present, and a
+        missing one raises exactly as it would through :meth:`integer`. Null is
+        a value a caller has to handle -- a cap that is off rather than a cap
+        of zero.
+        """
+        return None if self.raw(path) is None else self.integer(path)
+
     def text(self, path: str) -> str:
         value = self.raw(path)
         if not isinstance(value, str):

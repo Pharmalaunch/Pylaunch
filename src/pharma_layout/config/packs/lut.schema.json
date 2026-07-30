@@ -1000,6 +1000,8 @@
         "equipment_item_cap",
         "watermark",
         "identity_row_overflow",
+        "pressure_unstated_label",
+        "pressure_unstated_icon",
         "duplicate_line_qualifier",
         "qualifier_max_chars",
         "zone_letter_spacing",
@@ -1168,9 +1170,20 @@
           "description": "What to do when two equipment lines in one room would render identically, which happens when a room shared by two products carries a register item per product and both name the same machine. `source_drug` appends the product the item came from, outside §13a's thirty-character run, so the specified field is untouched and the reader is not shown the same machine twice with nothing to tell the two apart. `none` leaves the lines identical."
         },
         "qualifier_max_chars": {
-          "type": "integer",
+          "type": [
+            "integer",
+            "null"
+          ],
           "minimum": 1,
-          "description": "Length the duplicate-line qualifier is shortened to. Short enough that the equipment run keeps most of the line, long enough that two products sharing a leading word stay distinguishable."
+          "description": "Length the duplicate-line qualifier is shortened to. null is no cap: the qualifier wraps with the rest of the detail line instead, which is what keeps two products sharing a long leading word -- and the whole reason the qualifier exists -- distinguishable."
+        },
+        "pressure_unstated_label": {
+          "type": "string",
+          "description": "What the pressure field says on a room whose input stated no differential pressure. An empty slot reads as a field the drawing forgot rather than a fact the input never supplied, and the label is deliberately not Ambient: ambient is a positive engineering statement, and defaulting silence to it is the substitution the model refuses upstream."
+        },
+        "pressure_unstated_icon": {
+          "type": "string",
+          "description": "Icon recipe for the same case. Distinct from every regime glyph so a reader cannot mistake `no requirement stated` for a stated one."
         }
       }
     },

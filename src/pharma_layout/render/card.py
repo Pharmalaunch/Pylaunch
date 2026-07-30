@@ -40,23 +40,22 @@ should answer. The chip appears only on a dedicated room.
 
 from __future__ import annotations
 
-from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Final
 
 from pharma_layout.config.resolved import ResolvedConfig
-from pharma_layout.layout.cells import CardBands, CellSizer
+from pharma_layout.errors import RenderError
+from pharma_layout.layout.cells import ITEM_INDENT, CardBands, CellSizer
 from pharma_layout.metrics import FontMetrics
 from pharma_layout.model.dim import DimFormatter
-from pharma_layout.model.entities import Equipment, Room
+from pharma_layout.model.entities import Room
 from pharma_layout.model.enums import PressureRegime, ZoneClass
-from pharma_layout.model.geometry import Point, Rect
+from pharma_layout.model.geometry import EPSILON, Point, Rect
 from pharma_layout.model.units import Units
 from pharma_layout.render.canvas import LAYER, Canvas, LedgerEntry
 from pharma_layout.render.recipes import Primitive, RecipeBook, emit, stacked
-from pharma_layout.text import shorten
 
 __all__ = ["CardPainter", "CardStyle"]
 
@@ -116,9 +115,8 @@ class CardPainter:
     shadow_offset: Decimal
     shadow_opacity: Decimal
     zone_tracking: Decimal
-    name_max_chars: int
-    qualifier_max_chars: int
-    qualify_duplicates: bool
+    unstated_label: str
+    unstated_icon: str
     show_dedication: bool
     style: CardStyle
 
@@ -156,9 +154,8 @@ class CardPainter:
             shadow_offset=config.decimal("card.shadow_offset_units"),
             shadow_opacity=config.decimal("card.shadow_opacity"),
             zone_tracking=config.decimal("card.zone_letter_spacing"),
-            name_max_chars=config.integer("card.model_name_max_chars"),
-            qualifier_max_chars=config.integer("card.qualifier_max_chars"),
-            qualify_duplicates=config.text("card.duplicate_line_qualifier") == "source_drug",
+            unstated_label=config.text("card.pressure_unstated_label"),
+            unstated_icon=config.text("card.pressure_unstated_icon"),
             show_dedication=config.flag("card.show_dedication_chip"),
             style=style,
         )
@@ -170,14 +167,15 @@ class CardPainter:
         canvas: Canvas,
         room: Room,
         box: Rect,
-        equipment: Sequence[Equipment] = (),
+        item_dims: Mapping[str, str],
     ) -> None:
         """Draw one card: shadow and shell, watermark, then every field above it.
 
         The bands come from the sizer, which is the same call that reserved this
-        card's footprint in the row. Nothing below re-derives a position.
+        card's footprint in the row. Nothing below re-derives a position, and
+        ``item_dims`` is the map layout measured against.
         """
-        bands = self.sizer.bands(room, box.width)
+        bands = self.sizer.bands(room, box.width, item_dims)
         footer = self._footer_box(box)
 
         self._shell(canvas, room, box)
@@ -187,7 +185,7 @@ class CardPainter:
         self._name(canvas, room, box, bands)
         self._dedication(canvas, room, box, bands)
         self._rule(canvas, room, box, bands)
-        self._equipment(canvas, room, box, bands, footer=footer, equipment=equipment)
+        self._equipment(canvas, room, box, bands, footer=footer)
         self._footer(canvas, room, footer)
 
     def size(self, key: str) -> Decimal:
@@ -514,85 +512,88 @@ class CardPainter:
         bands: CardBands,
         *,
         footer: Rect,
-        equipment: Sequence[Equipment],
     ) -> None:
-        """One line per item: model and name shortened, dimensions in full.
+        """One entry per Equipment Register item, and nothing is cut.
 
-        No cap and no "+N more". The 30-character limit applies to the joined
-        model-and-name run only; the dimensions that follow are reproduced whole
-        from the Equipment Register, which is what makes the line worth reading.
+        No cap, no "+N more", and -- under the detail-block gate's reading of
+        the conflict §13a opens -- no ellipsis either: the model-and-name run
+        wraps over as many lines as it needs and a detail line beneath carries
+        the register's own dimensions. The longest label this matrix produces is
+        159 characters, and the old thirty-character cut left four rooms whose
+        two equipment lines were identical.
 
-        **A line that would repeat is qualified by the product it came from.** A
-        room shared by two products carries a register item per product, and
-        where both name the same machine the two lines render identically -- the
-        drawing then shows what looks like the same scanner twice and gives the
-        reader nothing to tell them apart. The qualifier sits outside §13a's
-        thirty-character run, so the specified field is untouched and the
-        ambiguity is answered on the card rather than in the register.
+        The lines come from the sizer, which is the call that reserved the space
+        for them. Overrunning the footer band is therefore impossible rather
+        than merely unlikely, and if it ever happens it is a defect in that
+        agreement and says so.
         """
         size = self.size("equipment_size")
         band = self.sizer.line_height
         left = box.x + self.sizer.pad
-        right = box.right - self.sizer.pad
+        indent = left + Units(ITEM_INDENT)
         cursor = box.y + bands.items_top
-        repeated = Counter(r.display_equipment for r in room.records)
-        for record in sorted(room.records, key=lambda r: r.sid):
-            if (cursor + band).value > footer.y.value:
-                break
-            dims = self._equipment_dims(equipment, record.sid)
-            qualifier = (
-                f"  · {shorten(record.drug, self.qualifier_max_chars)}"
-                if self.qualify_duplicates and repeated[record.display_equipment] > 1
-                else ""
-            )
-            qualifier_w = Units(self.metrics.advance(qualifier, size))
-            # §13a fixes the shortening at thirty characters, and that is the
-            # cap. It is not on its own a fit: on the narrowest card thirty
-            # characters still run into the dimensions column, and two strings
-            # printed over each other are less readable than one shortened
-            # further. So the limit is whichever bites first.
-            available = (
-                right - left - Units(size) - Units(self.metrics.advance(dims, size)) - qualifier_w
-            )
-            label = _ITEM_MARK + self._fit(record.display_equipment, size, available)
-            baseline = _baseline(cursor, size, band)
-            canvas.text(
-                "EQUIPMENT_LINE",
-                Point(left, baseline),
-                label,
-                layer="CARD_TEXT",
-                size=size,
-                fill=self.style.ink,
-                family=self.style.sans,
-                advance=self.metrics.advance(label, size),
-                owner_id=room.room_id,
-            )
-            if qualifier:
-                canvas.text(
-                    "EQUIPMENT_SOURCE",
-                    Point(left + Units(self.metrics.advance(label, size)), baseline),
-                    qualifier,
-                    layer="CARD_TEXT",
+
+        for item in bands.items:
+            for index, line in enumerate(item.name):
+                text = _ITEM_MARK + line if index == 0 else line
+                self._item_line(
+                    canvas,
+                    text,
+                    Point(left if index == 0 else indent, _baseline(cursor, size, band)),
+                    role="EQUIPMENT_LINE",
+                    fill=self.style.ink,
                     size=size,
-                    fill=self.style.ink_muted,
-                    family=self.style.sans,
-                    advance=qualifier_w.value,
                     owner_id=room.room_id,
                 )
-            if dims:
-                canvas.text(
-                    "EQUIPMENT_DIM",
-                    Point(right, baseline),
-                    dims,
-                    layer="CARD_TEXT",
-                    size=size,
+                cursor = cursor + band
+            for line in item.detail:
+                self._item_line(
+                    canvas,
+                    line,
+                    Point(indent, _baseline(cursor, size, band)),
+                    role="EQUIPMENT_DIM",
                     fill=self.style.ink_soft,
-                    family=self.style.sans,
-                    anchor="end",
-                    advance=self.metrics.advance(dims, size),
+                    size=size,
                     owner_id=room.room_id,
                 )
-            cursor = cursor + band
+                cursor = cursor + band
+
+        if cursor.value > (footer.y + EPSILON).value:
+            raise RenderError(
+                "E-RND-007",
+                f"Room {room.room_id}'s equipment block overran the space reserved for it.",
+                remediation="Layout and the renderer must call CellSizer.item_lines with the "
+                "same item dimensions; a difference here means one of them measured "
+                "something the other did not draw.",
+                context={
+                    "room_id": room.room_id,
+                    "block_bottom": str(cursor.value),
+                    "footer_top": str(footer.y.value),
+                },
+            )
+
+    def _item_line(
+        self,
+        canvas: Canvas,
+        text: str,
+        at: Point,
+        *,
+        role: str,
+        fill: str,
+        size: Decimal,
+        owner_id: str,
+    ) -> None:
+        canvas.text(
+            role,
+            at,
+            text,
+            layer="CARD_TEXT",
+            size=size,
+            fill=fill,
+            family=self.style.sans,
+            advance=self.metrics.advance(text, size),
+            owner_id=owner_id,
+        )
 
     def _footer(self, canvas: Canvas, room: Room, box: Rect) -> None:
         """Room Dimensions left, pressure regime right, on one shared baseline."""
@@ -648,17 +649,30 @@ class CardPainter:
         text label, forbidding either on its own. The gate is followed, since a
         drawing that satisfies a check literally is worth more than one that
         reads marginally cleaner, and the cost is recorded in Appendix A.
+
+        **A room whose input never stated a pressure still carries the field.**
+        Thirteen rooms on this matrix have no sourced differential pressure, and
+        an empty slot reads as a field the drawing forgot rather than a fact the
+        input never supplied. The label says which it is. It is deliberately not
+        Ambient: ambient is a positive engineering statement, and defaulting
+        silence to it is the substitution the model refuses upstream.
         """
         regime = room.pressure.regime
-        if regime is None:
-            return
-        label = dict(self.pressure_abbr)[regime.value]
+        recipe = (
+            dict(self.pressure_recipe).get(regime.value, "station")
+            if regime is not None
+            else self.unstated_icon
+        )
+        label = (
+            dict(self.pressure_abbr)[regime.value] if regime is not None else self.unstated_label
+        )
+        ink = self.style.ink if regime is not None else self.style.ink_muted
         size = self.size("pressure_size")
         text_w = Units(self.metrics.advance(label, size, bold=True))
         glyph = Units(size + Decimal(3))
         x = right.x - text_w - glyph - Units(Decimal(5))
         for part in self.pressure_icons.build(
-            dict(self.pressure_recipe).get(regime.value, "station"),
+            recipe,
             Rect(
                 x,
                 right.y - Units(size * _CAP_RATIO) - (glyph - Units(size)) / Decimal(2),
@@ -671,7 +685,7 @@ class CardPainter:
                 part,
                 layer="CARD_TEXT",
                 role="PRESSURE_ICON",
-                default_fill=self.style.ink_soft,
+                default_fill=ink,
                 opacity=None,
                 owner_id=room.room_id,
             )
@@ -681,25 +695,13 @@ class CardPainter:
             label,
             layer="CARD_TEXT",
             size=size,
-            fill=self.style.ink,
+            fill=ink,
             family=self.style.sans,
             weight="bold",
             anchor="end",
             advance=self.metrics.advance(label, size, bold=True),
             owner_id=room.room_id,
         )
-
-    def _fit(self, text: str, size: Decimal, limit: Units) -> str:
-        """Shorten to §13a's character cap, then to the width if that is tighter."""
-        capped = shorten(text, self.name_max_chars)
-        if limit.value <= 0 or self.metrics.advance(capped, size) <= limit.value:
-            return capped
-        return self.metrics.truncate(capped, size, limit.value)
-
-    def _equipment_dims(self, equipment: Sequence[Equipment], sid: str) -> str:
-        """The Equipment Register's own value, never shortened or rounded."""
-        item = next((e for e in equipment if e.sid == sid), None)
-        return "" if item is None else self.formatter.render(item.dims)
 
 
 def pressure_legend_entries(

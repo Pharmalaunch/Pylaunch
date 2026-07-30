@@ -42,6 +42,8 @@ room still grows: the uniform height is a floor, never a cap.
 
 from __future__ import annotations
 
+from collections import Counter
+from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Final
@@ -50,8 +52,9 @@ from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.metrics import HELVETICA, FontMetrics
 from pharma_layout.model.entities import Room
 from pharma_layout.model.units import Scale, Units
+from pharma_layout.text import shorten
 
-__all__ = ["CardBands", "Cell", "CellSizer"]
+__all__ = ["CardBands", "Cell", "CellSizer", "ItemLines"]
 
 #: Vertical padding a pill adds to its type size, split evenly above and below.
 _PILL_PAD_Y: Final = Decimal(9)
@@ -61,6 +64,9 @@ _PILL_PAD_X: Final = Decimal(14)
 _LEADING: Final = Decimal(3)
 #: Gap between the room tag and a Zone Class badge that had to drop below it.
 _BADGE_DROP_GAP: Final = Decimal(4)
+#: Indent for an equipment item's continuation and detail lines, so a wrapped
+#: name reads as one entry rather than as two.
+ITEM_INDENT: Final = Decimal(12)
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,6 +84,28 @@ class Cell:
     @property
     def zone(self) -> str:
         return self.room.zone
+
+
+@dataclass(frozen=True, slots=True)
+class ItemLines:
+    """One equipment item as the card draws it, in full.
+
+    Two blocks: the model-and-name run, wrapped over as many lines as it needs,
+    and a detail line carrying the register's dimensions -- plus, where two
+    items in the room would otherwise read identically, the product the item
+    came from. Nothing here is shortened, which is the point: the longest label
+    the supplied matrix produces is 159 characters, and cutting it at thirty
+    left four rooms whose equipment lines were indistinguishable from one
+    another.
+    """
+
+    sid: str
+    name: tuple[str, ...]
+    detail: tuple[str, ...]
+
+    @property
+    def count(self) -> int:
+        return len(self.name) + len(self.detail)
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,6 +129,7 @@ class CardBands:
     dedication_lines: tuple[str, ...]
     dedication_top: Units
     rule_y: Units
+    items: tuple[ItemLines, ...]
     items_top: Units
     height: Units
 
@@ -124,6 +153,10 @@ class CellSizer:
     zone_tracking: Decimal
     name_size: Decimal
     dedication_size: Decimal
+    item_size: Decimal
+    item_max_chars: int | None
+    qualify_duplicates: bool
+    qualifier_max_chars: int | None
     badge_drops: bool
     zone_short: tuple[tuple[str, str], ...]
     metrics: FontMetrics
@@ -152,6 +185,18 @@ class CellSizer:
             zone_tracking=config.decimal("card.zone_letter_spacing"),
             name_size=config.decimal("card.text.name_size"),
             dedication_size=config.decimal("card.text.equipment_size"),
+            item_size=config.decimal("card.text.equipment_size"),
+            # `forbid` is the detail-block gate's reading of the conflict §13a
+            # opens: no ellipsis anywhere in the block, so nothing is shortened
+            # and a long label wraps. `allow` follows §13a's thirty-character
+            # cap instead. A-014 records which was taken and why.
+            item_max_chars=(
+                config.integer("card.model_name_max_chars")
+                if config.text("conformance.C2_detail_block_ellipsis") == "allow"
+                else None
+            ),
+            qualify_duplicates=config.text("card.duplicate_line_qualifier") == "source_drug",
+            qualifier_max_chars=config.optional_integer("card.qualifier_max_chars"),
             badge_drops=config.text("card.identity_row_overflow") == "badge_to_own_line",
             zone_short=tuple(
                 sorted((str(k), str(v)) for k, v in config.mapping("zones.short_labels").items())
@@ -161,14 +206,22 @@ class CellSizer:
 
     # ------------------------------------------------------------------ sizes
 
-    def size(self, room: Room) -> Cell:
+    def size(self, room: Room, item_dims: Mapping[str, str]) -> Cell:
+        """The footprint reserved for one room.
+
+        ``item_dims`` maps a source-record id to its Equipment Register
+        dimension string. It is required rather than optional because it is what
+        the equipment block wraps against: a caller that omitted it would
+        reserve a different number of lines from the one the renderer draws, and
+        an optional argument is exactly how those two come to disagree.
+        """
         width = self.width_of(room)
         base = (
             self.uniform_height
             if self.uniform_height is not None
             else room.dims.width.to_units(self.scale)
         )
-        height = max(base, self.min_height, self.bands(room, width).height)
+        height = max(base, self.min_height, self.bands(room, width, item_dims).height)
         return Cell(room=room, width=width, height=height)
 
     def width_of(self, room: Room) -> Units:
@@ -236,9 +289,49 @@ class CellSizer:
             f"for {token}", self.dedication_size, self.inner_width(width).value
         )
 
+    def item_lines(
+        self, room: Room, width: Units, item_dims: Mapping[str, str]
+    ) -> tuple[ItemLines, ...]:
+        """Every equipment item, wrapped, with nothing dropped.
+
+        The name used to be cut to thirty characters and then to the width,
+        which on this matrix produced four rooms whose two equipment lines were
+        character-for-character identical -- a 159-character label cut at thirty
+        keeps only the manufacturer. §13a mandates that cut and §20's
+        detail-block gate forbids any ellipsis in the block; ``item_max_chars``
+        carries whichever reading `conformance.C2_detail_block_ellipsis`
+        selects, and the wrap holds under either.
+
+        The detail line carries the Equipment Register's own dimensions, and,
+        where two items in this room would still read alike, the product the
+        item came from -- which is the only thing that actually distinguishes
+        them, because a shared room holds one register item per product.
+        """
+        limit = (self.inner_width(width) - Units(ITEM_INDENT)).value
+        repeated = Counter(r.display_equipment for r in room.records)
+        lines: list[ItemLines] = []
+        for record in sorted(room.records, key=lambda r: r.sid):
+            label = record.display_equipment
+            if self.item_max_chars is not None:
+                label = shorten(label, self.item_max_chars)
+            detail = item_dims.get(record.sid, "")
+            if self.qualify_duplicates and repeated[record.display_equipment] > 1:
+                drug = record.drug
+                if self.qualifier_max_chars is not None:
+                    drug = shorten(drug, self.qualifier_max_chars)
+                detail = f"{detail} · {drug}" if detail else drug
+            lines.append(
+                ItemLines(
+                    sid=record.sid,
+                    name=self.metrics.wrap(label, self.item_size, limit),
+                    detail=self.metrics.wrap(detail, self.item_size, limit),
+                )
+            )
+        return tuple(lines)
+
     # ------------------------------------------------------------------- bands
 
-    def bands(self, room: Room, width: Units) -> CardBands:
+    def bands(self, room: Room, width: Units, item_dims: Mapping[str, str]) -> CardBands:
         """Every block's offset from the card's top edge, and the height needed."""
         inner = self.inner_width(width)
         tag_h = self.pill_height(self.tag_size)
@@ -277,7 +370,8 @@ class CellSizer:
         cursor = cursor + self.rule_gap
 
         items_top = cursor
-        cursor = cursor + self.line_height * len(room.records)
+        items = self.item_lines(room, width, item_dims)
+        cursor = cursor + self.line_height * sum(item.count for item in items)
 
         return CardBands(
             tag_top=tag_top,
@@ -290,10 +384,11 @@ class CellSizer:
             dedication_lines=dedications,
             dedication_top=dedication_top,
             rule_y=rule_y,
+            items=items,
             items_top=items_top,
             height=cursor + self.footer + self.pad,
         )
 
-    def content_height(self, room: Room, width: Units) -> Units:
+    def content_height(self, room: Room, width: Units, item_dims: Mapping[str, str]) -> Units:
         """Height every block on the card needs, footer band included."""
-        return self.bands(room, width).height
+        return self.bands(room, width, item_dims).height

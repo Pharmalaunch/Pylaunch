@@ -147,21 +147,81 @@ class TestCardPresentation:
         assert len(drawn) == 5
         assert len(set(drawn.values())) == 5, "two regimes resolve to the same pictogram"
 
-    def test_two_identical_equipment_lines_are_told_apart(self, run) -> None:
-        """A room shared by two products can carry the same machine twice."""
+    def test_no_text_on_the_sheet_is_cut(self, run) -> None:
+        """The ellipsis is the marker for a value the drawing decided to drop.
+
+        Long labels wrap and the card grows -- the longest on this matrix is 159
+        characters -- so an ellipsis anywhere in the emitted SVG means something
+        the register holds is not on the sheet.
+        """
+        assert "…" not in self._svg(run)
+
+    def test_every_equipment_item_is_named_in_full(self, run) -> None:
+        """Each register item's whole model-and-name run is on its card."""
+        drawn: dict[str, list[str]] = {}
+        for sheet in run.sheets:
+            for entry in sheet.ledger:
+                if entry.role == "EQUIPMENT_LINE" and entry.text is not None:
+                    drawn.setdefault(entry.owner_id, []).append(entry.text.removeprefix("▪ "))
+        for room in run.model.rooms:
+            if not room.records:
+                continue
+            joined = " ".join(drawn[room.room_id])
+            for record in room.records:
+                assert record.display_equipment in joined, (room.room_id, record.sid)
+
+    def test_every_room_states_a_pressure_regime_or_says_it_was_not_stated(
+        self, run, ctx: RunContext
+    ) -> None:
+        """An empty slot reads as a forgotten field, not as an absent input."""
+        unstated = str(ctx.config.text("card.pressure_unstated_label"))
+        labels = {
+            e.owner_id: e.text for s in run.sheets for e in s.ledger if e.role == "PRESSURE_LABEL"
+        }
+        assert labels.keys() == {r.room_id for r in run.model.rooms}
+        silent = {r.room_id for r in run.model.rooms if r.pressure.regime is None}
+        assert silent, "the supplied matrix has rooms with no sourced pressure"
+        for room_id, text in labels.items():
+            assert (text == unstated) is (room_id in silent), room_id
+
+    def test_every_card_in_a_row_shares_one_height(self, run) -> None:
+        """So the footer band lands on one baseline across the whole row."""
+        for building in run.model.buildings:
+            rows: dict[int, set[str]] = {}
+            for placement in building.placements:
+                rows.setdefault(placement.row, set()).add(str(placement.rect.height.value))
+            for row, heights in rows.items():
+                assert len(heights) == 1, (row, sorted(heights))
+
+    def test_two_identical_equipment_lines_are_told_apart(
+        self, ctx: RunContext, real: Path
+    ) -> None:
+        """A room shared by two products can carry the same machine twice.
+
+        The register genuinely holds two items -- one per product -- so the card
+        draws two entries, and without the product name the two are identical
+        down to the dimensions. Run against the supplied workbook rather than the
+        three-row fixture, which has no shared room to produce the case; the
+        final assertion makes the difference loud instead of passing a loop that
+        never entered.
+        """
+        run = generate(real, ctx)
+        checked = 0
         for room in run.model.rooms:
             shown = [r.display_equipment for r in room.records]
-            repeated = {name for name in shown if shown.count(name) > 1}
-            if not repeated:
+            if not any(shown.count(name) > 1 for name in shown):
                 continue
-            qualifiers = [
+            checked += 1
+            details = [
                 e.text
                 for s in run.sheets
                 for e in s.ledger
-                if e.role == "EQUIPMENT_SOURCE" and e.owner_id == room.room_id
+                if e.role == "EQUIPMENT_DIM" and e.owner_id == room.room_id and e.text
             ]
-            assert len(qualifiers) == sum(shown.count(n) for n in repeated)
-            assert len(set(qualifiers)) > 1, room.room_id
+            joined = " ".join(details)
+            for drug in {r.drug for r in room.records}:
+                assert drug in joined, (room.room_id, drug)
+        assert checked, "the supplied matrix has rooms carrying one machine per product"
 
     def test_the_footer_dimension_is_the_register_value_alone(self, run, ctx) -> None:
         """The footprint mark is its own run, so G17 compares a clean string."""

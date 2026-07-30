@@ -46,6 +46,12 @@ from tests.helpers import record, room
 
 CNC = ZoneClass.UNCLASSIFIED_CNC
 
+#: No Equipment Register dimensions. The sizer takes the map rather than
+#: defaulting it, so a caller cannot measure against one set of strings while
+#: the renderer draws another; an empty map here says these tests are about the
+#: bands, not about what the detail lines say.
+NO_DIMS: dict[str, str] = {}
+
 
 @pytest.fixture(scope="module")
 def cfg():
@@ -103,7 +109,7 @@ def cell(room_id: str, width: int, *, zone: str = "Warehouse", height: int = 130
 class TestCellSizing:
     def test_a_card_is_proportional_to_its_room(self, cfg, scale) -> None:
         sizer = CellSizer.from_config(cfg, scale)
-        small = sizer.size(room("R-01", CNC))
+        small = sizer.size(room("R-01", CNC), NO_DIMS)
         assert small.width.value == room("R-01", CNC).dims.length.to_units(scale).value
 
     def test_the_floor_applies_only_below_it(self, cfg, scale) -> None:
@@ -111,15 +117,15 @@ class TestCellSizing:
         sizer = CellSizer.from_config(cfg, scale)
         tiny = room("R-01", CNC)
         tiny = replace(tiny, dims=replace(tiny.dims, length=tiny.dims.length * Decimal("0.1")))
-        assert sizer.size(tiny).width == sizer.min_width
+        assert sizer.size(tiny, NO_DIMS).width == sizer.min_width
 
     def test_height_grows_with_the_equipment_block_and_width_does_not(self, cfg, scale) -> None:
         """§13a extends only the height; width encodes the real footprint."""
         sizer = CellSizer.from_config(cfg, scale)
         bare = room("R-01", CNC)
         loaded = replace(bare, records=tuple(record(sid=f"EM-{i:04d}") for i in range(30)))
-        assert sizer.size(loaded).height > sizer.size(bare).height
-        assert sizer.size(loaded).width == sizer.size(bare).width
+        assert sizer.size(loaded, NO_DIMS).height > sizer.size(bare, NO_DIMS).height
+        assert sizer.size(loaded, NO_DIMS).width == sizer.size(bare, NO_DIMS).width
 
     def test_the_content_formula_is_summed_from_the_bands(self, cfg, scale) -> None:
         """Every band the card draws, and one line per item on top of them.
@@ -132,7 +138,7 @@ class TestCellSizing:
         sizer = CellSizer.from_config(cfg, scale)
         bare = room("R-01", CNC, name="Short")
         width = sizer.width_of(bare)
-        bands = sizer.bands(bare, width)
+        bands = sizer.bands(bare, width, NO_DIMS)
 
         header = (
             sizer.pad
@@ -144,13 +150,14 @@ class TestCellSizing:
         )
         assert bands.zone_lines and bands.name_lines
         assert not bands.badge_on_own_line
-        assert sizer.content_height(bare, width) == header + sizer.footer + sizer.pad
+        assert sizer.content_height(bare, width, NO_DIMS) == header + sizer.footer + sizer.pad
 
         loaded = replace(bare, records=tuple(record(sid=f"EM-{i:04d}") for i in range(4)))
-        assert (
-            sizer.content_height(loaded, width)
-            == sizer.content_height(bare, width) + sizer.line_height * 4
-        )
+        items = sizer.bands(loaded, width, NO_DIMS).items
+        assert len(items) == 4
+        assert sizer.content_height(loaded, width, NO_DIMS) == sizer.content_height(
+            bare, width, NO_DIMS
+        ) + sizer.line_height * sum(item.count for item in items)
 
     def test_the_zone_line_is_never_abbreviated_to_a_code(self, cfg, scale) -> None:
         """The defect this replaced: `SD` where `SAMPLING / DISPENSING` belongs.
@@ -172,11 +179,11 @@ class TestCellSizing:
         """No text is lost when the identity row overflows; the card grows."""
         sizer = CellSizer.from_config(cfg, scale)
         subject = room("B12-AS-001", CNC)
-        assert sizer.bands(subject, sizer.min_width).badge_on_own_line
-        assert not sizer.bands(subject, sizer.min_width * 3).badge_on_own_line
+        assert sizer.bands(subject, sizer.min_width, NO_DIMS).badge_on_own_line
+        assert not sizer.bands(subject, sizer.min_width * 3, NO_DIMS).badge_on_own_line
         assert (
-            sizer.content_height(subject, sizer.min_width)
-            > sizer.content_height(subject, sizer.min_width * 3) - sizer.line_height
+            sizer.content_height(subject, sizer.min_width, NO_DIMS)
+            > sizer.content_height(subject, sizer.min_width * 3, NO_DIMS) - sizer.line_height
         )
 
     def test_a_wrapped_name_adds_height_rather_than_being_cut(self, cfg, scale) -> None:
@@ -189,7 +196,9 @@ class TestCellSizing:
         # to wrap rather than shorten.
         width = sizer.min_width
         assert len(sizer.name_lines(long, width)) > len(sizer.name_lines(short, width))
-        assert sizer.content_height(long, width) > sizer.content_height(short, width)
+        assert sizer.content_height(long, width, NO_DIMS) > sizer.content_height(
+            short, width, NO_DIMS
+        )
         assert "".join(sizer.name_lines(long, width)).replace(" ", "") == long.name.replace(" ", "")
 
 
@@ -724,14 +733,14 @@ class TestHeightMode:
         sizer = CellSizer.from_config(cfg, scale)
         wide = room("R-01", CNC)
         narrow = replace(wide, dims=replace(wide.dims, width=wide.dims.width * Decimal("0.4")))
-        assert sizer.size(wide).height == sizer.size(narrow).height
+        assert sizer.size(wide, NO_DIMS).height == sizer.size(narrow, NO_DIMS).height
 
     def test_width_stays_proportional_under_uniform(self, cfg, scale) -> None:
         """The axis a reader compares along a row keeps its meaning."""
         sizer = CellSizer.from_config(cfg, scale)
         big = room("R-01", CNC)
         small = replace(big, dims=replace(big.dims, length=big.dims.length * Decimal("0.5")))
-        assert sizer.size(small).width < sizer.size(big).width
+        assert sizer.size(small, NO_DIMS).width < sizer.size(big, NO_DIMS).width
 
     def test_uniform_height_is_a_floor_not_a_cap(self) -> None:
         """§13a forbids capping the equipment block, so a full card still grows."""
@@ -739,15 +748,17 @@ class TestHeightMode:
         sizer = CellSizer.from_config(config, Scale(config.decimal("layout.units_per_metre")))
         bare = room("R-01", CNC)
         loaded = replace(bare, records=tuple(record(sid=f"EM-{i:04d}") for i in range(40)))
-        assert sizer.size(loaded).height > sizer.size(bare).height
-        assert sizer.size(loaded).height == sizer.content_height(loaded, sizer.width_of(loaded))
+        assert sizer.size(loaded, NO_DIMS).height > sizer.size(bare, NO_DIMS).height
+        assert sizer.size(loaded, NO_DIMS).height == sizer.content_height(
+            loaded, sizer.width_of(loaded), NO_DIMS
+        )
 
     def test_scaled_restores_the_literal_reading(self) -> None:
         config = load_config(set_overrides=["card.height_mode=scaled"])
         sizer = CellSizer.from_config(config, Scale(config.decimal("layout.units_per_metre")))
         tall = room("R-01", CNC)
         short = replace(tall, dims=replace(tall.dims, width=tall.dims.width * Decimal("0.6")))
-        assert sizer.size(short).height < sizer.size(tall).height
+        assert sizer.size(short, NO_DIMS).height < sizer.size(tall, NO_DIMS).height
 
     def test_the_mode_changes_the_sheet_but_not_the_rows(self) -> None:
         """Height mode is a vertical decision; it must not re-wrap anything."""

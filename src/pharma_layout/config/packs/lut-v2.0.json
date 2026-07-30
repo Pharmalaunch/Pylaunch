@@ -691,8 +691,10 @@
       "order": "room_then_sid"
     },
     "identity_row_overflow": "badge_to_own_line",
+    "pressure_unstated_label": "NOT STATED",
+    "pressure_unstated_icon": "query_open",
     "duplicate_line_qualifier": "source_drug",
-    "qualifier_max_chars": 22,
+    "qualifier_max_chars": null,
     "zone_letter_spacing": 1.2,
     "show_dedication_chip": true,
     "zone_class_fill": {
@@ -766,6 +768,36 @@
   },
   "icons": {
     "recipes": {
+    "query_open": {
+      "min_primitives": 2,
+      "parts": [
+        {
+          "shape": "circle",
+          "cx": 0.5,
+          "cy": 0.5,
+          "r": 0.42,
+          "r_basis": "min_dim",
+          "fill": "none",
+          "stroke": "primary",
+          "stroke_width_frac": 0.1
+        },
+        {
+          "shape": "rect",
+          "x": 0.44,
+          "y": 0.24,
+          "w": 0.12,
+          "h": 0.34,
+          "rx": 0.06
+        },
+        {
+          "shape": "circle",
+          "cx": 0.5,
+          "cy": 0.72,
+          "r": 0.07,
+          "r_basis": "min_dim"
+        }
+      ]
+    },
     "arrow_out": {
       "min_primitives": 2,
       "parts": [
@@ -1670,7 +1702,7 @@
   },
   "conformance": {
     "C1_pressure_on_card": "icon_and_label",
-    "C2_detail_block_ellipsis": "allow",
+    "C2_detail_block_ellipsis": "forbid",
     "C3_pressure_abbr_source": "carry_v1",
     "C4_shutter_render": "vector_glyph",
     "C5_stale_gate_names": "remap",

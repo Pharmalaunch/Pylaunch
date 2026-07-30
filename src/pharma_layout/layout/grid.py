@@ -122,7 +122,9 @@ class GridBuilder:
             height = Units(max(c.height.value for c in row.cells))
             edge = door_edge(index)
             corridor = door_corridor(index)
-            placements.extend(self._row_cards(row, y, index=index, edge=edge, corridor=corridor))
+            placements.extend(
+                self._row_cards(row, y, index=index, edge=edge, corridor=corridor, height=height)
+            )
             placed_rows.append(
                 RoomRow(
                     number=row.number,
@@ -156,14 +158,23 @@ class GridBuilder:
         )
 
     def _row_cards(
-        self, row: PlannedRow, y: Units, *, index: int, edge: Edge, corridor: int
+        self, row: PlannedRow, y: Units, *, index: int, edge: Edge, corridor: int, height: Units
     ) -> list[Placement]:
+        """Every card in the row, at the row's own height.
+
+        The row already occupies its tallest card's height, so a shorter card
+        leaves that space empty whether it is drawn into it or not. Drawing into
+        it costs nothing and buys the thing a reader actually uses: the footer
+        band is pinned to the foot of each card, so equal heights put every
+        room's dimensions and pressure on one line across the whole row. Ragged
+        heights put them on five.
+        """
         out: list[Placement] = []
         x = self.margin
         for column, cell in enumerate(row.cells):
             if column:
                 x = x + self.gap.between(row.cells[column - 1], cell)
-            rect = Rect(x, y, cell.width, cell.height)
+            rect = Rect(x, y, cell.width, height)
             out.append(
                 Placement(
                     room_id=cell.room_id,
