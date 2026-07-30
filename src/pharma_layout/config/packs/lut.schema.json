@@ -388,7 +388,8 @@
         "dim_places",
         "rounding",
         "area_places",
-        "ellipsis"
+        "ellipsis",
+        "text_case"
       ],
       "additionalProperties": false,
       "properties": {
@@ -435,6 +436,13 @@
           "type": "string",
           "maxLength": 3,
           "description": "Marker appended to shortened text."
+        },
+        "text_case": {
+          "enum": [
+            "as_written",
+            "upper"
+          ],
+          "description": "Whether File 2 sets its text in capitals. Applied to the strings themselves rather than with a CSS text-transform, because SVG viewers honour that property unevenly and this file is embedded in File 1, printed and converted -- a case that appears in one renderer and nowhere else is worse than none. Only valid against a monospaced : case cannot change a string's width in a monospaced face and changes it by about a third in a proportional one, and the sheet is laid out from measurements taken before the case is applied. Dimensions are exempt either way, since  is metres and  is mega."
         }
       }
     },

@@ -20,7 +20,7 @@ from pathlib import Path
 import pytest
 
 from pharma_layout.config.loader import load_config
-from pharma_layout.errors import DeriveError
+from pharma_layout.errors import DeriveError, RenderError
 from pharma_layout.metrics import HELVETICA, JETBRAINS_MONO, metrics_for
 from pharma_layout.model.dim import Dim
 from pharma_layout.model.entities import Building, Placement, RoleTags, RoomKind
@@ -90,7 +90,13 @@ class TestEndToEnd:
 
 
 class TestCardPresentation:
-    """What the drawing says on its face, checked against the emitted SVG."""
+    """What the drawing says on its face, checked against the emitted SVG.
+
+    Text comparisons here fold case. The sheet is set in capitals by
+    `format.text_case`, so the ledger records what was drawn rather than the
+    register's own spelling -- what these assert is that the *value* reached
+    the drawing whole, which is the property §13a is about.
+    """
 
     def _svg(self, run: RunResult) -> str:
         return next(p for p in run.artifacts if p.suffix == ".svg").read_text(encoding="utf-8")
@@ -121,6 +127,40 @@ class TestCardPresentation:
             assert JETBRAINS_MONO.advance(char, size) == Decimal(60), char
             assert JETBRAINS_MONO.advance(char, size, bold=True) == Decimal(60), char
         assert JETBRAINS_MONO.advance("ABCDEFGHIJ", size) == Decimal(600)
+
+    def test_capitals_are_refused_against_a_proportional_face(
+        self, tmp_path: Path, matrix: Path
+    ) -> None:
+        """The pairing that would silently mismeasure the whole sheet.
+
+        The sheet is laid out from measurements taken before the case is
+        applied. In a monospaced face capitals are the same width, so the
+        treatment is free; in Helvetica they are about a third wider, and every
+        wrap, card and column would be out by that much. Refused where it would
+        take effect, naming both settings.
+        """
+        config = load_config(set_overrides=["palette.metrics=helvetica"])
+        assert config.text("format.text_case") == "upper"
+        with pytest.raises(RenderError) as exc:
+            generate(matrix, RunContext.build(config, tmp_path / "mixed"))
+        assert exc.value.code == "E-RND-011"
+        assert "monospaced" in (exc.value.remediation or "")
+
+    def test_a_dimension_keeps_its_case_when_the_sheet_does_not(self, run) -> None:
+        """`m` is metres and `M` is mega, so the unit is never folded.
+
+        It is also the run §20's dimension gate compares against the register
+        character for character, which uppercasing would break outright.
+        """
+        dims = [
+            e.text
+            for s in run.sheets
+            for e in s.ledger
+            if e.role == "ROOM_DIM" and e.text is not None
+        ]
+        assert dims
+        assert all(d.endswith(" m") for d in dims), dims
+        assert all(" x " in d for d in dims), dims
 
     def test_the_typeface_travels_inside_the_drawing(self, run) -> None:
         """File 2 is a standalone deliverable; the face has to go with it.
@@ -246,7 +286,9 @@ class TestCardPresentation:
         }
         assert badges.keys() == {r.room_id for r in run.model.rooms}
         for room in run.model.rooms:
-            assert badges[room.room_id] == room.zone_class.label
+            # Case is a stated presentation choice (`format.text_case`); the
+            # label itself must still be the register's, in full.
+            assert badges[room.room_id].casefold() == room.zone_class.label.casefold()
 
     def test_each_pressure_regime_draws_its_own_glyph(self, ctx: RunContext) -> None:
         """Five regimes, five distinct pictograms -- built, not merely named.
@@ -299,6 +341,8 @@ class TestCardPresentation:
                 # has to appear word for word and in order.
                 words = record.display_equipment.split()
                 haystack = " ".join(drawn.get(room.room_id, "").split())
+                haystack = haystack.casefold()
+                words = [w.casefold() for w in words]
                 assert " ".join(words) in haystack or all(w in haystack for w in words), (
                     room.room_id,
                     record.sid,
@@ -356,7 +400,7 @@ class TestCardPresentation:
             ]
             joined = " ".join(details)
             for drug in {r.drug for r in room.records}:
-                assert drug in joined, (room.room_id, drug)
+                assert drug.casefold() in joined.casefold(), (room.room_id, drug)
         assert checked, "the supplied matrix has rooms carrying one machine per product"
 
     def test_every_site_parcel_carries_a_pictogram(self, run) -> None:
@@ -469,7 +513,7 @@ class TestCardPresentation:
         for room in run.model.rooms:
             text = said[room.room_id] or ""
             if room.records:
-                assert str(len(room.records)) in text and "Schedule" in text
+                assert str(len(room.records)) in text and "schedule" in text.casefold()
             else:
                 # Pointing at a table that holds nothing for the reader is worse
                 # than stating the fact.

@@ -146,6 +146,13 @@ class Canvas:
     height: Units
     max_bytes: int
     pretty: bool = False
+    #: Set every run in capitals. Applied here, to the string itself, rather
+    #: than with a `text-transform` rule: SVG viewers honour that property
+    #: unevenly, and this file is a deliverable -- it gets embedded in File 1,
+    #: printed and converted, and a case that appears in Chrome and nowhere
+    #: else is worse than none. Safe only against a monospaced face, where case
+    #: cannot change a string's width; the loader refuses the other pairing.
+    upper: bool = False
 
     _elements: list[tuple[int, int, str]] = field(default_factory=list, repr=False)
     _ledger: list[LedgerEntry] = field(default_factory=list, repr=False)
@@ -302,8 +309,15 @@ class Canvas:
         letter_spacing: Decimal | None = None,
         advance: Decimal | None = None,
         owner_id: str = "",
+        verbatim: bool = False,
     ) -> None:
         """Emit a text run and record the box it occupies.
+
+        ``verbatim`` exempts a run from the capitals treatment, for the values
+        where case carries meaning rather than style. A dimension is the whole
+        of that set today: ``2.5 x 1.5 m`` uppercased reads ``2.5 X 1.5 M``,
+        and ``M`` is mega, not metres. It is also the value §20's dimension gate
+        compares against the register character for character.
 
         ``advance`` is the measured width from the font-metrics table.  It is
         required for the ledger rectangle to be meaningful -- a contrast or
@@ -319,6 +333,8 @@ class Canvas:
                 "the ledger rectangle is what the legibility gates read.",
                 context={"role": role, "sheet": self.sheet_id},
             )
+        if self.upper and not verbatim:
+            content = content.upper()
         attrs = [
             f'x="{fmt(at.x)}"',
             f'y="{fmt(at.y)}"',

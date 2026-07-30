@@ -591,6 +591,7 @@ class CardPainter:
                     fill=self.style.ink_soft,
                     size=size,
                     owner_id=room.room_id,
+                    verbatim=True,
                 )
                 cursor = cursor + band
 
@@ -618,6 +619,7 @@ class CardPainter:
         fill: str,
         size: Decimal,
         owner_id: str,
+        verbatim: bool = False,
     ) -> None:
         canvas.text(
             role,
@@ -629,6 +631,7 @@ class CardPainter:
             family=self.style.sans,
             advance=self.metrics.advance(text, size),
             owner_id=owner_id,
+            verbatim=verbatim,
         )
 
     def _footer(self, canvas: Canvas, room: Room, box: Rect) -> None:
@@ -675,6 +678,9 @@ class CardPainter:
             weight="bold",
             advance=self.metrics.advance(text, size, bold=True),
             owner_id=room.room_id,
+            # `2.5 x 1.5 m` in capitals reads `2.5 X 1.5 M`, and M is mega.
+            # This is also the run G17 compares against the Room Register.
+            verbatim=True,
         )
         self._pressure(canvas, room, Point(box.right - pad, baseline))
 

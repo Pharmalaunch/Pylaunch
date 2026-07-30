@@ -25,7 +25,8 @@
     "dim_places": 1,
     "rounding": "ROUND_HALF_EVEN",
     "area_places": 2,
-    "ellipsis": "…"
+    "ellipsis": "…",
+    "text_case": "upper"
   },
   "limits": {
     "max_rows": 250000,

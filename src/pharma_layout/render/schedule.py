@@ -383,6 +383,8 @@ class SchedulePainter:
                         weight="bold" if key == "room" else "normal",
                         advance=self.metrics.advance(run, self.text_size, bold=key == "room"),
                         owner_id=row.room_id,
+                        # The unit symbol is case-sensitive: metres, not mega.
+                        verbatim=key == "dims",
                     )
                 x = x + width
             y = y + tall

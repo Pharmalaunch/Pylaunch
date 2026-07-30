@@ -1314,6 +1314,15 @@
       "rationale": "Whether File 2 carries its typeface inside itself as a base64 @font-face. On, and for a correctness reason rather than a cosmetic one: every wrap and column boundary on the sheet is computed against JetBrains Mono's exact advance, so a viewer that substitutes another monospace does not merely restyle the drawing, it changes how wide every string is and walks text out of the boxes measured for it. §6 makes File 2 a standalone deliverable -- it is emailed, embedded in File 1 and opened on machines nobody controls -- so the face has to travel with it. The cost is about a quarter of a megabyte against a `limits.max_svg_bytes` ceiling three orders of magnitude above it. Off produces a smaller file that is correct only where the face is installed.",
       "evidence": null,
       "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-147",
+      "key": "format.text_case",
+      "tag": "ASSUMED",
+      "spec_ref": "7f, 13a, 20",
+      "rationale": "Whether File 2 sets its text in capitals. Applied to the strings themselves rather than through a CSS text-transform, because SVG viewers honour that property unevenly and this file is embedded in File 1, printed and converted -- a case that appears in one renderer and nowhere else is worse than none. It is therefore what the geometry ledger records, and the presentation tests fold case rather than comparing spellings. Valid only against a monospaced `palette.metrics`, and refused otherwise at the point it would take effect: the sheet is laid out from measurements taken before the case is applied, and capitals are the same width in a monospaced face and about a third wider in a proportional one. Dimensions are exempt under either setting, because the unit symbol is case-sensitive -- `m` is metres and `M` is mega -- and because that run is what §20's dimension gate compares against the Room Register character for character. The registers in File 1 keep the value as written; the drawing is a presentation of it.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
     }
   ]
 }

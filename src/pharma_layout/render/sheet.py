@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Final
 
 from pharma_layout.config.resolved import ResolvedConfig
+from pharma_layout.errors import RenderError
 from pharma_layout.layout.cells import CellSizer
 from pharma_layout.layout.plan import item_dimensions
 from pharma_layout.metrics import FontMetrics, metrics_for
@@ -66,6 +67,8 @@ _BANNER_STAMP_RESERVE = Units(Decimal(300))
 _CORRIDOR_INSET = Units(Decimal(22))
 _CORRIDOR_CHIP = Units(Decimal(17))
 _CORRIDOR_ARROW = Units(Decimal(44))
+#: The `format.text_case` value that sets the sheet in capitals.
+_UPPER: Final = "upper"
 #: Offset and opacity of the shadow under a corridor band. Cards take theirs
 #: from ``card.shadow_*``; the band matches so the sheet has one light source.
 _BAND_SHADOW = (Decimal("2.5"), Decimal("0.10"))
@@ -152,6 +155,7 @@ def render_sheets(
         height=height,
         max_bytes=config.integer("limits.max_svg_bytes"),
         pretty=config.flag("output.svg_pretty"),
+        upper=_upper(config, metrics),
     )
 
     sizer = CellSizer.from_config(config, scale, metrics)
@@ -282,6 +286,31 @@ def render_sheets(
             ledger=canvas.ledger,
         ),
     )
+
+
+def _upper(config: ResolvedConfig, metrics: FontMetrics) -> bool:
+    """Whether to set the sheet in capitals, refusing the pairing that lies.
+
+    Case changes a string's width in a proportional face by about a third, and
+    the sheet is laid out against measurements taken before the case is
+    applied. Against a monospaced face the two are identical and the treatment
+    is free; against Helvetica every wrap, card and column would be out by that
+    third, and the containment gates would report it as a sheet-wide failure
+    rather than as the one wrong setting it is. So the combination is refused
+    at the point it would take effect, with the reason.
+    """
+    if config.text("format.text_case") != _UPPER:
+        return False
+    if not metrics.is_monospace:
+        raise RenderError(
+            "E-RND-011",
+            f"`format.text_case` is {_UPPER!r} against the proportional {metrics.name!r} metrics.",
+            remediation="Capitals are measured as the lower-case string they were laid out "
+            "from, which only holds for a monospaced face. Set `palette.metrics` to a "
+            "monospaced table, or `format.text_case` to `as_written`.",
+            context={"metrics": metrics.name},
+        )
+    return True
 
 
 #: The weights the sheet is set in, and the CSS weight each answers to.

@@ -174,6 +174,18 @@ class FontMetrics:
             bold_factor=Decimal("1.06"),
         )
 
+    @property
+    def is_monospace(self) -> bool:
+        """Whether every glyph advances the same width.
+
+        The table is empty for a monospaced face because there is nothing to
+        vary, so ``fallback`` answers for every character. What this enables is
+        setting the sheet in capitals: in a monospaced face case cannot change
+        a string's width, and in a proportional one it changes it by about a
+        third -- which would put every wrap, card and column out by that much.
+        """
+        return not self.widths
+
     def _table(self) -> dict[str, int]:
         return dict(self.widths)
 
