@@ -15,7 +15,7 @@ from pharma_layout.errors import ConfigError
 from pharma_layout.model.enums import Confidence, ZoneClass
 from pharma_layout.normalize.grades import GradeResolver
 from pharma_layout.normalize.resolver import RuleSet, VocabularyReport
-from pharma_layout.normalize.text import CellState, classify, norm, shorten, slug, split_tokens
+from pharma_layout.text import CellState, classify, norm, shorten, slug, split_tokens
 
 NA = frozenset({"n/a", "na", "-", "nil", "none", "tbd"})
 

@@ -1,5 +1,10 @@
 """Cell text: whitespace, and the three states a cell can be in.
 
+A shared primitive rather than part of any stage. Both ingest (matching header
+slugs) and normalize (classifying cell values) need it, so it sits at the root
+alongside errors and digest; the stage-import guard flagged the layering
+violation when it briefly lived under normalize/.
+
 The three-state distinction is the single most consequential decision in
 ingest, and it is the fix for a defect that silently discarded a third of a
 real column.

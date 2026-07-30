@@ -31,6 +31,7 @@ from pathlib import Path
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.digest import canonical_json, digest_of
 from pharma_layout.errors import DeriveError
+from pharma_layout.ingest.workbook import RawTable, read_matrix
 from pharma_layout.model.dim import Dim, DimFormatter
 from pharma_layout.model.entities import (
     PressureResolution,
@@ -44,6 +45,7 @@ from pharma_layout.model.enums import Confidence, GateStatus, RoomKind, Severity
 from pharma_layout.model.fdm import FacilityDataModel, ScaleCounts
 from pharma_layout.model.trace import RuleTrace
 from pharma_layout.model.units import Metres, Scale
+from pharma_layout.normalize.rows import normalize_rows
 from pharma_layout.render.canvas import RenderedSheet
 from pharma_layout.render.sheet import render_sheets
 from pharma_layout.validate.gate import GateContext, ValidationReport, registry
@@ -65,6 +67,8 @@ class RunContext:
     scale: Scale
     formatter: DimFormatter
     out_dir: Path
+    sheet: str | None = None
+    option: str | None = None
     strict: bool = False
     allow_fail: tuple[str, ...] = ()
 
@@ -74,6 +78,8 @@ class RunContext:
         config: ResolvedConfig,
         out_dir: Path,
         *,
+        sheet: str | None = None,
+        option: str | None = None,
         strict: bool = False,
         allow_fail: Sequence[str] = (),
     ) -> RunContext:
@@ -82,6 +88,8 @@ class RunContext:
             scale=Scale(config.decimal("layout.units_per_metre")),
             formatter=DimFormatter.from_config(config),
             out_dir=out_dir,
+            sheet=sheet,
+            option=option,
             strict=strict,
             allow_fail=tuple(sorted(allow_fail)),
         )
@@ -114,76 +122,14 @@ class RunResult:
 # --------------------------------------------------------------------- stages
 
 
-def extract(matrix: Path, ctx: RunContext) -> tuple[tuple[dict[str, str], ...], str]:
-    """M0 STUB -- read the workbook into raw rows. Replaced in P1.
-
-    Returns a fixed two-row table so the downstream stages have something
-    shaped like real input. The real reader resolves the sheet by header
-    quorum, aliases columns, and distinguishes a blank cell from an explicit
-    'not applicable'.
-    """
-    _ = ctx
-    rows = (
-        {
-            "drug": "Product A",
-            "operation": "Goods Receipt & Verification",
-            "stage": "Raw Material Receipt",
-            "cleanroom_grade": "Unclassified / Controlled-Not-Classified (CNC)",
-            "process_seq": "10",
-            "equipment_category": "Goods Receipt Station",
-            "equipment_name": "Receiving Station",
-            "qty": "1",
-            "utilities": "Electrical Power",
-            "hvac_classification": "CNC - Ventilated",
-            "differential_pressure": "Room-neutral / not classified",
-        },
-        {
-            "drug": "Product A",
-            "operation": "Aseptic Liquid Filling",
-            "stage": "Filling",
-            "cleanroom_grade": "Grade A (local zone) with Grade B background",
-            "process_seq": "20",
-            "equipment_category": "Liquid Filling Line",
-            "equipment_name": "Filling Line",
-            "qty": "1",
-            "utilities": "WFI, Compressed Air",
-            "hvac_classification": "ISO 5 (Grade A) within ISO 7 (Grade B) background",
-            "differential_pressure": "Positive, cascading from Grade A outward",
-        },
-    )
-    return rows, f"stub:{matrix.name}"
+def extract(matrix: Path, ctx: RunContext) -> RawTable:
+    """Read the workbook: resolve the sheet, map headers, keep raw text."""
+    return read_matrix(matrix, ctx.config, sheet=ctx.sheet, option=ctx.option)
 
 
-def normalize(raw: tuple[dict[str, str], ...], ctx: RunContext) -> tuple[SourceRecord, ...]:
-    """M0 STUB -- resolve raw cells to the canonical vocabulary. Replaced in P1.
-
-    The real implementation runs the ordered rule lists, records every
-    unmatched value, and cross-checks the grade column against HVAC.
-    """
-    _ = ctx
-    return tuple(
-        SourceRecord(
-            sid=f"EM-{i + 1:04d}",
-            row_index=i + 1,
-            drug=row["drug"],
-            ingredient=None,
-            option=None,
-            stage=row["stage"],
-            operation=row["operation"],
-            process_seq=int(row["process_seq"]),
-            equipment_category=row["equipment_category"],
-            equipment_name=row["equipment_name"],
-            equipment_model=None,
-            equipment_function=None,
-            qty=int(row["qty"]),
-            qty_confidence=Confidence.CONFIRMED,
-            utilities=tuple(s.strip() for s in row["utilities"].split(",")),
-            cleanroom_grade_raw=row["cleanroom_grade"],
-            hvac_classification_raw=row["hvac_classification"],
-            differential_pressure_raw=row["differential_pressure"],
-        )
-        for i, row in enumerate(raw)
-    )
+def normalize(raw: RawTable, ctx: RunContext) -> tuple[SourceRecord, ...]:
+    """Resolve raw cells to typed records with the canonical vocabulary."""
+    return normalize_rows(raw, ctx.config).records
 
 
 def derive(
@@ -347,8 +293,8 @@ def generate(matrix: Path, ctx: RunContext) -> RunResult:
     policy, and policy belongs to the caller -- the CLI turns it into exit
     code 3, while a programmatic user checks ``result.validation.passed``.
     """
-    raw, source_note = extract(matrix, ctx)
-    records = normalize(raw, ctx)
+    table = extract(matrix, ctx)
+    records = normalize(table, ctx)
     input_digest = digest_of(
         {
             "records": [
@@ -361,7 +307,8 @@ def generate(matrix: Path, ctx: RunContext) -> RunResult:
                 }
                 for r in records
             ],
-            "source": source_note,
+            "sheet": table.sheet,
+            "option": table.option_selected,
         },
         length=16,
     )

@@ -31,6 +31,7 @@ FORBIDDEN_MODULES = {"random", "secrets", "uuid", "time", "datetime"}
 STAGE_ORDER = [
     "errors",
     "digest",
+    "text",
     "config",
     "model",
     "ingest",

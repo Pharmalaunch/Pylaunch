@@ -227,7 +227,14 @@ def _cmd_generate(args: argparse.Namespace) -> int:
         )
 
     cfg = _resolve(args, project_dir=matrix.parent)
-    ctx = RunContext.build(cfg, args.out, strict=args.strict, allow_fail=args.allow_fail)
+    ctx = RunContext.build(
+        cfg,
+        args.out,
+        sheet=args.sheet,
+        option=args.option,
+        strict=args.strict,
+        allow_fail=args.allow_fail,
+    )
 
     result = generate(matrix, ctx)
     _print_run_summary(result, cfg)

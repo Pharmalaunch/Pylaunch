@@ -43,8 +43,8 @@ def ctx(tmp_path: Path) -> RunContext:
 
 
 @pytest.fixture
-def run(ctx: RunContext) -> RunResult:
-    return generate(Path("synthetic.xlsx"), ctx)
+def run(ctx: RunContext, matrix: Path) -> RunResult:
+    return generate(matrix, ctx)
 
 
 class TestEndToEnd:
@@ -77,23 +77,23 @@ class TestEndToEnd:
 
 
 class TestDeterminism:
-    def test_two_runs_agree_byte_for_byte(self, tmp_path: Path) -> None:
+    def test_two_runs_agree_byte_for_byte(self, tmp_path: Path, matrix: Path) -> None:
         outs = []
         for i in range(2):
             ctx = RunContext.build(load_config(), tmp_path / f"r{i}")
-            result = generate(Path("synthetic.xlsx"), ctx)
+            result = generate(matrix, ctx)
             outs.append({p.name: p.read_bytes() for p in result.artifacts})
         assert outs[0] == outs[1]
 
-    def test_digests_are_stable(self, tmp_path: Path) -> None:
+    def test_digests_are_stable(self, tmp_path: Path, matrix: Path) -> None:
         digests = set()
         for i in range(3):
             ctx = RunContext.build(load_config(), tmp_path / f"d{i}")
-            digests.add(generate(Path("synthetic.xlsx"), ctx).model.content_digest())
+            digests.add(generate(matrix, ctx).model.content_digest())
         assert len(digests) == 1
 
     @pytest.mark.determinism
-    def test_output_survives_a_different_hash_seed(self, tmp_path: Path) -> None:
+    def test_output_survives_a_different_hash_seed(self, tmp_path: Path, matrix: Path) -> None:
         """A fresh interpreter is essential.
 
         An in-process re-run shares the same hash seed and import order, so it
@@ -105,12 +105,12 @@ class TestDeterminism:
             "from pharma_layout.pipeline import RunContext, generate;"
             "import sys;"
             "ctx = RunContext.build(load_config(), Path(sys.argv[1]));"
-            "print(generate(Path('synthetic.xlsx'), ctx).model.content_digest())"
+            "print(generate(Path(sys.argv[2]), ctx).model.content_digest())"
         )
         seen = set()
         for seed in ("0", "12345"):
             proc = subprocess.run(
-                [sys.executable, "-c", script, str(tmp_path / f"s{seed}")],
+                [sys.executable, "-c", script, str(tmp_path / f"s{seed}"), str(matrix)],
                 capture_output=True,
                 text=True,
                 env={"PATH": "/usr/bin:/bin", "PYTHONHASHSEED": seed, "HOME": str(tmp_path)},
@@ -228,11 +228,13 @@ class TestGatesCanFail:
 
 
 class TestPolicy:
-    def test_disabled_gate_is_omitted_not_reported_as_passing(self, tmp_path: Path) -> None:
+    def test_disabled_gate_is_omitted_not_reported_as_passing(
+        self, tmp_path: Path, matrix: Path
+    ) -> None:
         """Claiming a check succeeded when it never ran is the core failure mode."""
         cfg = load_config(set_overrides=['gates.G11_TRACEABILITY={"enabled":false}'])
         ctx = RunContext.build(cfg, tmp_path / "off")
-        result = generate(Path("synthetic.xlsx"), ctx)
+        result = generate(matrix, ctx)
         assert "G11_TRACEABILITY" not in {r.gate_id for r in result.validation.results}
 
     def test_severity_comes_from_config(self, tmp_path: Path) -> None:
@@ -246,14 +248,14 @@ class TestPolicy:
 
 
 class TestStages:
-    def test_stages_compose_without_the_orchestrator(self, ctx: RunContext) -> None:
+    def test_stages_compose_without_the_orchestrator(self, ctx: RunContext, matrix: Path) -> None:
         """Each stage is callable on its own, which is what makes them testable."""
-        raw, note = extract(Path("x.xlsx"), ctx)
-        records = normalize(raw, ctx)
+        table = extract(matrix, ctx)
+        records = normalize(table, ctx)
         model = derive(records, ctx, input_digest="test")
-        assert len(records) == len(raw)
+        assert len(records) == table.row_count
         assert len(model.rooms) == len(records)
-        assert note.startswith("stub:")
+        assert table.sheet == "Equipment Matrix"
 
     def test_empty_input_is_refused_rather_than_producing_an_empty_facility(
         self, ctx: RunContext
