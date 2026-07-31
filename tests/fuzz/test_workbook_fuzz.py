@@ -229,6 +229,20 @@ class TestNamedPathologies:
                 _write(tmp_path / f"qty{value}.xlsx", self._grid([list(HEADERS), row]))
             )
 
+    def test_a_number_too_large_for_a_spreadsheet(self, tmp_path: Path) -> None:
+        """The generated case that escaped as a bare traceback, pinned.
+
+        Written as the largest finite float, it is read back as infinity and the
+        converter raises OverflowError deciding whether it is a whole number.
+        That is an ArithmeticError, so the ValueError clause beside it never saw
+        it and the reader's contract -- a code and a remediation, always -- was
+        broken by one cell.
+        """
+        row: list[Any] = [*DEFAULT_ROWS[0].values()]
+        row[HEADERS.index("Number of Equipment Required")] = 1.7976931348623155e308
+        grid = self._grid([list(HEADERS), row])
+        assert _reads_or_refuses(_write(tmp_path / "huge.xlsx", grid)) is None
+
     def test_a_file_that_is_not_a_workbook(self, tmp_path: Path) -> None:
         path = tmp_path / "not.xlsx"
         path.write_bytes(b"PK\x03\x04 this is not a workbook")

@@ -331,6 +331,21 @@ def _load_frames(path: Path, *, sheet: str | None) -> dict[str, pd.DataFrame]:
             remediation="Check the sheet name, or that the file is not corrupt.",
             context={"path": str(path), "sheet": str(sheet)},
         ) from exc
+    except OverflowError as exc:
+        # A cell holding a number beyond the range a spreadsheet can store comes
+        # back from the reader as infinity, and the converter raises while
+        # deciding whether it is a whole number. OverflowError is an
+        # ArithmeticError, not a ValueError, so the clause above does not catch
+        # it and the traceback escaped bare -- the same shape of defect as the
+        # unreadable-zip case, found by the same fuzz test.
+        raise IngestError(
+            "E-ING-002",
+            f"Cannot read {path.name}: a cell holds a number outside the range a "
+            f"spreadsheet can store ({exc}).",
+            remediation="Look for a cell showing #NUM! or a value near 1E+308 -- usually a "
+            "division or an exponent that ran away -- and correct or clear it, then re-save.",
+            context={"path": str(path), "sheet": str(sheet), "cause": type(exc).__name__},
+        ) from exc
     except OSError as exc:
         raise IngestError(
             "E-ING-001",

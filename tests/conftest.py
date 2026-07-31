@@ -12,9 +12,34 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+from hypothesis import settings
 
 from pharma_layout.config.merge import leaf_paths
 from pharma_layout.config.resolved import ResolvedConfig
+
+# Hypothesis draws a different set of examples on every run unless told not to,
+# and this project's whole contract is that a run is reproducible. A suite that
+# passes today and fails tomorrow on the same commit cannot be the evidence a
+# byte-identical build rests on, and for anyone who receives this repository a
+# random red is indistinguishable from a broken checkout.
+#
+# Two real defects were found exactly that way -- `truncate` returning an
+# ellipsis wider than its own limit, and a cell of 1.8e308 escaping the reader
+# as a bare OverflowError. Both are fixed, and both are pinned as ordinary
+# example-based tests so they are checked on every run regardless of what
+# hypothesis chooses to explore.
+#
+# To go looking for new ones: pytest --hypothesis-seed=random, or the deeper
+# profile below. Six random seeds were run clean before the seed was fixed.
+settings.register_profile("pharmalayout", derandomize=True)
+
+#: For hunting rather than checking: ``pytest --hypothesis-profile=hunt``. The
+#: fuzz cases set their own ``max_examples`` because each one writes a workbook
+#: to disk, and an explicit setting wins over a profile -- so this deepens the
+#: pure-function properties and leaves the workbook fuzzing where it is.
+settings.register_profile("hunt", derandomize=False, max_examples=2000, deadline=None)
+
+settings.load_profile("pharmalayout")
 
 #: A minimal row satisfying every required field, with values drawn from the
 #: real workbooks so the vocabulary rules are exercised rather than bypassed.

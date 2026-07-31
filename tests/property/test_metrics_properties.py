@@ -119,11 +119,24 @@ class TestTruncate:
     def test_the_result_never_exceeds_the_limit(
         self, text: str, limit: Decimal, size: Decimal, face: FontMetrics
     ) -> None:
-        """Except where the ellipsis alone cannot fit, which is stated
-        behaviour: there is nothing shorter to return."""
+        """No exceptions. This assertion used to carry one -- output equal to
+        the bare ellipsis was excused as "stated behaviour: there is nothing
+        shorter to return" -- which was the test being written around the code.
+        There is something shorter: nothing."""
         out = face.truncate(text, size, limit)
-        if out != "…":
-            assert face.advance(out, size) <= limit, repr(out)
+        assert face.advance(out, size) <= limit, repr(out)
+
+    def test_a_box_narrower_than_the_ellipsis_gets_nothing(self) -> None:
+        """The counterexample that removed the carve-out above, pinned.
+
+        At size 5 the mark advances 2.92 units, so a 1-unit limit fits neither
+        the text nor the mark. Returning the mark drew 5 units into a 1-unit
+        box -- wider than the 2.78-unit text it was replacing.
+        """
+        assert HELVETICA.truncate("0", Decimal(5), Decimal(1)) == ""
+        assert HELVETICA.advance("…", Decimal(5)) > Decimal(1)
+        #: A limit the mark exactly fills still gets the mark.
+        assert HELVETICA.truncate("00", Decimal(5), HELVETICA.advance("…", Decimal(5))) == "…"
 
     @given(text=phrases, size=sizes, face=faces)
     def test_text_that_fits_is_returned_untouched(

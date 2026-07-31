@@ -210,7 +210,9 @@ unverified for the whole life of the file.
 
 ## Found while fixing
 
-Five more, each fixed where it was found.
+Seven more, each fixed where it was found. The last two arrived after the audit
+was committed, on a routine re-run — which is itself the finding under
+*A suite that was a lottery* below.
 
 - **A malformed `.xlsx` escaped as a bare traceback.** `zipfile.BadZipFile` is
   not an `OSError` or a `ValueError`, so a truncated, empty or renamed file
@@ -232,6 +234,40 @@ Five more, each fixed where it was found.
   `numbering`, `palette`, `dispatch`, `change_rooms`) were missing, and it
   still documented three deleted keys. Regenerated, and
   `test_the_committed_reference_is_current` now fails when it drifts.
+- **`truncate` returned an ellipsis wider than the box it was fitting.** When
+  the limit is narrower than the mark itself, nothing fits — and the method
+  returned the mark anyway. At size 5 into a 1-unit limit that draws 5 units,
+  wider than the 2.78-unit text it replaced: the exact overflow A-1 was about,
+  in the method the A-1 fix calls. It now returns nothing, which is honest and
+  fits. **The property test had been written around it** — the assertion
+  carried `if out != "…"` and a docstring calling the case "stated behaviour" —
+  so the carve-out is gone and the counterexample is pinned as its own test.
+- **A cell of 1.8e308 escaped the reader as a bare `OverflowError`.** Written as
+  the largest finite float, it reads back as infinity and the converter raises
+  while deciding whether it is a whole number. `OverflowError` is an
+  `ArithmeticError`, so the `ValueError` clause two lines above never saw it.
+  Same shape as the `BadZipFile` defect, found by the same fuzz test on a later
+  seed; now `E-ING-002` with a remediation naming what to look for.
+
+### A suite that was a lottery
+
+Both of the above appeared on a re-run of a suite that had passed. Hypothesis
+draws different examples every run unless told not to, so this project — whose
+entire contract is that a run is reproducible — had a test suite that was not.
+A random red is indistinguishable from a broken checkout to anyone who receives
+this repository.
+
+The seed is now fixed (`settings.register_profile("pharmalayout",
+derandomize=True)` in `tests/conftest.py`), so a green run stays green and a
+reported failure reproduces on the machine it came from. Both defects above are
+pinned as ordinary example-based tests, checked on every run whatever
+hypothesis explores. Before locking it, six random seeds were run clean, and
+the pure-function properties were run at 2,000 examples each — also clean.
+Hunting is still one flag away: `pytest --hypothesis-profile=hunt`.
+
+The honest cost: fixed exploration finds no new bugs on later runs. That is the
+right trade for a deliverable and the wrong one for a laboratory, so both modes
+exist and the default is the reproducible one.
 
 ## What was checked and found sound
 
@@ -243,8 +279,9 @@ the positives:
   containment. All hold.
 - **Text measurement** — 12 properties: monospace advance exactly
   proportional, additivity over concatenation, letter-spacing charged per *gap*
-  not per glyph, `wrap` never loses or reorders a word, `truncate` never
-  exceeds its limit. All hold, in both faces.
+  not per glyph, `wrap` never loses or reorders a word. All hold, in both
+  faces. The thirteenth — `truncate` never exceeds its limit — did **not**
+  hold; see *Found while fixing*. It holds now, without a carve-out.
 - **Determinism core** — 7 properties: `canonical_json` invariant under mapping
   insertion order, digests follow the bytes, `Decimal` survives the round trip.
   All hold.

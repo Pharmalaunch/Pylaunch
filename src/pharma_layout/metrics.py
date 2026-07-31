@@ -231,11 +231,21 @@ class FontMetrics:
         capitals is nearly twice the width of the same number of lowercase
         letters, so a character-count cut overflows on one and wastes space on
         the other.
+
+        **The result always fits ``limit``, and is empty when nothing does.**
+        A box narrower than the ellipsis used to get the ellipsis anyway, which
+        is the overflow this method exists to prevent: at size 5 into a 1-unit
+        limit it returned a 5-unit mark, wider than the text it replaced. There
+        is no legible content for a box that narrow, so nothing is drawn and the
+        containment gates read an honest empty rectangle instead of a passing
+        one that overhangs.
         """
         ellipsis = self.ellipsis if ellipsis is None else ellipsis
         if self.advance(text, size, bold=bold) <= limit:
             return text
         mark = self.advance(ellipsis, size, bold=bold)
+        if mark > limit:
+            return ""
         budget = limit - mark
         if budget <= 0:
             return ellipsis
