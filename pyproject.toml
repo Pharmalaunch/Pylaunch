@@ -35,6 +35,7 @@ dev = [
     "black>=24.4",
     "pandas-stubs",
     "types-jsonschema",
+    "types-openpyxl",
 ]
 
 [project.scripts]

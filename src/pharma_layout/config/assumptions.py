@@ -51,7 +51,6 @@ _NOT_ASSUMPTIONS = (
     "ingest.sheet_pick.",
     "ingest.utility_split.",
     "gates.",
-    "overrides.",
     "operation_synonyms.",
     "zones.codes.",
     "zones.short_labels.",
@@ -76,7 +75,6 @@ _NOT_ASSUMPTIONS = (
     "project.drawn_by",
     "project.checked_by",
     "project.approved_by",
-    "project.show_generation_date",
     "project.drawing_number_file2",
 )
 

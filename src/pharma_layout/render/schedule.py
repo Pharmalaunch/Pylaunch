@@ -301,10 +301,24 @@ class SchedulePainter:
         x = box.x
         baseline = _baseline(box.y, self.heading_size, self.header_height)
         for (_, title, _), width in zip(self.keys, widths, strict=True):
+            # Fitted to the column, exactly as every cell beneath it is. The
+            # heading used to be drawn unmeasured -- `width` advanced the pen
+            # and nothing else -- so a narrow building put `L X W` through
+            # `PRODUCT`. It is the same defect the cells had, in the same
+            # module, and it survived the fix that closed the cells.
+            #
+            # Truncated rather than wrapped: the header band is one line deep
+            # by construction, so a second line would be drawn outside it.
+            fitted = self.metrics.truncate(
+                title,
+                self.heading_size,
+                (width - Units(_CELL_PAD) * 2).value,
+                bold=True,
+            )
             canvas.text(
                 "SCHEDULE_HEADING",
                 Point(x + Units(_CELL_PAD), baseline),
-                title,
+                fitted,
                 layer="LEGEND",
                 size=self.heading_size,
                 fill=style.ink_muted,
@@ -312,7 +326,7 @@ class SchedulePainter:
                 weight="bold",
                 letter_spacing=Decimal("1.1"),
                 advance=self.metrics.advance(
-                    title, self.heading_size, bold=True, letter_spacing=Decimal("1.1")
+                    fitted, self.heading_size, bold=True, letter_spacing=Decimal("1.1")
                 ),
             )
             x = x + width

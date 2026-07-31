@@ -6,6 +6,8 @@ and what it read.  Both are enforced here rather than by intention.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from pharma_layout.config.assumptions import (
     as_appendix_rows,
     load_ledger,
@@ -98,6 +100,21 @@ class TestConfigReference:
 
     def test_reference_is_deterministic(self) -> None:
         assert render_markdown() == render_markdown()
+
+    def test_the_committed_reference_is_current(self) -> None:
+        """`docs/CONFIG.md` says it is generated, so it has to actually be.
+
+        It was not: seven whole sections added after it was last written --
+        `schedule`, `legend`, `zone_runs`, `numbering`, `palette`, `dispatch`,
+        `change_rooms` -- were missing from it, and it still documented three
+        keys that had been deleted. A document that claims to be derived and
+        is not is worse than one that admits it was written by hand.
+        """
+        committed = (Path(__file__).parents[1] / "docs" / "CONFIG.md").read_text("utf-8")
+        assert committed == render_markdown(), (
+            "docs/CONFIG.md is stale; regenerate it with\n"
+            "  pharmalayout config docs > docs/CONFIG.md"
+        )
 
     def test_table_cells_escape_pipes(self) -> None:
         """A description containing a pipe would otherwise break the table."""

@@ -376,7 +376,9 @@ class GridBuilder:
         Dispatch is pinned to the last column of its row for one purpose --
         §7h wants its roller shutter on the building's *outer* wall -- and an
         unjustified row makes "last column" and "the envelope's edge" two
-        different places. On the calibration matrix they were 230 units apart:
+        different places. On the workbook this was calibrated against -- not the
+        tracked fixture, so the figure is history rather than a claim you can
+        re-derive -- they were 230 units apart:
         the shutter was drawn on an interior wall and the outbound truck route
         turned back inside the building envelope to reach it. G09 now measures
         that rather than trusting this comment.

@@ -1,8 +1,7 @@
 {
   "meta": {
     "lookup_version": "LUT v2.0",
-    "spec_version": "Room-driven Layout Block Diagram, sections 1-25, rev 2026-07-30",
-    "extends": null
+    "spec_version": "Room-driven Layout Block Diagram, sections 1-25, rev 2026-07-30"
   },
   "project": {
     "name": "PharmaLaunch - Facility Layout",
@@ -14,8 +13,7 @@
     "status": "NOT FOR CONSTRUCTION",
     "drawn_by": "Layout Generator (automated)",
     "checked_by": null,
-    "approved_by": null,
-    "show_generation_date": false
+    "approved_by": null
   },
   "format": {
     "locale": "invariant",
@@ -1850,16 +1848,7 @@
     "C8_zone_label_placement": "run_header"
   },
   "gates": {
-    "G14_PRESSURE_COMPLETENESS": {
-      "severity": "advisory"
-    },
     "G13_SCALE_PERFORMANCE": {
-      "severity": "advisory"
-    },
-    "G10_DIAGRAM_READABILITY": {
-      "severity": "advisory"
-    },
-    "G24_CORRIDOR_REACHABILITY": {
       "severity": "advisory"
     }
   },
@@ -1884,8 +1873,7 @@
     "split_threshold_rooms": 60,
     "split_on_multi_building": true,
     "campus_sheet": true,
-    "legend_index_sheet": true,
-    "filename_template": "File2_Floor_Plan_S{index:02d}.svg"
+    "legend_index_sheet": true
   },
   "campus": {
     "separation_distance_m": {
@@ -2227,10 +2215,6 @@
         ]
       }
     ]
-  },
-  "overrides": {
-    "by_derivation_key": {},
-    "by_zone": {}
   },
   "legend": {
     "enabled": true,

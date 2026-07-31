@@ -32,10 +32,12 @@ space with it instead of quietly eating into the equipment block.
 **Height mode.** §7a's literal reading scales both axes. The two axes do not
 behave alike, though: widths pack end to end, so a wide card costs exactly its
 own width, while a row is as tall as its *tallest* card, so one large room
-inflates the space beside every card in its row. On the calibration matrix that
-wastes about a sixth of the sheet. ``uniform`` height keeps the proportional
-width -- which is what carries the size comparison a reader actually makes,
-along a row -- and drops the variation that only costs space. ``scaled``
+inflates the space beside every card in its row. Measured on
+``tests/fixtures/calibration.xlsx``, cards under ``scaled`` fill 79.6% of the row
+bands they sit in -- a fifth of the grid empty for nothing. ``uniform`` height
+keeps the proportional width -- which is what carries the size comparison a
+reader actually makes, along a row -- and drops the variation that only costs
+space. ``scaled``
 restores the literal reading. Under either, a card whose detail block needs more
 room still grows: the uniform height is a floor, never a cap.
 """
@@ -222,6 +224,7 @@ class CellSizer:
     summary_template: str
     summary_empty: str
     item_max_chars: int | None
+    ellipsis: str
     dedication_named_up_to: int
     dedication_summary_template: str
     qualify_duplicates: bool
@@ -271,6 +274,7 @@ class CellSizer:
             ),
             dedication_named_up_to=config.integer("card.dedication_named_up_to"),
             dedication_summary_template=config.text("card.dedication_summary_template"),
+            ellipsis=str(config.text("format.ellipsis")),
             qualify_duplicates=config.text("card.duplicate_line_qualifier") == "source_drug",
             qualifier_max_chars=config.optional_integer("card.qualifier_max_chars"),
             badge_drops=config.text("card.identity_row_overflow") == "badge_to_own_line",
@@ -459,12 +463,12 @@ class CellSizer:
         for record in sorted(room.records, key=lambda r: r.sid):
             label = record.display_equipment
             if self.item_max_chars is not None:
-                label = shorten(label, self.item_max_chars)
+                label = shorten(label, self.item_max_chars, self.ellipsis)
             detail = item_dims.get(record.sid, "")
             if self.qualify_duplicates and repeated[record.display_equipment] > 1:
                 drug = record.drug
                 if self.qualifier_max_chars is not None:
-                    drug = shorten(drug, self.qualifier_max_chars)
+                    drug = shorten(drug, self.qualifier_max_chars, self.ellipsis)
                 detail = f"{detail} · {drug}" if detail else drug
             lines.append(
                 ItemLines(

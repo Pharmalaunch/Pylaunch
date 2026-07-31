@@ -255,8 +255,8 @@ class ZoneRunPainter:
 
         The header sits in the strip the rooms below it door through, so the
         swing arc of the leading card's door and the flow legs leaving it both
-        cross the label -- twelve of the nineteen headers on the calibration
-        matrix had a line running through the letterforms. Neither can be
+        cross the label -- twelve of the nineteen headers on the workbook this
+        was calibrated against had a line running through the letterforms. Neither can be
         rerouted: the door is where the room's opening is, and the leg has to
         reach it. So the text takes a background instead, which is the same
         answer the corridor label already reached for the same reason -- a

@@ -14,28 +14,34 @@ reports which layer set each value.
 
 - [`campus`](#campus) — Multi-building placement
 - [`card`](#card) — Room card content rules, independent of visual skin.
+- [`change_rooms`](#change_rooms) — The §11 change-room engine: walk the ordered candidate sequence, and wherever the cleanliness scale changes insert one change room, de-duplicated by boundary.
 - [`conformance`](#conformance) — Resolutions for places where the governing spec contradicts itself
-- [`corridors`](#corridors) — Circulation band naming and role
+- [`corridors`](#corridors) — Circulation band naming, role and the annotations it carries
 - [`dimensions`](#dimensions) — Room and equipment sizing
+- [`dispatch`](#dispatch) — The §10 Internal Dispatch room
 - [`format`](#format) — Number and text formatting
 - [`gates`](#gates) — Per-gate severity and enablement
 - [`icons`](#icons) — Multi-primitive vector recipes
 - [`ingest`](#ingest) — Reading and normalising the source workbook.
 - [`layout`](#layout) — Placement geometry
+- [`legend`](#legend) — The bordered legend box at the foot of every File 2 sheet, spanning the room-grid width below the Bottom Utility Row.
 - [`limits`](#limits) — Hard ceilings, enforced at the stage that can first detect them
 - [`meta`](#meta) — Identity of this lookup pack
+- [`numbering`](#numbering) — How a position in the packed reading order becomes a Room_ID
 - [`operation_synonyms`](#operation_synonyms) — Merge operations the derivation key would otherwise treat as distinct rooms
 - [`output`](#output) — What is written and how
-- [`overrides`](#overrides) — Targeted per-room and per-zone overrides.
+- [`palette`](#palette) — Every colour and font stack the sheet draws with, in one place
 - [`project`](#project) — Per-project identity
 - [`registers`](#registers) — Column contracts
-- [`sharing`](#sharing) — The five conjunctive criteria deciding whether a room derived from two or more products is shared or split per product.
+- [`schedule`](#schedule) — The Equipment Schedule: a table on the sheet carrying every Equipment Register item linked to a room
+- [`sharing`](#sharing) — The §12 shared-room engine: which candidate rooms drawing rows from two or more products stay shared, and which split into one dedicated room per product.
 - [`sheets`](#sheets) — Multi-sheet planning for File 2
 - [`site`](#site) — Site context strip and bottom utility row: the elements framing the building envelope on File 2.
 - [`skin`](#skin) — Visual treatment: canvas, palette, typography, grid metrics, card slots, legend mode, markers
-- [`support_rooms`](#support_rooms) — Rooms generated at facility level rather than derived from matrix rows.
-- [`thresholds`](#thresholds) — Cross-cutting limits that are not layout geometry.
+- [`support_rooms`](#support_rooms) — Rooms generated at facility level rather than derived from matrix rows
+- [`thresholds`](#thresholds) — Cross-cutting limits that are not layout geometry
 - [`vocab`](#vocab) — Free-text to canonical-value resolution
+- [`zone_runs`](#zone_runs) — The header over each contiguous run of same-zone rooms in a Room Row
 - [`zones`](#zones) — The fixed functional-zone sequence
 
 ## campus
@@ -55,17 +61,55 @@ Room card content rules, independent of visual skin.
 
 | Key | Type | Required | Constraints | Description |
 | --- | --- | :-: | --- | --- |
+| `card.corner_radius_units` | number | yes | >= 0 | Corner radius of the card, applied uniformly to every card as §7f requires. |
+| `card.dedication_named_up_to` | integer |  | >= 1 | How many products a dedicated room may name outright before the chip states a count instead. The chip exists to say which product a dedicated room serves, and one or two can simply be said. A room dedicated to a compatibility *group* can hold far more: on a fifty-product matrix one room served forty-five, and naming them ran to eighty-two lines and made the card six times taller than a room without the block -- about eighty per cent of the whole sheet's height. |
+| `card.dedication_summary_template` | string |  |  | The chip above `dedication_named_up_to`. `{first}` is the first product in the group by name, `{n}` the number of others and `{s}` a plural suffix. `{first}` is not decoration: a product belongs to exactly one group, so naming the leading one keeps two rooms serving equally many products distinguishable, which a bare count would not. |
 | `card.detail_block_line_height` | number | yes | > 0 | Height per equipment line. Card height grows without a ceiling; width never changes to compensate. |
+| `card.duplicate_line_qualifier` | `source_drug` \| `none` | yes |  | What to do when two equipment lines in one room would render identically, which happens when a room shared by two products carries a register item per product and both name the same machine. `source_drug` appends the product the item came from, outside §13a's thirty-character run, so the specified field is untouched and the reader is not shown the same machine twice with nothing to tell the two apart. `none` leaves the lines identical. |
+| `card.equipment_block` | `schedule` \| `on_card` | yes |  | Where the §13a equipment detail block is drawn. `on_card` is the clause's literal reading: every linked item on its own line inside the room card. `schedule` moves the same lines, unabridged, to an Equipment Schedule table on the same sheet, and leaves the card carrying a count and a pointer. Every item still appears on the drawing under both; what changes is where a reader finds it, and how much of the card is left for the room itself. A-136 records the reading taken. |
 | `card.equipment_item_cap` | integer or null | yes | >= 1 | null means no cap: every matrix-linked item gets its own line, with no '+N more' shorthand. |
+| `card.equipment_summary_empty` | string | yes |  | What a room with no linked equipment says in place of the count. `0 equipment items - see Equipment Schedule` points a reader at a table that has nothing for them; this states the fact instead. |
+| `card.equipment_summary_template` | string | yes |  | The card's one line about its equipment when the block is in the Schedule. `{n}` is the item count and `{s}` a plural suffix. A card that simply omitted the block would leave an empty room indistinguishable from one whose contents moved. |
+| `card.footer_band_units` | number | yes | > 0 | Depth of the tinted band pinned to the foot of every card, carrying the Room Dimensions and the pressure regime. Pinned rather than flowed so those two fields land on one baseline across a whole Room Row, which is what lets a reader compare them by eye instead of hunting for them. |
+| `card.height_mode` | `uniform` \| `scaled` | yes |  | Whether card height comes from the room's own width dimension or from one facility-wide value. `scaled` is §7a's literal reading and makes both axes proportional. `uniform` keeps the proportional *width*, which is what carries the at-a-glance size comparison along a row, and drops the height variation, which only ever costs sheet space -- a row is as tall as its tallest card, so one large room inflates every card beside it. Card width is proportional under both. |
+| `card.identity_row_overflow` | `badge_to_own_line` \| `abbreviate_badge` | yes |  | What happens when the Room Number tag and the Zone Class badge together exceed the card width, which a composite room id on a narrow card can do. `badge_to_own_line` moves the badge to its own right-aligned line beneath the tag and the card grows to hold it, so no text is lost. `abbreviate_badge` cuts the badge to its grade letter, which is the older behaviour and is retained only for a reviewer who would rather keep the card short. |
 | `card.min_size_units` | array | yes | min items 2, max items 2 | Legibility floor, calibrated below the smallest dimensions the area formula typically produces so it stays a rare safeguard rather than the prevailing determinant of card size. |
 | `card.model_name_max_chars` | integer | yes | >= 1 | Combined equipment model and name are shortened to this length with an ellipsis. |
-| `card.topline_priority` | array of string | yes |  | Degradation order when the topline exceeds the card width, most-expendable first. The room tag and both pressure elements are never in this list -- they are gate subjects. |
+| `card.pressure_icons` | object | yes |  | Pressure regime to icon recipe. The icon is cross-referenced to its full text label in the Legend, so it stays unambiguous on its own. |
+| `card.pressure_unstated_icon` | string | yes |  | Icon recipe for the same case. Distinct from every regime glyph so a reader cannot mistake `no requirement stated` for a stated one. |
+| `card.pressure_unstated_label` | string | yes |  | What the pressure field says on a room whose input stated no differential pressure. An empty slot reads as a field the drawing forgot rather than a fact the input never supplied, and the label is deliberately not Ambient: ambient is a positive engineering statement, and defaulting silence to it is the substitution the model refuses upstream. |
+| `card.qualifier_max_chars` | integer or null | yes | >= 1 | Length the duplicate-line qualifier is shortened to. null is no cap: the qualifier wraps with the rest of the detail line instead, which is what keeps two products sharing a long leading word -- and the whole reason the qualifier exists -- distinguishable. |
+| `card.rule_gap_units` | number | yes | >= 0 | Clearance above and below the hairline rule that separates the card's identity block from its equipment detail block. |
+| `card.shadow_offset_units` | number | yes | >= 0 | Offset of the drop shadow §7f requires beneath every card, down and to the right. Zero disables the shadow. |
+| `card.shadow_opacity` | number | yes | >= 0, <= 0.4 | Opacity of the card drop shadow. Bounded well below half so the shadow reads as depth rather than as a second, darker card. |
+| `card.show_dedication_chip` | boolean | yes |  | Whether a room dedicated to one product names it on the card. §13a's field set does not distinguish two rooms split from one operation -- both carry the same verbatim Room Name -- so without this a reader sees the same label twice and cannot tell which product each serves. Additive to the spec's fields, never a replacement for one. |
+| `card.text` | object | yes |  | Type sizes and padding for each card field, in sheet units. Measured against the embedded font metrics, so a change here changes what fits. |
+| `card.uniform_height_units` | number | yes | > 0 | Card height when `height_mode` is uniform. A floor rather than a cap: a card whose equipment detail block needs more still grows, because §13a forbids capping that block. |
 | `card.watermark` | object | yes |  | Background equipment pictograms. Decorative and traceability-only: the Equipment Register remains the authoritative source for every equipment fact. |
 | `card.watermark.fill_mode` | `always_fill` \| `never_exceed` | yes |  | always_fill treats the ratio as a target, never_exceed as a ceiling. |
 | `card.watermark.footprint_ratio` | number | yes | <= 1, > 0 | Fraction of the card the icon group occupies. |
+| `card.watermark.max_aspect` | number | yes | >= 1 | Widest an icon may be drawn relative to its own height. On a two-item room this is usually what bounds the glyph rather than the card: two icons halve the band's height and the width follows it, so at 2.2 a filling line occupied a third of the width available to it. These machines are genuinely long -- a conveyor, a depyrogenation tunnel, a filling line -- so the cap sits well above square. It exists to stop a squarish glyph being smeared across a wide card, not to keep a long one short. |
 | `card.watermark.one_icon_per` | `item` \| `category` | yes |  | item matches the equipment detail block one-for-one; category was the v1 rule. |
-| `card.watermark.opacity` | number | yes | >= 0.22, <= 0.3 | Bounded by the spec so the watermark stays visible without failing the contrast gate. |
+| `card.watermark.opacity` | number | yes | >= 0.22, <= 0.3 | Bounded by the spec so the watermark stays visible without failing the contrast gate. The ceiling is the spec's, not a preference: a watermark that wants more presence gets it from `max_aspect` and from a recipe with more in it, not from ink the contrast gate has to absorb. |
 | `card.watermark.order` | `room_then_sid` \| `category_then_sid` | yes |  | Icon order. room_then_sid matches the detail block line for line. |
+| `card.zone_class_fill` | object | yes |  | Card fill per Zone Class. §13a requires the classification be reflected in the card's fill against the Legend; §7f requires those five colours be muted, desaturated and warm-toned so the sheet reads as an architectural rendering. |
+| `card.zone_class_stroke` | object | yes |  | Card border per Zone Class, darker than the fill so the badge and the border agree. |
+| `card.zone_letter_spacing` | number | yes | >= 0 | Tracking on the zone line, in units per gap. Passed to the wrap measurement rather than applied after it, so a tracked label wraps at the width it is actually drawn at. |
+
+## change_rooms
+
+The §11 change-room engine: walk the ordered candidate sequence, and wherever the cleanliness scale changes insert one change room, de-duplicated by boundary.
+
+| Key | Type | Required | Constraints | Description |
+| --- | --- | :-: | --- | --- |
+| `change_rooms.boundary_key` | `unordered` \| `directed` | yes |  | What counts as the same boundary for §11 de-duplication. `unordered` treats CNC-to-B and B-to-CNC as one boundary served by one combined change room, which is what §11 prescribes where neither side is contained. `directed` generates one per crossing direction. |
+| `change_rooms.class_from` | `lower` \| `higher` | yes |  | Which side of the boundary classifies the change room itself. `lower` never claims a classification the input did not state, consistent with §12b's refusal to guess a classified grade. |
+| `change_rooms.enabled` | boolean | yes |  | Off produces a facility with no personnel transitions, which fails the Transition Rooms gate; provided for diagnosis, not for delivery. |
+| `change_rooms.entry_name_template` | string | yes |  | Entry airlock name, used only at a contained boundary. |
+| `change_rooms.exit_name_template` | string | yes |  | Exit airlock name, used only at a contained boundary. |
+| `change_rooms.name_template` | string | yes |  | Combined change room name. `{lower}` and `{upper}` are the two zone-class labels. |
+| `change_rooms.split_on_containment` | boolean | yes |  | §11 generates separate entry and exit change rooms only where one side of the boundary is contained; every other transition uses a single combined room. |
+| `change_rooms.zone` | string | yes |  | The functional zone generated change rooms are assigned to. Must appear in `zones.sequence`. |
 
 ## conformance
 
@@ -79,17 +123,21 @@ Resolutions for places where the governing spec contradicts itself. Each choice 
 | `conformance.C4_shutter_render` | `vector_glyph` \| `picture_asset` | yes |  | v2 mandates an embedded picture; the vector-construction rule and the lookup table both still describe a glyph. vector_glyph scales cleanly and keeps the SVG self-contained. |
 | `conformance.C5_stale_gate_names` | `remap` \| `literal` | yes |  | Two gates still name card fields the current card layout no longer defines. |
 | `conformance.C6_corridor_role` | `mixed` \| `dual` | yes |  | The layout algorithm mandates two corridors; the row-and-corridor method and the door gate assume one. |
+| `conformance.C7_corridor_count` | `insertion_rule` \| `ceil_formula` | yes |  | §7d states both a corridor insertion rule and a summary formula K = ceil(rows/2), and they disagree for an even row count: the formula omits the leading corridor above Room Row 1. The insertion rule governs by default because it is concrete and §7e's door geometry depends on it -- without a trailing corridor, every second row's doors open into nothing. |
+| `conformance.C8_zone_label_placement` | `run_header` \| `card` | yes |  | §13a lists the zone among the fields of a room card, which on a row of four same-zone rooms prints the same label four times. run_header states it once over each contiguous run and omits it from the cards beneath, which loses no information -- every card sits under exactly one header, and the Zone Run Coverage gate proves it -- while freeing a band on every card and letting the run's span show how far a zone reaches. card restores the literal reading and draws no headers. One key rather than two, so there is no setting in which the zone appears nowhere. |
 
 ## corridors
 
-Circulation band naming and role. Corridor geometry itself lives under `layout`.
+Circulation band naming, role and the annotations it carries. Corridor geometry itself lives under `layout`.
 
 | Key | Type | Required | Constraints | Description |
 | --- | --- | :-: | --- | --- |
+| `corridors.flow_label` | string | yes |  | Caption beside the arrow showing which way process sequence runs along the band. Drawn only where the served rooms establish a direction; a band whose rooms carry no sourced sequence gets neither arrow nor caption, rather than a default one. |
 | `corridors.label_letter_spacing` | number | yes | >= 0 | Letter spacing on the band label, which the spec requires be bold, centred and legible at minimum print scale. |
 | `corridors.label_template` | string | yes |  | Corridor band label. Never abbreviated, truncated or omitted. |
 | `corridors.name_template_mixed` | string | yes |  | Name recorded in the circulation register when one band carries both material and personnel flow. |
 | `corridors.role_model` | `mixed` \| `dual` | yes |  | mixed is one band carrying both flows, which the circulation register explicitly permits. dual splits each band into labelled material and personnel lanes and allows a second door where a room's flows genuinely differ. |
+| `corridors.serves_label` | string | yes |  | Caption before the chips keying the zones whose rooms door onto the band. The zones are keyed by their process ordinal rather than named: a band serves up to four, the names run to twenty-five characters, and the Legend already maps ordinal to name to colour. |
 
 ## dimensions
 
@@ -112,6 +160,18 @@ Room and equipment sizing. Room dimensions drive card geometry, so every value h
 | `dimensions.process_buffer_by_pattern` | array | yes |  | Extra area for operations the lookup flags as needing more clearance. Omitted entirely for non-matching rooms. |
 | `dimensions.room_dim_assumed_by_zone` | object | yes |  | Fallback [L, W] for a room with no equipment linkage. Tagged ASSUMED rather than DERIVED. |
 
+## dispatch
+
+The §10 Internal Dispatch room. The External Dispatch Court is a site element rather than a room, and is generated by the site strip.
+
+| Key | Type | Required | Constraints | Description |
+| --- | --- | :-: | --- | --- |
+| `dispatch.detect_pattern` | string | yes |  | Recognises an Internal Dispatch room already derived from matrix rows, so one is not generated alongside it. |
+| `dispatch.generate_internal` | boolean | yes |  | §10 makes an Internal Dispatch room with its own Room_ID mandatory, distinct from Finished Goods Storage. Off fails the Dispatch gate. |
+| `dispatch.internal_name` | string | yes |  | Name of the generated room, used only when the matrix does not already contain one. |
+| `dispatch.zone` | string | yes |  | Functional zone for the generated room. Must appear in `zones.sequence`. |
+| `dispatch.zone_class` | `UNCLASSIFIED_CNC` \| `GRADE_D` \| `GRADE_C` \| `GRADE_B` \| `GRADE_A` \| `UNRESOLVED` | yes |  | Classification for the generated room. |
+
 ## format
 
 Number and text formatting. Pinned to invariant rather than inherited from the host: a locale producing '8,0 x 6,0 m' would break both the dimension-consistency gate and byte-reproducibility on a machine you never tested on.
@@ -125,6 +185,7 @@ Number and text formatting. Pinned to invariant rather than inherited from the h
 | `format.ellipsis` | string | yes | max length 3 | Marker appended to shortened text. |
 | `format.locale` | `invariant` (fixed) | yes |  | Not user-modifiable. Present so the choice is visible rather than implicit. |
 | `format.rounding` | `ROUND_HALF_EVEN` \| `ROUND_HALF_UP` \| `ROUND_CEILING` \| `ROUND_FLOOR` | yes |  | Decimal rounding mode, fixed once so results are reproducible. |
+| `format.text_case` | `as_written` \| `upper` | yes |  | Whether File 2 sets its text in capitals. Applied to the strings themselves rather than with a CSS text-transform, because SVG viewers honour that property unevenly and this file is embedded in File 1, printed and converted -- a case that appears in one renderer and nowhere else is worse than none. Only valid against a monospaced : case cannot change a string's width in a monospaced face and changes it by about a third in a proportional one, and the sheet is laid out from measurements taken before the case is applied. Dimensions are exempt either way, since  is metres and  is mega. |
 | `format.thousands_separator` | string | yes | max length 1 | Empty by default. A separator inside a dimension string would make the register and the card disagree character-for-character. |
 
 ## gates
@@ -144,6 +205,7 @@ Multi-primitive vector recipes. Coordinates are fractions of the parent element,
 | `icons.colours` | object | yes |  | Fill colour per watermark recipe. Fixed in the lookup table so the same category is always the same colour across every sheet and project. |
 | `icons.fallback_recipe` | string | yes |  | Recipe used when no category rule matches. Still multi-primitive: a single unstyled shape fails the watermark gate identically to a missing one. |
 | `icons.recipes` | object | yes |  | Watermark geometry by recipe name. Coordinates are fractions of the parent card, so an icon scales with the room it sits in rather than being a fixed pixel size. |
+| `icons.site_fallback_recipe` | string | yes |  | Pictogram for a site element whose name is not in the pictogram table. Separate from the equipment fallback because the two recipe books are disjoint. |
 | `icons.site_recipes` | object | yes |  | Site and utility pictograms, kept in a separate namespace from equipment watermarks so the legend can state the two sets are distinct. |
 
 ## ingest
@@ -171,18 +233,45 @@ Placement geometry. Cards are sized from real room dimensions, so these constant
 | --- | --- | :-: | --- | --- |
 | `layout.corridor_cadence_rows` | integer | yes | >= 1 | Room Rows between corridor bands. |
 | `layout.corridor_door_threshold` | number | yes | >= 0 | Distance threshold for the room-to-room door fallback, which applies only outside the row-and-corridor grid. |
+| `layout.corridor_width_m` | number | yes | > 0 | Corridor band depth in metres, scaled to units like every other dimension so the band reads as real circulation space rather than a label strip. |
+| `layout.door_leaf_m` | number | yes | > 0 | Door leaf length in metres, setting the swing-arc radius of the schematic door symbol. |
 | `layout.flat_id_threshold` | integer | yes | >= 1 | At or below this room count, with one building, room ids are flat R-nn; otherwise composite B1-WH-014. |
 | `layout.flow_offset_from_centreline` | number | yes | >= 0 | Parallel offset for overlaid flow traces, measured from the corridor centreline. A fixed-sign offset from the door's own edge would push the line into the room for one of the two door orientations. |
+| `layout.flow_transit_offset_units` | number | yes | > 0 | How far outside the building envelope a flow trace turns when it transits between corridors on different Room Rows. Inside the truck-route lane, so a flow and a vehicle route never share a line. |
 | `layout.force_row_end_after_internal_dispatch` | boolean | yes |  | Terminate the row after Internal Dispatch so it is guaranteed row-final for its shutter, rather than relying on sequential fill. |
 | `layout.gap_diff_zone` | number | yes | >= 0 | Gap between rooms of different clusters in the same row. Wider than the intra-cluster gap, still tight enough that the row reads as one building envelope. |
 | `layout.gap_same_zone` | number | yes | >= 0 | Gap between rooms of the same cluster: the tightest spacing the engine supports. |
 | `layout.inter_row_transit` | `side_margin` \| `direct` | yes |  | How a flow leg crosses between Room Rows. side_margin runs past the row's outer edge; direct would cut across cards. |
 | `layout.max_rooms_per_row` | integer | yes | >= 1 | Hard cap. A row wraps at whichever of this and the width limit is reached first; wrapping before either is a defect the Row Occupancy gate catches. |
+| `layout.personnel_exit_zones` | array of string | yes |  | Where the personnel trace ends after descending back through the change rooms. §7g says it heads toward Capping and Packaging without naming a room; the first of these zones that the run actually contains supplies the terminating room. |
 | `layout.phase2_passes` | integer | yes | >= 0 | Bounded local-refinement passes. |
 | `layout.phase2_swap_scope` | `within_row` \| `within_zone_rewrap` | yes |  | within_row preserves row membership, so a swap cannot change wrapping and cascade into every coordinate. within_zone_rewrap is the literal spec reading and costs a full re-layout per candidate. |
+| `layout.phase2_weights` | object | yes |  | Relative weights in the Phase 2 objective. The spec names the objectives but supplies no weighting, so these decide which improvement wins. |
+| `layout.phase2_weights.material_travel` | number | yes | >= 0 | Weight on the distance between consecutive process steps sharing a Room Row, in cost units per sheet unit. |
+| `layout.phase2_weights.zone_fragmentation` | number | yes | >= 0 | Weight on each zone boundary crossed within a Room Row. Large relative to travel, because a split cluster costs more than a longer walk. |
 | `layout.pinned_pair_overflow` | `new_row` \| `shrink_gap` \| `overflow` | yes |  | What to do when the finished-goods pair does not fit the current row's remaining width. new_row keeps them adjacent and row-final. |
+| `layout.row_gap_units` | number | yes | >= 0 | Vertical gap between two stacked Room Rows -- the walled interface they share. Distinct from the horizontal gaps, which encode zone adjacency rather than a wall. |
+| `layout.sheet_margin_units` | number | yes | >= 0 | Padding between the sheet edge and the room grid. The spec's placement formula calls this zone_pad. |
 | `layout.units_per_metre` | number | yes | > 0 | Metres to sheet units. Set globally, never per project or per room. Large enough that the narrowest room still holds its topline and every equipment line at legible size. |
 | `layout.usable_row_width_units` | number | yes | > 0 | Width a Room Row may occupy before wrapping. |
+
+## legend
+
+The bordered legend box at the foot of every File 2 sheet, spanning the room-grid width below the Bottom Utility Row.
+
+| Key | Type | Required | Constraints | Description |
+| --- | --- | :-: | --- | --- |
+| `legend.column_count` | integer | yes | >= 1 | Columns the legend's sections are laid out in. One section per column, so a reader arriving with one question reads one column rather than scanning the whole box. |
+| `legend.enabled` | boolean | yes |  | §18c makes the legend mandatory; off is for diagnosis, not delivery. |
+| `legend.gap_units` | number | yes | >= 0 | Gap between the bottom utility row and the legend box. |
+| `legend.heading_size` | number | yes | > 0 | Type size for a section heading inside the legend. |
+| `legend.notes` | array of string | yes |  | Statements §7c and §13a require the legend to carry, chiefly that the door symbol is a convention rather than a door schedule and that File 1's registers are authoritative. |
+| `legend.row_height_units` | number | yes | > 0 | Vertical pitch of one keyed row inside a legend section. |
+| `legend.subtitle` | string | yes |  | One line beside the heading, stating that every row in the box is mandatory rather than illustrative. |
+| `legend.swatch_units` | number | yes | > 0 | Size of a colour swatch or icon sample beside an entry. |
+| `legend.text_size` | number | yes | > 0 | Type size for legend entries. |
+| `legend.title` | string | yes |  | Heading on the legend box. |
+| `legend.title_size` | number | yes | > 0 | Type size for the legend heading. |
 
 ## limits
 
@@ -205,9 +294,18 @@ Identity of this lookup pack. Stamped into every output so a drawing states whic
 
 | Key | Type | Required | Constraints | Description |
 | --- | --- | :-: | --- | --- |
-| `meta.extends` | string or null |  |  | Name of the pack this one overrides, for provenance in a layered setup. |
 | `meta.lookup_version` | string | yes |  | Reader-visible version token, e.g. 'LUT v2.0'. Appears on the File 1 cover and in Appendix A. |
 | `meta.spec_version` | string | yes |  | Which revision of the governing spec this pack encodes. |
+
+## numbering
+
+How a position in the packed reading order becomes a Room_ID. Assigned once at the end of derive so registers have something to cite, and again by layout once the packing is known.
+
+| Key | Type | Required | Constraints | Description |
+| --- | --- | :-: | --- | --- |
+| `numbering.composite_template` | string | yes |  | Multi-building room id. Substitutes `building`, `zone_code` and `n`, where `n` restarts within each zone. |
+| `numbering.flat_template` | string | yes |  | Single-building room id. Substitutes `n`, the position in the packed reading order. Attribute access and indexing are refused at load. |
+| `numbering.scheme` | `auto` \| `flat` \| `composite` | yes |  | `auto` uses flat ids for a single building and composite ids once segregation stems force a second, which is what §9 prescribes. The other two pin the scheme regardless. |
 
 ## operation_synonyms
 
@@ -226,20 +324,46 @@ What is written and how. File names and the emit list; nothing here affects deri
 | Key | Type | Required | Constraints | Description |
 | --- | --- | :-: | --- | --- |
 | `output.docx_normalize_zip_timestamps` | boolean | yes |  | Rewrite archive timestamps to a fixed value. Without it the document differs byte for byte between runs even when its content is identical. |
+| `output.embed_font` | boolean | yes |  | Carry the typeface inside File 2 as a base64 @font-face. Every wrap and column boundary on the sheet is computed against JetBrains Mono's exact 600/1000 em advance, so a viewer substituting another monospace changes how wide every string is and walks text out of the boxes measured for it. Off produces a smaller file that renders correctly only where the face is installed. |
 | `output.emit` | array | yes |  | Which artifacts to write. |
 | `output.file1_format` | `docx` \| `doc` | yes |  | Governing-document format. The spec requires legacy Word 97-2003 binary, which no Python library writes; `docx` records that deviation as an explicit choice rather than an undocumented fact. `doc` requires an external office suite on the host. |
 | `output.file1_name` | string | yes |  | Filename for the governing document. |
-| `output.file2_name` | string | yes |  | Filename for the floor plan, when the run produces a single sheet. A split run uses sheets.filename_template instead. |
+| `output.file2_name` | string | yes |  | Filename for the floor plan. Every sheet of a split run is a page of this one file, so the name does not vary with the sheet count. |
 | `output.svg_pretty` | boolean | yes |  | Newline-separated elements. Costs bytes; makes a golden diff readable. |
 
-## overrides
+## palette
 
-Targeted per-room and per-zone overrides.
+Every colour and font stack the sheet draws with, in one place. §7f governs the register the drawing has to hit -- warm off-white paper, muted desaturated fills, uniform corner radius and drop shadow -- and a palette held in code rather than in configuration cannot be re-pointed at a house style without a release. Colours are pattern-constrained so a skin cannot inject markup into the emitted SVG.
 
 | Key | Type | Required | Constraints | Description |
 | --- | --- | :-: | --- | --- |
-| `overrides.by_derivation_key` | object |  |  | Keyed on 'operation\|grade', not on room id. Room ids are generated from packed coordinates and shift whenever the room set changes, so a room-id override would silently retarget. |
-| `overrides.by_zone` | object |  |  | Per-zone overrides applied to every room in that zone. |
+| `palette.accent` | string | yes | pattern-constrained | The not-to-scale stamp. Deliberately the only saturated colour outside the flow overlay, so it cannot be missed. |
+| `palette.banner` | string | yes | pattern-constrained | Title band at the head of the sheet. |
+| `palette.banner_meta` | string | yes | pattern-constrained | Sheet, revision and status line, on the banner. |
+| `palette.banner_sub` | string | yes | pattern-constrained | Product line, on the banner. |
+| `palette.banner_text` | string | yes | pattern-constrained | Project title, on the banner. |
+| `palette.boundary` | string | yes | pattern-constrained | The assumed property line. |
+| `palette.card_paper` | string | yes | pattern-constrained | The lighter tone used for elements that sit on top of a card: the room-tag pill and the footer band. |
+| `palette.corridor_fill` | string | yes | pattern-constrained | Corridor band fill. |
+| `palette.corridor_label_fill` | string | yes | pattern-constrained | Fill of the pill carrying a corridor's number. |
+| `palette.corridor_label_text` | string | yes | pattern-constrained | Text of the corridor pill. |
+| `palette.corridor_stroke` | string | yes | pattern-constrained | Corridor band border. |
+| `palette.ink` | string | yes | pattern-constrained | Body text and every hairline that has to read as drawn rather than printed. |
+| `palette.ink_muted` | string | yes | pattern-constrained | Tertiary text: the zone line and the legend's section headings, which are labels rather than content. |
+| `palette.ink_soft` | string | yes | pattern-constrained | Secondary text -- equipment dimensions, the dedication line, the rule. |
+| `palette.material_flow` | string | yes | pattern-constrained | Material flow overlay. |
+| `palette.metrics` | `helvetica` \| `jetbrains-mono` | yes |  | Which advance-width table the layout measures with. It has to match the family `sans` and `serif` actually name: measuring against one typeface and drawing in another puts every wrap, every card width and every column boundary out by the difference between the two, which the containment gates then report as hundreds of overruns rather than as one wrong value. jetbrains-mono needs no table -- every glyph in the face advances exactly 600 units of a 1000-unit em at both weights, so the measurement is exact rather than the approximation the Helvetica table is. |
+| `palette.paper` | string | yes | pattern-constrained | Sheet background. §7f asks for a warm off-white rather than pure white so the drawing reads as paper. |
+| `palette.personnel_flow` | string | yes | pattern-constrained | Personnel flow overlay. |
+| `palette.route` | string | yes | pattern-constrained | Truck routes, inbound and outbound alike; only the endpoint and the label tell them apart. |
+| `palette.sans` | string | yes | pattern-constrained | Sans stack, used for every field except the room name. |
+| `palette.serif` | string | yes | pattern-constrained | Serif stack. Used for the room name and the sheet title, which is what separates the drawing's two voices -- what a thing is, and what is recorded about it. |
+| `palette.shadow` | string | yes | pattern-constrained | Colour of the drop shadow beneath a card or a corridor band. Its opacity is set per element. |
+| `palette.shutter_fill` | string | yes | pattern-constrained | Roller shutter body. |
+| `palette.site_fill` | string | yes | pattern-constrained | Landscaped site parcels in the Site Context Strip. |
+| `palette.site_stroke` | string | yes | pattern-constrained | Border of a landscaped site parcel. |
+| `palette.utility_fill` | string | yes | pattern-constrained | Bottom Utility Row parcels, which are built rather than landscaped. |
+| `palette.utility_stroke` | string | yes | pattern-constrained | Border of a utility parcel. |
 
 ## project
 
@@ -255,7 +379,6 @@ Per-project identity. These were literals in the prototype ('PL-FAC-BD-001', 'Re
 | `project.drawn_by` | string | yes |  | Title-block author field. |
 | `project.name` | string | yes |  | Project title shown on both title blocks. |
 | `project.revision` | string | yes |  | Revision letter. |
-| `project.show_generation_date` | boolean | yes |  | When true, a generation date appears in a footer only -- outside compared content, so the determinism gate ignores it. It never substitutes for the revision. |
 | `project.site` | string or null |  |  | Site or plot identifier. |
 | `project.status` | string | yes |  | Status stamp, e.g. 'NOT FOR CONSTRUCTION'. |
 
@@ -266,12 +389,36 @@ Column contracts. The spec fixes these, but extra_columns lets a project add col
 | Key | Type | Required | Constraints | Description |
 | --- | --- | :-: | --- | --- |
 
-## sharing
+## schedule
 
-The five conjunctive criteria deciding whether a room derived from two or more products is shared or split per product.
+The Equipment Schedule: a table on the sheet carrying every Equipment Register item linked to a room. Present so the detail block can leave the card without leaving the drawing -- a printed sheet, a PDF export and a sheet embedded in File 1 all still carry every item, which no amount of interactivity would give them.
 
 | Key | Type | Required | Constraints | Description |
 | --- | --- | :-: | --- | --- |
+| `schedule.column_count` | integer | yes | >= 1 | How many table columns the rows flow through, so a long schedule stays a readable height instead of a single tall list. |
+| `schedule.columns` | array of object | yes | min items 1 | The columns, in order. Widths are fractions so the table reflows with the sheet rather than being pinned to one facility's longest name. |
+| `schedule.enabled` | boolean | yes |  | §13a needs the detail block somewhere; off is only valid with `card.equipment_block` set to `on_card`. |
+| `schedule.gap_units` | number | yes | >= 0 | Gap between the room grid and the schedule. |
+| `schedule.header_height_units` | number | yes | > 0 | Depth of the column-header band. |
+| `schedule.heading_size` | number | yes | > 0 | Type size for a column header. |
+| `schedule.row_height_units` | number | yes | > 0 | Vertical pitch of one schedule row. |
+| `schedule.subtitle` | string | yes |  | One line stating what the table is and that File 1 remains authoritative. |
+| `schedule.text_size` | number | yes | > 0 | Type size for a schedule row. |
+| `schedule.title` | string | yes |  | Heading on the schedule box. |
+| `schedule.title_size` | number | yes | > 0 | Type size for the schedule heading. |
+
+## sharing
+
+The §12 shared-room engine: which candidate rooms drawing rows from two or more products stay shared, and which split into one dedicated room per product.
+
+| Key | Type | Required | Constraints | Description |
+| --- | --- | :-: | --- | --- |
+| `sharing.compatibility_vocab` | object | yes |  | How an explicit compatibility/segregation column is read. Authoritative over the keyword fallback and tagged CONFIRMED. |
+| `sharing.compatibility_vocab.dedicated` | string | yes |  | Pattern reading an explicit compatibility cell as requiring dedication. Tested first, so a cell saying `not shared` is not read as `shared`. |
+| `sharing.compatibility_vocab.shared` | string | yes |  | Pattern reading an explicit compatibility cell as permitting sharing. |
+| `sharing.criteria` | array of object | yes |  | The §12 criteria, evaluated for every pair of drugs contributing to a candidate room. Sharing requires all of them; the first that fails is named as the deciding criterion. |
+| `sharing.grouping` | `greedy_clique_cover` | yes |  | How drugs are partitioned once the criteria have been evaluated pairwise. A shared room requires every pair in it to be compatible, so each group must be a clique; the greedy first-fit cover is deterministic but not minimal, and a smaller cover may exist. |
+| `sharing.policy_id` | string | yes |  | Recorded on the model so a reader can tell which policy produced the room count. Selected with `--sharing-policy`. |
 
 ## sheets
 
@@ -280,7 +427,6 @@ Multi-sheet planning for File 2. Every sheet, including split ones, carries the 
 | Key | Type | Required | Constraints | Description |
 | --- | --- | :-: | --- | --- |
 | `sheets.campus_sheet` | boolean | yes |  | One box per building, when split. |
-| `sheets.filename_template` | string | yes |  | Must contain {index} when splitting is possible. |
 | `sheets.legend_index_sheet` | boolean | yes |  | Final sheet cross-referencing every room id to its sheet and building. |
 | `sheets.split_on_multi_building` | boolean | yes |  | Whether more than one building forces a sheet set regardless of room count. |
 | `sheets.split_threshold_rooms` | integer | yes | >= 1 | Room count above which File 2 becomes a campus sheet plus one floor plan per building plus a legend index. |
@@ -292,8 +438,25 @@ Site context strip and bottom utility row: the elements framing the building env
 | Key | Type | Required | Constraints | Description |
 | --- | --- | :-: | --- | --- |
 | `site.bottom_utility_row` | array of string | yes |  | Service-perimeter elements, left to right. |
+| `site.boundary_offset_units` | number | yes | >= 0 | Inset of the site boundary line from the sheet edge. The line runs the outer margin only and is subject to the same never-cross-a-room rule as the routes. |
+| `site.box_gap_units` | number | yes | >= 0 | Gap between site boxes, which are otherwise evenly spaced across the building's width. |
+| `site.box_height_units` | number | yes | > 0 | Depth of one site box. In sheet units, not metres: no input states how deep a truck court is, and a box scaled from an invented depth would read as a measurement next to room cards that are genuinely proportional. |
 | `site.context_strip` | array of string | yes |  | Front-of-site elements, left to right. Overridden one-for-one when the input declares its own, and then tagged CONFIRMED rather than ASSUMED. |
+| `site.landscaping_name` | string | yes |  | What the Legend calls the planting slots. |
+| `site.landscaping_pictogram` | string | yes |  | Icon recipe for a planting slot, from `icons.site_recipes`. |
+| `site.landscaping_size_units` | number | yes | >= 0 | Side of a planting slot in the site strips. Zero draws none. Slots go in the gaps the parcels already leave, so landscaping never moves a parcel. |
 | `site.pictograms` | object | yes |  | Site element to pictogram recipe. |
+| `site.route_endpoints` | object | yes |  | Which site element each route starts from, named rather than indexed so reordering the strip does not silently repoint a route. |
+| `site.route_endpoints.inbound` | string | yes |  | Site element the inbound route starts from, named rather than indexed. |
+| `site.route_endpoints.outbound` | string | yes |  | Site element the outbound route starts from, named rather than indexed. |
+| `site.route_labels` | object | yes |  | Route labels. Inbound and outbound share one colour convention and are distinguished only by their endpoints and these labels. |
+| `site.route_labels.inbound` | string | yes |  | Label on the inbound truck route. |
+| `site.route_labels.outbound` | string | yes |  | Label on the outbound truck route. |
+| `site.shutter_depth_units` | number | yes | > 0 | How far the shutter glyph projects outward from the wall it sits on. |
+| `site.shutter_purposes` | object | yes |  | Shutter Purpose column of the Exterior Access & Shutter Register. |
+| `site.shutter_purposes.inbound` | string | yes |  | Shutter Purpose recorded for the Material Reception role. |
+| `site.shutter_purposes.outbound` | string | yes |  | Shutter Purpose recorded for the Internal Dispatch role. |
+| `site.shutter_span_ratio` | number | yes | <= 1, > 0 | Fraction of the room card's exterior edge the shutter glyph spans. |
 
 ## skin
 
@@ -304,22 +467,21 @@ Visual treatment: canvas, palette, typography, grid metrics, card slots, legend 
 
 ## support_rooms
 
-Rooms generated at facility level rather than derived from matrix rows.
+Rooms generated at facility level rather than derived from matrix rows. They carry no Source_Record_ID, so the traceability gate exempts them and the register tags them ASSUMED.
 
 | Key | Type | Required | Constraints | Description |
 | --- | --- | :-: | --- | --- |
-| `support_rooms.qc_fixed` | array of string | yes |  | Generated once per facility, never per drug. |
-| `support_rooms.utility_conditional` | array of object | yes |  | Generated only when a row's utility requirements reference them. Omitted, never guessed, when unreferenced. |
-| `support_rooms.utility_fixed` | array of string | yes |  | Utility rooms always generated at facility level. |
+| `support_rooms.qc_fixed` | array | yes |  | Generated once per facility, never per drug, whichever QC operations the matrix happens to contain. |
+| `support_rooms.utility_conditional` | array | yes |  | Generated only when a row's utility requirements reference them. Omitted, never guessed, when unreferenced. |
+| `support_rooms.utility_fixed` | array | yes |  | Utility rooms always generated at facility level, whichever utilities the matrix names. |
 
 ## thresholds
 
-Cross-cutting limits that are not layout geometry.
+Cross-cutting limits that are not layout geometry. The sheet-splitting room count lives at `sheets.split_threshold_rooms`; it was duplicated here, and two keys for one constant is a divergence waiting to happen.
 
 | Key | Type | Required | Constraints | Description |
 | --- | --- | :-: | --- | --- |
 | `thresholds.contrast_min` | number | yes | > 0 | Minimum contrast ratio between a foreground element and everything beneath it. |
-| `thresholds.sheet_split_rooms` | integer | yes | >= 1 | Room count above which File 2 becomes a multi-sheet set. |
 
 ## vocab
 
@@ -327,6 +489,9 @@ Free-text to canonical-value resolution. Every rule is id'd and ordered; the fir
 
 | Key | Type | Required | Constraints | Description |
 | --- | --- | :-: | --- | --- |
+| `vocab.containment` | object | yes |  | Containment is an orthogonal tag rather than a grade -- a room can be Grade C and contained -- and it is what makes a boundary generate separate entry and exit airlocks instead of one combined change room. |
+| `vocab.containment.negative_pressure_implies` | boolean | yes |  | Whether a negative pressure regime alone marks a room contained. The spec pairs the two terms directly; set false to require the text patterns to say so explicitly. |
+| `vocab.containment.text_patterns` | array | yes |  | Matched against a room's grade, operation and stage text. Any hit marks the room contained. |
 | `vocab.hvac_oracle` | object | yes |  | Independent cross-check of the grade column against HVAC Classification. The ISO numbers are unambiguous where grade prose is not. |
 | `vocab.hvac_oracle.confidence_on_override` | `ASSUMED` \| `DERIVED` \| `CONFIRMED` \| `CONFLICT` | yes |  | Provenance tag applied to a room whose grade came from the oracle rather than the stated column. |
 | `vocab.hvac_oracle.enabled` | boolean | yes |  | Whether to cross-check the stated grade against HVAC Classification at all. |
@@ -349,6 +514,22 @@ Free-text to canonical-value resolution. Every rule is id'd and ordered; the fir
 | `vocab.zone_class.rules` | array | yes | min items 1 | Ordered grade rules. Order is semantic: combined and qualified patterns must precede single-grade ones, or 'Grade C with closed-system Grade A air' resolves to A. |
 | `vocab.zone_class.two_zone` | boolean | yes |  | Whether a grade string may encode a (critical, background) pair. Real matrices do -- 'Grade A (local zone) with Grade B background' is one value naming two zones. |
 
+## zone_runs
+
+The header over each contiguous run of same-zone rooms in a Room Row. Drawn only when `conformance.C8_zone_label_placement` is run_header; under card these values are unused rather than conflicting.
+
+| Key | Type | Required | Constraints | Description |
+| --- | --- | :-: | --- | --- |
+| `zone_runs.header_height_units` | number | yes | > 0 | Depth of the band reserved above each row for its zone headers. Reserved in layout, so raising it moves the rows down rather than letting the header sit on the corridor above. |
+| `zone_runs.label_size` | number | yes | > 0 | Type size for the zone name in the header. |
+| `zone_runs.label_tracking` | number | yes | >= 0 | Letter spacing for that name, which is set in capitals. |
+| `zone_runs.ordinal_size` | number | yes | > 0 | Type size for the process-position note at the right of the header. |
+| `zone_runs.ordinal_template` | string | yes |  | The process-position note. `{n}` is the zone's place in `zones.sequence` and `{total}` the number of zones, so the spine's colour has a stated meaning rather than being decoration a reader has to infer. |
+| `zone_runs.row_tab_template` | string | yes |  | The Room Row number, drawn as a solid tab on the leading run header of each row. It is not a left-margin spine, and could not be: the inbound truck route has to cross the sheet's left gutter to reach Material Reception's shutter, so a full-height spine would run through the route on the rows where they meet, and widening the margin does not help because the route crosses whatever gutter there is. The left edge of a row's first header is the same place a reader's eye enters the row and is clear on every row by construction. `{n}` is the row number. |
+| `zone_runs.spine_height_units` | number | yes | > 0 | Thickness of the coloured spine along the foot of the header, spanning the cards in the run. |
+| `zone_runs.spine_inset_units` | number | yes | >= 0 | Gap between the spine and the tops of the cards beneath it. Zero seats the spine on the run. |
+| `zone_runs.tint_opacity` | number | yes | >= 0, <= 0.5 | Opacity of the zone-colour wash behind the header, which is what visually gathers the cards of a run into one group. Bounded well below half: at full strength it would read as a second card behind the row and compete with the Zone Class fills, which carry a different fact. |
+
 ## zones
 
 The fixed functional-zone sequence. This ordering drives room derivation, zone packing and row linearisation, so it is the single source of truth for which zones exist.
@@ -357,5 +538,6 @@ The fixed functional-zone sequence. This ordering drives room derivation, zone p
 | --- | --- | :-: | --- | --- |
 | `zones.codes` | object | yes |  | Two-letter zone codes used by composite room numbering. |
 | `zones.sequence` | array of string | yes | min items 1, unique | Zones in packing order. |
-| `zones.short_labels` | object | yes |  | Uppercase card labels. Also the first thing abbreviated when a topline overflows. |
+| `zones.short_labels` | object | yes |  | Uppercase zone labels, as the zone-run header prints them. |
+| `zones.spine_ramp` | array | yes | min items 2 | Colour stops for the zone-run spine, interpolated across `sequence` so a zone's colour states where it sits in the process. Two stops give a plain gradient; more shape it. It is deliberately not a colour per zone: a table would have to be extended by hand whenever a zone is added, and the entry added last would carry whatever colour was left rather than the one its position earns. Distinct from the Zone Class fills, which encode cleanliness grade -- the two channels answer different questions and must not be confused. |
 

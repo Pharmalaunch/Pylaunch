@@ -1,0 +1,201 @@
+"""The command line, driven as a command line.
+
+The rest of the suite calls :func:`generate` directly, which is why `cli.py`
+sat at 59% coverage while being the primary interface -- the exit codes, the
+flag plumbing and the error rendering were almost entirely unexercised. Exit
+codes are the contract with scripts, so they are asserted by number here.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+from pharma_layout.cli import build_parser, main
+from pharma_layout.errors import (
+    EXIT_CLEAN,
+    EXIT_GATE_FAILURE,
+    EXIT_INGEST,
+    EXIT_USAGE,
+)
+from pharma_layout.validate.gate import Evidence, registry
+from tests.conftest import write_matrix
+
+
+class TestInvocation:
+    def test_no_command_prints_help_and_reports_usage(self, capsys) -> None:
+        assert main([]) == EXIT_USAGE
+        assert "usage: pharmalayout" in capsys.readouterr().out
+
+    def test_version_is_reported(self, capsys) -> None:
+        with pytest.raises(SystemExit) as exc:
+            main(["--version"])
+        assert exc.value.code == EXIT_CLEAN
+        assert "pharmalayout" in capsys.readouterr().out
+
+    def test_every_declared_subcommand_parses(self) -> None:
+        """A subcommand in the help that argparse rejects is a broken promise."""
+        parser = build_parser()
+        actions = [a for a in parser._actions if a.dest == "command"]
+        assert actions, "the parser has no subcommands"
+        declared = set(actions[0].choices or {})
+        assert {"generate", "config", "app", "selfcheck", "inspect"} <= declared
+
+
+class TestGenerate:
+    def test_a_clean_run_exits_zero_and_writes_the_artifacts(
+        self, tmp_path: Path, matrix: Path, capsys
+    ) -> None:
+        out = tmp_path / "out"
+        assert main(["generate", str(matrix), "--out", str(out), "--non-interactive"]) == EXIT_CLEAN
+        printed = capsys.readouterr().out
+        assert "gates" in printed
+        assert (out / "File2_Floor_Plan.svg").is_file()
+        assert (out / "model.json").is_file()
+
+    def test_a_missing_input_is_an_ingest_error_not_a_traceback(
+        self, tmp_path: Path, capsys
+    ) -> None:
+        code = main(
+            ["generate", str(tmp_path / "nope.xlsx"), "--out", str(tmp_path), "--non-interactive"]
+        )
+        assert code == EXIT_INGEST
+        assert "E-ING-001" in capsys.readouterr().err
+
+    def test_a_workbook_that_is_not_a_matrix_is_refused_by_code(
+        self, tmp_path: Path, capsys
+    ) -> None:
+        path = write_matrix(tmp_path / "wrong.xlsx", [{"Nothing": "here"}])
+        code = main(["generate", str(path), "--out", str(tmp_path / "o"), "--non-interactive"])
+        assert code == EXIT_INGEST
+        assert "E-ING-" in capsys.readouterr().err
+
+    def test_a_blocking_gate_failure_exits_three(
+        self, tmp_path: Path, matrix: Path, capsys, monkeypatch
+    ) -> None:
+        """Exit 3 is what a build script keys on, so the mapping is asserted.
+
+        The failure is injected at the gate rather than through configuration.
+        No schema-valid setting reaches a blocking failure on any available
+        input -- which is a good property of the drawing and an awkward one for
+        a test, since a contract nobody can reach is a contract nobody checks.
+        """
+        gate = registry.get("G01_ROOM_LAYOUT")
+        broken = replace(gate, fn=lambda _ctx: (Evidence("rooms", "1", "0"),))
+        monkeypatch.setitem(registry._gates, "G01_ROOM_LAYOUT", broken)
+
+        code = main(["generate", str(matrix), "--out", str(tmp_path / "g"), "--non-interactive"])
+        assert code == EXIT_GATE_FAILURE
+        assert "FAIL" in capsys.readouterr().out
+
+    def test_allow_fail_turns_that_failure_into_a_clean_exit(
+        self, tmp_path: Path, matrix: Path, monkeypatch
+    ) -> None:
+        gate = registry.get("G01_ROOM_LAYOUT")
+        broken = replace(gate, fn=lambda _ctx: (Evidence("rooms", "1", "0"),))
+        monkeypatch.setitem(registry._gates, "G01_ROOM_LAYOUT", broken)
+
+        code = main(
+            [
+                "generate",
+                str(matrix),
+                "--out",
+                str(tmp_path / "a"),
+                "--non-interactive",
+                "--allow-fail",
+                "G01_ROOM_LAYOUT",
+            ]
+        )
+        assert code == EXIT_CLEAN
+
+    def test_an_unknown_setting_is_refused_rather_than_ignored(
+        self, tmp_path: Path, matrix: Path, capsys
+    ) -> None:
+        code = main(
+            [
+                "generate",
+                str(matrix),
+                "--out",
+                str(tmp_path / "u"),
+                "--non-interactive",
+                "--set",
+                "no.such.key=1",
+            ]
+        )
+        assert code != EXIT_CLEAN
+        assert "E-CFG-" in capsys.readouterr().err
+
+    def test_an_out_of_range_setting_is_refused_by_the_schema(
+        self, tmp_path: Path, matrix: Path, capsys
+    ) -> None:
+        code = main(
+            [
+                "generate",
+                str(matrix),
+                "--out",
+                str(tmp_path / "r"),
+                "--non-interactive",
+                "--set",
+                "card.watermark.opacity=17",
+            ]
+        )
+        assert code != EXIT_CLEAN
+        assert "E-CFG-" in capsys.readouterr().err
+
+
+class TestConfig:
+    def test_show_reports_the_digest_and_the_layers(self, capsys) -> None:
+        assert main(["config", "show"]) == EXIT_CLEAN
+        printed = capsys.readouterr().out
+        assert "config digest" in printed
+        assert "lookup version" in printed
+
+    def test_show_key_prints_one_value_as_json(self, capsys) -> None:
+        assert main(["config", "show", "--key", "layout.units_per_metre"]) == EXIT_CLEAN
+        assert json.loads(capsys.readouterr().out)
+
+    def test_show_resolved_is_parseable_json(self, capsys) -> None:
+        assert main(["config", "show", "--resolved"]) == EXIT_CLEAN
+        assert "layout" in json.loads(capsys.readouterr().out)
+
+    def test_show_provenance_names_the_layer(self, capsys) -> None:
+        assert main(["config", "show", "--provenance", "--set", "legend.enabled=false"]) == 0
+        assert "legend.enabled" in capsys.readouterr().out
+
+    def test_show_assumptions_lists_the_ledger(self, capsys) -> None:
+        assert main(["config", "show", "--assumptions"]) == EXIT_CLEAN
+        printed = capsys.readouterr().out
+        assert "registered assumptions" in printed
+        assert "A-0" in printed
+
+    def test_docs_render_to_stdout_and_to_a_file(self, tmp_path: Path, capsys) -> None:
+        assert main(["config", "docs"]) == EXIT_CLEAN
+        assert len(capsys.readouterr().out) > 500
+        target = tmp_path / "ref.md"
+        assert main(["config", "docs", "--out", str(target)]) == EXIT_CLEAN
+        assert target.read_text(encoding="utf-8")
+
+    def test_docs_assumptions_render(self, capsys) -> None:
+        assert main(["config", "docs", "--assumptions"]) == EXIT_CLEAN
+        assert "A-0" in capsys.readouterr().out
+
+
+class TestSelfCheck:
+    def test_a_working_installation_reports_clean(self, capsys) -> None:
+        assert main(["selfcheck"]) == EXIT_CLEAN
+        assert "required libraries are present" in capsys.readouterr().out
+
+
+class TestPendingCommands:
+    """A command that is not built must say so, not pretend."""
+
+    @pytest.mark.parametrize("command", ["inspect", "render", "validate", "replay"])
+    def test_an_unbuilt_command_reports_its_phase(
+        self, command: str, tmp_path: Path, capsys
+    ) -> None:
+        code = main([command, str(tmp_path)])
+        assert code == EXIT_USAGE
+        assert "not implemented yet" in capsys.readouterr().err

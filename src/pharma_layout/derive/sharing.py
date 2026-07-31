@@ -217,7 +217,10 @@ class SharingPolicy:
             confidence=self._confidence(summary),
             results=summary,
             rationale=self._rationale(summary, shared=shared, drugs=len(matrix.drugs)),
-            pairs_evaluated=max(1, len(matrix.by_pair)),
+            # The count as measured. It used to be floored at one, which
+            # reported a pair evaluated for a room that had only one product
+            # and so had no pair to evaluate.
+            pairs_evaluated=len(matrix.by_pair),
         )
 
     def _summarise(self, results: Sequence[CriterionResult]) -> tuple[CriterionResult, ...]:
@@ -336,12 +339,18 @@ class SharingPolicy:
                     "makes authoritative.",
                 )
         if all(self.shared_pattern.search(text) for _, text in stated):
+            # Named, not counted as "both": one product may state a
+            # compatibility and the other say nothing, and a register row
+            # reading "both products declare sharing permitted" when one of
+            # them declared nothing is a false statement about the input.
+            who = " and ".join(drug for drug, _ in stated)
             return (
                 True,
                 SOURCE_INPUT,
                 "explicit_shared",
-                "Both products declare sharing permitted; an explicit input statement overrides "
-                "the keyword fallback.",
+                f"{who} declare{'s' if len(stated) == 1 else ''} sharing permitted; an explicit "
+                "input statement overrides the keyword fallback."
+                + ("" if len(stated) > 1 else " The other product states nothing."),
             )
         # Something was written and neither pattern read it. That is a stated
         # value nobody could interpret, which is a reviewer question rather than

@@ -172,8 +172,9 @@ class _Group:
 
     Two keys, deliberately. ``bucket`` is slug-based, so punctuation and casing
     cannot split one operation into two rooms. ``operation`` and ``grade`` keep
-    the readable casefolded text, because that pair is what a user writes in
-    ``overrides.by_derivation_key`` and what the explain output prints.
+    the readable casefolded text, because that pair is what the explain output
+    prints -- a room id is generated from packed coordinates and shifts whenever
+    the room set changes, so it is no way to name a room to a reader.
     """
 
     bucket: tuple[str, str]

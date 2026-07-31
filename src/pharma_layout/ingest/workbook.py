@@ -26,9 +26,12 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
+from xml.etree.ElementTree import ParseError
+from zipfile import BadZipFile
 
 import pandas as pd
+from openpyxl.utils.exceptions import InvalidFileException
 
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.errors import IngestError, LimitExceeded
@@ -71,6 +74,11 @@ class OptionCount:
     value: str
     rows: int
 
+
+#: The one sheet-pick strategy with an implementation. Named so an unknown
+#: value is refused rather than ignored, which is how `sharing.grouping`
+#: already treats the same class of setting.
+_SHEET_PICK_STRATEGY: Final = "header_quorum"
 
 _CSV_SUFFIXES = frozenset({".csv", ".tsv", ".txt"})
 _EXCEL_SUFFIXES = frozenset({".xlsx", ".xlsm", ".xltx"})
@@ -217,14 +225,32 @@ def _candidates(
             context={"path": str(path)},
         )
 
+    strategy = config.text("ingest.sheet_pick.strategy")
+    if strategy != _SHEET_PICK_STRATEGY:
+        raise IngestError(
+            "E-ING-007",
+            f"Unknown sheet-pick strategy {strategy!r}.",
+            remediation=f"`ingest.sheet_pick.strategy` accepts {_SHEET_PICK_STRATEGY}. A "
+            "strategy with no implementation must not fall through to a default, because the "
+            "fallback would silently choose a different worksheet.",
+            context={"strategy": strategy},
+        )
+
     specs = build_field_specs(config)
     frames = _load_frames(path, sheet=sheet)
     scan_rows = config.integer("ingest.sheet_pick.header_scan_rows")
+    quorum = config.integer("ingest.sheet_pick.min_required_hits")
 
+    # The declared quorum, applied. It used to be read by nobody: a worksheet
+    # matching a single required field became a candidate and was then chosen,
+    # so `drugs.xlsx` was reported as "sheet 'Drugs' is missing 10 required
+    # fields" -- pointing at a table that was never a matrix -- where the
+    # quorum says plainly that no worksheet qualifies.
     candidates = tuple(
         best
         for name, frame in frames.items()
         if (best := _score_sheet(name, frame, specs, scan_rows)) is not None
+        and best.required_hits >= quorum
     )
     if not candidates:
         raise IngestError(
@@ -285,6 +311,19 @@ def _load_frames(path: Path, *, sheet: str | None) -> dict[str, pd.DataFrame]:
             if isinstance(loaded, pd.DataFrame):
                 return {sheet if sheet is not None else path.stem: loaded}
             return {str(name): frame for name, frame in loaded.items()}
+    except (BadZipFile, InvalidFileException, ParseError) as exc:
+        # A .xlsx is a zip of XML. Truncated, empty, or renamed-from-something-
+        # else, it fails deep inside the reader with an exception that carries
+        # no code and no remediation -- a bare traceback for what is simply a
+        # bad file. Named explicitly rather than caught broadly: an unexpected
+        # failure in the reader should still surface as the bug it is.
+        raise IngestError(
+            "E-ING-002",
+            f"Cannot read {path.name}: the file is not a readable workbook ({exc}).",
+            remediation="Open it in Excel and re-save it, or export the sheet as .csv. "
+            "A file downloaded from a browser or mail client is sometimes truncated.",
+            context={"path": str(path), "sheet": str(sheet), "cause": type(exc).__name__},
+        ) from exc
     except ValueError as exc:
         raise IngestError(
             "E-ING-002",

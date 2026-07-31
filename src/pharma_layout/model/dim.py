@@ -65,6 +65,12 @@ class Dim:
         return cls(width * elongation, width)
 
 
+#: Digits per group when a thousands separator is configured. Three is the
+#: only grouping the schema offers; a pack wanting the Indian lakh/crore
+#: convention would need a rule, not a different number here.
+_GROUP = 3
+
+
 @dataclass(frozen=True, slots=True)
 class DimFormatter:
     """Renders a :class:`Dim` the one sanctioned way.
@@ -78,6 +84,7 @@ class DimFormatter:
     places: int
     rounding: str
     decimal_separator: str
+    thousands_separator: str
 
     @classmethod
     def from_config(cls, config: ResolvedConfig) -> DimFormatter:
@@ -94,14 +101,30 @@ class DimFormatter:
             places=config.integer("format.dim_places"),
             rounding=config.text("format.rounding"),
             decimal_separator=config.text("format.decimal_separator"),
+            thousands_separator=config.text("format.thousands_separator"),
         )
+
+    def _grouped(self, whole: str) -> str:
+        """Insert the configured separator every three integer digits."""
+        groups: list[str] = []
+        while len(whole) > _GROUP:
+            groups.append(whole[-_GROUP:])
+            whole = whole[:-_GROUP]
+        groups.append(whole)
+        return self.thousands_separator.join(reversed(groups))
 
     def number(self, value: Metres) -> str:
         quantum = Decimal(1).scaleb(-self.places)
         text = str(value.value.quantize(quantum, rounding=self.rounding, context=CONTEXT))
-        # str() on a Decimal always uses '.', so a project wanting another
-        # separator substitutes here rather than relying on host locale.
-        return text if self.decimal_separator == "." else text.replace(".", self.decimal_separator)
+        # str() on a Decimal always uses '.' and groups nothing, so a project
+        # wanting other separators gets them here rather than from a host
+        # locale.  The two are applied to the split parts, so a pack using '.'
+        # for thousands and ',' for the decimal cannot have one eat the other.
+        sign, digits = ("-", text[1:]) if text.startswith("-") else ("", text)
+        whole, _, frac = digits.partition(".")
+        if self.thousands_separator:
+            whole = self._grouped(whole)
+        return sign + whole + (self.decimal_separator + frac if frac else "")
 
     def render(self, dim: Dim) -> str:
         """The one string both the register cell and the card tag use."""

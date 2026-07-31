@@ -22,7 +22,7 @@ because a shortened label is a cosmetic loss and an overflowing one is a defect.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import Final
 
@@ -161,6 +161,11 @@ class FontMetrics:
     widths: tuple[tuple[str, int], ...]
     fallback: int
     bold_factor: Decimal
+    #: The mark `truncate` appends when it cuts. Carried here rather than left
+    #: as a call-site default because `format.ellipsis` is configurable and was
+    #: being ignored: every caller took the hardcoded default, so setting the
+    #: key in a skin changed nothing at all.
+    ellipsis: str = "…"
 
     @classmethod
     def helvetica(cls) -> FontMetrics:
@@ -209,15 +214,25 @@ class FontMetrics:
         return width
 
     def truncate(
-        self, text: str, size: Decimal, limit: Decimal, ellipsis: str = "…", *, bold: bool = False
+        self,
+        text: str,
+        size: Decimal,
+        limit: Decimal,
+        ellipsis: str | None = None,
+        *,
+        bold: bool = False,
     ) -> str:
         """Shorten to fit, appending the ellipsis only if something was cut.
+
+        ``ellipsis`` defaults to the configured mark rather than to a literal,
+        so `format.ellipsis` reaches the drawing.
 
         Measures as it goes rather than estimating a character count: a run of
         capitals is nearly twice the width of the same number of lowercase
         letters, so a character-count cut overflows on one and wastes space on
         the other.
         """
+        ellipsis = self.ellipsis if ellipsis is None else ellipsis
         if self.advance(text, size, bold=bold) <= limit:
             return text
         mark = self.advance(ellipsis, size, bold=bold)
@@ -322,7 +337,7 @@ def metrics_for(config: ResolvedConfig) -> FontMetrics:
     """
     name = config.text("palette.metrics")
     try:
-        return _TABLES[name]
+        table = _TABLES[name]
     except KeyError:
         raise ConfigError(
             "E-CFG-014",
@@ -332,3 +347,4 @@ def metrics_for(config: ResolvedConfig) -> FontMetrics:
             "for one typeface and drawn in another.",
             context={"metrics": name},
         ) from None
+    return replace(table, ellipsis=str(config.text("format.ellipsis")))

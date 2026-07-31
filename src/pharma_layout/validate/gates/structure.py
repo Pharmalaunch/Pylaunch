@@ -193,8 +193,8 @@ def scale_performance(ctx: GateContext) -> Sequence[Evidence]:
     segregation rule is the spec working, and a room dedicated by a house
     policy is a facility posture that somebody chose. Both are legitimate; they
     should not look alike in a report. They did, and a sixth criterion of our
-    own dedicated twenty of twenty rooms on the calibration matrix without that
-    ever appearing in a run summary.
+    own dedicated twenty of twenty rooms on the workbook this was calibrated
+    against, without that ever appearing in a run summary.
     """
     model = _model(ctx)
     counts = model.counts

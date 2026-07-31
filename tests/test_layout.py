@@ -646,16 +646,22 @@ class TestRealMatrix:
         )
         assert row.room_ids[-2] == real_model.roles.terminus
 
-    def test_forty_three_rooms_stay_on_one_sheet_with_flat_ids(self, real_model) -> None:
-        """Fifty-three before the non-spec sixth criterion left the default."""
-        assert len(real_model.rooms) == 43
+    def test_the_calibration_facility_has_the_shape_it_is_pinned_to(self, real_model) -> None:
+        """A pinned count, against a workbook the repository actually holds.
+
+        The point of the number is that it moves when the engines change. It
+        could not do that while the workbook lived outside the repo -- the test
+        skipped instead.
+        """
+        assert len(real_model.rooms) == 36
         assert real_model.numbering_scheme == "flat"
         assert len(real_model.sheets) == 1
+        assert sum(1 for r in real_model.rooms if len(r.drugs) > 1) == 25, (
+            "the two products must share, or the sweep stops exercising sharing"
+        )
 
     def test_placing_twice_gives_the_same_geometry(self) -> None:
-        path = Path.home() / "Downloads" / "_Equipment_Matrix.xlsx"
-        if not path.is_file():
-            pytest.skip("the supplied Equipment Matrix is not on this machine")
+        path = Path(__file__).parent / "fixtures" / "calibration.xlsx"
         config = load_config()
         ctx = RunContext.build(config, Path("/tmp"))
         records = normalize(extract(path, ctx), ctx)

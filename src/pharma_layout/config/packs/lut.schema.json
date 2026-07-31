@@ -295,13 +295,6 @@
         "spec_version": {
           "type": "string",
           "description": "Which revision of the governing spec this pack encodes."
-        },
-        "extends": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "Name of the pack this one overrides, for provenance in a layered setup."
         }
       }
     },
@@ -314,8 +307,7 @@
         "drawing_number_file2",
         "revision",
         "status",
-        "drawn_by",
-        "show_generation_date"
+        "drawn_by"
       ],
       "additionalProperties": false,
       "properties": {
@@ -370,10 +362,6 @@
             "null"
           ],
           "description": "Title-block approver. Left blank until a reviewer signs off."
-        },
-        "show_generation_date": {
-          "type": "boolean",
-          "description": "When true, a generation date appears in a footer only -- outside compared content, so the determinism gate ignores it. It never substitutes for the revision."
         }
       }
     },
@@ -2037,7 +2025,7 @@
         },
         "file2_name": {
           "type": "string",
-          "description": "Filename for the floor plan, when the run produces a single sheet. A split run uses sheets.filename_template instead."
+          "description": "Filename for the floor plan. Every sheet of a split run is a page of this one file, so the name does not vary with the sheet count."
         },
         "emit": {
           "type": "array",
@@ -2082,8 +2070,7 @@
         "split_threshold_rooms",
         "split_on_multi_building",
         "campus_sheet",
-        "legend_index_sheet",
-        "filename_template"
+        "legend_index_sheet"
       ],
       "additionalProperties": false,
       "properties": {
@@ -2103,10 +2090,6 @@
         "legend_index_sheet": {
           "type": "boolean",
           "description": "Final sheet cross-referencing every room id to its sheet and building."
-        },
-        "filename_template": {
-          "type": "string",
-          "description": "Must contain {index} when splitting is possible."
         }
       },
       "description": "Multi-sheet planning for File 2. Every sheet, including split ones, carries the banner, north arrow, scale bar and full legend."
@@ -2344,27 +2327,6 @@
       "type": "object",
       "description": "Visual treatment: canvas, palette, typography, grid metrics, card slots, legend mode, markers. Selected with --skin.",
       "additionalProperties": true
-    },
-    "overrides": {
-      "type": "object",
-      "description": "Targeted per-room and per-zone overrides.",
-      "additionalProperties": false,
-      "properties": {
-        "by_derivation_key": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "object"
-          },
-          "description": "Keyed on 'operation|grade', not on room id. Room ids are generated from packed coordinates and shift whenever the room set changes, so a room-id override would silently retarget."
-        },
-        "by_zone": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "object"
-          },
-          "description": "Per-zone overrides applied to every room in that zone."
-        }
-      }
     },
     "legend": {
       "type": "object",

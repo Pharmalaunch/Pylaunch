@@ -1,9 +1,9 @@
 """Phase 2: bounded local refinement.
 
-Exactly three passes. In each, every room is considered for a swap with every
-other room in its own zone; the single best-improving swap is applied, with
-ascending Room_ID as the tie-break; the loop stops after three passes or when no
-swap improves the score.
+``layout.phase2_passes`` passes, three by default. In each, every room is
+considered for a swap with every other room in its own zone; the single
+best-improving swap is applied, with ascending Room_ID as the tie-break; the
+loop stops when the passes run out or when no swap improves the score.
 
 **Swaps are restricted to within one Room Row.** The spec was written for
 uniform cells, where a swap is a local move. With cards sized from their own
@@ -27,16 +27,18 @@ a pass proportional to the row rather than to the facility.
 Read this before tuning ``layout.phase2_weights``. A swap is legal only between
 two cards of the same zone, so the sequence of zones along the row is identical
 before and after it, and :func:`_fragmentation` counts exactly that sequence --
-it is invariant under every move the spec permits. Measured on the calibration
-matrix: 49 legal swaps offered, 0 of them change the term. So
-``zone_fragmentation`` at 250 contributes a constant to every candidate and
-``material_travel`` at 1 decides all of them. Raising the 250 does nothing.
+it is invariant under every move the spec permits. Measured on
+``tests/fixtures/calibration.xlsx``: **34 legal swaps offered, 0 of them change
+the term.** So ``zone_fragmentation`` at 250 contributes a constant to every
+candidate and ``material_travel`` at 1 decides all of them. Raising the 250 does
+nothing.
 
 Both restrictions are the spec's -- §8g permits a swap within a zone, and one
 best-improving swap per pass -- so this is documented rather than widened. What
 it means in practice is that Phase 2's ceiling is ``layout.phase2_passes``
 swaps for a facility of any size, and that Phase 1's zone clustering is what
-determines the layout. On the calibration matrix Phase 2 applies none.
+determines the layout. On ``tests/fixtures/calibration.xlsx`` Phase 2 applies
+one swap, taking material travel from 9,662 units to 9,440.
 """
 
 from __future__ import annotations
@@ -128,9 +130,16 @@ class Refiner:
     def _best_swap(
         self, rows: Sequence[PlannedRow], sequence: Mapping[str, int]
     ) -> tuple[int, int, int] | None:
-        """The single best-improving swap across every row, or None."""
+        """The single best-improving swap across every row, or None.
+
+        Ties break on ascending Room_ID, which is the spec's rule and was not
+        what the code did: taking the first candidate in loop order breaks ties
+        by *position*, and after the first pass a row's positions are no longer
+        in id order. The two agreed only until a swap had been applied.
+        """
         best: tuple[int, int, int] | None = None
         best_gain = Decimal(0)
+        best_key: tuple[str, str] | None = None
 
         for row_index, row in enumerate(rows):
             base = self._row_cost(row, sequence)
@@ -140,8 +149,14 @@ class Refiner:
                         continue
                     candidate = _swapped(row, i, j)
                     gain = base - self._row_cost(candidate, sequence)
-                    if gain > best_gain:
-                        best, best_gain = (row_index, i, j), gain
+                    if gain <= 0:
+                        continue
+                    left, right = row.cells[i].room_id, row.cells[j].room_id
+                    key = (min(left, right), max(left, right))
+                    if gain > best_gain or (
+                        gain == best_gain and (best_key is None or key < best_key)
+                    ):
+                        best, best_gain, best_key = (row_index, i, j), gain, key
 
         return best
 

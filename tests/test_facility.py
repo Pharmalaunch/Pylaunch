@@ -454,13 +454,15 @@ class TestSynonyms:
 
 
 class TestRealMatrix:
-    """The supplied workbook, which is the only input with real proportions."""
+    """The calibration workbook, the only tracked input with real proportions."""
 
     def test_the_default_shares_and_the_opt_in_posture_splits(self, real, tmp_path) -> None:
-        """The ten rooms the sixth criterion costs, on the real workbook.
+        """The rooms the non-spec sixth criterion costs, pinned to a tracked file.
 
         §25b requires the count entering layout be the deduplicated one; the
-        difference between these two numbers is what the non-spec posture adds.
+        difference between these two numbers is what the opt-in posture adds --
+        sixteen rooms here, and the figure moves if either engine changes,
+        which is the whole reason it is written down.
         """
         ctx = RunContext.build(load_config(), tmp_path)
         records = normalize(extract(real, ctx), ctx)
@@ -468,9 +470,9 @@ class TestRealMatrix:
         dedicated = build_facility(
             records, load_config(sharing_policy="sterile-core-dedicated"), input_digest="t"
         )
-        assert sum(1 for r in default.rooms if r.kind is RoomKind.MATRIX) == 30
-        assert sum(1 for r in dedicated.rooms if r.kind is RoomKind.MATRIX) == 40
-        assert len(default.equipment) == len(records) == 49
+        assert sum(1 for r in default.rooms if r.kind is RoomKind.MATRIX) == 25
+        assert sum(1 for r in dedicated.rooms if r.kind is RoomKind.MATRIX) == 41
+        assert len(default.equipment) == len(records) == 50
         assert not [r for r in default.rooms if r.key.dedication_token]
 
     def test_the_whole_facility_is_coherent(self, real, tmp_path) -> None:

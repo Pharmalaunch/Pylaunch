@@ -624,7 +624,8 @@ class _BannerBox:
     revision line up from its bottom, and the band's own depth came from a
     constant plus a line per wrap. Nothing checked that the two stacks met.
     They did not -- the products ran into the note by 1.2 units on the
-    calibration matrix, with 12.5 units of empty band below them, and a
+    workbook this was calibrated against, with 12.5 units of empty band below
+    them, and a
     facility naming enough products to wrap twice would have driven them
     further in rather than deepening the band.
 

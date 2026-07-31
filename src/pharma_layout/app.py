@@ -8,10 +8,10 @@ Matrix on it, and the floor plan appears beside the full run report.
 **Three steps, because the middle one is the point.** Reading the workbook,
 resolving its rooms and deciding what could not be decided from it all happen
 before anything is drawn -- so the page can stop there and show the reviewer
-what the generator had to assume, *for their file*, with the rooms named. Nine
-such items on the calibration matrix. A blank settings form would ask a hundred
-questions and get none of them; this asks the handful the input actually left
-open. The answers come back as configuration overrides, which is what makes them
+what the generator had to assume, *for their file*, with the rooms named. Six
+such items on ``tests/fixtures/calibration.xlsx``. A blank settings form would
+ask a hundred questions and get none of them; this asks the handful the input
+actually left open. The answers come back as configuration overrides, which is what makes them
 land in the config digest and Appendix A rather than in somebody's memory.
 
 **The standard library only, and deliberately.** A desktop toolkit means an
@@ -186,9 +186,14 @@ class _Handler(BaseHTTPRequestHandler):
         source.write_bytes(data)
 
         token = _safe_stem(name)
-        self.session.uploads[token] = source
-        self.session.options.pop(token, None)
-        self.session.sheets.pop(token, None)
+        # Under the lock: three dicts have to move together. `ThreadingHTTPServer`
+        # serves concurrently, and a second upload interleaving here would leave
+        # the new workbook registered against the previous one's sheet and
+        # option -- a choice nobody made, applied to a file nobody picked it for.
+        with self.session.lock:
+            self.session.uploads[token] = source
+            self.session.options.pop(token, None)
+            self.session.sheets.pop(token, None)
 
         try:
             config = load_config(project_dir=source.parent)
@@ -248,25 +253,32 @@ class _Handler(BaseHTTPRequestHandler):
         # answers: "leave this as it was" against "nothing is chosen". Folding
         # the two together would let a re-review silently keep a stale option
         # the person had just cleared.
-        sheet = _chosen(payload, "sheet")
-        if sheet and sheet != self.session.sheets.get(token):
-            self.session.sheets[token] = sheet
-            self.session.options.pop(token, None)
+        # Read-modify-write across two dicts, so it is one critical section
+        # rather than two atomic operations that can be split apart.
+        with self.session.lock:
+            sheet = _chosen(payload, "sheet")
+            if sheet and sheet != self.session.sheets.get(token):
+                self.session.sheets[token] = sheet
+                self.session.options.pop(token, None)
 
-        option = _chosen(payload, "option")
-        if option:
-            self.session.options[token] = option
+            option = _chosen(payload, "option")
+            if option:
+                self.session.options[token] = option
+            chosen_sheet = self.session.sheets.get(token)
 
         try:
             config = load_config(project_dir=source.parent)
-            stacked = options_in(source, config, sheet=self.session.sheets.get(token))
+            stacked = options_in(source, config, sheet=chosen_sheet)
         except PharmaLayoutError as exc:
             self._json(HTTPStatus.OK, {"ok": False, "error": exc.render()})
             return
 
         offered = {o.value for o in stacked}
-        if len(stacked) > 1 and self.session.options.get(token) not in offered:
-            self.session.options.pop(token, None)
+        with self.session.lock:
+            unanswered = len(stacked) > 1 and self.session.options.get(token) not in offered
+            if unanswered:
+                self.session.options.pop(token, None)
+        if unanswered:
             self._json(
                 HTTPStatus.OK,
                 {
