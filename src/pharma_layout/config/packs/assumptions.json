@@ -1347,7 +1347,7 @@
       "key": "dimensions.honour_stated_quantity",
       "tag": "ASSUMED",
       "spec_ref": "13c",
-      "rationale": "Whether `Number of Equipment Required` sizes the room. Off by default, because the column does not always mean what its name says. One supplied matrix computes it as ceil(daily production / rated throughput): a mill rated 96 vials/day against a 33,333/day requirement yields 348, and honouring that would build a single 42 x 31 m milling room. A second supplied matrix carries real machine counts of 1 to 5 in the same column, where honouring it is correct. The two cannot be told apart from the value, so this is a decision a reviewer makes per project rather than one the generator makes for them.",
+      "rationale": "Off by default because the column does not always count machines. One supplied matrix works it out from output volume -- daily production divided by machine speed -- so a mill rated 96 vials a day against a 33,333 a day requirement comes out as 348, and believing that draws a single 42 x 31 m milling room. A second supplied matrix carries real counts of one to five in the same column, where believing it is right. The number alone does not say which kind it is, so the reviewer decides per project rather than the generator deciding for them.",
       "evidence": null,
       "review_status": "pending_reviewer"
     },
@@ -1356,7 +1356,7 @@
       "key": "limits.max_equipment_qty_per_row",
       "tag": "ASSUMED",
       "spec_ref": "13c",
-      "rationale": "Most machines one register row may ask for once `dimensions.honour_stated_quantity` is on. Twenty is generous for a single room -- the largest genuine count in any supplied matrix is five -- and far below the 348 that the same column reaches when it holds a throughput calculation. Without a ceiling the flag turns a spreadsheet arithmetic error into a silently enormous room, which is the failure the flag's own default exists to avoid.",
+      "rationale": "The ceiling on that column once it is believed. Twenty is roomy for one room -- the largest real count in any supplied matrix is five -- and well under the 348 the same column reaches when it holds an output calculation. Without a ceiling, turning the flag on would turn a spreadsheet slip into a silently enormous room, which is the very thing the flag's own default guards against.",
       "evidence": null,
       "review_status": "pending_reviewer"
     }

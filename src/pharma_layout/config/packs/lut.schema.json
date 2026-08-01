@@ -493,7 +493,7 @@
         "max_equipment_qty_per_row": {
           "type": "integer",
           "minimum": 1,
-          "description": "Most machines one register row may ask for, when `dimensions.honour_stated_quantity` is on. Guards the case that flag exists to admit: a throughput figure mistaken for a machine count. Twenty is generous for one room and far below the 348 a supplied matrix carries."
+          "description": "The most machines one row may ask for, and only when `dimensions.honour_stated_quantity` is on. It catches the case that flag exists for: a number that counts output rather than machines. Twenty is roomy -- the largest real count in any supplied matrix is five -- and well under the 348 one of them reaches."
         }
       }
     },
@@ -851,7 +851,7 @@
         },
         "honour_stated_quantity": {
           "type": "boolean",
-          "description": "Whether `Number of Equipment Required` sizes the room. Off, because the column does not always mean what its name says: one supplied matrix computes it as ceil(daily production / rated throughput), which asks for 348 of one mill and would build a 42 x 31 m room. On, each item's footprint is counted that many times, and a row exceeding `limits.max_equipment_qty_per_row` is refused rather than drawn. Turn it on only for a matrix whose column states machines on the floor."
+          "description": "Your sheet's `Number of Equipment Required` column. Off, a row asking for 5 machines still gets a room sized for one. On, the room holds all five. Leave it off unless that column really counts machines standing on the floor -- one supplied matrix works the number out from output volume instead, asking for 348 of a single mill, which would draw a 42 x 31 m room. With it on, a row asking for more than `limits.max_equipment_qty_per_row` stops the run rather than drawing a room nobody could build."
         }
       }
     },
