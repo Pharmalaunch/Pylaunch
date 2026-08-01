@@ -7,6 +7,9 @@ and what it read.  Both are enforced here rather than by intention.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import ClassVar
+
+import pytest
 
 from pharma_layout.config.assumptions import (
     as_appendix_rows,
@@ -14,8 +17,10 @@ from pharma_layout.config.assumptions import (
     summary,
     unregistered_builtin_values,
 )
+from pharma_layout.config.controls import is_exposed
 from pharma_layout.config.docgen import missing_descriptions, render_markdown
 from pharma_layout.config.loader import load_config
+from pharma_layout.errors import ConfigError
 
 VALID_TAGS = {"ASSUMED", "DERIVED", "CONFIRMED", "CONFLICT"}
 
@@ -121,3 +126,47 @@ class TestConfigReference:
         for line in render_markdown().splitlines():
             if line.startswith("| `"):
                 assert line.count("|") - line.count("\\|") >= 6
+
+
+class TestResolvedConflictsAreLocked:
+    """Four §-conflicts were decided permanently but still offered as choices.
+
+    `C1`, `C4`, `C6`, `C7` appeared on the settings page as two-option decisions
+    with full rationale, but the pipeline never read the value: flipping one
+    changed the config digest and left the drawing identical, so a run's record
+    could disagree with its sheet. Each is a conflict the tool closed because the
+    alternative fails a gate, pixelates, breaks doors, or is not implemented.
+
+    They are now single-valued in the schema -- the discarded reading is a config
+    error, not a silent no-op -- off the Decisions tier, and marked `resolved`
+    (invalid alternative) or `deferred` (unimplemented) in the ledger.
+    """
+
+    _LOCKED: ClassVar[dict[str, tuple[str, str]]] = {
+        "conformance.C1_pressure_on_card": ("icon_only", "resolved"),
+        "conformance.C4_shutter_render": ("picture_asset", "resolved"),
+        "conformance.C6_corridor_role": ("dual", "deferred"),
+        "conformance.C7_corridor_count": ("ceil_formula", "resolved"),
+    }
+
+    def test_the_discarded_reading_is_a_config_error(self) -> None:
+        for key, (phantom, _) in self._LOCKED.items():
+            with pytest.raises(ConfigError) as exc:
+                load_config(set_overrides=[f"{key}={phantom}"])
+            assert exc.value.code == "E-CFG-020", f"{key}={phantom} was not refused"
+
+    def test_the_ledger_marks_them_decided_not_pending(self) -> None:
+        by_key = {a.key: a for a in load_ledger()}
+        for key, (_, status) in self._LOCKED.items():
+            entry = by_key[key]
+            assert entry.tag == "CONFLICT", f"{key} was a real conflict"
+            assert entry.review_status == status, f"{key} should be {status}"
+
+    def test_they_are_no_longer_offered_as_choices(self) -> None:
+        for key in self._LOCKED:
+            assert not is_exposed(key), f"{key} is still an editable control"
+
+    def test_the_conflicts_that_stay_open_are_still_offered(self) -> None:
+        """The two conformance conflicts that stay open remain on the page."""
+        assert is_exposed("conformance.C2_detail_block_ellipsis")
+        assert is_exposed("conformance.C8_zone_label_placement")

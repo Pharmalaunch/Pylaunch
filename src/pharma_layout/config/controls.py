@@ -36,14 +36,20 @@ from pharma_layout.config.schema import load_schema
 __all__ = ["Control", "Group", "controls", "is_exposed", "uppercase_keys"]
 
 #: Tier 1. Each of these changes what gets built, and a client will have a view.
+#:
+#: Only the conflicts that are genuinely open belong here -- both readings draw a
+#: valid sheet and the reviewer chooses. `C1`, `C4`, `C6` and `C7` were dropped:
+#: each is a spec conflict the tool decided permanently, because the alternative
+#: fails a gate, pixelates, breaks doors, or is not implemented. Offered as a
+#: radio it was a dead toggle -- the pipeline never read the value, yet a choice
+#: still landed in the config digest, so the run's record could disagree with
+#: its drawing. Their schema enums are now single-valued, so the discarded
+#: reading is a config error rather than a silent no-op, and the decision and
+#: its reasoning stay disclosed in the ledger and the config reference.
 _DECISIONS: Final[tuple[str, ...]] = (
     "sharing.policy_id",
     "corridors.role_model",
-    "conformance.C1_pressure_on_card",
     "conformance.C2_detail_block_ellipsis",
-    "conformance.C4_shutter_render",
-    "conformance.C6_corridor_role",
-    "conformance.C7_corridor_count",
     "conformance.C8_zone_label_placement",
 )
 #: Tier 2. Facts only the client knows; the generator can never derive them.

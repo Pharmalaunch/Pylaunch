@@ -1942,10 +1942,9 @@
       "properties": {
         "C1_pressure_on_card": {
           "enum": [
-            "icon_and_label",
-            "icon_only"
+            "icon_and_label"
           ],
-          "description": "The card section says icon only; the pressure-completeness gate demands both. icon_and_label satisfies the gate literally."
+          "description": "Resolved. §13a says the pressure regime is an icon only; the pressure-completeness gate requires the icon and its label and forbids showing one alone. The gate governs, so the value is fixed at icon_and_label. Locked to a single value because the alternative fails a gate: it is a recorded decision, not an open choice."
         },
         "C2_detail_block_ellipsis": {
           "enum": [
@@ -1963,10 +1962,9 @@
         },
         "C4_shutter_render": {
           "enum": [
-            "vector_glyph",
-            "picture_asset"
+            "vector_glyph"
           ],
-          "description": "v2 mandates an embedded picture; the vector-construction rule and the lookup table both still describe a glyph. vector_glyph scales cleanly and keeps the SVG self-contained."
+          "description": "Resolved. §7h mandates an embedded picture asset; §7f's vector-construction rule and §24's glyph lookup contradict it, and the only supplied asset is an 88x85 screenshot that pixelates at wall scale. Fixed at vector_glyph. Locked because picture_asset breaches §7f and degrades the drawing."
         },
         "C5_stale_gate_names": {
           "enum": [
@@ -1977,17 +1975,15 @@
         },
         "C6_corridor_role": {
           "enum": [
-            "mixed",
-            "dual"
+            "mixed"
           ],
-          "description": "The layout algorithm mandates two corridors; the row-and-corridor method and the door gate assume one."
+          "description": "Deferred. §7a describes two parallel circulation spines, one material and one personnel; the row-and-corridor method and the door-coverage gate assume a single band. Mixed flow is what ships and §8d sanctions it. Dual-corridor routing is a real facility pattern but is not implemented, so the value is fixed at mixed rather than offering a choice the generator cannot yet honour."
         },
         "C7_corridor_count": {
           "enum": [
-            "insertion_rule",
-            "ceil_formula"
+            "insertion_rule"
           ],
-          "description": "§7d states both a corridor insertion rule and a summary formula K = ceil(rows/2), and they disagree for an even row count: the formula omits the leading corridor above Room Row 1. The insertion rule governs by default because it is concrete and §7e's door geometry depends on it -- without a trailing corridor, every second row's doors open into nothing."
+          "description": "Resolved. §7d states both a corridor insertion rule and the summary K = ceil(rows / 2); they disagree for an even row count. The insertion rule governs, because §7e derives door edges from it -- the second row of a pair doors downward, and ceil_formula omits the trailing corridor those doors open onto. Fixed at insertion_rule; the formula is locked out because it leaves doors opening into nothing."
         },
         "C8_zone_label_placement": {
           "enum": [

@@ -114,9 +114,9 @@
       "key": "conformance.C1_pressure_on_card",
       "tag": "CONFLICT",
       "spec_ref": "13a, 18c, 20",
-      "rationale": "Section 13a states the pressure regime appears on the card topline as an icon only; the pressure-regime completeness gate, unchanged from the previous revision, requires both the icon and its abbreviated text label and explicitly forbids showing only one. Section 18c sides with 13a. Resolved as icon_and_label so the gate is satisfied literally.",
+      "rationale": "§13a states the pressure regime is an icon on the card topline; the pressure-completeness gate, carried unchanged from the previous revision, requires both the icon and its abbreviated label and forbids showing one alone. §18c sides with the gate. Resolved as icon_and_label and locked to that single value, because icon_only fails the gate. The conflict was real; the decision is closed.",
       "evidence": "spec revision diff, sections 13a and 20",
-      "review_status": "pending_reviewer"
+      "review_status": "resolved"
     },
     {
       "id": "A-014",
@@ -132,18 +132,18 @@
       "key": "conformance.C4_shutter_render",
       "tag": "CONFLICT",
       "spec_ref": "7f, 7h, 24",
-      "rationale": "Section 7h mandates the shutter be drawn from an embedded picture asset and explicitly not a primitive-built glyph, while the vector icon construction rule in 7f is unchanged and section 24 still lists exterior shutter glyph dimensions as a lookup entry. Resolved as a multi-primitive vector matching the supplied figure's appearance: the source asset is an 88x85 screenshot crop that pixelates when scaled to a card-sized wall segment, and a raster would also breach 7f.",
+      "rationale": "§7h mandates the exterior shutter be drawn from an embedded picture asset and not a primitive glyph, while §7f's vector-construction rule is unchanged and §24 still lists the shutter's glyph dimensions in the lookup. Resolved as a multi-primitive vector: the only supplied asset is an 88x85 screenshot crop that pixelates at wall scale, and a raster would also breach §7f. Locked to vector_glyph; picture_asset is not a usable alternative.",
       "evidence": "assets/shutter-figure-s1.png",
-      "review_status": "pending_reviewer"
+      "review_status": "resolved"
     },
     {
       "id": "A-016",
       "key": "conformance.C6_corridor_role",
       "tag": "CONFLICT",
       "spec_ref": "7a, 7d, 7e, 8d, 20",
-      "rationale": "Section 7a mandates two parallel circulation spines with a room needing both flows carrying one door per corridor; sections 7d and 7e generate a single corridor band per two rows and the door coverage gate fails any room with more than one door onto it. Resolved as mixed, which section 8d explicitly sanctions by permitting a blank corridor role for mixed flow.",
+      "rationale": "§7a describes two parallel circulation spines, with a room needing both flows carrying one door per corridor; §7d and §7e generate a single corridor band per two rows and the door-coverage gate fails a room with more than one door onto it. Mixed flow is what ships, and §8d sanctions it by permitting a blank corridor role. Dual is a genuine facility pattern rather than an invalid reading, but the routing for it is not implemented, so the value is fixed at mixed rather than offered as a choice the generator cannot yet draw.",
       "evidence": "spec sections 7a and 8d",
-      "review_status": "pending_reviewer"
+      "review_status": "deferred"
     },
     {
       "id": "A-017",
@@ -924,9 +924,9 @@
       "key": "conformance.C7_corridor_count",
       "tag": "CONFLICT",
       "spec_ref": "7d, 7e",
-      "rationale": "Section 7d states a corridor insertion rule -- one above Room Row 1, then one after every two further rows -- and separately states K = ceil(rows / 2). They disagree for an even row count: the formula omits the leading corridor, giving one where the insertion rule gives two. The insertion rule governs, because it is the concrete procedure and because section 7e derives door edges from it: the second row of a pair doors downward, so without a trailing corridor those doors open into nothing. Setting this key to ceil_formula follows the summary instead.",
+      "rationale": "§7d states both a corridor insertion rule -- one above Room Row 1, then one after every two further rows -- and the summary K = ceil(rows / 2). They disagree for an even row count: the formula omits the leading corridor. The insertion rule governs, because §7e derives door edges from it and the second row of a pair doors downward, so ceil_formula's missing trailing corridor leaves those doors opening onto nothing. Resolved as insertion_rule and locked; the formula is not a valid alternative.",
       "evidence": null,
-      "review_status": "pending_reviewer"
+      "review_status": "resolved"
     },
     {
       "id": "A-104",
