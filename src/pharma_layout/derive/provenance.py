@@ -42,6 +42,12 @@ _MAX_SUBJECTS = 40
 #: on every register row since the resolver was built and read by nothing.
 _FOOTPRINT_FALLBACK: Final = "footprint.fallback"
 
+#: Written where a row *did* state a footprint that could not be parsed. Kept
+#: distinct from silence: a blank cell is a workbook that never carried the
+#: column, and a cell reading ``"approx 2m"`` is somebody's intent that the
+#: reader could not honour.
+_FOOTPRINT_UNREADABLE: Final = "footprint.unreadable"
+
 _GENERATED = {
     RoomKind.CHANGE: (
         "11",
@@ -108,7 +114,12 @@ def assumption_notes(rooms: Sequence[Room]) -> tuple[ProvenanceNote, ...]:
 
 
 def _footprint_notes(equipment: Sequence[Equipment]) -> list[ProvenanceNote]:
-    """Every equipment category the footprint table could not answer for.
+    """Where a footprint did not come from the machine actually specified.
+
+    Two causes, and they are different questions. A row that states a footprint
+    the reader could not parse is somebody's intent gone astray -- one note, fix
+    the cells. A category the table does not know is a gap in this generator's
+    own estimates -- one note per category.
 
     One note per category rather than per item: the reviewer's task is to supply
     a footprint for a category, so twelve categories is twelve decisions where
@@ -126,15 +137,31 @@ def _footprint_notes(equipment: Sequence[Equipment]) -> list[ProvenanceNote]:
     place that renders a dimension is a second place that can disagree with
     `DimFormatter`, and the key is what a reviewer has to edit anyway.
     """
+    unreadable = [item for item in equipment if item.footprint_rule_id == _FOOTPRINT_UNREADABLE]
     guessed = [item for item in equipment if item.footprint_rule_id == _FOOTPRINT_FALLBACK]
+
+    notes: list[ProvenanceNote] = []
+    if unreadable:
+        notes.append(
+            ProvenanceNote(
+                tag=Confidence.ASSUMED,
+                spec_ref="13c",
+                text=f"{len(unreadable)} row(s) state a footprint the reader could not "
+                "interpret, so those items fell back to the estimate by category. The column "
+                "takes exactly two positive numbers -- `2.0 x 1.5 m` -- and refuses a third "
+                "rather than guessing which two of length, width and height sit on the floor.",
+                subjects=tuple(sorted({item.room_id for item in unreadable}))[:_MAX_SUBJECTS],
+            )
+        )
+
     if not guessed:
-        return []
+        return notes
 
     by_category: dict[str, list[str]] = {}
     for item in guessed:
         by_category.setdefault(item.category.strip() or "(blank)", []).append(item.room_id)
 
-    notes = [
+    notes += [
         ProvenanceNote(
             tag=Confidence.ASSUMED,
             spec_ref="13c",

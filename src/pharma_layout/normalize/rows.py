@@ -90,6 +90,7 @@ def normalize_rows(table: RawTable, config: ResolvedConfig) -> NormalizeResult:
                 hvac_classification_raw=cell("hvac_classification"),
                 differential_pressure_raw=cell("differential_pressure"),
                 compatibility_raw=cell("compatibility"),
+                equipment_footprint_raw=cell("equipment_footprint"),
             )
         )
 

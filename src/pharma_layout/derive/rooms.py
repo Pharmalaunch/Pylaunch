@@ -464,6 +464,16 @@ def equipment_for(rooms: Sequence[Room], dims: DimensionResolver) -> tuple[Equip
     )
 
 
+#: How much a footprint is worth, by the rule that produced it. Anything not
+#: named here is a table hit -- ``footprint.equipment_category`` and its
+#: siblings from the key chain -- which is this generator's own estimate.
+_FOOTPRINT_CONFIDENCE: Mapping[str, Confidence] = {
+    "footprint.stated": Confidence.CONFIRMED,
+    "footprint.fallback": Confidence.ASSUMED,
+    "footprint.unreadable": Confidence.ASSUMED,
+}
+
+
 def _equipment_row(room: Room, record: SourceRecord, dims: DimensionResolver) -> Equipment:
     footprint, rule = dims.footprint_for(record)
     return Equipment(
@@ -475,9 +485,12 @@ def _equipment_row(room: Room, record: SourceRecord, dims: DimensionResolver) ->
         qty=record.qty,
         qty_confidence=record.qty_confidence,
         dims=footprint,
-        dims_confidence=(
-            Confidence.ASSUMED if rule == "footprint.fallback" else Confidence.DERIVED
-        ),
+        # Three grades, because there are three ways to arrive at a footprint.
+        # A size the row states is the input speaking, so CONFIRMED; a table hit
+        # is this generator's estimate for that category, so DERIVED; the flat
+        # fallback -- and a stated value nobody could read, which lands on the
+        # table or the fallback anyway -- is ASSUMED.
+        dims_confidence=_FOOTPRINT_CONFIDENCE.get(rule, Confidence.DERIVED),
         footprint_rule_id=rule,
         drug=record.drug,
     )

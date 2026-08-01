@@ -8,7 +8,7 @@ import pytest
 
 from pharma_layout.config.loader import load_config
 from pharma_layout.derive.attributes import AttributeResolver
-from pharma_layout.derive.dimensions import DimensionResolver, shelf_pack
+from pharma_layout.derive.dimensions import DimensionResolver, parse_footprint, shelf_pack
 from pharma_layout.errors import DeriveError
 from pharma_layout.model.dim import Dim
 from pharma_layout.model.enums import Confidence, PressureRegime, ZoneClass
@@ -170,6 +170,83 @@ class TestFootprintLookup:
         """A silent fallback here would give a whole facility one room size."""
         _, rule = dims.footprint_for(record(equipment_category="Warp Core"))
         assert rule == "footprint.fallback"
+
+
+class TestStatedFootprintWins:
+    """The column that makes the table unnecessary.
+
+    Every footprint in this generator was an estimate by category, because no
+    supplied matrix carried a size. A row that states one is the machine
+    actually specified, so it beats any estimate -- and beats it even when the
+    category *is* in the table, because the table is a class average and the row
+    is the item.
+    """
+
+    def test_a_stated_footprint_beats_a_known_category(self, dims) -> None:
+        footprint, rule = dims.footprint_for(
+            record(equipment_category="Lyophilizer", equipment_footprint_raw="5.5 x 2.0 m")
+        )
+        assert rule == "footprint.stated"
+        assert footprint == Dim(Metres(Decimal("5.5")), Metres(Decimal("2.0")))
+
+    def test_a_blank_cell_is_silence_not_a_statement(self, dims) -> None:
+        for blank in (None, "", "   "):
+            _, rule = dims.footprint_for(
+                record(equipment_category="Lyophilizer", equipment_footprint_raw=blank)
+            )
+            assert rule == "footprint.equipment_category", blank
+
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            ("2 x 1.5", ("2", "1.5")),
+            ("2.0x1.5", ("2.0", "1.5")),
+            ("  2.0 X 1.5 m  ", ("2.0", "1.5")),
+            ("2.0 \u00d7 1.5", ("2.0", "1.5")),  # what a spreadsheet autocorrects to
+            ("2.0*1.5 metres", ("2.0", "1.5")),
+            ("6 x 2.5 meter", ("6", "2.5")),
+        ],
+    )
+    def test_the_forms_a_spreadsheet_actually_produces(self, text, expected) -> None:
+        parsed = parse_footprint(text)
+        assert parsed is not None, text
+        assert (str(parsed.length.value), str(parsed.width.value)) == expected
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "approx 2m",  # prose
+            "2.0",  # one number: which side?
+            "2.0 x 1.5 x 2.2",  # three: which two sit on the floor?
+            "0 x 1.5",  # a room cannot be sized from nothing
+            "-2 x 1.5",
+            "2,0 x 1,5",  # decimal comma, refused rather than misread as 20 x 15
+            "2.0 by 1.5",
+            "",
+        ],
+    )
+    def test_what_it_refuses(self, text) -> None:
+        assert parse_footprint(text) is None, text
+
+    def test_an_unreadable_cell_is_not_silence(self, dims) -> None:
+        """It falls back so the run completes, but names itself so it gets fixed.
+
+        The same posture the sharing resolver takes for a compatibility column
+        nobody could interpret: a value somebody wrote and the reader could not
+        honour is a reviewer question, not an empty cell.
+        """
+        footprint, rule = dims.footprint_for(
+            record(equipment_category="Lyophilizer", equipment_footprint_raw="about 5m square")
+        )
+        assert rule == "footprint.unreadable"
+        assert footprint == Dim(Metres(Decimal("4.0")), Metres(Decimal("3.0")))
+
+    def test_an_unreadable_cell_on_an_unknown_category_still_lands_somewhere(self, dims) -> None:
+        footprint, rule = dims.footprint_for(
+            record(equipment_category="Warp Core", equipment_footprint_raw="?")
+        )
+        assert rule == "footprint.unreadable"
+        assert footprint == Dim(Metres(Decimal("2.5")), Metres(Decimal("1.5")))
 
 
 class TestZoneAssignment:

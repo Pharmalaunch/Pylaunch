@@ -2147,6 +2147,20 @@
           "Model Capacity"
         ]
       },
+      "equipment_footprint": {
+        "required": false,
+        "type": "string",
+        "aliases": [
+          "Equipment Footprint",
+          "Equipment Footprint (L x W m)",
+          "Footprint",
+          "Footprint (m)",
+          "Equipment Dimensions",
+          "Equipment Size (L x W)",
+          "Machine Footprint"
+        ],
+        "note": "Absent, so every footprint is an estimate by equipment category from `dimensions.equipment_footprint` and every room size rests on it. State `2.0 x 1.5 m` per row to size rooms from the real machine instead."
+      },
       "qty": {
         "required": true,
         "type": "integer",

@@ -86,6 +86,12 @@ class SourceRecord:
     hvac_classification_raw: str | None
     differential_pressure_raw: str | None
     compatibility_raw: str | None = None
+    #: The footprint as the sheet states it, unparsed -- ``"2.0 x 1.5 m"``.
+    #: Optional because no supplied matrix carried it: the table of footprints
+    #: by category exists only because this column did not. Where a row does
+    #: state one, it is the authority, and the room stops being sized from an
+    #: engineering estimate of a machine nobody measured.
+    equipment_footprint_raw: str | None = None
 
     @property
     def display_equipment(self) -> str:

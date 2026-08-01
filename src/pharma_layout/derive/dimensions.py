@@ -25,8 +25,10 @@ every number here propagates into every coordinate on the drawing.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from decimal import Decimal
+from typing import Final
 
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.errors import DeriveError
@@ -38,7 +40,37 @@ from pharma_layout.model.units import Metres, SquareMetres
 from pharma_layout.normalize.resolver import RuleSet, VocabularyReport
 from pharma_layout.text import slug
 
-__all__ = ["DimensionResolver", "DimensionResult", "shelf_pack"]
+__all__ = ["DimensionResolver", "DimensionResult", "parse_footprint", "shelf_pack"]
+
+#: ``2.0 x 1.5``, ``2.0*1.5``, and the same with U+00D7 between the numbers.
+#: Deliberately strict: exactly two positive numbers and an optional metre mark.
+#: A three-number cell is refused rather than read as length-by-width-by-height,
+#: because which two of the three sit on the floor is a guess, and guessing is
+#: the thing this column exists to stop.
+_FOOTPRINT_TEXT: Final = re.compile(
+    # U+00D7 is written as an escape rather than as itself. A spreadsheet
+    # autocorrects a typed `2x1.5` into it, so the reader has to accept both --
+    # but the two glyphs are indistinguishable in a diff, and a pattern nobody
+    # can proofread is how one of them silently stops being accepted.
+    "^(\\d+(?:\\.\\d+)?)\\s*[x\\u00d7*]\\s*(\\d+(?:\\.\\d+)?)\\s*(?:m|metres?|meters?)?$",
+    re.IGNORECASE,
+)
+
+
+def parse_footprint(text: str) -> Dim | None:
+    """A stated footprint as a :class:`Dim`, or ``None`` where it cannot be read.
+
+    ``None`` means *unreadable*, never *absent*: the caller distinguishes the
+    two, because a blank cell is silence and a cell holding ``"approx 2m"`` is a
+    reviewer question.
+    """
+    match = _FOOTPRINT_TEXT.match(text.strip())
+    if match is None:
+        return None
+    length, width = Decimal(match.group(1)), Decimal(match.group(2))
+    if length <= 0 or width <= 0:
+        return None
+    return Dim(Metres(length), Metres(width))
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,6 +164,29 @@ class DimensionResolver:
 
     def footprint_for(self, record: SourceRecord) -> tuple[Dim, str]:
         """One item's footprint, and the rule that produced it.
+
+        **A footprint stated on the row wins outright.** The category table is
+        compensation for a column the supplied matrices did not carry, and no
+        estimate by category can beat the size of the machine actually
+        specified. Where a row states one, the room stops resting on an
+        engineering guess and the item is tagged CONFIRMED rather than DERIVED.
+
+        A stated value that cannot be read is *not* treated as silence. It falls
+        through to the table so the run still completes, but carries
+        ``footprint.unreadable`` so the reviewer is told which cell to fix --
+        the same posture the sharing resolver takes for a compatibility column
+        nobody could interpret.
+        """
+        stated = (record.equipment_footprint_raw or "").strip()
+        if stated:
+            parsed = parse_footprint(stated)
+            if parsed is not None:
+                return parsed, "footprint.stated"
+            return self._from_table(record)[0], "footprint.unreadable"
+        return self._from_table(record)
+
+    def _from_table(self, record: SourceRecord) -> tuple[Dim, str]:
+        """The estimate by category, and the rule that found it.
 
         The key chain exists because ``Equipment Category`` means different
         things across source schemas -- an equipment type in one, an equipment

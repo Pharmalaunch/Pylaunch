@@ -591,6 +591,62 @@ class TestGuessedFootprintsAreReported:
             assert any(repr(category) in note for note in notes), category
 
 
+class TestAStatedFootprintReachesTheRoom:
+    """End to end: the column, through ingest, into the room's dimensions.
+
+    The unit tests prove the parser and the resolver. This proves the header is
+    recognised, the value survives normalisation, and the room that comes out
+    the far end is the one the stated size implies -- the three joins where a
+    new input column usually goes missing.
+    """
+
+    @staticmethod
+    def _model(tmp_path: Path, footprint: str | None):
+        row = {**MATRIX_ROW}
+        if footprint is not None:
+            row["Equipment Footprint (L x W m)"] = footprint
+        path = write_matrix(tmp_path / "stated.xlsx", [row, {**ASEPTIC_ROW}, {**STORAGE_ROW}])
+        ctx = RunContext.build(load_config(), tmp_path)
+        return build_facility(normalize(extract(path, ctx), ctx), load_config(), input_digest="t")
+
+    def test_the_header_is_recognised_and_the_size_is_used(self, tmp_path: Path) -> None:
+        model = self._model(tmp_path, "7.5 x 4.0 m")
+        stated = [i for i in model.equipment if i.footprint_rule_id == "footprint.stated"]
+        assert len(stated) == 1
+        assert str(stated[0].dims.length.value) == "7.5"
+        assert str(stated[0].dims.width.value) == "4.0"
+
+    def test_a_stated_size_is_confirmed_where_a_table_hit_is_only_derived(
+        self, tmp_path: Path
+    ) -> None:
+        """The input said it. That is a different claim from this tool guessing."""
+        model = self._model(tmp_path, "7.5 x 4.0 m")
+        stated = next(i for i in model.equipment if i.footprint_rule_id == "footprint.stated")
+        assert stated.dims_confidence is Confidence.CONFIRMED
+
+        without = self._model(tmp_path, None)
+        table = next(i for i in without.equipment if i.sid == stated.sid)
+        assert table.dims_confidence is Confidence.DERIVED
+
+    def test_the_room_grows_to_hold_what_was_stated(self, tmp_path: Path) -> None:
+        """A 30 m2 machine cannot sit in a room sized for a 3.75 m2 estimate."""
+        stated = self._model(tmp_path, "7.5 x 4.0 m")
+        estimated = self._model(tmp_path, None)
+        sid = next(
+            i.sid for i in stated.equipment if i.footprint_rule_id == "footprint.stated"
+        )
+        room_id = next(i.room_id for i in stated.equipment if i.sid == sid)
+        bigger = next(r for r in stated.rooms if r.room_id == room_id)
+        smaller = next(r for r in estimated.rooms if r.room_id == room_id)
+        assert bigger.dims.area.value > smaller.dims.area.value
+
+    def test_an_unreadable_cell_is_reported(self, tmp_path: Path) -> None:
+        model = self._model(tmp_path, "roughly seven by four")
+        notes = [n.text for n in model.open_items if "could not interpret" in n.text]
+        assert len(notes) == 1, [n.text for n in model.open_items]
+        assert "2.0 x 1.5 m" in notes[0]
+
+
 def test_the_fixture_rows_stay_in_step_with_the_pipeline_fixture(tmp_path: Path) -> None:
     """The workbook fixture and the record fixture must describe one facility."""
     path = write_matrix(tmp_path / "m.xlsx", [MATRIX_ROW, ASEPTIC_ROW, STORAGE_ROW])
