@@ -694,7 +694,26 @@ class TestOneMachineIsOneLine:
 
         detail = " ".join(items[0].detail)
         for drug in {r.drug for r in shared.records}:
-            assert drug.split()[0] in detail, f"{drug} is not named on the line: {detail!r}"
+            assert drug.split()[0].casefold() in detail.casefold(), (
+                f"{drug} is not named on the line: {detail!r}"
+            )
+
+    def test_the_products_are_set_in_the_sheet_case(self, real, tmp_path) -> None:
+        """They ride the dimension line, which is drawn verbatim, and must not.
+
+        `2.5 x 1.5 m` is exempt from the capitals treatment because `M` is mega,
+        not metres. Putting the product names on that same line handed them the
+        same exemption, and they came out in mixed case beside a sheet set
+        entirely in capitals. They are cased here, where what is measured is
+        what is drawn.
+        """
+        ctx = RunContext.build(load_config(), tmp_path)
+        model = build_facility(normalize(extract(real, ctx), ctx), load_config(), input_digest="t")
+        shared = self._shared_room(model)
+        _, items = self._card(model, shared.room_id)
+        drugs = " ".join(items[0].detail).split("·", 1)[1]
+        assert drugs == drugs.upper(), f"products not in capitals: {drugs!r}"
+        assert " m" in " ".join(items[0].detail), "the metre mark was uppercased with them"
 
     def test_no_two_lines_on_a_card_read_alike(self, real, tmp_path) -> None:
         """The defect stated as a property, over every room in the fixture."""

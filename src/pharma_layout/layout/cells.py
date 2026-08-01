@@ -228,6 +228,13 @@ class CellSizer:
     dedication_summary_template: str
     qualify_duplicates: bool
     qualifier_max_chars: int | None
+    #: Whether the sheet is set in capitals. The detail line is drawn
+    #: ``verbatim`` so `2.5 x 1.5 m` is not uppercased into `2.5 X 1.5 M`, where
+    #: `M` is mega rather than metres -- and the product names now share that
+    #: line, so they inherited an exemption meant only for the units. They are
+    #: cased here instead, where the measurement and the drawing agree because
+    #: the drawn string is this one.
+    upper: bool
     badge_drops: bool
     zone_on_card: bool
     zone_short: tuple[tuple[str, str], ...]
@@ -276,6 +283,7 @@ class CellSizer:
             ellipsis=str(config.text("format.ellipsis")),
             qualify_duplicates=config.text("card.duplicate_line_qualifier") == "source_drug",
             qualifier_max_chars=config.optional_integer("card.qualifier_max_chars"),
+            upper=config.text("format.text_case") == "upper",
             badge_drops=config.text("card.identity_row_overflow") == "badge_to_own_line",
             zone_on_card=config.text("conformance.C8_zone_label_placement") != ZONE_ON_RUN_HEADER,
             zone_short=tuple(
@@ -493,6 +501,8 @@ class CellSizer:
                     else shorten(drug, self.qualifier_max_chars, self.ellipsis)
                     for drug in dict.fromkeys(r.drug for r in members)
                 )
+                if self.upper:
+                    joined = joined.upper()
                 detail = f"{detail} · {joined}" if detail else joined
             lines.append(
                 ItemLines(
