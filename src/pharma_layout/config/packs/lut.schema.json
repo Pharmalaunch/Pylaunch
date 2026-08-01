@@ -445,7 +445,8 @@
         "max_equipment_items_per_room",
         "regex_timeout_ms",
         "max_cell_chars",
-        "blank_run_terminator"
+        "blank_run_terminator",
+        "max_equipment_qty_per_row"
       ],
       "additionalProperties": false,
       "properties": {
@@ -488,6 +489,11 @@
           "type": "integer",
           "minimum": 1,
           "description": "Consecutive all-blank rows that end the read. Guards against sheets declaring a million phantom rows for fifty real ones."
+        },
+        "max_equipment_qty_per_row": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Most machines one register row may ask for, when `dimensions.honour_stated_quantity` is on. Guards the case that flag exists to admit: a throughput figure mistaken for a machine count. Twenty is generous for one room and far below the 348 a supplied matrix carries."
         }
       }
     },
@@ -751,7 +757,8 @@
         "equipment_footprint_fallback",
         "footprint_key_chain_by_role",
         "category_role_default",
-        "distinct_category_only"
+        "distinct_category_only",
+        "honour_stated_quantity"
       ],
       "additionalProperties": false,
       "properties": {
@@ -841,6 +848,10 @@
         "distinct_category_only": {
           "type": "boolean",
           "description": "Whether repeated categories in one room contribute their footprint once or per item."
+        },
+        "honour_stated_quantity": {
+          "type": "boolean",
+          "description": "Whether `Number of Equipment Required` sizes the room. Off, because the column does not always mean what its name says: one supplied matrix computes it as ceil(daily production / rated throughput), which asks for 348 of one mill and would build a 42 x 31 m room. On, each item's footprint is counted that many times, and a row exceeding `limits.max_equipment_qty_per_row` is refused rather than drawn. Turn it on only for a matrix whose column states machines on the floor."
         }
       }
     },

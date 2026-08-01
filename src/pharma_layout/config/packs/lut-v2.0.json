@@ -32,6 +32,7 @@
     "max_sheets": 64,
     "max_svg_bytes": 134217728,
     "max_equipment_items_per_room": 500,
+    "max_equipment_qty_per_row": 20,
     "regex_timeout_ms": 250,
     "max_cell_chars": 8000,
     "blank_run_terminator": 50
@@ -734,7 +735,8 @@
       ]
     },
     "category_role_default": "equipment_type",
-    "distinct_category_only": true
+    "distinct_category_only": true,
+    "honour_stated_quantity": false
   },
   "layout": {
     "units_per_metre": 42.0,

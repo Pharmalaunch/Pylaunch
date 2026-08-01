@@ -9,7 +9,7 @@ import pytest
 from pharma_layout.config.loader import load_config
 from pharma_layout.derive.attributes import AttributeResolver
 from pharma_layout.derive.dimensions import DimensionResolver, parse_footprint, shelf_pack
-from pharma_layout.errors import DeriveError
+from pharma_layout.errors import DeriveError, LimitExceeded
 from pharma_layout.model.dim import Dim
 from pharma_layout.model.enums import Confidence, PressureRegime, ZoneClass
 from pharma_layout.model.units import Metres
@@ -170,6 +170,81 @@ class TestFootprintLookup:
         """A silent fallback here would give a whole facility one room size."""
         _, rule = dims.footprint_for(record(equipment_category="Warp Core"))
         assert rule == "footprint.fallback"
+
+
+class TestStatedQuantity:
+    """`Number of Equipment Required`, believed only when asked to be.
+
+    The column is read, stored and -- by default -- ignored for sizing, because
+    it does not always mean what its name says. One supplied matrix computes it
+    as ceil(daily production / rated throughput): a mill rated 96 vials/day
+    against a 33,333/day requirement yields 348, and honouring that builds a
+    42 x 31 m milling room. A second supplied matrix carries genuine counts of
+    one to five in the same column. Nothing in the value tells the two apart, so
+    the reviewer decides and the ceiling catches the mistake.
+    """
+
+    @staticmethod
+    def _honouring() -> DimensionResolver:
+        return DimensionResolver.from_config(
+            load_config(set_overrides=["dimensions.honour_stated_quantity=true"])
+        )
+
+    def _area(self, resolver, report, *records) -> Decimal:
+        return resolver.resolve(
+            tuple(records), "Core Aseptic Processing", "Filling", subject="R-01", report=report
+        ).footprint.value
+
+    def test_off_by_default(self, dims) -> None:
+        assert dims.honour_quantity is False
+
+    def test_ignored_while_off(self, dims, report) -> None:
+        one = self._area(dims, report, record(sid="EM-0001", qty=1))
+        five = self._area(dims, report, record(sid="EM-0001", qty=5))
+        assert one == five
+
+    def test_counted_while_on(self, report) -> None:
+        on = self._honouring()
+        one = self._area(on, report, record(sid="EM-0001", qty=1))
+        five = self._area(on, report, record(sid="EM-0001", qty=5))
+        assert five == one * 5
+
+    def test_a_shared_room_holds_the_larger_requirement(self, report) -> None:
+        """Two products, one machine, different counts -- the room holds five.
+
+        Sharing a room already asserts campaign scheduling, so the machines are
+        not run concurrently and five is the requirement, not eight. Keeping the
+        first row by source id would make the answer depend on sheet order.
+        """
+        on = self._honouring()
+        recs = (
+            record(sid="EM-0001", drug="A", qty=5),
+            record(sid="EM-0002", drug="B", qty=3),
+        )
+        assert self._area(on, report, *recs) == self._area(on, report, record(sid="X", qty=5))
+        assert self._area(on, report, *reversed(recs)) == self._area(
+            on, report, record(sid="X", qty=5)
+        ), "the answer changed with sheet order"
+
+    def test_a_throughput_figure_is_refused_not_drawn(self, report) -> None:
+        """The 348 case, which is what the default exists to avoid."""
+        on = self._honouring()
+        with pytest.raises(LimitExceeded) as exc:
+            self._area(on, report, record(sid="EM-0001", qty=348))
+        assert exc.value.code == "E-LIM-006"
+        assert exc.value.remediation
+        assert "throughput" in str(exc.value.context["hint"])
+
+    def test_the_ceiling_is_a_boundary_not_a_range(self, report, cfg) -> None:
+        limit = cfg.integer("limits.max_equipment_qty_per_row")
+        on = self._honouring()
+        self._area(on, report, record(sid="EM-0001", qty=limit))
+        with pytest.raises(LimitExceeded):
+            self._area(on, report, record(sid="EM-0001", qty=limit + 1))
+
+    def test_the_ceiling_sleeps_while_the_flag_is_off(self, dims, report) -> None:
+        """348 is harmless when nothing counts it, so it must not raise."""
+        assert self._area(dims, report, record(sid="EM-0001", qty=348)) > 0
 
 
 class TestStatedFootprintWins:

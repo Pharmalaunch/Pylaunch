@@ -155,6 +155,7 @@ Room and equipment sizing. Room dimensions drive card geometry, so every value h
 | `dimensions.footprint_is_absolute_floor` | boolean | yes |  | The packed equipment footprint is never reduced below, even to meet the inflation cap. |
 | `dimensions.footprint_key_chain_by_role` | object | yes |  | Which source fields to try, in order, per category role. Equipment Category means equipment TYPE in one schema family, equipment CLASS in another and facility ZONE in a third. |
 | `dimensions.formula` | `three_component_area` \| `flat_clearance_v1` | yes |  | three_component_area is the v2 rule: packed footprint + circulation buffer + operation-keyed process buffer, summed as an area. |
+| `dimensions.honour_stated_quantity` | boolean | yes |  | Whether `Number of Equipment Required` sizes the room. Off, because the column does not always mean what its name says: one supplied matrix computes it as ceil(daily production / rated throughput), which asks for 348 of one mill and would build a 42 x 31 m room. On, each item's footprint is counted that many times, and a row exceeding `limits.max_equipment_qty_per_row` is refused rather than drawn. Turn it on only for a matrix whose column states machines on the floor. |
 | `dimensions.max_inflation_multiple` | number | yes | > 0 | Ceiling on final area relative to the computed optimum. Both dimensions scale back proportionally if the elongation ratio would exceed it. |
 | `dimensions.personnel_circulation_buffer_m2` | number | yes | >= 0 | Operator movement and access allowance added around the packed equipment footprint. |
 | `dimensions.process_buffer_by_pattern` | array | yes |  | Extra area for operations the lookup flags as needing more clearance. Omitted entirely for non-matching rooms. |
@@ -282,6 +283,7 @@ Hard ceilings, enforced at the stage that can first detect them. A bounded failu
 | `limits.blank_run_terminator` | integer | yes | >= 1 | Consecutive all-blank rows that end the read. Guards against sheets declaring a million phantom rows for fifty real ones. |
 | `limits.max_cell_chars` | integer | yes | >= 1 | Longest accepted spreadsheet cell before clamping. |
 | `limits.max_equipment_items_per_room` | integer | yes | >= 1 | The equipment detail block has no '+N more' shorthand, so a room with hundreds of items produces a card taller than any sheet. |
+| `limits.max_equipment_qty_per_row` | integer | yes | >= 1 | Most machines one register row may ask for, when `dimensions.honour_stated_quantity` is on. Guards the case that flag exists to admit: a throughput figure mistaken for a machine count. Twenty is generous for one room and far below the 348 a supplied matrix carries. |
 | `limits.max_rooms` | integer | yes | >= 1 | Derived rooms. Guards against a derivation key that fails to group. |
 | `limits.max_rows` | integer | yes | >= 1 | Matrix rows accepted from one input. |
 | `limits.max_sheets` | integer | yes | >= 1 | Ceiling on sheets in one File 2 set, guarding against a split rule that fails to converge. |

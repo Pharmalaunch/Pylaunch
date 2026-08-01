@@ -1341,6 +1341,24 @@
       "rationale": "What the chip says once it stops listing. A bare count would leave two rooms each serving forty-five products reading identically, which is the failure the chip was added to prevent, so the leading product name is kept: a product belongs to exactly one group in the cover, so the first name is unique to that group and discriminates. Nothing is lost by not listing the rest -- the drawing is a presentation and File 1's Sharing Decision register carries the membership, which the title block states is authoritative for every value shown.",
       "evidence": null,
       "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-150",
+      "key": "dimensions.honour_stated_quantity",
+      "tag": "ASSUMED",
+      "spec_ref": "13c",
+      "rationale": "Whether `Number of Equipment Required` sizes the room. Off by default, because the column does not always mean what its name says. One supplied matrix computes it as ceil(daily production / rated throughput): a mill rated 96 vials/day against a 33,333/day requirement yields 348, and honouring that would build a single 42 x 31 m milling room. A second supplied matrix carries real machine counts of 1 to 5 in the same column, where honouring it is correct. The two cannot be told apart from the value, so this is a decision a reviewer makes per project rather than one the generator makes for them.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-151",
+      "key": "limits.max_equipment_qty_per_row",
+      "tag": "ASSUMED",
+      "spec_ref": "13c",
+      "rationale": "Most machines one register row may ask for once `dimensions.honour_stated_quantity` is on. Twenty is generous for a single room -- the largest genuine count in any supplied matrix is five -- and far below the 348 that the same column reaches when it holds a throughput calculation. Without a ceiling the flag turns a spreadsheet arithmetic error into a silently enormous room, which is the failure the flag's own default exists to avoid.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
     }
   ]
 }

@@ -31,7 +31,7 @@ from decimal import Decimal
 from typing import Final
 
 from pharma_layout.config.resolved import ResolvedConfig
-from pharma_layout.errors import DeriveError
+from pharma_layout.errors import DeriveError, LimitExceeded
 from pharma_layout.model.dim import Dim
 from pharma_layout.model.entities import SourceRecord
 from pharma_layout.model.enums import Confidence, Zone
@@ -120,6 +120,8 @@ class DimensionResolver:
     fallback: tuple[Decimal, Decimal]
     key_chain: tuple[str, ...]
     distinct_category_only: bool
+    honour_quantity: bool
+    max_qty_per_row: int
     circulation: Decimal
     process_buffers: RuleSet
     elongation: Decimal
@@ -142,6 +144,8 @@ class DimensionResolver:
             fallback=(Decimal(str(pair[0])), Decimal(str(pair[1]))),
             key_chain=tuple(str(f) for f in chains[role]),
             distinct_category_only=config.flag("dimensions.distinct_category_only"),
+            honour_quantity=config.flag("dimensions.honour_stated_quantity"),
+            max_qty_per_row=config.integer("limits.max_equipment_qty_per_row"),
             circulation=config.decimal("dimensions.personnel_circulation_buffer_m2"),
             process_buffers=RuleSet.from_config(
                 "operation",
@@ -220,7 +224,7 @@ class DimensionResolver:
             return self._from_zone(zone)
 
         chosen = self._contributing(records)
-        packed = shelf_pack(tuple(self.footprint_for(r)[0] for r in chosen))
+        packed = shelf_pack(self._footprints(chosen))
 
         extra = Decimal(0)
         buffer_rule = "process_buffer.none"
@@ -251,6 +255,45 @@ class DimensionResolver:
         )
         return DimensionResult(dims, Confidence.DERIVED, trace, optimum, packed)
 
+    def _footprints(self, chosen: tuple[SourceRecord, ...]) -> tuple[Dim, ...]:
+        """Every footprint that goes into the pack, once per machine.
+
+        With ``honour_stated_quantity`` off -- the default -- a row contributes
+        its footprint once however many machines it asks for, which is the
+        behaviour every run has had. The column is not believed by default
+        because it does not always mean what its name says: one supplied matrix
+        computes it as ``ceil(daily production / rated throughput)`` and asks
+        for 348 of one mill, which would build a 42 x 31 m milling room.
+
+        With the flag on, the count is believed and bounded. A row past
+        ``limits.max_equipment_qty_per_row`` is refused rather than drawn,
+        because the flag exists to admit real counts and the ceiling is what
+        stops it admitting a throughput calculation by mistake.
+        """
+        out: list[Dim] = []
+        for record in chosen:
+            dim = self.footprint_for(record)[0]
+            if not self.honour_quantity:
+                out.append(dim)
+                continue
+            if record.qty > self.max_qty_per_row:
+                raise LimitExceeded(
+                    "E-LIM-006",
+                    f"Row {record.sid} asks for {record.qty} of {record.equipment_name!r}.",
+                    limit_key="limits.max_equipment_qty_per_row",
+                    limit=self.max_qty_per_row,
+                    observed=record.qty,
+                    context={
+                        "sid": record.sid,
+                        "equipment": record.equipment_name,
+                        "hint": "`Number of Equipment Required` may hold a throughput "
+                        "calculation rather than a machine count; turn "
+                        "`dimensions.honour_stated_quantity` off if so.",
+                    },
+                )
+            out.extend([dim] * max(record.qty, 1))
+        return tuple(out)
+
     def _contributing(self, records: tuple[SourceRecord, ...]) -> tuple[SourceRecord, ...]:
         """Which records contribute footprint area.
 
@@ -280,7 +323,17 @@ class DimensionResolver:
         seen: dict[tuple[str, Dim], SourceRecord] = {}
         for record in sorted(records, key=lambda r: r.sid):
             key = (slug(record.equipment_category), self.footprint_for(record)[0])
-            seen.setdefault(key, record)
+            held = seen.get(key)
+            # The survivor is the row asking for the most machines, not the row
+            # the spreadsheet happened to list first. Under campaign scheduling
+            # -- which is what sharing a room already asserts -- a room serving
+            # a product needing five and another needing three must hold five.
+            # Taking the first row would make that depend on sheet order. With
+            # `honour_stated_quantity` off, qty reaches nothing and every row in
+            # a group carries the same footprint by construction of the key, so
+            # this changes which record is kept and nothing that is drawn.
+            if held is None or (record.qty, held.sid) > (held.qty, record.sid):
+                seen[key] = record
         # By source id rather than by the key: `shelf_pack` sorts its own input,
         # so this ordering reaches nothing that depends on it, and matching the
         # branch above keeps one order for the method rather than two.

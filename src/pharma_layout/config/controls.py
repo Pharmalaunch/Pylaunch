@@ -67,6 +67,7 @@ _ENGINEERING: Final[tuple[str, ...]] = (
     "layout.door_leaf_m",
     "dimensions.personnel_circulation_buffer_m2",
     "dimensions.elongation_ratio",
+    "dimensions.honour_stated_quantity",
     "campus.perimeter_road",
     "campus.shared_utilities_at_campus_level",
 )
@@ -141,6 +142,10 @@ _ASKED: Final[Mapping[str, tuple[str, Mapping[str, str]]]] = {
     "card.height_mode": (
         "Room card height",
         {"uniform": "Same height for every card", "scaled": "Height scales with the room"},
+    ),
+    "dimensions.honour_stated_quantity": (
+        "Does 'Number of Equipment Required' mean machines on the floor?",
+        {},
     ),
 }
 
