@@ -24,6 +24,15 @@ from typing import Any
 import pytest
 
 from pharma_layout.config.merge import leaf_paths
+
+# Imported for the side effect: a gate registers when its module is imported,
+# so `registry.ids()` is only complete once the package has been. Without this
+# the gate check below passed under `pytest` and failed under
+# `pytest tests/test_config_coverage.py`, reporting G13_SCALE_PERFORMANCE as
+# configured-but-unregistered when it is registered and passing in every run.
+# A test whose verdict depends on what else the session happened to import is
+# the same defect as a suite with a random seed.
+from pharma_layout.validate import gates as _gates  # noqa: F401
 from pharma_layout.validate.gate import registry
 from tests import conftest
 
