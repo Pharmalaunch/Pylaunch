@@ -640,7 +640,8 @@
           "required": [
             "operation_rules",
             "stage_rules",
-            "default_by_scale"
+            "default_by_scale",
+            "signal_priority"
           ],
           "additionalProperties": false,
           "properties": {
@@ -664,6 +665,13 @@
                 "type": "string"
               },
               "description": "Fallback keyed by cleanliness scale 0-4 when neither operation nor stage matches. Recorded as an open item, never silent."
+            },
+            "signal_priority": {
+              "enum": [
+                "stage_first",
+                "operation_first"
+              ],
+              "description": "Which text classifies a room's functional zone first. SPEC-v2 §7a makes Manufacturing Stage the primary signal (it is drawn from a small controlled vocabulary and classifies more reliably than free-text Operation), with a keyword pass over the combined Stage and Operation text as the fallback: `stage_first`, the default. `operation_first` is the SPEC-v1 behaviour -- Operation text first, then Stage -- which classifies a QC sampling step by its operation rather than letting its stage put the laboratory in the aseptic core; on the tracked fixture the two orders agree on every row."
             }
           },
           "description": "Functional zone resolution from operation and stage text."

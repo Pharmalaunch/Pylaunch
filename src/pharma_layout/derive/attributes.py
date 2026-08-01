@@ -44,6 +44,10 @@ class AttributeResolver:
 
     zone_by_operation: RuleSet
     zone_by_stage: RuleSet
+    #: Which text classifies first. ``True`` is SPEC-v2 §7a -- Stage, then a
+    #: keyword pass over combined Stage+Operation. ``False`` is SPEC-v1 --
+    #: Operation, then Stage.
+    stage_first: bool
     zone_default_by_scale: tuple[tuple[int, str], ...]
     pressure: RuleSet
     icon_by_category: RuleSet
@@ -67,6 +71,7 @@ class AttributeResolver:
                 config.rules("vocab.zone_assignment.stage_rules"),
                 timeout,
             ),
+            stage_first=config.text("vocab.zone_assignment.signal_priority") == "stage_first",
             zone_default_by_scale=tuple(sorted((int(k), str(v)) for k, v in defaults.items())),
             pressure=RuleSet.from_config(
                 "differential_pressure",
@@ -99,13 +104,28 @@ class AttributeResolver:
     ) -> ZoneResolution:
         """Assign a functional zone.
 
-        Operation text first, then stage text, then a cleanliness-scale
-        default. The ordering is not incidental: a QC sampling step and the
+        SPEC-v2 §7a (``stage_first``, the default): Manufacturing Stage is the
+        primary signal, matched against the Stage-to-Zone table, because Stage
+        is drawn from a small controlled vocabulary and classifies more reliably
+        than free-text Operation; where Stage matches nothing, a keyword pass
+        over the combined Stage and Operation text is the fallback.
+
+        SPEC-v1 (``operation_first``): Operation text first, then Stage. The
+        ordering was not incidental there -- a QC sampling step and the
         production step it samples can carry the same stage label, so stage
-        alone would put the laboratory inside the aseptic core.
+        alone would put the laboratory inside the aseptic core. Kept reachable
+        because that is a real failure mode Stage-first does not guard against;
+        on the tracked fixture the two orders agree on every row.
+
+        Either way, the last resort is a cleanliness-scale default, recorded.
         """
-        for rules, text in ((self.zone_by_operation, operation), (self.zone_by_stage, stage)):
-            if not text:
+        if self.stage_first:
+            combined = f"{stage} {operation}"
+            attempts = ((self.zone_by_stage, stage), (self.zone_by_operation, combined))
+        else:
+            attempts = ((self.zone_by_operation, operation), (self.zone_by_stage, stage))
+        for rules, text in attempts:
+            if not text.strip():
                 continue
             resolution = rules.try_resolve(text, subject=subject, report=report)
             if resolution is not None and resolution.matched and resolution.value:

@@ -248,6 +248,7 @@
       ]
     },
     "zone_assignment": {
+      "signal_priority": "stage_first",
       "operation_rules": [
         {
           "id": "op_quality_control",

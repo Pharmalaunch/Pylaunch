@@ -381,8 +381,30 @@ class TestStatedFootprintWins:
 
 
 class TestZoneAssignment:
-    def test_operation_text_is_checked_before_stage(self, attrs, report) -> None:
-        """A QC step shares its stage label with the production step it samples."""
+    def test_stage_is_the_primary_signal_by_default(self, attrs, report) -> None:
+        """SPEC-v2 §7a: Stage classifies first.
+
+        The QC-vs-production tension made concrete: a QC operation carrying a
+        Finished Goods stage. Under the default `stage_first`, the stage governs
+        and the room is Finished Goods & Dispatch -- the trade-off §7a accepts
+        for Stage's greater reliability. `operation_first` is the SPEC-v1 guard
+        against exactly this, kept reachable and asserted below. No fixture row
+        actually hits this case, so the default change moves no current output.
+        """
+        result = attrs.zone_for(
+            "QC Release",
+            "Finished Goods Storage",
+            ZoneClass.UNCLASSIFIED_CNC,
+            subject="R-01",
+            report=report,
+        )
+        assert result.zone == "Finished Goods & Dispatch"
+
+    def test_operation_first_keeps_the_qc_step_out_of_the_wrong_zone(self, report) -> None:
+        """The SPEC-v1 reading, selectable: Operation governs, so QC stays QC."""
+        attrs = AttributeResolver.from_config(
+            load_config(set_overrides=['vocab.zone_assignment.signal_priority="operation_first"'])
+        )
         result = attrs.zone_for(
             "QC Release",
             "Finished Goods Storage",
