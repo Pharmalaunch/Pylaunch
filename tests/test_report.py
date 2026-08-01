@@ -21,6 +21,7 @@ from openpyxl import load_workbook
 from pharma_layout.config.loader import load_config
 from pharma_layout.errors import ReportError
 from pharma_layout.model.dim import DimFormatter
+from pharma_layout.model.enums import SiteSlot
 from pharma_layout.model.sortkeys import EQUIPMENT_ORDER, room_id_sort_value
 from pharma_layout.pipeline import RunContext, RunResult, generate
 from pharma_layout.report.file1 import build_file1
@@ -100,11 +101,17 @@ class TestDeterministicWorkbook:
 
 
 class TestRoomRegister:
-    def test_the_workbook_carries_the_register_and_the_appendix(
+    def test_the_workbook_carries_every_supporting_register(
         self, run: RunResult, config, formatter: DimFormatter
     ) -> None:
         sheets = _sheets(serialize_workbook(build_file1(run.model, config, formatter)))
-        assert list(sheets) == ["Room Register", "Assumptions & Open Items"]
+        assert list(sheets) == [
+            "Room Register",
+            "Corridor Details",
+            "Exterior Access",
+            "Assumptions & Open Items",
+            "Traceability",
+        ]
 
     def test_the_header_is_the_configured_column_set(
         self, run: RunResult, config, formatter: DimFormatter
@@ -191,6 +198,96 @@ class TestAssumptionsAppendix:
         items = {row[3] for row in sheets["Assumptions & Open Items"][1:]}
         for note in (*run.model.assumptions, *run.model.open_items):
             assert note.text in items
+
+
+# ------------------------------------------------------ supporting registers
+
+
+class TestTraceability:
+    def test_one_row_per_room_with_its_records_and_products(
+        self, run: RunResult, config, formatter: DimFormatter
+    ) -> None:
+        sheets = _sheets(serialize_workbook(build_file1(run.model, config, formatter)))
+        body = sheets["Traceability"][1:]
+        assert len(body) == len(run.model.rooms)
+        by_id = {row[0]: row for row in body}
+        cols = list(sheets["Traceability"][0])
+        sid_col, prod_col = cols.index("Source_Record_ID(s)"), cols.index("Originating product(s)")
+        for room in run.model.rooms:
+            sids = ", ".join(sorted(rec.sid for rec in room.records))
+            assert (by_id[room.room_id][sid_col] or "") == sids
+            assert (by_id[room.room_id][prod_col] or "") == ", ".join(room.drugs)
+
+    def test_a_generated_room_traces_to_nothing(
+        self, run: RunResult, config, formatter: DimFormatter
+    ) -> None:
+        sheets = _sheets(serialize_workbook(build_file1(run.model, config, formatter)))
+        by_id = {row[0]: row for row in sheets["Traceability"][1:]}
+        generated = [r for r in run.model.rooms if not r.records]
+        assert generated
+        for room in generated:
+            assert not by_id[room.room_id][2]  # Source_Record_ID(s) blank
+
+
+class TestExteriorAccess:
+    def test_a_row_per_shutter_with_role_elevation_and_purpose(
+        self, run: RunResult, config, formatter: DimFormatter
+    ) -> None:
+        shutters = [
+            p.shutter for b in run.model.buildings for p in b.placements if p.shutter is not None
+        ]
+        sheets = _sheets(serialize_workbook(build_file1(run.model, config, formatter)))
+        body = sheets["Exterior Access"][1:]
+        assert len(body) == len(shutters)
+        by_room = {row[0]: row for row in body}
+        for shutter in shutters:
+            row = by_room[shutter.room_id]
+            assert row[3] == shutter.elevation.value.title()
+            assert row[4] == shutter.purpose
+            assert row[2] in {"Material Reception", "Internal Dispatch"}
+
+    def test_the_reception_and_dispatch_roles_are_labelled(
+        self, run: RunResult, config, formatter: DimFormatter
+    ) -> None:
+        sheets = _sheets(serialize_workbook(build_file1(run.model, config, formatter)))
+        by_room = {row[0]: row for row in sheets["Exterior Access"][1:]}
+        if run.model.roles.material_reception:
+            assert by_room[run.model.roles.material_reception][2] == "Material Reception"
+        if run.model.roles.internal_dispatch:
+            assert by_room[run.model.roles.internal_dispatch][2] == "Internal Dispatch"
+
+
+class TestCorridorDetails:
+    def test_the_row_count_is_top_plus_corridors_plus_bottom(
+        self, run: RunResult, config, formatter: DimFormatter
+    ) -> None:
+        """The §20 consistency rule: rows == top-row + K + bottom-row."""
+        top = sum(1 for e in run.model.site if e.slot is SiteSlot.CONTEXT_STRIP)
+        bottom = sum(1 for e in run.model.site if e.slot is SiteSlot.UTILITY_ROW)
+        corridors = len(run.model.buildings[0].corridors)
+        sheets = _sheets(serialize_workbook(build_file1(run.model, config, formatter)))
+        assert len(sheets["Corridor Details"][1:]) == top + corridors + bottom
+
+    def test_the_sections_are_composed_in_position_order(
+        self, run: RunResult, config, formatter: DimFormatter
+    ) -> None:
+        sheets = _sheets(serialize_workbook(build_file1(run.model, config, formatter)))
+        positions = [str(row[0]) for row in sheets["Corridor Details"][1:]]
+        tops = [p for p in positions if p.startswith("Top row")]
+        corrs = [p for p in positions if p.startswith("Corridor")]
+        bots = [p for p in positions if p.startswith("Bottom row")]
+        assert positions == tops + corrs + bots  # sections in order, none interleaved
+
+    def test_a_mixed_flow_corridor_has_a_blank_box_name(
+        self, run: RunResult, config, formatter: DimFormatter
+    ) -> None:
+        """The default role model is mixed, so every corridor's Box Name is blank."""
+        mixed = config.text("corridors.name_template_mixed")
+        assert all(c.role == mixed for c in run.model.buildings[0].corridors)
+        sheets = _sheets(serialize_workbook(build_file1(run.model, config, formatter)))
+        corridor_rows = [r for r in sheets["Corridor Details"][1:] if str(r[0]).startswith("Corri")]
+        assert corridor_rows
+        assert all(not row[1] for row in corridor_rows)
 
 
 # --------------------------------------------------------- pipeline wiring

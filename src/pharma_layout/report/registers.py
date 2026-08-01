@@ -15,7 +15,7 @@ from collections.abc import Callable, Mapping, Sequence
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.errors import ReportError
 
-__all__ = ["check_builders", "columns_for", "resolve_sort"]
+__all__ = ["check_builders", "columns_for", "require_sort", "resolve_sort"]
 
 type Order[Item] = Callable[[Item], tuple[object, ...]]
 
@@ -51,6 +51,26 @@ def check_builders(
         )
 
 
+def require_sort(register: str, config: ResolvedConfig, allowed: frozenset[str]) -> str:
+    """Read a register's ``sort`` name and refuse one this build cannot honour.
+
+    Every register reads its sort through here, so the refusal is stated once. A
+    register whose rows are composed in a fixed order rather than sorted from a
+    key -- the Corridor Details register is one -- still validates its sort name
+    against the one ordering it supports, so a pack cannot ask for an order the
+    writer silently ignores.
+    """
+    name = config.text(f"registers.{register}.sort")
+    if name not in allowed:
+        raise ReportError(
+            "E-RPT-004",
+            f"`registers.{register}.sort` is {name!r}, which this register cannot honour.",
+            remediation=f"Use one of {sorted(allowed)}, or add the ordering to model.sortkeys.",
+            context={"register": register, "sort": name, "allowed": sorted(allowed)},
+        )
+    return name
+
+
 def resolve_sort[Item](
     register: str, config: ResolvedConfig, orderings: Mapping[str, Order[Item]]
 ) -> Order[Item]:
@@ -60,13 +80,4 @@ def resolve_sort[Item](
     order cannot fall out of step. A sort the pack names but no ordering
     implements is refused rather than silently left in the model's own order.
     """
-    name = config.text(f"registers.{register}.sort")
-    try:
-        return orderings[name]
-    except KeyError:
-        raise ReportError(
-            "E-RPT-004",
-            f"`registers.{register}.sort` is {name!r}, which has no ordering.",
-            remediation=f"Use one of {sorted(orderings)}, or add the ordering to model.sortkeys.",
-            context={"register": register, "sort": name},
-        ) from None
+    return orderings[require_sort(register, config, frozenset(orderings))]

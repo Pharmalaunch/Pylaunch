@@ -20,6 +20,12 @@ from ``registers.*``, so a project reorders or renames a column by editing
 configuration. A column the configuration names but this module has no builder
 for is a loud error, not a blank column: the two are kept in lock-step so a
 register cannot silently omit what the pack asked it to carry.
+
+**The supporting registers travel with it.** Beyond the Room Register, File 1
+carries the §8d Corridor and Other Details register, the §8e Exterior Access &
+Shutter register, the disclosures (Appendix A/B), and the §22 Source
+Traceability register (Appendix E) -- each a worksheet, each read off the same
+canonical model, so they cannot disagree with the drawing or with one another.
 """
 
 from __future__ import annotations
@@ -32,11 +38,17 @@ from openpyxl import Workbook
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.errors import ReportError
 from pharma_layout.model.dim import DimFormatter
-from pharma_layout.model.entities import ProvenanceNote, Room
+from pharma_layout.model.entities import ProvenanceNote, Room, Shutter, SiteElement
+from pharma_layout.model.enums import SiteSlot
 from pharma_layout.model.fdm import FacilityDataModel
-from pharma_layout.model.sortkeys import ROOM_ORDER
+from pharma_layout.model.sortkeys import ROOM_ORDER, room_id_sort_value
 from pharma_layout.naming import artifact_name
-from pharma_layout.report.registers import check_builders, columns_for, resolve_sort
+from pharma_layout.report.registers import (
+    check_builders,
+    columns_for,
+    require_sort,
+    resolve_sort,
+)
 from pharma_layout.report.xlsx import Sheet, workbook_of, write_workbook
 
 __all__ = ["build_file1", "write_file1"]
@@ -46,15 +58,40 @@ _ROOM_SORTS: Mapping[str, Callable[[Room], tuple[object, ...]]] = {
     "room_id_asc": ROOM_ORDER,
 }
 
+#: Appendix E is one row per Room_ID (§22), so its ``room_id_then_sid`` sort has
+#: no second key to break -- Room_ID is unique -- and reduces to ``ROOM_ORDER``.
+_TRACE_SORTS: Mapping[str, Callable[[Room], tuple[object, ...]]] = {
+    "room_id_then_sid": ROOM_ORDER,
+}
+
+#: The Exterior Access register is sorted by the shutter's room id.
+_EXTERIOR_SORTS: Mapping[str, Callable[[Shutter], tuple[object, ...]]] = {
+    "room_id_asc": lambda shutter: room_id_sort_value(shutter.room_id),
+}
+
+#: §8d fixes the Corridor and Other Details register at two columns; unlike the
+#: other registers it is composed section by section rather than driven by the
+#: pack's column list, so the columns are asserted rather than read as free text.
+_CORRIDOR_COLUMNS: tuple[str, ...] = ("Position", "Box Name")
+
+#: The en dash §8d writes its Position labels with -- "Top row {dash} Box 1".
+#: Built with ``chr`` rather than as a literal so the spec's exact character
+#: reaches the register without an en dash sitting in the source, where it is
+#: indistinguishable from a hyphen.
+_BOX_DASH: str = chr(0x2013)
+
 
 def build_file1(
     model: FacilityDataModel, config: ResolvedConfig, formatter: DimFormatter
 ) -> Workbook:
-    """Assemble the File 1 workbook: the Room Register, then the disclosures."""
+    """Assemble the File 1 workbook: the Room Register, then its supporting registers."""
     return workbook_of(
         (
             _room_register(model, config, formatter),
+            _corridor_details(model, config),
+            _exterior_access(model, config),
             _assumptions(model),
+            _traceability(model, config),
         )
     )
 
@@ -94,6 +131,91 @@ def _room_register(
     rooms = sorted(model.rooms, key=order)
     rows = [[builders[name](room) for name in columns] for room in rooms]
     return Sheet("Room Register", columns, rows)
+
+
+def _traceability(model: FacilityDataModel, config: ResolvedConfig) -> Sheet:
+    """Appendix E -- the Source Traceability register: one row per Room_ID (§22).
+
+    What makes every gate auditable after the fact: which source records a room
+    carries, the products they originate, and the room's confidence tag. A
+    generated room carries none, so its record and product cells are blank and
+    its ASSUMED tag says why -- which is the traceability picture, not a gap in it.
+    """
+    columns = columns_for("appendix_e", config)
+    builders: Mapping[str, Callable[[Room], object]] = {
+        "Room_ID": lambda r: r.room_id,
+        "Room Name": lambda r: r.name,
+        "Source_Record_ID(s)": _sids,
+        "Originating product(s)": lambda r: ", ".join(r.drugs),
+        "Confidence": lambda r: r.confidence.value,
+    }
+    check_builders("appendix_e", columns, builders)
+    order = resolve_sort("appendix_e", config, _TRACE_SORTS)
+    rooms = sorted(model.rooms, key=order)
+    rows = [[builders[name](room) for name in columns] for room in rooms]
+    return Sheet("Traceability", columns, rows)
+
+
+def _exterior_access(model: FacilityDataModel, config: ResolvedConfig) -> Sheet:
+    """§8e -- the Exterior Access & Shutter register.
+
+    One row per exterior shutter, which the §7h rule attaches to the Material
+    Reception and Internal Dispatch roles. Read straight off the placed shutters,
+    so the wall elevation and purpose here are the ones the drawing renders. An
+    undetected role has no shutter and so no row -- the gap is Appendix B's, not
+    a line invented here.
+    """
+    columns = columns_for("exterior_access", config)
+    role_of = _role_labels(model)
+    builders: Mapping[str, Callable[[Shutter], object]] = {
+        "Room_ID": lambda s: s.room_id,
+        "Room Name": lambda s: model.room(s.room_id).name,
+        "Role": lambda s: role_of.get(s.room_id, ""),
+        "Exterior Wall Elevation": lambda s: s.elevation.value.title(),
+        "Shutter Purpose": lambda s: s.purpose,
+    }
+    check_builders("exterior_access", columns, builders)
+    order = resolve_sort("exterior_access", config, _EXTERIOR_SORTS)
+    shutters = sorted(
+        (p.shutter for b in model.buildings for p in b.placements if p.shutter is not None),
+        key=order,
+    )
+    rows = [[builders[name](shutter) for name in columns] for shutter in shutters]
+    return Sheet("Exterior Access", columns, rows)
+
+
+def _corridor_details(model: FacilityDataModel, config: ResolvedConfig) -> Sheet:
+    """§8d -- the Corridor and Other Details register, in Position / Box Name form.
+
+    Three sections in a fixed order: the top-row site strip, the corridors in
+    ascending number, and the bottom utility row. The corridor's Box Name is its
+    descriptive role where the model differentiates one, and blank where the band
+    carries mixed, undifferentiated flow -- which is what the default role model
+    produces, so the blank is the honest reading and not an omission. The rows
+    are composed in Position order rather than sorted from a key, but the sort
+    name is still read and refused if it is anything but ``position_asc``.
+    """
+    columns = columns_for("corridor_details", config)
+    if tuple(columns) != _CORRIDOR_COLUMNS:
+        raise ReportError(
+            "E-RPT-006",
+            f"`registers.corridor_details` columns are {columns}, not {list(_CORRIDOR_COLUMNS)}.",
+            remediation="The Corridor and Other Details register is a fixed two-column matrix "
+            "(§8d); its columns are not configurable. Restore Position and Box Name.",
+            context={"columns": columns},
+        )
+    require_sort("corridor_details", config, frozenset({"position_asc"}))
+
+    mixed = config.text("corridors.name_template_mixed")
+    rows: list[Sequence[object]] = []
+    for index, element in enumerate(_site_strip(model, SiteSlot.CONTEXT_STRIP), start=1):
+        rows.append((f"Top row {_BOX_DASH} Box {index}", element.name))
+    for corridor in sorted(model.buildings[0].corridors, key=lambda c: c.number):
+        box_name = "" if corridor.role == mixed else corridor.role
+        rows.append((f"Corridor {corridor.number}", box_name))
+    for index, element in enumerate(_site_strip(model, SiteSlot.UTILITY_ROW), start=1):
+        rows.append((f"Bottom row {_BOX_DASH} Box {index}", element.name))
+    return Sheet("Corridor Details", _CORRIDOR_COLUMNS, rows)
 
 
 def _assumptions(model: FacilityDataModel) -> Sheet:
@@ -157,3 +279,20 @@ def _sids(room: Room) -> str:
     than carrying a placeholder that would read as a real id.
     """
     return ", ".join(sorted(record.sid for record in room.records))
+
+
+def _role_labels(model: FacilityDataModel) -> Mapping[str, str]:
+    """Room id to the exterior-access role it plays, for the rooms that play one."""
+    pairs = (
+        (model.roles.material_reception, "Material Reception"),
+        (model.roles.internal_dispatch, "Internal Dispatch"),
+    )
+    return {room_id: label for room_id, label in pairs if room_id is not None}
+
+
+def _site_strip(model: FacilityDataModel, slot: SiteSlot) -> list[SiteElement]:
+    """The site elements in one row, left to right by their resolved index."""
+    return sorted(
+        (element for element in model.site if element.slot is slot),
+        key=lambda element: element.index,
+    )

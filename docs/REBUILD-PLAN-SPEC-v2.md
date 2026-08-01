@@ -145,9 +145,16 @@ output, so regressions surface early. Phase 4 adds the new files.
     `report/registers.py`. New emit target `equipment` (stem `EQUIPMENT_REGISTER`);
     the display "File N of M" numbering is deferred to Phase 6 so the SVG's
     `file2` key stays byte-stable until the banner can be renumbered in one place.
-  - **4a-next.** The remaining File 1 worksheets (Traceability/Appendix E,
-    Exterior Access, Corridor Details), whose `registers.*` keys stay RESERVED
-    until their worksheet lands.
+  - **4a-next ✅ File 1's supporting worksheets.** File 1 now carries five
+    worksheets: Room Register, Corridor Details (§8d), Exterior Access (§8e),
+    Assumptions & Open Items (Appendix A/B), and Traceability (Appendix E, §22,
+    one row per Room_ID). Each reads its columns and sort off `registers.*`, so
+    the whole register block left RESERVED -- every `registers.*` key is live.
+    The values are the model's: Exterior Access reads the placed shutters, so its
+    wall elevation and purpose are the ones drawn; Corridor Details composes the
+    §8d Position/Box Name matrix (top strip, corridors, bottom row) with a blank
+    Box Name where a band carries mixed flow, which is the default. The
+    sort-name guard moved into a shared `require_sort`.
   - **4c.** Schematic `.docx` (File 3) -- two diagrams; `docx_normalize_zip_timestamps`.
   - **4d.** SVG → 4-field cards + combined overlays + rich-card toggle.
   - **§7f legibility-floor logging** lands with the appendix work, so the log
