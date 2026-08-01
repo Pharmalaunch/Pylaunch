@@ -333,8 +333,7 @@ What is written and how. File names and the emit list; nothing here affects deri
 | `output.docx_normalize_zip_timestamps` | boolean | yes |  | Rewrite archive timestamps to a fixed value. Without it the document differs byte for byte between runs even when its content is identical. |
 | `output.embed_font` | boolean | yes |  | Carry the typeface inside File 2 as a base64 @font-face. Every wrap and column boundary on the sheet is computed against JetBrains Mono's exact 600/1000 em advance, so a viewer substituting another monospace changes how wide every string is and walks text out of the boxes measured for it. Off produces a smaller file that renders correctly only where the face is installed. |
 | `output.emit` | array | yes |  | Which artifacts to write. |
-| `output.file1_format` | `docx` \| `doc` | yes |  | Governing-document format. The spec requires legacy Word 97-2003 binary, which no Python library writes; `docx` records that deviation as an explicit choice rather than an undocumented fact. `doc` requires an external office suite on the host. |
-| `output.file1_name` | string | yes |  | Filename for the governing document. |
+| `output.file1_format` | `xlsx` | yes |  | File 1 format. The schematic-diagram spec makes the Room Register the governing document and gives it to a spreadsheet, so File 1 is written as an `xlsx` workbook -- the Word format the earlier spec asked for now carries the schematic diagrams (File 3) instead. |
 | `output.svg_pretty` | boolean | yes |  | Newline-separated elements. Costs bytes; makes a golden diff readable. |
 
 ## palette

@@ -212,8 +212,8 @@
       "id": "A-024",
       "key": "output.file1_format",
       "tag": "ASSUMED",
-      "spec_ref": "6",
-      "rationale": "Section 6 requires the governing document in legacy Word 97-2003 binary format. No Python library writes that format, and converting requires an external office suite that may not be present. The document is written as .docx and this deviation is recorded rather than left implicit.",
+      "spec_ref": "6, 13",
+      "rationale": "The schematic-diagram spec makes the Room Register the governing document (section 13) rather than the section 6 Word file the earlier spec named, and a register is a spreadsheet: File 1 is written as an xlsx workbook whose registers read their columns from the pack. The Word format the earlier spec asked for is not lost -- it carries the schematic diagrams (File 3) instead. That File 1 is a spreadsheet and not a .docx is the reading taken here and recorded for a reviewer, since the spec describes the registers' content without fixing their container format.",
       "evidence": null,
       "review_status": "pending_reviewer"
     },

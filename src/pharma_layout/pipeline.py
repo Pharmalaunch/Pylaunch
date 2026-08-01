@@ -42,6 +42,7 @@ from pharma_layout.naming import artifact_name
 from pharma_layout.normalize.rows import normalize_rows
 from pharma_layout.render.canvas import RenderedSheet
 from pharma_layout.render.sheet import render_sheets
+from pharma_layout.report.file1 import write_file1
 from pharma_layout.validate.gate import GateContext, ValidationReport, registry
 from pharma_layout.validate.runner import run_gates
 
@@ -164,10 +165,10 @@ def _undelivered(ctx: RunContext) -> tuple[ProvenanceNote, ...]:
                 Confidence.ASSUMED,
                 "6",
                 f"`output.emit` asks for {', '.join(absent)}, which this build has no writer "
-                f"for; the run produces {', '.join(sorted(asked & EMITTABLE))}. File 1 is the "
-                "governing document carrying the Room, Equipment and Zone registers -- every "
-                "value on the drawing is derived from the model that would populate it, and "
-                "the drawing states File 1 remains authoritative for all of them.",
+                f"for; the run produces {', '.join(sorted(asked & EMITTABLE))}. These are "
+                "machine-readable trace exports, not deliverables -- every value they would "
+                "carry is already in `model` (the canonical model this run wrote) and in File 1, "
+                "the Room Register, which the drawing names as authoritative for all of them.",
                 subjects=tuple(absent),
             )
         )
@@ -222,11 +223,11 @@ def _downgrades(validation: ValidationReport, ctx: RunContext) -> tuple[Provenan
 
 #: The `output.emit` targets this build can actually write. Named here so the
 #: gap between what configuration asks for and what the code produces is a set
-#: difference rather than a sentence somebody has to remember to update -- the
-#: pack has listed `file1` since before there was a report stage, and the run
-#: quietly dropped it. A target moves into this set on the day its writer
-#: lands, and the disclosure naming it disappears by itself.
-EMITTABLE: Final[frozenset[str]] = frozenset({"file2", "model", "validation"})
+#: difference rather than a sentence somebody has to remember to update. A
+#: target moves into this set on the day its writer lands, and the disclosure
+#: naming it disappears by itself -- `file1` did exactly that when the Room
+#: Register writer arrived, having been listed and quietly dropped before it.
+EMITTABLE: Final[frozenset[str]] = frozenset({"file1", "file2", "model", "validation"})
 
 
 def report(
@@ -240,6 +241,8 @@ def report(
     written: list[Path] = []
     ctx.out_dir.mkdir(parents=True, exist_ok=True)
 
+    if "file1" in emit:
+        written.append(write_file1(model, ctx.config, ctx.formatter, ctx.out_dir))
     if "model" in emit:
         path = ctx.out_dir / artifact_name(ctx.config, "model", ".json")
         path.write_text(canonical_json(model.summary(), indent=2) + "\n", encoding="utf-8")

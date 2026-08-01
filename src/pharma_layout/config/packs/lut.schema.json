@@ -2037,7 +2037,6 @@
     "output": {
       "type": "object",
       "required": [
-        "file1_name",
         "emit",
         "svg_pretty",
         "docx_normalize_zip_timestamps",
@@ -2049,10 +2048,6 @@
       ],
       "additionalProperties": false,
       "properties": {
-        "file1_name": {
-          "type": "string",
-          "description": "Filename for the governing document."
-        },
         "emit": {
           "type": "array",
           "items": {
@@ -2078,10 +2073,9 @@
         },
         "file1_format": {
           "enum": [
-            "docx",
-            "doc"
+            "xlsx"
           ],
-          "description": "Governing-document format. The spec requires legacy Word 97-2003 binary, which no Python library writes; `docx` records that deviation as an explicit choice rather than an undocumented fact. `doc` requires an external office suite on the host."
+          "description": "File 1 format. The schematic-diagram spec makes the Room Register the governing document and gives it to a spreadsheet, so File 1 is written as an `xlsx` workbook -- the Word format the earlier spec asked for now carries the schematic diagrams (File 3) instead."
         },
         "embed_font": {
           "type": "boolean",

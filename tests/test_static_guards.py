@@ -328,7 +328,8 @@ class TestErrorTaxonomy:
         assert codes, "no error codes found; the taxonomy is not wired up"
 
     @pytest.mark.parametrize(
-        "prefix", ["E-CFG", "E-ING", "E-DRV", "E-LAY", "E-RND", "E-VAL", "E-LIM", "E-INV"]
+        "prefix",
+        ["E-CFG", "E-ING", "E-DRV", "E-LAY", "E-RND", "E-RPT", "E-VAL", "E-LIM", "E-INV"],
     )
     def test_error_prefixes_are_documented(self, prefix: str) -> None:
         """Every prefix in the taxonomy docstring must exist as a class."""

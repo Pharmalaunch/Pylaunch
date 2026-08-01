@@ -32,7 +32,7 @@ setting. This is the "best of both" the rebuild is for.
 
 | new file | format | content | today |
 |---|---|---|---|
-| File 1 | `.xlsx` | **Room Register** + Assumptions Appendix worksheet (+ extra registers as worksheets, decision 7) | data in `model.json`, no workbook |
+| File 1 | `.xlsx` | **Room Register** + Assumptions Appendix worksheet (+ extra registers as worksheets, decision 7) | **written** — Room Register + Assumptions appendix (4a); extra worksheets pending |
 | File 2 | `.xlsx` | **Equipment Register** (Watermark text column) | none |
 | File 3 | `.docx` | **Schematic Diagrams** — two diagrams: Material Flow, Personnel Flow | none |
 | File 4 | `.svg` | **Floor-Plan SVG** — 4-field cards, combined overlays | the current rich SVG (becomes this) |
@@ -118,11 +118,29 @@ output, so regressions surface early. Phase 4 adds the new files.
   -- the §11 defect fixed -- and is drawn even with no change rooms. Verified:
   personnel legs equal material legs and 0 are non-adjacent across the sweep;
   19 gates pass on the fixture and all three options.
-- **Phase 4 — writers.** Room Register `.xlsx` (+ appendix + extra worksheets);
-  Equipment Register `.xlsx` (+ Watermark column); Schematic `.docx`; SVG →
-  4-field cards + combined overlays + rich-card toggle. **§7f legibility-floor
-  logging** lands here, built alongside the appendix so the log and the
-  rendered floor cannot disagree.
+- **Phase 4 — writers.** In progress, one writer per commit.
+  - **4a ✅ Room Register `.xlsx` (File 1).** The governing document is real: a
+    deterministic-xlsx serialiser (`report/xlsx.py`) repacks the archive with a
+    fixed epoch on every ZIP member and rewrites the `docProps/core.xml`
+    timestamps openpyxl stamps from the wall clock, so File 1 is byte-identical
+    across TZ/locale/seed the way the SVG is -- verified by the determinism
+    suite, which now compares four artifacts. `report/file1.py` writes the Room
+    Register (columns and sort from `registers.room`) and an Assumptions & Open
+    Items appendix from the model's own provenance notes. Values reuse the
+    card's formatters -- `DimFormatter`, `ZoneClass.label`, `vocab.pressure_abbr`
+    -- so File 1 and the drawing cannot disagree. `file1` joined `EMITTABLE`;
+    the undelivered note dropped it. The SPEC-v1 "File 1 = legacy Word doc"
+    config was retired: `output.file1_format` is `xlsx` and read by the writer,
+    `output.file1_name` is gone (naming is by `artifact_stem`), and A-024 now
+    records the spreadsheet reading. New error class `ReportError` (E-RPT-*).
+  - **4a-next.** The remaining File 1 worksheets (Traceability/Appendix E,
+    Exterior Access, Corridor Details), whose `registers.*` keys stay RESERVED
+    until their worksheet lands.
+  - **4b.** Equipment Register `.xlsx` (File 2) with the Watermark column.
+  - **4c.** Schematic `.docx` (File 3) -- two diagrams; `docx_normalize_zip_timestamps`.
+  - **4d.** SVG → 4-field cards + combined overlays + rich-card toggle.
+  - **§7f legibility-floor logging** lands with the appendix work, so the log
+    and the rendered floor cannot disagree.
 - **Phase 5 — gates.** Remap per the table; add the four new gates.
 - **Phase 6 — cross-file determinism.** One canonical model → four files that
   cannot disagree; byte-identity across all four, across environments.

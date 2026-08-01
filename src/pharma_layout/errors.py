@@ -44,6 +44,7 @@ __all__ = [
     "NormalizeError",
     "PharmaLayoutError",
     "RenderError",
+    "ReportError",
     "ValidationFailure",
 ]
 
@@ -157,6 +158,20 @@ class RenderError(PharmaLayoutError):
 
     Recipe below ``min_primitives``, an unresolvable card slot path, or a canvas
     overflow that the layout stage did not catch.
+    """
+
+    exit_code = EXIT_INGEST
+
+
+class ReportError(PharmaLayoutError):
+    """E-RPT-*: a governing-document artifact cannot be written.
+
+    The report stage turns the finished model into the register workbooks and
+    the schematic document. A failure here is a writer that was handed a model
+    it cannot serialise -- a register column with no value builder, a File 1
+    format the build has no writer for -- not a data-quality complaint, which
+    was caught upstream. Named its own type so the exit code and the appendix
+    both say *which* stage stopped, the way every other stage already does.
     """
 
     exit_code = EXIT_INGEST

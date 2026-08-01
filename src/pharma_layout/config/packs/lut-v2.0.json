@@ -1950,10 +1950,10 @@
     }
   },
   "output": {
-    "file1_name": "File1_Governing_Document.docx",
     "artifact_stem": {
       "model": "MODEL",
       "validation": "VALIDATION",
+      "file1": "ROOM_REGISTER",
       "file2": "FLOOR_PLAN"
     },
     "artifact_name_fields": [
@@ -1972,7 +1972,7 @@
     ],
     "svg_pretty": false,
     "docx_normalize_zip_timestamps": true,
-    "file1_format": "docx",
+    "file1_format": "xlsx",
     "embed_font": true
   },
   "sheets": {

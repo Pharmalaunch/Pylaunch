@@ -37,21 +37,21 @@ from pharma_layout.validate.gate import registry
 from tests import conftest
 
 #: Settings that no code path reads, each with the reason it is still declared.
-#: Every entry here configures File 1 -- the governing document carrying the
-#: Room, Equipment and Zone registers.  This build produces File 2 only, and
-#: `output.emit` already reports File 1 as undelivered on every run, so the
-#: block is disclosed rather than hidden.  Anything that is *not* File 1 does
-#: not belong in this list: wire it up or delete it.
+#: What remains here configures the File 1 registers this build does not yet
+#: write.  The Room Register landed with its writer -- its keys are read now and
+#: are gone from this list -- and each remaining register moves out the same way
+#: on the day its worksheet lands.  Anything that is not one of those, and is not
+#: genuinely dormant for a stated reason, does not belong here: wire it up or
+#: delete it.
 RESERVED: Mapping[str, str] = {
     "format.area_places": "File 1: decimal places on register area columns",
     "format.locale": "File 1 and File 2: pinned invariant, declared so the choice is visible",
     "format.thousands_separator": "read by DimFormatter; empty here, so no run shows it",
     "operation_synonyms.report_to": "File 1: which appendix discloses a synonym merge",
-    "output.docx_normalize_zip_timestamps": "File 1: .docx archive timestamp normalisation",
-    "output.file1_name": "File 1: filename",
+    "output.docx_normalize_zip_timestamps": "File 3: .docx archive timestamp normalisation",
     **{
         f"registers.{register}.{field}": f"File 1: the {register.replace('_', ' ')} register"
-        for register in ("appendix_e", "corridor_details", "equipment", "exterior_access", "room")
+        for register in ("appendix_e", "corridor_details", "equipment", "exterior_access")
         for field in ("columns", "extra_columns", "sort")
     },
 }
