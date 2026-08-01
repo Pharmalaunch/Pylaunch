@@ -47,7 +47,6 @@ RESERVED: Mapping[str, str] = {
     "format.locale": "File 1 and File 2: pinned invariant, declared so the choice is visible",
     "format.thousands_separator": "read by DimFormatter; empty here, so no run shows it",
     "operation_synonyms.report_to": "File 1: which appendix discloses a synonym merge",
-    "output.docx_normalize_zip_timestamps": "File 3: .docx archive timestamp normalisation",
 }
 
 

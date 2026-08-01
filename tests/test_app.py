@@ -744,4 +744,11 @@ class TestArtifactLabels:
         """
         _, prepared = upload(server, matrix.read_bytes(), matrix.name)
         _, result = run(server, prepared["token"], {"output.svg_pretty": True})
-        assert {f["label"] for f in result["files"]} == {"Floor plan", "Model", "Validation"}
+        assert {f["label"] for f in result["files"]} == {
+            "Room register",
+            "Equipment register",
+            "Schematic diagrams",
+            "Floor plan",
+            "Model",
+            "Validation",
+        }

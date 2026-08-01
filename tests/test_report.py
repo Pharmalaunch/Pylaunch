@@ -21,11 +21,13 @@ from openpyxl import load_workbook
 from pharma_layout.config.loader import load_config
 from pharma_layout.errors import ReportError
 from pharma_layout.model.dim import DimFormatter
-from pharma_layout.model.enums import SiteSlot
+from pharma_layout.model.enums import FlowKind, SiteSlot
 from pharma_layout.model.sortkeys import EQUIPMENT_ORDER, room_id_sort_value
+from pharma_layout.model.units import Scale
 from pharma_layout.pipeline import RunContext, RunResult, generate
 from pharma_layout.report.file1 import build_file1
 from pharma_layout.report.file2 import build_file2
+from pharma_layout.report.file3 import _material_only, _personnel_only, write_file3
 from pharma_layout.report.xlsx import Sheet, serialize_workbook, workbook_of
 
 _EPOCH_ZIP = (1980, 1, 1, 0, 0, 0)
@@ -39,6 +41,22 @@ def config():
 @pytest.fixture
 def formatter(config) -> DimFormatter:
     return DimFormatter.from_config(config)
+
+
+@pytest.fixture
+def scale(config) -> Scale:
+    return Scale(config.decimal("layout.units_per_metre"))
+
+
+def _docx_svgs(data: bytes) -> dict[str, str]:
+    """Every embedded SVG in a .docx, by media part name."""
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        return {n: z.read(n).decode("utf-8") for n in z.namelist() if n.endswith(".svg")}
+
+
+def _docx_document(data: bytes) -> str:
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        return z.read("word/document.xml").decode("utf-8")
 
 
 @pytest.fixture
@@ -290,6 +308,91 @@ class TestCorridorDetails:
         assert all(not row[1] for row in corridor_rows)
 
 
+# ------------------------------------------------------ File 3 schematics
+
+
+def _emit_file3(model, config, formatter: DimFormatter, scale: Scale, out: Path) -> bytes:
+    out.mkdir(parents=True, exist_ok=True)
+    return write_file3(model, config, formatter, scale, out).read_bytes()
+
+
+class TestSchematicDiagrams:
+    def test_it_embeds_two_diagrams_each_as_a_vector_svg(
+        self, run: RunResult, config, formatter: DimFormatter, scale: Scale, tmp_path: Path
+    ) -> None:
+        data = _emit_file3(run.model, config, formatter, scale, tmp_path / "d")
+        svgs = _docx_svgs(data)
+        assert len(svgs) == 2, sorted(svgs)
+        # both diagrams point at their SVG through the svgBlip extension
+        assert _docx_document(data).count("svgBlip") == 2
+
+    def test_the_two_pages_are_separated_by_a_page_break(
+        self, run: RunResult, config, formatter: DimFormatter, scale: Scale, tmp_path: Path
+    ) -> None:
+        data = _emit_file3(run.model, config, formatter, scale, tmp_path / "d")
+        assert 'w:type="page"' in _docx_document(data)
+
+    def test_the_material_diagram_carries_the_routes_and_the_personnel_one_does_not(
+        self, run: RunResult, config, formatter: DimFormatter, scale: Scale, tmp_path: Path
+    ) -> None:
+        """The whole point of two pages: one movement each, uncrossed."""
+        route = config.text("palette.route")
+        material = config.text("palette.material_flow")
+        personnel = config.text("palette.personnel_flow")
+        data = _emit_file3(run.model, config, formatter, scale, tmp_path / "d")
+        svgs = list(_docx_svgs(data).values())
+        d_material = max(svgs, key=lambda s: s.count(material))
+        d_personnel = max(svgs, key=lambda s: s.count(personnel))
+        assert d_material is not d_personnel
+        # the material page draws truck routes; the personnel page draws none
+        assert d_material.count(route) > d_personnel.count(route)
+        # each page is dominated by its own flow colour
+        assert d_material.count(material) > d_material.count(personnel)
+        assert d_personnel.count(personnel) > d_personnel.count(material)
+
+    def test_each_diagram_names_its_flow_in_the_banner(
+        self, run: RunResult, config, formatter: DimFormatter, scale: Scale, tmp_path: Path
+    ) -> None:
+        data = _emit_file3(run.model, config, formatter, scale, tmp_path / "d")
+        svgs = "".join(_docx_svgs(data).values())
+        assert "MATERIAL &amp; TRUCK FLOW" in svgs
+        assert "PERSONNEL FLOW" in svgs
+        # the File 2 caption must not leak onto a File 3 page
+        assert "FILE 2 OF 2" not in svgs
+
+    def test_two_runs_write_the_same_docx(
+        self, run: RunResult, config, formatter: DimFormatter, scale: Scale, tmp_path: Path
+    ) -> None:
+        a = _emit_file3(run.model, config, formatter, scale, tmp_path / "a")
+        b = _emit_file3(run.model, config, formatter, scale, tmp_path / "b")
+        assert hashlib.sha256(a).hexdigest() == hashlib.sha256(b).hexdigest()
+
+    def test_the_normalize_flag_governs_whether_the_archive_is_pinned(
+        self, run: RunResult, formatter: DimFormatter, scale: Scale, tmp_path: Path
+    ) -> None:
+        """With normalisation off the archive carries a build time; on, it does not."""
+        off = load_config(set_overrides=["output.docx_normalize_zip_timestamps=false"])
+        raw = _emit_file3(run.model, off, formatter, scale, tmp_path / "off")
+        stamps = {i.date_time for i in zipfile.ZipFile(io.BytesIO(raw)).infolist()}
+        assert stamps != {(1980, 1, 1, 0, 0, 0)}  # a real time reached the archive
+        on = load_config()
+        pinned = _emit_file3(run.model, on, formatter, scale, tmp_path / "on")
+        stamps = {i.date_time for i in zipfile.ZipFile(io.BytesIO(pinned)).infolist()}
+        assert stamps == {(1980, 1, 1, 0, 0, 0)}
+
+
+class TestFlowFiltering:
+    def test_the_material_model_drops_the_personnel_legs(self, run: RunResult) -> None:
+        material = _material_only(run.model)
+        assert all(leg.kind is FlowKind.MATERIAL for leg in material.flows)
+        assert material.routes == run.model.routes  # truck routes kept
+
+    def test_the_personnel_model_drops_the_routes(self, run: RunResult) -> None:
+        personnel = _personnel_only(run.model)
+        assert all(leg.kind is FlowKind.PERSONNEL for leg in personnel.flows)
+        assert personnel.routes == ()
+
+
 # --------------------------------------------------------- pipeline wiring
 
 
@@ -325,16 +428,22 @@ class TestRegistersAreEmitted:
 
         assert digests("a") == digests("b")
 
-    def test_file1_and_equipment_are_no_longer_disclosed_as_undelivered(
+    def test_generate_writes_the_schematic_docx(self, run: RunResult) -> None:
+        docx = [p for p in run.artifacts if p.suffix == ".docx"]
+        assert len(docx) == 1, run.artifacts
+        assert docx[0].name.startswith("SCHEMATIC_DIAGRAMS")
+        assert docx[0].is_file()
+
+    def test_every_writer_target_is_no_longer_disclosed_as_undelivered(
         self, run: RunResult
     ) -> None:
-        """The undelivered note named these until their writers landed."""
+        """The undelivered note named each of these until its writer landed."""
         undelivered = [n for n in run.model.open_items if "output.emit" in n.text]
         assert undelivered, "the trace-export note should still fire for geometry/decisions/ingest"
         for note in undelivered:
             asked_but_absent = note.text.split("produces")[0]
-            assert "file1" not in asked_but_absent
-            assert "equipment" not in asked_but_absent
+            for target in ("file1", "equipment", "file3"):
+                assert target not in asked_but_absent
 
 
 # ----------------------------------------------------- Equipment Register

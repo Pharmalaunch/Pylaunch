@@ -156,8 +156,15 @@ def render_sheets(
     *,
     metrics: FontMetrics | None = None,
     style: SheetStyle | None = None,
+    banner_note: str | None = None,
 ) -> tuple[RenderedSheet, ...]:
-    """Draw one sheet per building from the packed model."""
+    """Draw one sheet per building from the packed model.
+
+    ``banner_note`` overrides the title block's caption. The default names the
+    drawing as File 2 of the two-file package; File 3's schematic diagrams pass
+    their own -- naming the flow they isolate -- so a page that is not File 2
+    does not carry File 2's caption.
+    """
     metrics = metrics or metrics_for(config)
     style = style or SheetStyle.from_config(config)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -241,7 +248,14 @@ def render_sheets(
         # Furniture first, and from one place. §20 requires the banner, north
         # arrow and scale bar on every sheet including every split sheet, and a
         # page that painted its own could forget one.
-        _banner(canvas, config=config, style=style, metrics=metrics, box=banner.at(top))
+        _banner(
+            canvas,
+            config=config,
+            style=style,
+            metrics=metrics,
+            box=banner.at(top),
+            note=banner_note,
+        )
         _north_arrow(canvas, style=style, width=width, banner=top + banner.band.bottom)
         _scale_bar(canvas, style=style, metrics=metrics, height=top + depth, scale=scale)
         _page_mark(canvas, plan, len(plans), style=style, metrics=metrics, width=width, top=top)
@@ -753,13 +767,16 @@ def _banner(
     style: SheetStyle,
     metrics: FontMetrics,
     box: _BannerBox,
+    note: str | None = None,
 ) -> None:
     """Title block: what this is, what it is for, and what it is not.
 
-    Three lines, not two. The third says the drawing is one of two files and
-    that File 1's registers are authoritative -- §13a requires the drawing make
-    that statement, and the Legend making it at the foot of a sheet two thousand
-    units tall is not the same as the title block making it at the head.
+    Three lines, not two. The third says the drawing is one of the package's
+    files and that File 1's registers are authoritative -- §13a requires the
+    drawing make that statement, and the Legend making it at the foot of a sheet
+    two thousand units tall is not the same as the title block making it at the
+    head. A caller drawing a sheet that is not File 2 -- a File 3 schematic --
+    passes its own ``note`` so the caption names what the sheet actually is.
     """
     band = box.band
     canvas.rect("BANNER", band, layer="SHEET", fill=style.banner, radius=Decimal(4))
@@ -794,7 +811,7 @@ def _banner(
             advance=metrics.advance(line, _BANNER_SUB_SIZE, letter_spacing=_BANNER_SUB_TRACKING),
         )
 
-    note = (
+    caption = note or (
         f"File 2 of 2  ·  Floor-Plan Adjacency Presentation (§7c)  ·  "
         f"Drawing {config.text('project.drawing_number_file2')}  ·  "
         "Registers in File 1 are the authoritative source for every value shown here"
@@ -802,12 +819,12 @@ def _banner(
     canvas.text(
         "BANNER_NOTE",
         Point(left, box.note_baseline),
-        note,
+        caption,
         layer="TITLE",
         size=_BANNER_NOTE_SIZE,
         fill=style.banner_meta,
         family=style.sans,
-        advance=metrics.advance(note, _BANNER_NOTE_SIZE),
+        advance=metrics.advance(caption, _BANNER_NOTE_SIZE),
     )
 
     canvas.rect(

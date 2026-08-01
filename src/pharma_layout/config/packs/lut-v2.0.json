@@ -1955,6 +1955,7 @@
       "validation": "VALIDATION",
       "file1": "ROOM_REGISTER",
       "equipment": "EQUIPMENT_REGISTER",
+      "file3": "SCHEMATIC_DIAGRAMS",
       "file2": "FLOOR_PLAN"
     },
     "artifact_name_fields": [
@@ -1965,6 +1966,7 @@
     "emit": [
       "file1",
       "equipment",
+      "file3",
       "file2",
       "model",
       "geometry",

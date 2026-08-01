@@ -2054,6 +2054,7 @@
             "enum": [
               "file1",
               "equipment",
+              "file3",
               "file2",
               "model",
               "geometry",

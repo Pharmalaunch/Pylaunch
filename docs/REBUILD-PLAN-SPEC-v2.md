@@ -34,7 +34,7 @@ setting. This is the "best of both" the rebuild is for.
 |---|---|---|---|
 | File 1 | `.xlsx` | **Room Register** + Assumptions Appendix worksheet (+ extra registers as worksheets, decision 7) | **written** — Room Register + Assumptions appendix (4a); extra worksheets pending |
 | File 2 | `.xlsx` | **Equipment Register** (Watermark text column) | **written** (4b) — emit target `equipment` |
-| File 3 | `.docx` | **Schematic Diagrams** — two diagrams: Material Flow, Personnel Flow | none |
+| File 3 | `.docx` | **Schematic Diagrams** — two diagrams: Material Flow, Personnel Flow | **written** (4c) — vector SVG embed, emit target `file3` |
 | File 4 | `.svg` | **Floor-Plan SVG** — 4-field cards, combined overlays | the current rich SVG (becomes this) |
 
 ## Module map — keep / change / add / drop
@@ -155,7 +155,20 @@ output, so regressions surface early. Phase 4 adds the new files.
     §8d Position/Box Name matrix (top strip, corridors, bottom row) with a blank
     Box Name where a band carries mixed flow, which is the default. The
     sort-name guard moved into a shared `require_sort`.
-  - **4c.** Schematic `.docx` (File 3) -- two diagrams; `docx_normalize_zip_timestamps`.
+  - **4c ✅ Schematic Diagrams `.docx` (File 3).** Two full-page diagrams --
+    Diagram 1 the material and truck flow, Diagram 2 the personnel flow -- each
+    the same floor plan `render_sheets` draws, filtered to one flow by
+    `replace(model, flows=..., routes=...)` so a schematic and the drawing cannot
+    disagree. Each is embedded as the **SVG vector itself** (the user's call:
+    determinism over reach), with a small deterministic Pillow raster as the
+    OOXML-required fallback for pre-2016 Word; Word 2016+, Online and Mac render
+    the vector. The ZIP normaliser was lifted into `report/ooxml.py` and now
+    serves both the workbooks and the document, behind `docx_normalize_zip_timestamps`
+    (now live, and gone from RESERVED). `python-docx` and `Pillow` were declared;
+    the banner is parametrised so a File 3 page names its flow instead of reading
+    "File 2 of 2". The web app now serves the register workbooks too -- `.xlsx`
+    joined its media allow-list, closing a gap that had hidden File 1 and File 2
+    from the download page.
   - **4d.** SVG → 4-field cards + combined overlays + rich-card toggle.
   - **§7f legibility-floor logging** lands with the appendix work, so the log
     and the rendered floor cannot disagree.

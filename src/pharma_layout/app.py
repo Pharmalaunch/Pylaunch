@@ -79,10 +79,14 @@ __all__ = ["serve"]
 #: guarantee is about *remote* requests, not about a single file.
 _FONTS: Final = ("JetBrainsMono-Regular.woff2", "JetBrainsMono-Bold.woff2")
 
-#: Only these arrive from the page, and only these are ever served back.
+#: Only these arrive from the page, and only these are ever served back. The
+#: register workbooks are here because they are the governing documents the
+#: drawing defers to -- a page that draws the floor plan and cannot hand over
+#: the registers it points at is offering the reader half the package.
 _MEDIA = {
     ".svg": "image/svg+xml",
     ".json": "application/json",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     ".txt": "text/plain; charset=utf-8",
     ".woff2": "font/woff2",
@@ -581,6 +585,9 @@ def _label_for(name: str, config: ResolvedConfig) -> str:
     otherwise get the label on whatever file happened to keep the old name.
     """
     known = {
+        artifact_name(config, "file1", ".xlsx"): "Room register",
+        artifact_name(config, "equipment", ".xlsx"): "Equipment register",
+        artifact_name(config, "file3", ".docx"): "Schematic diagrams",
         artifact_name(config, "file2", ".svg"): "Floor plan",
         artifact_name(config, "model", ".json"): "Model",
         artifact_name(config, "validation", ".json"): "Validation",

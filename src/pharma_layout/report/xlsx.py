@@ -1,39 +1,24 @@
 """Deterministic ``.xlsx`` serialisation.
 
 An Office spreadsheet is a ZIP of XML, and two things in what openpyxl writes are
-not a function of the model alone:
-
-* every ZIP member is stamped with ``time.localtime()``, so the bytes move with
-  the wall clock *and* the host time zone; and
-* the workbook's ``modified`` property is overwritten with ``utcnow()`` at save,
-  regardless of what the caller set -- ``created`` is respected, ``modified`` is
-  not.
-
-Either one makes the same job produce different bytes on two runs, and the
-determinism suite compares the bytes on disk -- so File 1 has to be normalised
-the way the SVG already is. Both are closed here, at the one serialisation
-point, rather than asked of every writer:
-
-* the archive is repacked with a fixed 1980-01-01 timestamp and a fixed
-  create-system on every member, so neither the clock nor the OS reaches it; and
-* the ``dcterms:created`` / ``dcterms:modified`` instants inside
-  ``docProps/core.xml`` are rewritten to that same fixed time, closing the one
-  openpyxl overwrites after the property is set.
+not a function of the model alone: every ZIP member is stamped with
+``time.localtime()``, and the workbook's ``modified`` property is overwritten
+with ``utcnow()`` at save regardless of what the caller set. Both are closed by
+:func:`~pharma_layout.report.ooxml.normalize_zip`, which the ``.docx`` writer
+shares -- the two formats have the same two problems. What is left here is the
+xlsx-specific half: turning a model into worksheets, and pinning the properties
+before the archive is normalised.
 
 The member *content* openpyxl emits is already identical across hash seed, time
 zone and locale -- measured against the two probes this module was written from,
-not assumed -- so nothing else is touched. Members are re-emitted in sorted name
-order, which is an ordering that does not depend on openpyxl's internal walk.
+not assumed -- so nothing else is touched.
 """
 
 from __future__ import annotations
 
 import io
-import re
-import zipfile
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
 
@@ -41,27 +26,9 @@ from openpyxl import Workbook
 from openpyxl.styles import Font
 
 from pharma_layout.errors import ReportError
+from pharma_layout.report.ooxml import EPOCH_DT, normalize_zip
 
 __all__ = ["Sheet", "serialize_workbook", "workbook_of", "write_workbook"]
-
-#: The one instant every timestamp in the archive is pinned to. 1980-01-01 is
-#: the earliest a ZIP date field can express, so it reads unmistakably as "not a
-#: real build time" rather than as a plausible-but-wrong one a reader might act
-#: on.
-_EPOCH_ZIP: Final = (1980, 1, 1, 0, 0, 0)
-_EPOCH_W3C: Final = "1980-01-01T00:00:00Z"
-_EPOCH_DT: Final = datetime(1980, 1, 1, tzinfo=UTC)
-
-_CORE: Final = "docProps/core.xml"
-#: Rewrites whatever W3CDTF instant sits inside a created/modified element,
-#: keeping the tags and their attributes and replacing only the text between
-#: them. Anchored on the element names so no other date in the archive is touched.
-_CORE_TIME: Final = re.compile(
-    r"(<dcterms:(?:created|modified)\b[^>]*>)[^<]*(</dcterms:(?:created|modified)>)"
-)
-#: A fixed compression level, so the bytes do not ride on a zlib default that a
-#: runtime upgrade could move.
-_LEVEL: Final = 6
 
 #: Excel refuses these in a sheet title, and caps the title at 31 characters. A
 #: title that breaks either is a defect in the writer, not something to silently
@@ -119,7 +86,7 @@ def serialize_workbook(wb: Workbook) -> bytes:
     _pin_properties(wb)
     raw = io.BytesIO()
     wb.save(raw)
-    return _normalise(raw.getvalue())
+    return normalize_zip(raw.getvalue())
 
 
 def write_workbook(wb: Workbook, path: Path) -> None:
@@ -165,29 +132,5 @@ def _pin_properties(wb: Workbook) -> None:
     props = wb.properties
     props.creator = "pharma-layout"
     props.lastModifiedBy = "pharma-layout"
-    props.created = _EPOCH_DT
-    props.modified = _EPOCH_DT
-
-
-def _normalise(data: bytes) -> bytes:
-    out = io.BytesIO()
-    with (
-        zipfile.ZipFile(io.BytesIO(data)) as src,
-        zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as dst,
-    ):
-        for name in sorted(src.namelist()):
-            payload = src.read(name)
-            if name == _CORE:
-                payload = _fix_core_time(payload)
-            info = zipfile.ZipInfo(name, date_time=_EPOCH_ZIP)
-            info.compress_type = zipfile.ZIP_DEFLATED
-            info.create_system = 0
-            info.external_attr = 0
-            dst.writestr(info, payload, compresslevel=_LEVEL)
-    return out.getvalue()
-
-
-def _fix_core_time(payload: bytes) -> bytes:
-    """Pin both timestamps inside ``docProps/core.xml`` to the fixed epoch."""
-    text = payload.decode("utf-8")
-    return _CORE_TIME.sub(rf"\g<1>{_EPOCH_W3C}\g<2>", text).encode("utf-8")
+    props.created = EPOCH_DT
+    props.modified = EPOCH_DT
