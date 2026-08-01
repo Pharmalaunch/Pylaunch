@@ -183,7 +183,16 @@ output, so regressions surface early. Phase 4 adds the new files.
     four files exist and the drawing is the schematic the spec asks for.**
   - **§7f legibility-floor logging** lands with the appendix work, so the log
     and the rendered floor cannot disagree.
-- **Phase 5 — gates.** Remap per the table; add the four new gates.
+- **Phase 5 — gates.** Remap per the table; add the four new gates. In progress.
+  - **✅ Card Content Restriction** (`G27`): the four-field spec card draws Room
+    number, name, dimensions and Zone Class only -- any glyph on a card layer
+    whose role §16 withholds (equipment, pressure, watermark) fails the gate.
+    Reads the ledger, not the renderer, so a future field that forgets the
+    restriction is caught. NOT_APPLICABLE against the rich card, which carries
+    those fields by design. Failing-case test added, as every gate requires.
+  - **Next:** Personnel Flow Continuity, Zone Class Dual-Encoding, Panel Width
+    Fidelity (the other three net-new gates), then the merges/renames and the
+    drop of the watermark/schedule/legend gates the spec drawing no longer has.
 - **Phase 6 — cross-file determinism.** One canonical model → four files that
   cannot disagree; byte-identity across all four, across environments.
 

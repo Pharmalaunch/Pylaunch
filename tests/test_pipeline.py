@@ -923,9 +923,25 @@ class TestGatesCanFail:
         assert result.status is GateStatus.FAIL
         assert "RuntimeError" in result.narrative
 
+    def test_card_content_gate_catches_a_withheld_field_on_the_card(
+        self, matrix: Path, tmp_path: Path
+    ) -> None:
+        """§16 withholds equipment to File 2; an equipment line drawn on the
+        four-field card is exactly what this gate exists to catch. Built against
+        a spec-mode run -- the class ctx is rich, where the gate does not apply."""
+        spec = generate(matrix, RunContext.build(load_config(), tmp_path / "spec"))
+        sheet = spec.sheets[0]
+        on_card = next(e for e in sheet.ledger if e.role == "CARD_TEXT" and e.owner_id)
+        forged = replace(on_card, role="EQUIPMENT_LINE")
+        broken = replace(sheet, ledger=(*sheet.ledger, forged))
+        ctx = RunContext.build(load_config(), tmp_path / "spec")
+        report = self._report(spec.model, (broken,), ctx)
+        assert self._status(report, "G27_CARD_CONTENT_RESTRICTION") is GateStatus.FAIL
+
     def test_every_gate_has_a_failing_case(self) -> None:
         """Meta-check: no gate may be added without a test that fails it."""
         covered = {
+            "G27_CARD_CONTENT_RESTRICTION",
             "G01_ROOM_LAYOUT",
             "G02_ROUTE_BOUNDARY_OVERLAP",
             "G05_DOOR_COVERAGE",

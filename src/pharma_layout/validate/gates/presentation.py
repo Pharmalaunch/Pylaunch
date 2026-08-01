@@ -49,6 +49,15 @@ _HEADER_TEXT: Final[frozenset[str]] = frozenset(
     {"ZONE_RUN_LABEL", "ZONE_RUN_ORDINAL", "ZONE_RUN_ROW_TAB_TEXT"}
 )
 
+#: The `card.detail_level` value whose card the four-field restriction governs.
+_SPEC_DETAIL: Final = "spec"
+#: The only roles the four-field spec card may draw on its own layers. Anything
+#: else on a card layer -- an equipment line, a pressure label, a watermark -- is
+#: a field §16 withholds to the registers, drawn where the spec says it must not.
+_SPEC_CARD_ROLES: Final[frozenset[str]] = frozenset(
+    {"CARD_FILL", "CARD_CHROME", "CARD_TEXT", "ROOM_DIM"}
+)
+
 
 def _sheets(ctx: GateContext) -> tuple[RenderedSheet, ...]:
     return tuple(s for s in ctx.sheets if isinstance(s, RenderedSheet))
@@ -234,6 +243,53 @@ def card_containment(ctx: GateContext) -> Sequence[Evidence]:
         Evidence("cards", str(cards), str(cards)),
         Evidence("glyphs_checked", str(checked), str(checked)),
         Evidence("escaped", str(len(escaped)), "0", tuple(sorted(escaped))),
+    )
+
+
+@gate(
+    id="G27_CARD_CONTENT_RESTRICTION",
+    title="Card Content Restriction",
+    spec_ref="§16, §13a",
+    severity=Severity.BLOCKING,
+    narrative="Every one of {cards} four-field card(s) draws only its permitted fields; "
+    "{withheld_fields_drawn} draw a field withheld to the registers.",
+)
+def card_content_restriction(ctx: GateContext) -> Sequence[Evidence]:
+    """The four-field card draws Room number, name, dimensions and Zone Class only.
+
+    §16 restricts the schematic card to those four and withholds equipment, the
+    pressure regime, the watermark and the drug name to the registers. This reads
+    the ledger, not the renderer: any glyph on a card's own layer whose role is
+    not one the spec card draws is a withheld field that reached the drawing --
+    caught whether or not whoever added it knew the restriction existed, which is
+    the same discipline G19 uses for the card's geometry. The rich card carries
+    those fields by design, so the gate does not apply to it and reports
+    NOT_APPLICABLE rather than passing vacuously.
+    """
+    if _config(ctx).text("card.detail_level") != _SPEC_DETAIL:
+        return ()
+    sheets = _sheets(ctx)
+    if not sheets:
+        return ()
+
+    layers = {LAYER[name] for name in CARD_LAYERS}
+    cards = 0
+    withheld: list[str] = []
+    for sheet in sheets:
+        card_ids = {e.owner_id for e in sheet.ledger if e.role == "CARD_FILL" and e.owner_id}
+        cards += len(card_ids)
+        withheld.extend(
+            f"{e.owner_id} {e.role}" + (f": {e.text!r}" if e.text else "")
+            for e in sheet.ledger
+            if e.owner_id in card_ids
+            and e.layer in layers
+            and e.role not in _SPEC_CARD_ROLES
+        )
+    if not cards:
+        return ()
+    return (
+        Evidence("cards", str(cards), str(cards)),
+        Evidence("withheld_fields_drawn", str(len(withheld)), "0", tuple(sorted(withheld))),
     )
 
 
