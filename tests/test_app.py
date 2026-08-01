@@ -339,7 +339,7 @@ class TestSettings:
             assert note["text"] and note["tag"]
             assert len(note["rooms"]) <= note["count"]
         # Nothing was drawn: preparing must not have produced a sheet.
-        assert get(server, "/artifact?name=File2_Floor_Plan.svg")[0] == 404
+        assert get(server, "/artifact?name=FLOOR_PLAN.svg")[0] == 404
 
     def test_every_offered_control_carries_its_reason(self, server: int, matrix: Path) -> None:
         """A setting a reviewer cannot see the reason for is one they cannot judge."""
@@ -455,7 +455,7 @@ class TestEquipmentOption:
         assert all(o["rows"] > 0 for o in prepared["options"])
         # It is an offer, not a run: nothing has been reviewed or drawn.
         assert "groups" not in prepared
-        assert get(server, "/artifact?name=File2_Floor_Plan.svg")[0] == 404
+        assert get(server, "/artifact?name=FLOOR_PLAN.svg")[0] == 404
 
     def test_choosing_an_option_reviews_the_workbook(self, server: int, stacked: Path) -> None:
         _, prepared = upload(server, stacked.read_bytes(), stacked.name)
@@ -719,9 +719,10 @@ class TestArtifactLabels:
         _, prepared = upload(server, matrix.read_bytes(), matrix.name)
         _, result = run(server, prepared["token"])
         labels = {f["name"]: f["label"] for f in result["files"]}
-        assert labels["File2_Floor_Plan.svg"] == "Floor plan"
-        assert labels["model.json"] == "Model"
-        assert labels["validation.json"] == "Validation"
+        by_label = {v: k for k, v in labels.items()}
+        assert by_label["Floor plan"].endswith(".svg")
+        assert by_label["Model"].startswith("MODEL_")
+        assert by_label["Validation"].startswith("VALIDATION_")
 
     def test_every_artifact_is_still_fetchable_by_its_real_name(
         self, server: int, matrix: Path
@@ -735,7 +736,7 @@ class TestArtifactLabels:
         assert get(server, "/artifact?name=Floor%20plan")[0] == 404
 
     def test_a_renamed_drawing_keeps_its_label(self, server: int, matrix: Path) -> None:
-        """`output.file2_name` is a setting, so the label cannot be a literal.
+        """The name is built from the project details, so it is not a literal.
 
         Matching the old filename would hand the label to whatever file
         happened to keep it, and leave the renamed drawing labelled with its

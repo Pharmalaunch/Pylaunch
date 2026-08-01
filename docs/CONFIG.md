@@ -325,12 +325,14 @@ What is written and how. File names and the emit list; nothing here affects deri
 
 | Key | Type | Required | Constraints | Description |
 | --- | --- | :-: | --- | --- |
+| `output.artifact_name_fields` | array of string | yes |  | Project fields appended to the stem, in order, upper-cased with punctuation reduced to `_`. A field that is empty is skipped rather than left as a gap: a run before anyone has filled in the project section still has to produce a usable filename. |
+| `output.artifact_name_revision_field` | string or null | yes |  | Project field written in brackets at the end, as `(A)`. Null leaves the brackets off entirely. |
+| `output.artifact_stem` | object | yes |  | What each artifact is called before the job details are appended. Keyed by artifact kind, so a caller cannot name a file the configuration does not know about. |
 | `output.docx_normalize_zip_timestamps` | boolean | yes |  | Rewrite archive timestamps to a fixed value. Without it the document differs byte for byte between runs even when its content is identical. |
 | `output.embed_font` | boolean | yes |  | Carry the typeface inside File 2 as a base64 @font-face. Every wrap and column boundary on the sheet is computed against JetBrains Mono's exact 600/1000 em advance, so a viewer substituting another monospace changes how wide every string is and walks text out of the boxes measured for it. Off produces a smaller file that renders correctly only where the face is installed. |
 | `output.emit` | array | yes |  | Which artifacts to write. |
 | `output.file1_format` | `docx` \| `doc` | yes |  | Governing-document format. The spec requires legacy Word 97-2003 binary, which no Python library writes; `docx` records that deviation as an explicit choice rather than an undocumented fact. `doc` requires an external office suite on the host. |
 | `output.file1_name` | string | yes |  | Filename for the governing document. |
-| `output.file2_name` | string | yes |  | Filename for the floor plan. Every sheet of a split run is a page of this one file, so the name does not vary with the sheet count. |
 | `output.svg_pretty` | boolean | yes |  | Newline-separated elements. Costs bytes; makes a golden diff readable. |
 
 ## palette

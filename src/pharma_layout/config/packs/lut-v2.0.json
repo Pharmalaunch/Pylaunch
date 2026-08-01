@@ -1948,7 +1948,16 @@
   },
   "output": {
     "file1_name": "File1_Governing_Document.docx",
-    "file2_name": "File2_Floor_Plan.svg",
+    "artifact_stem": {
+      "model": "MODEL",
+      "validation": "VALIDATION",
+      "file2": "FLOOR_PLAN"
+    },
+    "artifact_name_fields": [
+      "project.client",
+      "project.drawn_by"
+    ],
+    "artifact_name_revision_field": "project.revision",
     "emit": [
       "file1",
       "file2",

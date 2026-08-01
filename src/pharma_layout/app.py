@@ -55,6 +55,7 @@ from pharma_layout.digest import digest_of
 from pharma_layout.errors import PharmaLayoutError
 from pharma_layout.ingest.workbook import options_in, sheets_in
 from pharma_layout.model.entities import ProvenanceNote
+from pharma_layout.naming import artifact_name
 from pharma_layout.pipeline import RunContext, derive, extract, generate, normalize
 from pharma_layout.validate.gate import registry
 
@@ -570,9 +571,9 @@ def _label_for(name: str, config: ResolvedConfig) -> str:
     otherwise get the label on whatever file happened to keep the old name.
     """
     known = {
-        str(config.text("output.file2_name")): "Floor plan",
-        "model.json": "Model",
-        "validation.json": "Validation",
+        artifact_name(config, "file2", ".svg"): "Floor plan",
+        artifact_name(config, "model", ".json"): "Model",
+        artifact_name(config, "validation", ".json"): "Validation",
     }
     return known.get(name, name)
 

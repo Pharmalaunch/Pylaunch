@@ -53,8 +53,9 @@ class TestGenerate:
         assert main(["generate", str(matrix), "--out", str(out), "--non-interactive"]) == EXIT_CLEAN
         printed = capsys.readouterr().out
         assert "gates" in printed
-        assert (out / "File2_Floor_Plan.svg").is_file()
-        assert (out / "model.json").is_file()
+        written = {f.name for f in out.iterdir()}
+        assert any(n.endswith(".svg") for n in written), written
+        assert any(n.startswith("MODEL_") and n.endswith(".json") for n in written), written
 
     def test_a_missing_input_is_an_ingest_error_not_a_traceback(
         self, tmp_path: Path, capsys

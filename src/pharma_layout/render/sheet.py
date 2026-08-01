@@ -43,6 +43,7 @@ from pharma_layout.model.enums import Edge, FlowKind, SiteSlot
 from pharma_layout.model.fdm import FacilityDataModel
 from pharma_layout.model.geometry import Point, Polyline, Rect
 from pharma_layout.model.units import Scale, Units
+from pharma_layout.naming import artifact_name
 from pharma_layout.render.canvas import Canvas, RenderedSheet
 from pharma_layout.render.card import CardPainter, CardStyle
 from pharma_layout.render.legend import Drawn, LegendPainter, LegendStyle
@@ -279,7 +280,7 @@ def render_sheets(
             )
         top = top + depth + _PAGE_GAP
 
-    path = out_dir / str(config.text("output.file2_name"))
+    path = out_dir / artifact_name(config, "file2", ".svg")
     with path.open("w", encoding="utf-8", newline="\n") as handle:
         written = canvas.write(handle, background=style.paper)
 

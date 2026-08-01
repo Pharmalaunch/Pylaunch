@@ -38,6 +38,7 @@ from pharma_layout.model.entities import ProvenanceNote, SourceRecord
 from pharma_layout.model.enums import Confidence, GateStatus, Severity
 from pharma_layout.model.fdm import FacilityDataModel
 from pharma_layout.model.units import Scale
+from pharma_layout.naming import artifact_name
 from pharma_layout.normalize.rows import normalize_rows
 from pharma_layout.render.canvas import RenderedSheet
 from pharma_layout.render.sheet import render_sheets
@@ -240,11 +241,11 @@ def report(
     ctx.out_dir.mkdir(parents=True, exist_ok=True)
 
     if "model" in emit:
-        path = ctx.out_dir / "model.json"
+        path = ctx.out_dir / artifact_name(ctx.config, "model", ".json")
         path.write_text(canonical_json(model.summary(), indent=2) + "\n", encoding="utf-8")
         written.append(path)
     if "validation" in emit:
-        path = ctx.out_dir / "validation.json"
+        path = ctx.out_dir / artifact_name(ctx.config, "validation", ".json")
         path.write_text(canonical_json(validation.summary(), indent=2) + "\n", encoding="utf-8")
         written.append(path)
 

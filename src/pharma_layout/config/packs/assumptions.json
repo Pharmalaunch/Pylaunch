@@ -1359,6 +1359,33 @@
       "rationale": "The ceiling on that column once it is believed. Twenty is roomy for one room -- the largest real count in any supplied matrix is five -- and well under the 348 the same column reaches when it holds an output calculation. Without a ceiling, turning the flag on would turn a spreadsheet slip into a silently enormous room, which is the very thing the flag's own default guards against.",
       "evidence": null,
       "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-152",
+      "key": "output.artifact_stem",
+      "tag": "ASSUMED",
+      "spec_ref": "23",
+      "rationale": "What each artifact is called before the job details. A delivered package is filed by whoever receives it, and `model.json` says nothing about which job it belongs to -- three packages from three clients land in one folder under the same three names. The stem states what the file is; the fields below state whose it is.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-153",
+      "key": "output.artifact_name_fields",
+      "tag": "ASSUMED",
+      "spec_ref": "23",
+      "rationale": "Client and drawn-by, in that order, because that is how a drawing is filed and asked for. An empty field is skipped rather than left as an empty gap, so a run before the project section is filled in still produces a usable name.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-154",
+      "key": "output.artifact_name_revision_field",
+      "tag": "ASSUMED",
+      "spec_ref": "23",
+      "rationale": "Revision, in brackets at the end, matching how a revision is written on the drawing itself. Bracketed rather than appended with an underscore so it reads as a revision and not as another part of the name.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
     }
   ]
 }

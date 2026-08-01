@@ -56,8 +56,8 @@ def run(ctx: RunContext, matrix: Path) -> RunResult:
 class TestEndToEnd:
     def test_produces_the_declared_artifacts(self, run) -> None:
         names = {p.name for p in run.artifacts}
-        assert "model.json" in names
-        assert "validation.json" in names
+        assert any(n.startswith("MODEL_") and n.endswith(".json") for n in names), names
+        assert any(n.startswith("VALIDATION_") and n.endswith(".json") for n in names), names
         assert any(n.endswith(".svg") for n in names)
         assert all(p.exists() for p in run.artifacts)
 

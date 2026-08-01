@@ -2021,22 +2021,20 @@
       "type": "object",
       "required": [
         "file1_name",
-        "file2_name",
         "emit",
         "svg_pretty",
         "docx_normalize_zip_timestamps",
         "file1_format",
-        "embed_font"
+        "embed_font",
+        "artifact_stem",
+        "artifact_name_fields",
+        "artifact_name_revision_field"
       ],
       "additionalProperties": false,
       "properties": {
         "file1_name": {
           "type": "string",
           "description": "Filename for the governing document."
-        },
-        "file2_name": {
-          "type": "string",
-          "description": "Filename for the floor plan. Every sheet of a split run is a page of this one file, so the name does not vary with the sheet count."
         },
         "emit": {
           "type": "array",
@@ -2071,6 +2069,28 @@
         "embed_font": {
           "type": "boolean",
           "description": "Carry the typeface inside File 2 as a base64 @font-face. Every wrap and column boundary on the sheet is computed against JetBrains Mono's exact 600/1000 em advance, so a viewer substituting another monospace changes how wide every string is and walks text out of the boxes measured for it. Off produces a smaller file that renders correctly only where the face is installed."
+        },
+        "artifact_stem": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "What each artifact is called before the job details are appended. Keyed by artifact kind, so a caller cannot name a file the configuration does not know about."
+        },
+        "artifact_name_fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Project fields appended to the stem, in order, upper-cased with punctuation reduced to `_`. A field that is empty is skipped rather than left as a gap: a run before anyone has filled in the project section still has to produce a usable filename."
+        },
+        "artifact_name_revision_field": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Project field written in brackets at the end, as `(A)`. Null leaves the brackets off entirely."
         }
       },
       "description": "What is written and how. File names and the emit list; nothing here affects derived values."
