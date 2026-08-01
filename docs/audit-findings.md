@@ -139,7 +139,7 @@ measured against was not in the repository and is no longer on this machine.
 
    | Claim | Was | Now |
    |---|---|---|
-   | scaled height wastes | "about a sixth" (16.7%) | cards fill **79.6%** of their row bands |
+   | scaled height wastes | "about a sixth" (16.7%) | cards fill **79.8%** of their row bands |
    | legal swaps offered | 49 | **34**, and still **0** change the term |
    | Phase 2 applies | "none" | **one** swap, 9,662 → 9,440 units of travel |
    | open items on the fixture | nine | **six** |

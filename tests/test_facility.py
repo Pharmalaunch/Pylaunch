@@ -8,6 +8,7 @@ code runs.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -488,6 +489,106 @@ class TestRealMatrix:
         second = build_facility(records, load_config(), input_digest="t")
         assert first.rooms == second.rooms
         assert first.content_digest() == second.content_digest()
+
+
+class TestGuessedFootprintsAreReported:
+    """`dimensions.equipment_footprint` misses were silent until this.
+
+    `Equipment.footprint_rule_id` was written on every register row and read by
+    nothing, so a workbook whose Equipment Category names the table does not
+    know was sized entirely from one guessed 2.5 x 1.5 m footprint without the
+    run saying so. One supplied matrix has that property for every one of its
+    rows: nine category values, none of them equipment types, every room in the
+    facility sized from the same guess.
+
+    The schema had promised the opposite -- *"every use is reported, because a
+    silent fallback here would give a whole facility the same room size"* -- so
+    these tests exist to keep that sentence true rather than aspirational.
+    """
+
+    @staticmethod
+    def _footprint_notes(model) -> list[str]:
+        return [n.text for n in model.open_items if "footprint" in n.text]
+
+    @staticmethod
+    def _categorised(*categories: str) -> tuple:
+        """`THREE_ROWS` with the categories replaced, and nothing else.
+
+        Built from the fixture rather than from bare records because role
+        detection needs a reception operation and a terminus; three synthetic
+        rows carrying only a category are refused by `roles.py` long before
+        anything is sized.
+        """
+        return tuple(
+            replace(row, equipment_category=category)
+            for row, category in zip(THREE_ROWS, categories, strict=True)
+        )
+
+    def test_a_known_category_raises_nothing(self) -> None:
+        """Every row in `THREE_ROWS` is a Liquid Filling Line, which the table knows."""
+        assert self._footprint_notes(facility(THREE_ROWS)) == []
+
+    def test_an_unmatched_category_is_named_and_counted(self) -> None:
+        records = self._categorised("Flux Capacitor", "Flux Capacitor", "Liquid Filling Line")
+        notes = self._footprint_notes(facility(records))
+        assert len(notes) == 1, notes
+        assert "'Flux Capacitor'" in notes[0]
+        assert "2 item(s)" in notes[0]
+        assert "dimensions.equipment_footprint" in notes[0]
+
+    def test_one_note_per_category_not_per_item(self) -> None:
+        """A reviewer supplies a footprint per category, so that is the unit.
+
+        Three items, two categories, two notes -- plus the run-wide diagnosis,
+        which rides alongside the per-category notes rather than replacing them.
+        """
+        records = self._categorised("Flux Capacitor", "Flux Capacitor", "Oscillation Overthruster")
+        notes = self._footprint_notes(facility(records))
+        assert len([n for n in notes if not n.startswith("All ")]) == 2
+        assert len([n for n in notes if n.startswith("All ")]) == 1
+
+    def test_a_run_where_nothing_matched_says_that_instead(self) -> None:
+        """Nine identical complaints are a worse answer than one diagnosis."""
+        records = self._categorised("Grouping A", "Grouping B", "Grouping C")
+        notes = self._footprint_notes(facility(records))
+        diagnosis = [n for n in notes if n.startswith("All ")]
+        assert len(diagnosis) == 1, notes
+        assert "process groupings rather than equipment types" in diagnosis[0]
+
+    def test_a_partly_matched_run_gets_no_diagnosis(self) -> None:
+        """The diagnosis is about a column that means something else entirely.
+
+        One unknown category among known ones is a gap in the table, which the
+        per-category note already covers; saying the whole column is the wrong
+        kind of thing would be a false statement about the input.
+        """
+        records = self._categorised("Liquid Filling Line", "Flux Capacitor", "Liquid Filling Line")
+        notes = self._footprint_notes(facility(records))
+        assert len(notes) == 1
+        assert not notes[0].startswith("All ")
+
+    def test_every_guess_in_the_tracked_fixture_is_named(self, real, tmp_path) -> None:
+        """The schema's promise, asserted against a real workbook.
+
+        The correspondence is the invariant, not the count: 11 of the fixture's
+        22 categories are unmatched today -- `Palletiser`, `Labelling Machine`,
+        `Vial Washer` and other spellings of entries the table already holds --
+        and that number should fall. What must not change is that every one of
+        them is named in an open item.
+        """
+        ctx = RunContext.build(load_config(), tmp_path)
+        model = build_facility(normalize(extract(real, ctx), ctx), load_config(), input_digest="t")
+        assert model.equipment, "fixture derived no equipment; this test proves nothing"
+
+        guessed = {
+            item.category
+            for item in model.equipment
+            if item.footprint_rule_id == "footprint.fallback"
+        }
+        notes = self._footprint_notes(model)
+        assert len(notes) == len(guessed)
+        for category in guessed:
+            assert any(repr(category) in note for note in notes), category
 
 
 def test_the_fixture_rows_stay_in_step_with_the_pipeline_fixture(tmp_path: Path) -> None:

@@ -22,9 +22,10 @@ worth reading; per-room notes would make it a count of rooms, which is not.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import Final
 
 from pharma_layout.derive.sharing import Criterion, presumption_notes
-from pharma_layout.model.entities import ProvenanceNote, Room, SharingDecision
+from pharma_layout.model.entities import Equipment, ProvenanceNote, Room, SharingDecision
 from pharma_layout.model.enums import Confidence, RoomKind
 from pharma_layout.model.sortkeys import PROVENANCE_ORDER
 from pharma_layout.normalize.resolver import VocabularyReport
@@ -34,6 +35,12 @@ __all__ = ["assumption_notes", "open_item_notes"]
 #: Room ids listed inline before the note switches to a count. Long enough to be
 #: actionable in a printed appendix, short enough not to swamp the reason.
 _MAX_SUBJECTS = 40
+
+#: The rule id :meth:`DimensionResolver.footprint_for` writes when no key in the
+#: resolution chain matched. Named here rather than repeated as a literal,
+#: because this string is the whole reason the note below exists: it was written
+#: on every register row since the resolver was built and read by nothing.
+_FOOTPRINT_FALLBACK: Final = "footprint.fallback"
 
 _GENERATED = {
     RoomKind.CHANGE: (
@@ -100,12 +107,78 @@ def assumption_notes(rooms: Sequence[Room]) -> tuple[ProvenanceNote, ...]:
     return tuple(sorted(notes, key=PROVENANCE_ORDER))
 
 
+def _footprint_notes(equipment: Sequence[Equipment]) -> list[ProvenanceNote]:
+    """Every equipment category the footprint table could not answer for.
+
+    One note per category rather than per item: the reviewer's task is to supply
+    a footprint for a category, so twelve categories is twelve decisions where
+    fifty-four items would be fifty-four lines saying the same thing.
+
+    This is the note the schema has always promised -- *"every use is reported,
+    because a silent fallback here would give a whole facility the same room
+    size"* -- and never delivered. ``footprint_rule_id`` was written on every
+    row and read by nothing, so a workbook whose category names the table does
+    not know was sized entirely from one guessed footprint without the run
+    saying a word. One supplied matrix has exactly that property, for all 114 of
+    its rows.
+
+    The fallback is named by its config key rather than by its value. A second
+    place that renders a dimension is a second place that can disagree with
+    `DimFormatter`, and the key is what a reviewer has to edit anyway.
+    """
+    guessed = [item for item in equipment if item.footprint_rule_id == _FOOTPRINT_FALLBACK]
+    if not guessed:
+        return []
+
+    by_category: dict[str, list[str]] = {}
+    for item in guessed:
+        by_category.setdefault(item.category.strip() or "(blank)", []).append(item.room_id)
+
+    notes = [
+        ProvenanceNote(
+            tag=Confidence.ASSUMED,
+            spec_ref="13c",
+            text=f"No footprint entry for equipment category {category!r}; {len(hits)} item(s) "
+            "fell back to `dimensions.equipment_footprint_fallback`. Add the category to "
+            "`dimensions.equipment_footprint` with its real footprint, or confirm the fallback "
+            "is right for it.",
+            subjects=tuple(sorted(set(hits)))[:_MAX_SUBJECTS],
+        )
+        for category, hits in sorted(by_category.items())
+    ]
+
+    if len(guessed) == len(equipment):
+        # Nine near-identical complaints are a worse answer than one diagnosis.
+        # A run where *nothing* matched is not a table with gaps in it; it is a
+        # column holding something other than equipment types, and no addition
+        # to the table will help until that is understood.
+        notes.append(
+            ProvenanceNote(
+                tag=Confidence.ASSUMED,
+                spec_ref="13c",
+                text=f"All {len(equipment)} equipment item(s) took the fallback footprint: no "
+                f"value in the Equipment Category column matched the footprint table, so every "
+                f"room in this run was sized from the same guess. The column may hold process "
+                f"groupings rather than equipment types -- {len(by_category)} distinct value(s) "
+                f"were tried.",
+            )
+        )
+    return notes
+
+
 def open_item_notes(
     rooms: Sequence[Room],
     report: VocabularyReport,
     criteria: Sequence[Criterion],
+    *,
+    equipment: Sequence[Equipment],
 ) -> tuple[ProvenanceNote, ...]:
-    """Appendix B: everything awaiting a reviewer decision."""
+    """Appendix B: everything awaiting a reviewer decision.
+
+    ``equipment`` is keyword-only and has no default. A default of ``()`` would
+    make a caller that forgot it produce a silent, empty result -- which is the
+    exact failure this parameter was added to end.
+    """
     notes: list[ProvenanceNote] = [
         ProvenanceNote(
             tag=Confidence.CONFLICT if entry.severity == "conflict" else Confidence.ASSUMED,
@@ -144,6 +217,8 @@ def open_item_notes(
                 subjects=_subjects(unsourced),
             )
         )
+
+    notes.extend(_footprint_notes(equipment))
 
     quarantined = [room for room in rooms if room.is_quarantined]
     if quarantined:

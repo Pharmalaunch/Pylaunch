@@ -109,7 +109,9 @@ def build_facility(
             sorted((str(k), str(v)) for k, v in config.mapping("zones.codes").items())
         ),
         assumptions=assumption_notes(rooms),
-        open_items=open_item_notes(rooms, report, deriver.policy.criteria),
+        open_items=open_item_notes(
+            rooms, report, deriver.policy.criteria, equipment=equipment
+        ),
         counts=_counts(records, rooms, equipment),
     )
     model.invariants()

@@ -523,6 +523,10 @@
         1.5,
         1.0
       ],
+      "verification weighing station": [
+        1.5,
+        1.0
+      ],
       "compounding vessel": [
         2.5,
         2.5
@@ -536,6 +540,10 @@
         1.0
       ],
       "bulk hold tank": [
+        2.2,
+        2.2
+      ],
+      "bulk hold vessel": [
         2.2,
         2.2
       ],
@@ -559,6 +567,18 @@
         2.0,
         1.5
       ],
+      "stoppering unit": [
+        2.0,
+        1.5
+      ],
+      "stoppering unit (post-lyophilization)": [
+        2.0,
+        1.5
+      ],
+      "partial stoppering unit": [
+        2.0,
+        1.5
+      ],
       "lyophilizer": [
         4.0,
         3.0
@@ -568,6 +588,10 @@
         3.0
       ],
       "capping/crimping station": [
+        2.5,
+        1.5
+      ],
+      "capping / crimping machine": [
         2.5,
         1.5
       ],
@@ -584,6 +608,10 @@
         1.2
       ],
       "labeling machine": [
+        3.0,
+        1.2
+      ],
+      "labeling line": [
         3.0,
         1.2
       ],
@@ -607,7 +635,15 @@
         1.8,
         1.0
       ],
+      "qc release documentation system": [
+        1.8,
+        1.0
+      ],
       "controlled storage system": [
+        8.0,
+        4.0
+      ],
+      "controlled storage (cold room / warehouse)": [
         8.0,
         4.0
       ],
@@ -615,11 +651,23 @@
         3.0,
         2.5
       ],
+      "powder blending / sizing unit": [
+        3.0,
+        2.5
+      ],
       "sterile powder transfer system": [
         3.0,
         1.0
       ],
+      "powder transfer system": [
+        3.0,
+        1.0
+      ],
       "aseptic powder filling line": [
+        6.0,
+        2.5
+      ],
+      "powder filling line": [
         6.0,
         2.5
       ]
