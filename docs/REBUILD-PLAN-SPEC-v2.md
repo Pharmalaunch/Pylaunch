@@ -33,7 +33,7 @@ setting. This is the "best of both" the rebuild is for.
 | new file | format | content | today |
 |---|---|---|---|
 | File 1 | `.xlsx` | **Room Register** + Assumptions Appendix worksheet (+ extra registers as worksheets, decision 7) | **written** — Room Register + Assumptions appendix (4a); extra worksheets pending |
-| File 2 | `.xlsx` | **Equipment Register** (Watermark text column) | none |
+| File 2 | `.xlsx` | **Equipment Register** (Watermark text column) | **written** (4b) — emit target `equipment` |
 | File 3 | `.docx` | **Schematic Diagrams** — two diagrams: Material Flow, Personnel Flow | none |
 | File 4 | `.svg` | **Floor-Plan SVG** — 4-field cards, combined overlays | the current rich SVG (becomes this) |
 
@@ -133,10 +133,21 @@ output, so regressions surface early. Phase 4 adds the new files.
     config was retired: `output.file1_format` is `xlsx` and read by the writer,
     `output.file1_name` is gone (naming is by `artifact_stem`), and A-024 now
     records the spreadsheet reading. New error class `ReportError` (E-RPT-*).
+  - **4b ✅ Equipment Register `.xlsx` (File 2).** `report/file2.py` writes one
+    row per equipment item in Room_ID-then-Source_Record_ID order (the drawing's
+    `EQUIPMENT_ORDER`), reusing the deterministic-xlsx serialiser. The name is
+    `display_equipment` -- the schedule's own string -- and the **Watermark**
+    column (an addition carried in `registers.equipment.extra_columns`) spells
+    out each item's pictogram from the same `icons.category_rules` notes the
+    Legend keys its watermark section from, so register and drawing describe one
+    glyph. The structural machinery File 1 and File 2 share -- column reading,
+    sort resolution, the builder lock-step check -- was lifted into
+    `report/registers.py`. New emit target `equipment` (stem `EQUIPMENT_REGISTER`);
+    the display "File N of M" numbering is deferred to Phase 6 so the SVG's
+    `file2` key stays byte-stable until the banner can be renumbered in one place.
   - **4a-next.** The remaining File 1 worksheets (Traceability/Appendix E,
     Exterior Access, Corridor Details), whose `registers.*` keys stay RESERVED
     until their worksheet lands.
-  - **4b.** Equipment Register `.xlsx` (File 2) with the Watermark column.
   - **4c.** Schematic `.docx` (File 3) -- two diagrams; `docx_normalize_zip_timestamps`.
   - **4d.** SVG → 4-field cards + combined overlays + rich-card toggle.
   - **§7f legibility-floor logging** lands with the appendix work, so the log

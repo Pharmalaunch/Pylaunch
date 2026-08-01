@@ -21,9 +21,10 @@ from openpyxl import load_workbook
 from pharma_layout.config.loader import load_config
 from pharma_layout.errors import ReportError
 from pharma_layout.model.dim import DimFormatter
-from pharma_layout.model.sortkeys import room_id_sort_value
+from pharma_layout.model.sortkeys import EQUIPMENT_ORDER, room_id_sort_value
 from pharma_layout.pipeline import RunContext, RunResult, generate
 from pharma_layout.report.file1 import build_file1
+from pharma_layout.report.file2 import build_file2
 from pharma_layout.report.xlsx import Sheet, serialize_workbook, workbook_of
 
 _EPOCH_ZIP = (1980, 1, 1, 0, 0, 0)
@@ -195,30 +196,118 @@ class TestAssumptionsAppendix:
 # --------------------------------------------------------- pipeline wiring
 
 
-class TestFile1IsEmitted:
-    def test_generate_writes_a_room_register_xlsx(self, run: RunResult) -> None:
-        xlsx = [p for p in run.artifacts if p.suffix == ".xlsx"]
-        assert len(xlsx) == 1, run.artifacts
-        assert xlsx[0].name.startswith("ROOM_REGISTER")
-        assert xlsx[0].is_file()
+def _named(run: RunResult, stem: str) -> Path:
+    return next(p for p in run.artifacts if p.name.startswith(stem) and p.suffix == ".xlsx")
 
-    def test_the_emitted_file_opens_and_carries_the_rooms(self, run: RunResult) -> None:
-        xlsx = next(p for p in run.artifacts if p.suffix == ".xlsx")
-        wb = load_workbook(xlsx)
+
+class TestRegistersAreEmitted:
+    def test_generate_writes_both_register_workbooks(self, run: RunResult) -> None:
+        xlsx = sorted(p.name for p in run.artifacts if p.suffix == ".xlsx")
+        assert len(xlsx) == 2, run.artifacts
+        assert _named(run, "ROOM_REGISTER").is_file()
+        assert _named(run, "EQUIPMENT_REGISTER").is_file()
+
+    def test_the_room_register_opens_and_carries_the_rooms(self, run: RunResult) -> None:
+        wb = load_workbook(_named(run, "ROOM_REGISTER"))
         assert wb["Room Register"].max_row - 1 == len(run.model.rooms)
 
-    def test_two_runs_write_the_same_bytes(
+    def test_the_equipment_register_opens_and_carries_the_items(self, run: RunResult) -> None:
+        wb = load_workbook(_named(run, "EQUIPMENT_REGISTER"))
+        assert wb["Equipment Register"].max_row - 1 == len(run.model.equipment)
+
+    def test_both_registers_are_byte_stable_across_runs(
         self, config, matrix: Path, tmp_path: Path
     ) -> None:
-        def digest(where: str) -> str:
+        def digests(where: str) -> dict[str, str]:
             result = generate(matrix, RunContext.build(config, tmp_path / where))
-            xlsx = next(p for p in result.artifacts if p.suffix == ".xlsx")
-            return hashlib.sha256(xlsx.read_bytes()).hexdigest()
+            return {
+                p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+                for p in result.artifacts
+                if p.suffix == ".xlsx"
+            }
 
-        assert digest("a") == digest("b")
+        assert digests("a") == digests("b")
 
-    def test_file1_is_no_longer_disclosed_as_undelivered(self, run: RunResult) -> None:
-        """The undelivered note named File 1 until its writer landed."""
+    def test_file1_and_equipment_are_no_longer_disclosed_as_undelivered(
+        self, run: RunResult
+    ) -> None:
+        """The undelivered note named these until their writers landed."""
         undelivered = [n for n in run.model.open_items if "output.emit" in n.text]
         assert undelivered, "the trace-export note should still fire for geometry/decisions/ingest"
-        assert all("file1" not in n.text.split("produces")[0] for n in undelivered)
+        for note in undelivered:
+            asked_but_absent = note.text.split("produces")[0]
+            assert "file1" not in asked_but_absent
+            assert "equipment" not in asked_but_absent
+
+
+# ----------------------------------------------------- Equipment Register
+
+
+class TestEquipmentRegister:
+    def test_the_header_is_the_spec_columns_plus_watermark(
+        self, run: RunResult, config, formatter: DimFormatter
+    ) -> None:
+        sheets = _sheets(serialize_workbook(build_file2(run.model, config, formatter)))
+        header = list(sheets["Equipment Register"][0])
+        assert header[:-1] == [str(c) for c in config.seq("registers.equipment.columns")]
+        assert header[-1] == "Watermark"
+
+    def test_there_is_one_row_per_item_in_room_then_sid_order(
+        self, run: RunResult, config, formatter: DimFormatter
+    ) -> None:
+        sheets = _sheets(serialize_workbook(build_file2(run.model, config, formatter)))
+        body = sheets["Equipment Register"][1:]
+        assert len(body) == len(run.model.equipment)
+        want = [(e.room_id, e.sid) for e in sorted(run.model.equipment, key=EQUIPMENT_ORDER)]
+        got = [(row[0], row[1]) for row in body]
+        assert got == want
+
+    def test_the_equipment_name_is_the_schedule_display_name(
+        self, run: RunResult, config, formatter: DimFormatter
+    ) -> None:
+        """One source: the register's name is the record's display_equipment."""
+        sheets = _sheets(serialize_workbook(build_file2(run.model, config, formatter)))
+        columns = list(sheets["Equipment Register"][0])
+        name_col = columns.index("Equipment")
+        display = {r.sid: r.display_equipment for r in run.model.records}
+        by_sid = {row[1]: row for row in sheets["Equipment Register"][1:]}
+        for item in run.model.equipment:
+            assert by_sid[item.sid][name_col] == display[item.sid]
+
+    def test_the_quantity_is_a_number_and_the_dimension_is_the_formatter(
+        self, run: RunResult, config, formatter: DimFormatter
+    ) -> None:
+        sheets = _sheets(serialize_workbook(build_file2(run.model, config, formatter)))
+        columns = list(sheets["Equipment Register"][0])
+        qty_col, dim_col = columns.index("Qty"), columns.index("Dimensions")
+        by_sid = {row[1]: row for row in sheets["Equipment Register"][1:]}
+        for item in run.model.equipment:
+            assert by_sid[item.sid][qty_col] == item.qty
+            assert isinstance(by_sid[item.sid][qty_col], int)
+            assert by_sid[item.sid][dim_col] == formatter.render(item.dims)
+
+    def test_the_watermark_names_the_pictogram_the_legend_keys(
+        self, run: RunResult, config, formatter: DimFormatter
+    ) -> None:
+        """The Watermark text is the category-rule note the Legend uses, so the
+        register and the drawing describe the same glyph."""
+        notes: dict[str, str] = {}
+        for rule in config.seq("icons.category_rules"):
+            if rule.get("value") and rule.get("note"):
+                notes.setdefault(str(rule["value"]), str(rule["note"]))
+        recipe = {icon.sid: icon.recipe_id for room in run.model.rooms for icon in room.icons}
+
+        sheets = _sheets(serialize_workbook(build_file2(run.model, config, formatter)))
+        columns = list(sheets["Equipment Register"][0])
+        wm_col = columns.index("Watermark")
+        by_sid = {row[1]: row for row in sheets["Equipment Register"][1:]}
+        for item in run.model.equipment:
+            assert by_sid[item.sid][wm_col] == notes[recipe[item.sid]]
+
+    def test_an_unknown_sort_is_refused(
+        self, run: RunResult, formatter: DimFormatter
+    ) -> None:
+        bad = load_config(set_overrides=["registers.equipment.sort=by_vibes"])
+        with pytest.raises(ReportError) as exc:
+            build_file2(run.model, bad, formatter)
+        assert exc.value.code == "E-RPT-004"

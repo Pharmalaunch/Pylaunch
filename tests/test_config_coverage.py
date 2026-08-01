@@ -37,11 +37,11 @@ from pharma_layout.validate.gate import registry
 from tests import conftest
 
 #: Settings that no code path reads, each with the reason it is still declared.
-#: What remains here configures the File 1 registers this build does not yet
-#: write.  The Room Register landed with its writer -- its keys are read now and
-#: are gone from this list -- and each remaining register moves out the same way
-#: on the day its worksheet lands.  Anything that is not one of those, and is not
-#: genuinely dormant for a stated reason, does not belong here: wire it up or
+#: What remains here configures the register worksheets this build does not yet
+#: write.  A register leaves this list with its writer -- the Room Register did
+#: with File 1, the Equipment Register with File 2 -- so each remaining entry is
+#: a File 1 worksheet still to come.  Anything that is not one of those, and is
+#: not genuinely dormant for a stated reason, does not belong here: wire it up or
 #: delete it.
 RESERVED: Mapping[str, str] = {
     "format.area_places": "File 1: decimal places on register area columns",
@@ -51,7 +51,7 @@ RESERVED: Mapping[str, str] = {
     "output.docx_normalize_zip_timestamps": "File 3: .docx archive timestamp normalisation",
     **{
         f"registers.{register}.{field}": f"File 1: the {register.replace('_', ' ')} register"
-        for register in ("appendix_e", "corridor_details", "equipment", "exterior_access")
+        for register in ("appendix_e", "corridor_details", "exterior_access")
         for field in ("columns", "extra_columns", "sort")
     },
 }

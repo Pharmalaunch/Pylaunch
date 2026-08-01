@@ -36,14 +36,12 @@ from pharma_layout.model.entities import ProvenanceNote, Room
 from pharma_layout.model.fdm import FacilityDataModel
 from pharma_layout.model.sortkeys import ROOM_ORDER
 from pharma_layout.naming import artifact_name
+from pharma_layout.report.registers import check_builders, columns_for, resolve_sort
 from pharma_layout.report.xlsx import Sheet, workbook_of, write_workbook
 
 __all__ = ["build_file1", "write_file1"]
 
-#: Config-named sort strings mapped to the ordering that implements them. Sorts
-#: live in one place -- ``model.sortkeys`` -- so the register and the diagram
-#: that share an order cannot fall out of step. A sort the pack names but this
-#: does not know is refused rather than silently left in packing order.
+#: The Room Register sort names the pack may use, each mapped to its ordering.
 _ROOM_SORTS: Mapping[str, Callable[[Room], tuple[object, ...]]] = {
     "room_id_asc": ROOM_ORDER,
 }
@@ -89,10 +87,10 @@ def _room_register(
     model: FacilityDataModel, config: ResolvedConfig, formatter: DimFormatter
 ) -> Sheet:
     """The Room Register: one row per room, in Room_ID order."""
-    columns = _columns("room", config)
+    columns = columns_for("room", config)
     builders = _room_builders(config, formatter)
-    _check_builders("room", columns, builders)
-    order = _room_sort(config)
+    check_builders("room", columns, builders)
+    order = resolve_sort("room", config, _ROOM_SORTS)
     rooms = sorted(model.rooms, key=order)
     rows = [[builders[name](room) for name in columns] for room in rooms]
     return Sheet("Room Register", columns, rows)
@@ -159,40 +157,3 @@ def _sids(room: Room) -> str:
     than carrying a placeholder that would read as a real id.
     """
     return ", ".join(sorted(record.sid for record in room.records))
-
-
-# ----------------------------------------------------------------- helpers
-
-
-def _columns(register: str, config: ResolvedConfig) -> list[str]:
-    """A register's columns: its declared set followed by any extra columns."""
-    base = [str(c) for c in config.seq(f"registers.{register}.columns")]
-    extra = [str(c) for c in config.seq(f"registers.{register}.extra_columns")]
-    return base + extra
-
-
-def _room_sort(config: ResolvedConfig) -> Callable[[Room], tuple[object, ...]]:
-    name = config.text("registers.room.sort")
-    try:
-        return _ROOM_SORTS[name]
-    except KeyError:
-        raise ReportError(
-            "E-RPT-004",
-            f"`registers.room.sort` is {name!r}, which has no ordering.",
-            remediation=f"Use one of {sorted(_ROOM_SORTS)}, or add the ordering to model.sortkeys.",
-            context={"registers.room.sort": name},
-        ) from None
-
-
-def _check_builders(
-    register: str, columns: Sequence[str], builders: Mapping[str, Callable[[Room], object]]
-) -> None:
-    unknown = [name for name in columns if name not in builders]
-    if unknown:
-        raise ReportError(
-            "E-RPT-005",
-            f"`registers.{register}.columns` names {unknown}, which have no value builder.",
-            remediation="Add a builder in report.file1 for each column, or remove it from the "
-            "pack. The two are kept in lock-step so a register cannot silently omit a column.",
-            context={"register": register, "columns": list(columns), "unknown": unknown},
-        )

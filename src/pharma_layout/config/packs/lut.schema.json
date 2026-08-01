@@ -2053,6 +2053,7 @@
           "items": {
             "enum": [
               "file1",
+              "equipment",
               "file2",
               "model",
               "geometry",

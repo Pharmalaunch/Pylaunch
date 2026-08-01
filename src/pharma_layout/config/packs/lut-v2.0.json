@@ -1954,6 +1954,7 @@
       "model": "MODEL",
       "validation": "VALIDATION",
       "file1": "ROOM_REGISTER",
+      "equipment": "EQUIPMENT_REGISTER",
       "file2": "FLOOR_PLAN"
     },
     "artifact_name_fields": [
@@ -1963,6 +1964,7 @@
     "artifact_name_revision_field": "project.revision",
     "emit": [
       "file1",
+      "equipment",
       "file2",
       "model",
       "geometry",
@@ -2019,7 +2021,9 @@
         "Dimensions"
       ],
       "sort": "room_id_then_sid",
-      "extra_columns": []
+      "extra_columns": [
+        "Watermark"
+      ]
     },
     "appendix_e": {
       "columns": [
