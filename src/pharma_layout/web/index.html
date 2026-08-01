@@ -706,7 +706,22 @@ function control(c) {
     }
     i.value = c.value === 'None' ? '' : c.value;
     i.placeholder = c.value === 'None' ? 'not stated' : '';
-    i.addEventListener('input', () => set(i.value));
+    // The sheet is set in capitals, so these are too -- and cased as they are
+    // typed rather than only on the way out, so the box shows what will be
+    // stored. The server cases them again: this is the courtesy, not the rule.
+    if (c.uppercase) {
+      i.style.textTransform = 'uppercase';
+      i.autocapitalize = 'characters';
+      i.spellcheck = false;
+    }
+    i.addEventListener('input', () => {
+      if (c.uppercase) {
+        const at = i.selectionStart;
+        const upper = i.value.toUpperCase();
+        if (upper !== i.value) { i.value = upper; i.setSelectionRange(at, at); }
+      }
+      set(i.value);
+    });
     box.append(i);
   }
 

@@ -48,7 +48,12 @@ from typing import Any, Final
 
 from pharma_layout import __version__
 from pharma_layout.cli import run_summary
-from pharma_layout.config.controls import Control, controls, split_settings
+from pharma_layout.config.controls import (
+    Control,
+    controls,
+    split_settings,
+    uppercase_keys,
+)
 from pharma_layout.config.loader import load_config
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.digest import digest_of
@@ -436,7 +441,12 @@ class _Handler(BaseHTTPRequestHandler):
         instead of in somebody's memory.
         """
         out = source.parent
-        packs, values = split_settings(settings)
+        # Which settings take capitals depends on the pack, so it is read from
+        # the pack rather than assumed. Cased here rather than trusted from the
+        # page: the page is one caller, not the only possible one, and a value
+        # that arrives some other way must not be stored differently from one
+        # that was typed.
+        packs, values = split_settings(settings, uppercase=uppercase_keys(load_config()))
         overrides = tuple(f"{key}={_scalar(value)}" for key, value in sorted(values.items()))
         try:
             # Named rather than splatted: these are the loader's three pack
@@ -654,6 +664,7 @@ def _control(control: Control) -> dict[str, Any]:
         "rationale": control.rationale,
         "spec": control.spec_ref,
         "tag": control.tag,
+        "uppercase": control.uppercase,
     }
 
 

@@ -33,7 +33,7 @@ from pharma_layout.config.assumptions import load_ledger
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.config.schema import load_schema
 
-__all__ = ["Control", "Group", "controls", "is_exposed"]
+__all__ = ["Control", "Group", "controls", "is_exposed", "uppercase_keys"]
 
 #: Tier 1. Each of these changes what gets built, and a client will have a view.
 _DECISIONS: Final[tuple[str, ...]] = (
@@ -162,11 +162,31 @@ _ASKED: Final[Mapping[str, tuple[str, Mapping[str, str]]]] = {
 PACK_CONTROLS: Final[Mapping[str, str]] = {"sharing.policy_id": "sharing_policy"}
 
 
+#: The `format.text_case` value that sets the sheet, and therefore the form, in
+#: capitals. Spelled here rather than imported from the renderer: this module
+#: reads configuration and must not depend on the drawing layer.
+_UPPER: Final = "upper"
+
+
+def uppercase_keys(config: ResolvedConfig) -> frozenset[str]:
+    """Exposed text settings that are stored in capitals.
+
+    The page cases them as they are typed, and this is what makes that a rule
+    rather than a courtesy: a value can arrive from something other than the
+    page, and the two must not disagree.
+    """
+    return frozenset(
+        control.key for group in controls(config) for control in group.controls if control.uppercase
+    )
+
+
 def is_exposed(key: str) -> bool:
     return key in EXPOSED
 
 
-def split_settings(settings: Mapping[str, Any]) -> tuple[dict[str, str], dict[str, Any]]:
+def split_settings(
+    settings: Mapping[str, Any], *, uppercase: frozenset[str] = frozenset()
+) -> tuple[dict[str, str], dict[str, Any]]:
     """Separate pack selections from ordinary overrides, dropping anything else.
 
     Returns ``(packs, overrides)`` where ``packs`` is keyed by the loader's own
@@ -180,11 +200,12 @@ def split_settings(settings: Mapping[str, Any]) -> tuple[dict[str, str], dict[st
         name = str(key)
         if not is_exposed(name):
             continue
+        cased = value.upper() if name in uppercase and isinstance(value, str) else value
         parameter = PACK_CONTROLS.get(name)
         if parameter is not None:
-            packs[parameter] = str(value)
+            packs[parameter] = str(cased)
         else:
-            overrides[name] = value
+            overrides[name] = cased
     return packs, overrides
 
 
@@ -204,6 +225,14 @@ class Control:
     spec_ref: str
     tag: str
     reviewed: bool
+    #: Whether this field takes capitals. The sheet is set in capitals, so a
+    #: value typed in lower case is displayed in upper everywhere it appears --
+    #: title block, register, filename -- while `model.json` and the config
+    #: digest kept what was typed. The form and the values then disagreed about
+    #: what the project is called. Cased on the way in instead, so what is
+    #: stored is what is shown. `format.text_case` decides, so a pack set to
+    #: `as_written` is left alone.
+    uppercase: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -265,6 +294,7 @@ def _build(
         spec_ref="" if entry is None else str(entry.spec_ref),
         tag="" if entry is None else str(entry.tag),
         reviewed=bool(entry is not None and str(entry.review_status) != "pending_reviewer"),
+        uppercase=kind == "text" and config.text("format.text_case") == _UPPER,
     )
 
 
