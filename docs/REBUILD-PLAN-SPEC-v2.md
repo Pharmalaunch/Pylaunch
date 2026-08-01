@@ -100,8 +100,13 @@ output, so regressions surface early. Phase 4 adds the new files.
   Assumptions Appendix writer, and its interaction with `height_mode` is
   cleanest to settle there — building the log at derive-time now risks it
   disagreeing with what rendering actually floors.
-- **Phase 2 — layout.** Serpentine fill (§8b); numbering follows it (§8f);
-  optimizer/splitting become settings defaulting to spec (§6 decisions).
+- **Phase 2 — layout.** ✅ Serpentine fill (§8b) behind `layout.serpentine_fill`
+  (default on); numbering follows the fill order (§8f); the shutter side is now
+  read from the room's physical position, not its fill column, which was a real
+  bug — under serpentine a column-based side sent a truck route across the
+  interior (G09). Adjacency verified: 0 diagonal transitions across a 10-config
+  sweep. Serpentine off reproduces the pre-serpentine layout byte-for-byte.
+  Optimizer/splitting-as-settings still to do.
 - **Phase 3 — flows.** Personnel-flow rewrite to full sequence (§11); confirm
   material flow (§10); parallel-offset where they coincide.
 - **Phase 4 — writers.** Room Register `.xlsx` (+ appendix + extra worksheets);

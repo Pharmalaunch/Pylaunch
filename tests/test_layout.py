@@ -532,12 +532,33 @@ class TestPacking:
 
 class TestRenumbering:
     def test_ids_follow_the_packed_reading_order(self) -> None:
-        """§9 numbers from the packed coordinates, never the candidate order."""
+        """SPEC-v2 §8f: ids follow the fill order, top to bottom by Room Row and
+        within a row the direction it was actually filled.
+
+        Under straight fill this is a (y, x) sort; under serpentine an even row's
+        ids descend in x. Either way the reading order is the flattened rows.
+        """
         model = placed()
-        ordered = sorted(
-            model.buildings[0].placements, key=lambda p: (p.rect.y.value, p.rect.x.value)
-        )
-        assert [p.room_id for p in ordered] == [f"R-{i:02d}" for i in range(1, len(ordered) + 1)]
+        b = model.buildings[0]
+        reading = [rid for row in b.rows for rid in row.room_ids]
+        assert reading == [f"R-{i:02d}" for i in range(1, len(reading) + 1)]
+
+    def test_consecutive_ids_are_physical_neighbours(self) -> None:
+        """The §8b guarantee serpentine exists for: R-k and R-(k+1) are adjacent.
+
+        Across a row boundary the last room of one row sits directly above or
+        below the first of the next, so no consecutive pair jumps corner to
+        corner across the sheet.
+        """
+        model = placed(**{"set_overrides": ["layout.serpentine_fill=true"]})
+        b = model.buildings[0]
+        place = {p.room_id: p.rect for p in b.placements}
+        for a, c in zip(b.rows, b.rows[1:], strict=False):
+            last_a, first_c = a.room_ids[-1], c.room_ids[0]
+            dx = abs(place[last_a].x.value - place[first_c].x.value)
+            assert dx < place[last_a].width.value + 60, (
+                f"{last_a}->{first_c} is a diagonal jump of {dx} units"
+            )
 
     def test_reception_ends_up_as_room_one(self) -> None:
         model = placed()
@@ -783,12 +804,23 @@ class TestShutters:
         shuttered = {p.room_id for p in model.buildings[0].placements if p.shutter is not None}
         assert shuttered == {model.roles.material_reception, model.roles.internal_dispatch}
 
-    def test_reception_faces_left_and_dispatch_right(self) -> None:
-        """First column faces the far-left wall, last column the far-right."""
+    def test_each_role_faces_the_wall_it_physically_borders(self) -> None:
+        """SPEC-v2 §9: the shutter is on the room's actual row-extremity edge.
+
+        Reception is Row 1's first column, always the far left. Dispatch is the
+        last room of its row and borders whichever side the serpentine fill
+        direction leaves it on -- left on an even row, right on an odd one -- so
+        its side is asserted against its own physical position, not fixed.
+        """
         model = placed()
-        by_room = {p.room_id: p for p in model.buildings[0].placements}
+        b = model.buildings[0]
+        by_room = {p.room_id: p for p in b.placements}
         assert by_room[model.roles.material_reception].shutter.elevation is Edge.LEFT
-        assert by_room[model.roles.internal_dispatch].shutter.elevation is Edge.RIGHT
+        dispatch = by_room[model.roles.internal_dispatch]
+        row_xs = [p.rect.x.value for p in b.placements if p.row == dispatch.row]
+        expected = Edge.LEFT if dispatch.rect.x.value == min(row_xs) else Edge.RIGHT
+        assert dispatch.shutter.elevation is expected
+        assert dispatch.rect.x.value in (min(row_xs), max(row_xs)), "dispatch is not at a row end"
 
     def test_a_shutter_sits_outside_its_room_never_inside(self) -> None:
         model = placed()
@@ -1249,25 +1281,31 @@ class TestMarginLanes:
             end = route.polyline.end
             assert end.x in (shutter.glyph.x, shutter.glyph.right)
 
-    def test_the_lanes_stay_in_their_declared_order(self) -> None:
+    def test_a_truck_route_approaches_its_shutter_from_outside(self) -> None:
+        """Every truck route reaches its shutter from the exterior margin.
+
+        The lane-ordering the SPEC-v1 test asserted (shutter, then material, then
+        truck, all on the right) assumed a single margin; SPEC-v2 §8b can put a
+        shutter on either side and split the lanes across both, so the durable
+        invariant is asserted per route instead: the route's run in the margin
+        lies further out than its own shutter face -- beyond the right edge for a
+        right shutter, beyond the left for a left one -- never between the
+        shutter and the building. Overlap and interior-crossing are covered by
+        gates G02/G09/G21; this pins the one geometric fact those rest on.
+        """
         model = placed()
-        right = model.buildings[0].envelope.right.value
-        placements = model.buildings[0].placements
-        shutter_face = max(
-            (p.shutter.glyph.right.value for p in placements if p.shutter is not None),
-            default=right,
-        )
-        material = min(
-            p.x.value
-            for leg in model.flows
-            if leg.kind is FlowKind.MATERIAL
-            for p in leg.polyline.points
-            if p.x.value > right
-        )
-        truck = max(p.x.value for r in model.routes for p in r.polyline.points if p.x.value > right)
-        assert shutter_face <= right + 10
-        assert material > shutter_face
-        assert truck > material
+        by_room = {p.room_id: p for p in model.buildings[0].placements}
+        checked = 0
+        for route in model.routes:
+            shutter = by_room[route.endpoint_room_id].shutter
+            assert shutter is not None
+            margin_xs = [p.x.value for p in route.polyline.points]
+            if shutter.elevation is Edge.RIGHT:
+                assert max(margin_xs) >= shutter.glyph.right.value
+            else:
+                assert min(margin_xs) <= shutter.glyph.x.value
+            checked += 1
+        assert checked >= 1, "no truck route was exercised"
 
 
 #: Configurations the geometry invariants must hold under. Each one reaches a

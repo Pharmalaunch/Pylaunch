@@ -276,14 +276,19 @@ class RouteBuilder:
 def _elevation(placement: Placement, by_room: dict[str, Placement]) -> Edge | None:
     """Which outer wall this room has, if any.
 
-    First column faces left, last column faces right. A room with neighbours on
-    both sides has neither, which is a reportable condition rather than a
-    default.
+    Decided by the room's actual position, not its fill column: SPEC-v2 §8b lays
+    even rows out right to left, so fill column 0 is at the *right* there, and a
+    column-based test would put a shutter on the wall the room does not border
+    and send its truck route across the building interior. §9 is explicit that
+    the shutter goes on "the room's actual row-extremity edge, left or right, as
+    that run's serpentine fill direction produces it". A room with neighbours on
+    both physical sides has neither, which is reported rather than defaulted.
     """
     siblings = [p for p in by_room.values() if p.row == placement.row]
-    if placement.col == min(p.col for p in siblings):
+    xs = [p.rect.x.value for p in siblings]
+    if placement.rect.x.value == min(xs):
         return Edge.LEFT
-    if placement.col == max(p.col for p in siblings):
+    if placement.rect.x.value == max(xs):
         return Edge.RIGHT
     return None
 

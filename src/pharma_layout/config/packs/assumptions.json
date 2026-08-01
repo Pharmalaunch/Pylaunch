@@ -1395,6 +1395,15 @@
       "rationale": "SPEC-v2 §7a classifies a room's functional zone from Manufacturing Stage first (a small controlled vocabulary, more reliable than free-text Operation), falling back to a keyword pass over the combined Stage and Operation text: stage_first, the default. SPEC-v1 classified Operation first to stop a QC sampling step -- whose stage can match the production stage it samples -- landing in the aseptic core; that reading is kept as operation_first. On the tracked fixture the two orders assign an identical zone to all 25 rows, so the default is changed to match SPEC-v2 without moving any current output.",
       "evidence": "tests/fixtures/calibration.xlsx: 0 of 25 rows differ between the two orders",
       "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-156",
+      "key": "layout.serpentine_fill",
+      "tag": "ASSUMED",
+      "spec_ref": "8b, 8f",
+      "rationale": "SPEC-v2 §8b fills Room Rows in alternating (serpentine) direction so the last room of one row is the physical neighbour of the first room of the next, turning every row-to-row flow transition into a short vertical hop rather than a corner-to-corner diagonal. On by default. Room_IDs follow the fill direction per §8f, so consecutive ids are physical neighbours. Off restores SPEC-v1 straight fill; on the tracked fixture straight fill produces a diagonal jump at all six row transitions, which is the defect §8b was written to remove.",
+      "evidence": "tests/fixtures/calibration.xlsx: straight fill = 6/6 diagonal transitions",
+      "review_status": "pending_reviewer"
     }
   ]
 }

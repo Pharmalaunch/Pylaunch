@@ -887,7 +887,8 @@
         "door_leaf_m",
         "phase2_weights",
         "flow_transit_offset_units",
-        "personnel_exit_zones"
+        "personnel_exit_zones",
+        "serpentine_fill"
       ],
       "additionalProperties": false,
       "properties": {
@@ -1006,6 +1007,10 @@
         "corridor_door_threshold": {
           "$ref": "#/$defs/nonNegative",
           "description": "Distance threshold for the room-to-room door fallback, which applies only outside the row-and-corridor grid."
+        },
+        "serpentine_fill": {
+          "type": "boolean",
+          "description": "Whether Room Rows fill in alternating direction (SPEC-v2 §8b): Row 1 left to right, Row 2 right to left, and so on. On by default. This makes the last room filled in a row the physical neighbour -- directly above or below -- of the first room filled in the next, so a material- or personnel-flow leg between consecutive rooms is a short vertical hop at one margin, never a corner-to-corner diagonal. Room_IDs follow the fill direction (§8f), so the adjacency holds for the numbered sequence too. Off restores SPEC-v1 straight left-to-right fill, where every row-to-row transition jumps across the sheet."
         }
       }
     },

@@ -168,11 +168,16 @@ def _renumber(
 ) -> tuple[FacilityDataModel, Grid, Mapping[str, str]]:
     """Assign ids from the packed reading order and rewrite every reference."""
     by_id = {room.room_id: room for room in model.rooms}
-    ordered = sorted(
-        grid.placements,
-        key=lambda p: (p.rect.y.value, p.rect.x.value, by_id[p.room_id].name),
+    # SPEC-v2 §8f: number in fill order -- top to bottom by Room Row, and within
+    # a row the direction it was actually filled -- so a consecutive pair of ids
+    # is a pair of physical neighbours. `grid.rows` carries each row's ids in
+    # fill order already; flattening top to bottom is that reading order. For a
+    # straight (non-serpentine) fill this is identical to a (y, x) sort, because
+    # fill order and left-to-right agree; for a serpentine row it is the mirror,
+    # which is exactly the point.
+    rooms_in_reading_order = tuple(
+        by_id[rid] for row in grid.rows for rid in row.room_ids
     )
-    rooms_in_reading_order = tuple(by_id[p.room_id] for p in ordered)
     numbered = numbering.apply(rooms_in_reading_order, buildings=buildings)
     mapping: Mapping[str, str] = {
         old.room_id: new.room_id for old, new in zip(rooms_in_reading_order, numbered, strict=True)

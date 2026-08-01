@@ -108,6 +108,10 @@ class GridBuilder:
     door_leaf: Units
     corridor_role: str
     zone_headers: bool
+    #: SPEC-v2 §8b. When true, even rows (Row 2, 4, ...) are laid out right to
+    #: left, so the fill direction alternates and consecutive rooms across a row
+    #: boundary are physical neighbours. Off is SPEC-v1 straight fill.
+    serpentine: bool
     runs: RunSizer
     zone_order: tuple[str, ...]
 
@@ -124,6 +128,7 @@ class GridBuilder:
             door_leaf=Metres(config.decimal("layout.door_leaf_m")).to_units(scale),
             corridor_role=_corridor_role(config),
             zone_headers=(config.text("conformance.C8_zone_label_placement") == ZONE_ON_RUN_HEADER),
+            serpentine=config.flag("layout.serpentine_fill"),
             runs=RunSizer.from_config(config, metrics),
             zone_order=tuple(str(z) for z in config.seq("zones.sequence")),
         )
@@ -158,7 +163,8 @@ class GridBuilder:
             # then start below it. x never depended on y, so nothing circular
             # here -- but computing the spans from the same list the cards are
             # placed from is what keeps a header over the rooms it names.
-            columns = self._columns(row, width)
+            # Even rows (0-based index odd = Row 2, 4, ...) fill right to left.
+            columns = self._columns(row, width, reverse=self.serpentine and index % _PAIR == 1)
             spans = self._spans(row, columns)
             header_y = y
             depth = self._header_depth(spans, row.number)
@@ -231,22 +237,41 @@ class GridBuilder:
             band=Rect(self.margin, y, width, self.corridor_height),
         )
 
-    def _columns(self, row: PlannedRow, width: Units) -> tuple[Units, ...]:
-        """The left edge of every card in the row, justification included.
+    def _columns(
+        self, row: PlannedRow, width: Units, *, reverse: bool = False
+    ) -> tuple[Units, ...]:
+        """The left edge of every card in the row, aligned to ``row.cells``.
 
         Computed once and handed to both the cards and the zone-run spans. Two
         walks of the same arithmetic is how a header comes to sit half a card
         left of the rooms it covers.
+
+        ``reverse`` places the cells right to left (SPEC-v2 §8b, even rows): the
+        first-filled cell ends up at the right margin. The walk runs over the
+        physical order and the result is mapped back to fill order, so the
+        caller still indexes by ``row.cells`` position.
+
+        A reversed row is **right-anchored**. A justified row already spans the
+        full content width, so this is a no-op for it; but the last row is not
+        justified -- it keeps its natural end like the last line of a paragraph
+        -- and a short *reversed* last row would otherwise hug the left margin,
+        putting its first-filled room at the opposite side from the previous
+        row's last, which is the corner-to-corner jump §8b exists to remove. A
+        short *odd* last row hugs the left correctly, so only reversed rows shift.
         """
-        out: list[Units] = []
+        physical = list(reversed(row.cells)) if reverse else list(row.cells)
+        lefts: list[Units] = []
         x = self.margin
         stretch = self._justification(row, width)
-        for column, cell in enumerate(row.cells):
+        for column, cell in enumerate(physical):
             if column:
-                x = x + self.gap.between(row.cells[column - 1], cell) + stretch
-            out.append(x)
+                x = x + self.gap.between(physical[column - 1], cell) + stretch
+            lefts.append(x)
             x = x + cell.width
-        return tuple(out)
+        if not reverse:
+            return tuple(lefts)
+        shift = (self.margin + width) - (lefts[-1] + physical[-1].width)
+        return tuple(reversed([left + shift for left in lefts]))
 
     def _row_cards(
         self,
@@ -297,8 +322,13 @@ class GridBuilder:
         for index in range(1, len(row.cells) + 1):
             if index < len(row.cells) and row.cells[index].zone == row.cells[start].zone:
                 continue
-            left = columns[start]
-            right = columns[index - 1] + row.cells[index - 1].width
+            # min/max over the span rather than [start]..[index-1], because a
+            # serpentine (even) row's columns descend in fill order, so the
+            # left edge is not the first cell's. A fill-contiguous stretch is
+            # physically contiguous either way, so the extent is well defined.
+            members = range(start, index)
+            left = min(columns[k] for k in members)
+            right = max(columns[k] + row.cells[k].width for k in members)
             zone = row.cells[start].zone
             out.append(
                 _Span(

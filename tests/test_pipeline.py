@@ -301,8 +301,12 @@ class TestCardPresentation:
         leading = {r.row: r for r in building.zone_runs if r.leads_row}
         assert leading.keys() == {r.number for r in building.rows}
         for row in building.rows:
-            left = min(p.rect.x.value for p in building.placements if p.room_id in row.room_ids)
-            assert leading[row.number].band.x.value == left
+            # The leading run sits over its own rooms' leftmost card. Under
+            # serpentine an even row's leading run is at the right of the row,
+            # so this is scoped to the run's own rooms, not the whole row.
+            lead = leading[row.number]
+            left = min(p.rect.x.value for p in building.placements if p.room_id in lead.room_ids)
+            assert lead.band.x.value == left
 
     def test_every_room_states_its_zone_class_in_full(self, run) -> None:
         badges = {
