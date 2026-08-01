@@ -22,7 +22,10 @@ from pharma_layout.derive.roles import RoleDetector
 from pharma_layout.derive.rooms import RoomDeriver
 from pharma_layout.derive.support import ChangeRoomEngine, DispatchEngine, SupportRoomEngine
 from pharma_layout.errors import ConfigError, DeriveError, LimitExceeded
+from pharma_layout.layout.cells import CellSizer
+from pharma_layout.layout.plan import item_dimensions
 from pharma_layout.model.enums import Confidence, RoomKind, ZoneClass
+from pharma_layout.model.units import Scale
 from pharma_layout.normalize.resolver import VocabularyReport
 from pharma_layout.pipeline import RunContext, extract, normalize
 from tests.conftest import ASEPTIC_ROW, MATRIX_ROW, STORAGE_ROW, write_matrix
@@ -644,6 +647,81 @@ class TestAStatedFootprintReachesTheRoom:
         notes = [n.text for n in model.open_items if "could not interpret" in n.text]
         assert len(notes) == 1, [n.text for n in model.open_items]
         assert "2.0 x 1.5 m" in notes[0]
+
+
+class TestOneMachineIsOneLine:
+    """A shared room holds one register row per product, not one per machine.
+
+    Two products listing the same machine produced two identical three-line
+    entries on the card -- while the room had been sized for one machine, which
+    is the correct reading of a shared room. The card contradicted its own
+    dimensions, and the earlier answer, appending the product name to tell the
+    copies apart, made the contradiction legible rather than removing it.
+    """
+
+    @staticmethod
+    def _card(model, room_id: str):
+        config = load_config(set_overrides=["card.equipment_block=on_card"])
+        sizer = CellSizer.from_config(config, Scale(config.decimal("layout.units_per_metre")))
+        room = next(r for r in model.rooms if r.room_id == room_id)
+        width = sizer.width_of(room)
+        return room, sizer.bands(room, width, item_dimensions(model, config)).items
+
+    def _shared_room(self, model):
+        """A room two products share, holding one row each for one machine."""
+        return next(
+            r
+            for r in model.rooms
+            if len(r.records) > 1
+            and len({rec.drug for rec in r.records}) > 1
+            and len({rec.display_equipment for rec in r.records}) == 1
+        )
+
+    def test_two_products_listing_one_machine_get_one_line(self, real, tmp_path) -> None:
+        ctx = RunContext.build(load_config(), tmp_path)
+        model = build_facility(normalize(extract(real, ctx), ctx), load_config(), input_digest="t")
+        shared = self._shared_room(model)
+        _, items = self._card(model, shared.room_id)
+
+        assert len(shared.records) > len(items), "the rows did not collapse"
+        assert len(items) == len({r.display_equipment for r in shared.records})
+
+    def test_the_line_names_every_product_it_serves(self, real, tmp_path) -> None:
+        ctx = RunContext.build(load_config(), tmp_path)
+        model = build_facility(normalize(extract(real, ctx), ctx), load_config(), input_digest="t")
+        shared = self._shared_room(model)
+        _, items = self._card(model, shared.room_id)
+
+        detail = " ".join(items[0].detail)
+        for drug in {r.drug for r in shared.records}:
+            assert drug.split()[0] in detail, f"{drug} is not named on the line: {detail!r}"
+
+    def test_no_two_lines_on_a_card_read_alike(self, real, tmp_path) -> None:
+        """The defect stated as a property, over every room in the fixture."""
+        ctx = RunContext.build(load_config(), tmp_path)
+        model = build_facility(normalize(extract(real, ctx), ctx), load_config(), input_digest="t")
+        for each in model.rooms:
+            _, items = self._card(model, each.room_id)
+            rendered = [(item.name, item.detail) for item in items]
+            assert len(rendered) == len(set(rendered)), f"{each.room_id} draws a duplicate line"
+
+    def test_the_icon_count_equals_the_line_count(self, real, tmp_path) -> None:
+        """`icons_for` claims this; nothing checked it, and it had stopped holding.
+
+        The glyphs are built from records and the lines from machines, so the
+        two counts parted company the moment the lines collapsed. The renderer
+        now selects glyphs by the source ids the block printed, and this is the
+        assertion that keeps the claim honest.
+        """
+        ctx = RunContext.build(load_config(), tmp_path)
+        model = build_facility(normalize(extract(real, ctx), ctx), load_config(), input_digest="t")
+        for each in model.rooms:
+            _, items = self._card(model, each.room_id)
+            shown = {item.sid for item in items}
+            drawn = [icon for icon in each.icons if icon.sid in shown]
+            assert len(drawn) == len(items), (
+                f"{each.room_id}: {len(items)} line(s) but {len(drawn)} glyph(s)"
+            )
 
 
 def test_the_fixture_rows_stay_in_step_with_the_pipeline_fixture(tmp_path: Path) -> None:

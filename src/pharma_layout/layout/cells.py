@@ -44,7 +44,6 @@ room still grows: the uniform height is a floor, never a cap.
 
 from __future__ import annotations
 
-from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal
@@ -52,7 +51,7 @@ from typing import Final
 
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.metrics import FontMetrics, metrics_for
-from pharma_layout.model.entities import DEDICATION_SEPARATOR, Room
+from pharma_layout.model.entities import DEDICATION_SEPARATOR, Room, SourceRecord
 from pharma_layout.model.units import Scale, Units
 from pharma_layout.text import shorten
 
@@ -452,27 +451,52 @@ class CellSizer:
         carries whichever reading `conformance.C2_detail_block_ellipsis`
         selects, and the wrap holds under either.
 
-        The detail line carries the Equipment Register's own dimensions, and,
-        where two items in this room would still read alike, the product the
-        item came from -- which is the only thing that actually distinguishes
-        them, because a shared room holds one register item per product.
+        **One machine is one line, however many products list it.** A shared
+        room holds one register row per product, so a machine used by two drugs
+        arrived here as two rows with the same name and the same dimensions --
+        and was drawn as two identical entries. The card said two machines. The
+        room had been sized for one, which is the correct reading of a shared
+        room, so the drawing contradicted its own dimensions.
+
+        Adding the product name to tell the copies apart was the previous
+        answer, and it made the contradiction legible rather than removing it:
+        two three-line entries, differing only in a trailing drug name, for one
+        machine. Now the products are listed on the single line that describes
+        the machine they share.
+
+        Rows are the same machine when the reader cannot tell them apart -- same
+        label, same rendered dimensions. Rendered rather than exact: the card
+        shows one decimal place, so two footprints that print alike *are* alike
+        to anyone reading the sheet, and splitting them would produce the
+        identical-looking pair this exists to prevent.
         """
         limit = (self.inner_width(width) - self.item_indent).value
-        repeated = Counter(r.display_equipment for r in room.records)
-        lines: list[ItemLines] = []
+        groups: dict[tuple[str, str], list[SourceRecord]] = {}
         for record in sorted(room.records, key=lambda r: r.sid):
-            label = record.display_equipment
+            groups.setdefault(
+                (record.display_equipment, item_dims.get(record.sid, "")), []
+            ).append(record)
+
+        lines: list[ItemLines] = []
+        for (equipment, dims), members in groups.items():
+            label = equipment
             if self.item_max_chars is not None:
                 label = shorten(label, self.item_max_chars, self.ellipsis)
-            detail = item_dims.get(record.sid, "")
-            if self.qualify_duplicates and repeated[record.display_equipment] > 1:
-                drug = record.drug
-                if self.qualifier_max_chars is not None:
-                    drug = shorten(drug, self.qualifier_max_chars, self.ellipsis)
-                detail = f"{detail} · {drug}" if detail else drug
+            detail = dims
+            if self.qualify_duplicates and len(members) > 1:
+                # `dict.fromkeys` rather than a set: the products are listed in
+                # the order their rows appear, which is source-id order, so the
+                # line is reproducible rather than merely correct.
+                joined = ", ".join(
+                    drug
+                    if self.qualifier_max_chars is None
+                    else shorten(drug, self.qualifier_max_chars, self.ellipsis)
+                    for drug in dict.fromkeys(r.drug for r in members)
+                )
+                detail = f"{detail} · {joined}" if detail else joined
             lines.append(
                 ItemLines(
-                    sid=record.sid,
+                    sid=members[0].sid,
                     name=self.metrics.wrap(label, self.item_size, limit),
                     detail=self.metrics.wrap(detail, self.item_size, limit),
                 )

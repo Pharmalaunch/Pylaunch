@@ -193,7 +193,12 @@ class CardPainter:
         footer = self._footer_box(box)
 
         self._shell(canvas, room, box)
-        self._watermark(canvas, room, self._body(box, bands, footer))
+        self._watermark(
+            canvas,
+            room,
+            self._body(box, bands, footer),
+            tuple(item.sid for item in bands.items) if bands.items else None,
+        )
         self._identity(canvas, room, box, bands)
         self._zone(canvas, room, box, bands)
         self._name(canvas, room, box, bands)
@@ -278,14 +283,28 @@ class CardPainter:
             owner_id=room.room_id,
         )
 
-    def _watermark(self, canvas: Canvas, room: Room, box: Rect) -> None:
+    def _watermark(
+        self, canvas: Canvas, room: Room, box: Rect, shown: tuple[str, ...] | None = None
+    ) -> None:
         """One pictogram per equipment item, behind everything.
 
-        The count equals the detail block's line count by construction -- the
-        icons come from the same list, in the same order -- so a reader can map
-        an icon to the line above it. A room with no equipment carries none.
+        The count equals the detail block's line count, so a reader can map an
+        icon to the line above it. A room with no equipment carries none.
+
+        ``shown`` is the source ids the detail block actually printed. It exists
+        because that block now prints one line per *machine* rather than one per
+        register row, and a shared room holds one row per product: two products
+        listing one machine used to draw two identical lines and two identical
+        glyphs. Deriving the glyphs from the lines keeps the mapping true rather
+        than merely claimed -- the claim had no test, and `icons_for` builds its
+        list from records, which is the count that stopped matching.
+
+        ``None`` means the card is in `schedule` mode, where there is no detail
+        block on the card and one glyph per row is the right reading.
         """
-        if not room.icons or box.height.value <= 0:
+        printed = None if shown is None else set(shown)
+        icons = room.icons if printed is None else tuple(i for i in room.icons if i.sid in printed)
+        if not icons or box.height.value <= 0:
             return
         area = Rect(
             box.x + box.width * (Decimal(1) - self.watermark_ratio) / 2,
@@ -297,8 +316,8 @@ class CardPainter:
         colours = dict(self.icon_colours)
         drawn = 0
         for slot, icon in zip(
-            stacked(area, len(room.icons), _WATERMARK_FILL, self.watermark_aspect),
-            room.icons,
+            stacked(area, len(icons), _WATERMARK_FILL, self.watermark_aspect),
+            icons,
             strict=True,
         ):
             parts = self.icons.build(icon.recipe_id, slot)

@@ -54,6 +54,20 @@ CNC = ZoneClass.UNCLASSIFIED_CNC
 NO_DIMS: dict[str, str] = {}
 
 
+def _distinct_items(count: int) -> tuple:
+    """``count`` register rows the detail block will draw as ``count`` lines.
+
+    Each carries a different equipment name. Rows identical in name and
+    dimensions now collapse to one line -- a shared room lists one row per
+    product and the card should say "one machine, these products" -- so a block
+    built from repeats of a single record is one line however many rows go in,
+    and a test asserting the card grows with it would be asserting nothing.
+    """
+    return tuple(
+        record(sid=f"EM-{i:04d}", equipment_name=f"Machine {i:02d}") for i in range(count)
+    )
+
+
 @pytest.fixture(scope="module")
 def cfg():
     return load_config()
@@ -173,7 +187,7 @@ class TestCellSizing:
         config = load_config(set_overrides=["card.equipment_block=on_card"])
         sizer = CellSizer.from_config(config, scale)
         bare = room("R-01", CNC)
-        loaded = replace(bare, records=tuple(record(sid=f"EM-{i:04d}") for i in range(30)))
+        loaded = replace(bare, records=_distinct_items(30))
         assert sizer.size(loaded, NO_DIMS).height > sizer.size(bare, NO_DIMS).height
         assert sizer.size(loaded, NO_DIMS).width == sizer.size(bare, NO_DIMS).width
 
@@ -226,7 +240,7 @@ class TestCellSizing:
         assert not bands.badge_on_own_line
         assert sizer.content_height(bare, width, NO_DIMS) == header + sizer.footer + sizer.pad
 
-        loaded = replace(bare, records=tuple(record(sid=f"EM-{i:04d}") for i in range(4)))
+        loaded = replace(bare, records=_distinct_items(4))
         items = sizer.bands(loaded, width, NO_DIMS).items
         assert len(items) == 4
         assert sizer.content_height(loaded, width, NO_DIMS) == sizer.content_height(
@@ -865,7 +879,7 @@ class TestHeightMode:
         config = load_config(set_overrides=["card.equipment_block=on_card"])
         sizer = CellSizer.from_config(config, Scale(config.decimal("layout.units_per_metre")))
         bare = room("R-01", CNC)
-        loaded = replace(bare, records=tuple(record(sid=f"EM-{i:04d}") for i in range(40)))
+        loaded = replace(bare, records=_distinct_items(40))
         assert sizer.size(loaded, NO_DIMS).height > sizer.size(bare, NO_DIMS).height
         assert sizer.size(loaded, NO_DIMS).height == sizer.content_height(
             loaded, sizer.width_of(loaded), NO_DIMS
