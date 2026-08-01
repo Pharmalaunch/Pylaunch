@@ -1,0 +1,133 @@
+<!-- Planning document for the SPEC-v2 rebuild. Lives on the `dev` branch.
+     `main` holds the shipping SPEC-v1 build untouched. -->
+
+# Rebuild plan — SPEC-v1 → SPEC-v2
+
+The generator is being reshaped from the **30/7 spec** (`docs/SPEC-v1.md`, what
+`main` implements) to the **schematic-diagram spec** (the Room Register /
+Equipment Register / Schematic Diagram script). This document is the migration
+plan. It is written to be marked up.
+
+## Design principle — superset with spec defaults
+
+Every capability the current tool has is **kept as a configurable option**, and
+each option **defaults to what SPEC-v2 requires**. Nothing audited is deleted;
+the defaults speak the new spec, and the old behaviour stays reachable by
+setting. This is the "best of both" the rebuild is for.
+
+## Decisions locked (with the user)
+
+| # | decision | choice |
+|---|---|---|
+| 1 | build approach | **evolve in place** — keep the front half, reshape the back |
+| 2 | File 3 format | **modern `.docx`** (not legacy 97-2003 `.doc`) |
+| 3 | qty × footprint | **honour it (default ON), keep the `max_equipment_qty_per_row` ceiling** |
+| 4 | room card | **4-field spec card default; rich card kept as a `card.detail_level` toggle** |
+| 5 | support rooms | **keep generating** QC, Utility, Internal Dispatch |
+| 6 | optimizer / splitting | **settings, default to spec** (optimizer off, single-page) |
+| 7 | extra registers | **keep as extra worksheets** in the Room Register workbook |
+| 8 | gates | **map old→new, prune dead ones** |
+
+## Output topology: 2 files → 4 files
+
+| new file | format | content | today |
+|---|---|---|---|
+| File 1 | `.xlsx` | **Room Register** + Assumptions Appendix worksheet (+ extra registers as worksheets, decision 7) | data in `model.json`, no workbook |
+| File 2 | `.xlsx` | **Equipment Register** (Watermark text column) | none |
+| File 3 | `.docx` | **Schematic Diagrams** — two diagrams: Material Flow, Personnel Flow | none |
+| File 4 | `.svg` | **Floor-Plan SVG** — 4-field cards, combined overlays | the current rich SVG (becomes this) |
+
+## Module map — keep / change / add / drop
+
+| area | module(s) | disposition |
+|---|---|---|
+| ingest, headers | `ingest/*` | **keep** — content-matched columns already (§4 compatible) |
+| normalize, grades | `normalize/*` | **keep**, add higher-grade-governs cascade (§7a) |
+| zones/attributes | `derive/attributes.py` | **change** — Stage-primary signal, Operation fallback (§7a) |
+| sharing | `derive/sharing.py` | **keep** — segregation list already matches (§7b) |
+| change rooms | `derive/support.py` (change) | **keep** (§7d) |
+| support rooms | `derive/support.py` (QC/util/dispatch) | **keep, behind a default-on setting** (decision 5) |
+| dimensions | `derive/dimensions.py` | **change** — qty ON by default + ceiling (§7e) |
+| roles, numbering | `derive/roles.py`, `numbering.py` | **keep**, numbering follows serpentine (§8f) |
+| rows/grid | `layout/rows.py`, `grid.py` | **change** — serpentine fill (§8b) |
+| optimizer | `layout/refine.py` | **keep, default off** (decision 6) |
+| sheet-split | `layout/sheets.py` | **keep, default single-page** (decision 6) |
+| material flow | `layout/flows.py` | **keep** (§10) |
+| personnel flow | `layout/flows.py` | **rewrite** — circuit → full sequence (§11) |
+| routes/shutter | `layout/routes.py` | **keep** (§9) |
+| card render | `render/card.py` | **change** — 4-field default + rich toggle (§15/§16) |
+| watermark pictogram | `render/recipes.py` | **keep, off the spec card**; label feeds Equipment Register (§12) |
+| schedule on sheet | `render/schedule.py` | **retire from the SVG**; equipment → Equipment Register |
+| register writers | *(new)* | **add** — `.xlsx` writers for File 1 + File 2 |
+| docx writer | *(new)* | **add** — File 3 two-diagram `.docx` |
+| gates | `validate/gates/*` | **remap** old 19 → new 15 (below) |
+| ledger, determinism | `config/*`, `digest.py` | **keep** — the honesty machinery transfers wholesale |
+
+## Gate remap (old 19 → new 15)
+
+| new gate (§18) | from old | note |
+|---|---|---|
+| Room Dimension Fidelity | G17 DIMENSION_CONSISTENCY | + proportional-card check |
+| Card Legibility | G19 CARD_CONTAINMENT, G25 HEADER_CONTAINMENT | merge |
+| Row Continuity | G07, G24 | + serpentine-adjacency check (new) |
+| Row-End Placement | G09 (part) | reception first / dispatch last |
+| Vehicle Route Exterior-Only | G09 (part) | five-stage path |
+| Flow Overlay Routing | G02, G05, G21 | door-to-corridor-to-door |
+| **Personnel Flow Continuity** | — | **new** — full-sequence, no room skipped |
+| Flow Overlay Separation | G21 (part) | parallel offset |
+| Site Illustration Consistency | G20 (part) | pictograms present |
+| **Panel Width Fidelity** | — | **new** — panels span corridor width |
+| **Card Content Restriction** | — | **new** — exactly 4 fields |
+| **Zone Class Dual-Encoding** | G22 (part) | **new** — colour + text |
+| Register Cross-Consistency | G11 TRACEABILITY | all 4 files agree |
+| Determinism | G13 + digest harness | byte-identity across 4 files |
+| Self-Containment | G26 SHEET_SET_DELIVERY | no external dependency |
+| **dropped** | G15, G16 WATERMARK_*, G23 SCHEDULE_CONTAINMENT, G18 LEGEND (folds in) | features left the drawing |
+
+## Phases
+
+Each phase ends green: full suite, ruff, mypy --strict, and byte-identical
+re-runs. Phases 1–3 change the model/engines with the current SVG still the only
+output, so regressions surface early. Phase 4 adds the new files.
+
+- **Phase 1 — model deltas.** Cascade grade rule (§7a); Stage-primary zoning
+  (§7a); qty ON + ceiling (§7e); legibility floor logged (§7f).
+- **Phase 2 — layout.** Serpentine fill (§8b); numbering follows it (§8f);
+  optimizer/splitting become settings defaulting to spec (§6 decisions).
+- **Phase 3 — flows.** Personnel-flow rewrite to full sequence (§11); confirm
+  material flow (§10); parallel-offset where they coincide.
+- **Phase 4 — writers.** Room Register `.xlsx` (+ appendix + extra worksheets);
+  Equipment Register `.xlsx` (+ Watermark column); Schematic `.docx`; SVG →
+  4-field cards + combined overlays + rich-card toggle.
+- **Phase 5 — gates.** Remap per the table; add the four new gates.
+- **Phase 6 — cross-file determinism.** One canonical model → four files that
+  cannot disagree; byte-identity across all four, across environments.
+
+## Open questions (per phase, resolved as we reach them — not blocking)
+
+- **§7a cascade:** which classification fields signal an airlock cascade, and is
+  "higher grade governs" already latent in `normalize/grades.py`?
+- **§7e:** exact per-unit footprints for the two estimates still mine (Stopper
+  Processor, Inspection Machine) — your numbers.
+- **§8b serpentine:** tie-break when a role-pinned room (§8c) collides with the
+  serpentine direction — pinning wins; confirm.
+- **File 1 columns (§13):** exact order fixed by spec; the extra worksheets
+  (decision 7) — which columns, and their sort.
+- **File 3 `.docx`:** page size / orientation for two full-page diagrams; do the
+  two diagrams share one file with two pages, confirmed.
+- **Watermark labels (§12):** the icon-category vocabulary — reuse the current
+  recipe categories, or the spec's example set (Cylinder/Vessel, Skid, ...).
+- **conformance C1–C8:** most dissolve under the 4-field card; retire the ones
+  tied to removed features, keep any relevant to the rich-card toggle.
+
+## Verification
+
+```bash
+.venv/bin/python -m pytest -q
+.venv/bin/ruff check src tests && .venv/bin/mypy --strict src
+# per phase: byte-identical re-run of all emitted files, across TZ/locale/seed
+```
+
+`main` stays the SPEC-v1 fallback throughout. `git diff main..dev` shows the
+whole rebuild. Ship when all four files pass the new gate set and the
+cross-file consistency check on the real workbooks.
