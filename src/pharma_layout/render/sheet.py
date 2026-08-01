@@ -103,6 +103,10 @@ _BAND_SHADOW = (Decimal("2.5"), Decimal("0.10"))
 _SITE_GLYPH = Decimal(34)
 #: Depth of the paper run that punches a door opening through a card wall.
 _WALL_BREAK = Decimal(5)
+#: The dash the personnel trace is drawn with, against the solid material one, so
+#: the two are told apart by pattern and not by colour alone -- which they follow
+#: the same path, they must be. Matches the reference's 7-on 4-off.
+_PERSONNEL_FLOW_DASH: Final = "7 4"
 
 
 @dataclass(frozen=True, slots=True)
@@ -1443,8 +1447,15 @@ def _flow_leg(canvas: Canvas, leg: FlowLeg, shift: Units, *, style: SheetStyle) 
     leaves and which it enters. The exit is an open circle and the entry a solid
     head -- two different marks, because "visually distinct from each other on
     every leg" is the requirement, not merely "both present".
+
+    Material is solid, personnel is dashed. The two traces follow the same
+    reading-order path (§10/§11), so on a single-flow schematic and where the two
+    run parallel on the floor plan, colour alone is too faint a difference to read
+    at a glance -- a dashed line and a solid one are not. This is the reference's
+    own distinction, and it is what makes File 3's two pages tell apart.
     """
-    colour = style.material_flow if leg.kind is FlowKind.MATERIAL else style.personnel_flow
+    personnel = leg.kind is FlowKind.PERSONNEL
+    colour = style.personnel_flow if personnel else style.material_flow
     owner = f"{leg.kind.value}-{leg.ordinal}"
     canvas.path(
         "FLOW_LEG",
@@ -1453,6 +1464,7 @@ def _flow_leg(canvas: Canvas, leg: FlowLeg, shift: Units, *, style: SheetStyle) 
         layer="FLOW",
         stroke=colour,
         stroke_width=Decimal("2.2"),
+        dash=_PERSONNEL_FLOW_DASH if personnel else None,
         fill="none",
         owner_id=owner,
     )
