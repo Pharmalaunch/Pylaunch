@@ -111,8 +111,13 @@ output, so regressions surface early. Phase 4 adds the new files.
   **Sheet-splitting's single-page default is deferred to Phase 4** (the sheet
   and writer layer is reworked there, and no current workbook reaches the split
   threshold), rather than flipped ahead of it.
-- **Phase 3 — flows.** Personnel-flow rewrite to full sequence (§11); confirm
-  material flow (§10); parallel-offset where they coincide.
+- **Phase 3 — flows.** ✅ Both traces follow the physical reading order,
+  reception to dispatch (§10/§11), behind `layout.flow_model` (default
+  `reading_order`; `spec_v1` restores material-by-process-sequence and the
+  personnel change-room circuit). Personnel now traces the same path as material
+  -- the §11 defect fixed -- and is drawn even with no change rooms. Verified:
+  personnel legs equal material legs and 0 are non-adjacent across the sweep;
+  19 gates pass on the fixture and all three options.
 - **Phase 4 — writers.** Room Register `.xlsx` (+ appendix + extra worksheets);
   Equipment Register `.xlsx` (+ Watermark column); Schematic `.docx`; SVG →
   4-field cards + combined overlays + rich-card toggle. **§7f legibility-floor

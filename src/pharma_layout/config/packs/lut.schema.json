@@ -888,7 +888,8 @@
         "phase2_weights",
         "flow_transit_offset_units",
         "personnel_exit_zones",
-        "serpentine_fill"
+        "serpentine_fill",
+        "flow_model"
       ],
       "additionalProperties": false,
       "properties": {
@@ -1011,6 +1012,13 @@
         "serpentine_fill": {
           "type": "boolean",
           "description": "Whether Room Rows fill in alternating direction (SPEC-v2 §8b): Row 1 left to right, Row 2 right to left, and so on. On by default. This makes the last room filled in a row the physical neighbour -- directly above or below -- of the first room filled in the next, so a material- or personnel-flow leg between consecutive rooms is a short vertical hop at one margin, never a corner-to-corner diagonal. Room_IDs follow the fill direction (§8f), so the adjacency holds for the numbered sequence too. Off restores SPEC-v1 straight left-to-right fill, where every row-to-row transition jumps across the sheet."
+        },
+        "flow_model": {
+          "enum": [
+            "reading_order",
+            "spec_v1"
+          ],
+          "description": "How the material and personnel flow traces are sequenced. SPEC-v2 §10/§11 route both as room-to-room legs through the physical reading-order sequence (§8f) from Material Reception to Finished Goods Dispatch -- the same path for both, every room between them included, change rooms passed through inline: reading_order, the default. Because that order is the packed/serpentine numbering, every leg is a short hop between neighbours. spec_v1 restores the SPEC-v1 traces: material flow by ascending process sequence, and personnel flow as an out-and-back circuit through the change rooms in grade order, which §11 names as the defect reading_order removes."
         }
       }
     },

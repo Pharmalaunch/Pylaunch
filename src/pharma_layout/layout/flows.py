@@ -1,10 +1,13 @@
 """The material and personnel flow overlay.
 
-Two traces, both mandatory wherever their rooms exist. Material follows the
-manufacturing sequence from Material Reception to Internal Dispatch. Personnel
-follows one operator across the cleanliness boundaries: in through the change
-rooms grade-ascending to the aseptic core, then back out through the same rooms
-grade-descending toward packaging.
+Two traces, both mandatory wherever their rooms exist. Under SPEC-v2 §10/§11
+(``layout.flow_model=reading_order``, the default) they follow the *same* path:
+the physical reading order from Material Reception to Finished Goods Dispatch,
+every room between them included and each change room passed through inline, so
+personnel traces the continuous route the batch travels rather than an isolated
+circuit. ``spec_v1`` restores the older split -- material by process sequence,
+personnel in through the change rooms grade-ascending to the aseptic core then
+back out grade-descending -- which §11 names as the defect the default removes.
 
 **Discrete legs, never one polyline.** Each leg carries its own arrowhead at the
 receiving room and its own explicit exit point at the sending one, so a reviewer
@@ -50,6 +53,7 @@ from pharma_layout.model.entities import (
 )
 from pharma_layout.model.enums import Confidence, FlowKind, RoomKind, ZoneClass
 from pharma_layout.model.geometry import Point, Polyline, Rect
+from pharma_layout.model.sortkeys import room_id_sort_value
 from pharma_layout.model.units import Units
 
 __all__ = ["FlowBuilder", "FlowResult"]
@@ -72,6 +76,10 @@ class FlowBuilder:
     offset: Units
     transit_offset: Units
     exit_zones: tuple[str, ...]
+    #: SPEC-v2 §10/§11 (``reading_order``): both traces follow the physical
+    #: reading order, reception to dispatch. ``spec_v1``: material by process
+    #: sequence, personnel as a change-room circuit.
+    reading_order: bool
 
     @classmethod
     def from_config(cls, config: ResolvedConfig) -> FlowBuilder:
@@ -79,6 +87,7 @@ class FlowBuilder:
             offset=Units(config.decimal("layout.flow_offset_from_centreline")),
             transit_offset=Units(config.decimal("layout.flow_transit_offset_units")),
             exit_zones=tuple(str(z) for z in config.seq("layout.personnel_exit_zones")),
+            reading_order=config.text("layout.flow_model") == "reading_order",
         )
 
     def build(
@@ -103,10 +112,19 @@ class FlowBuilder:
         legs: list[FlowLeg] = []
         notes: list[ProvenanceNote] = []
 
-        for kind, chain, reason in (
-            (FlowKind.MATERIAL, self._material_chain(rooms, roles), _MATERIAL_NEEDS),
-            (FlowKind.PERSONNEL, self._personnel_chain(rooms, roles), _PERSONNEL_NEEDS),
-        ):
+        if self.reading_order:
+            # SPEC-v2 §10/§11: one reading-order path, both traces follow it.
+            shared = self._reading_order_chain(rooms, roles)
+            chains = (
+                (FlowKind.MATERIAL, shared, _MATERIAL_NEEDS),
+                (FlowKind.PERSONNEL, shared, _PERSONNEL_NEEDS),
+            )
+        else:
+            chains = (
+                (FlowKind.MATERIAL, self._material_chain(rooms, roles), _MATERIAL_NEEDS),
+                (FlowKind.PERSONNEL, self._personnel_chain(rooms, roles), _PERSONNEL_NEEDS),
+            )
+        for kind, chain, reason in chains:
             if len(chain) < _MIN_CHAIN:
                 notes.append(_gap(kind, reason))
                 continue
@@ -132,6 +150,27 @@ class FlowBuilder:
         return FlowResult(legs=tuple(legs), notes=tuple(notes))
 
     # ------------------------------------------------------------------ chains
+
+    @staticmethod
+    def _reading_order_chain(rooms: Sequence[Room], roles: RoleTags) -> tuple[str, ...]:
+        """SPEC-v2 §10/§11: the packed reading order from reception to dispatch.
+
+        The room ids are already in physical reading order (§8f numbered them
+        that way), so the trace is the contiguous slice from Material Reception
+        to Finished Goods Dispatch -- every room between them, change rooms among
+        them passed through inline, and the support rooms numbered after dispatch
+        left off because the batch does not travel through them. Under serpentine
+        numbering every consecutive pair is a physical neighbour, so no leg can
+        be a cross-sheet diagonal.
+        """
+        if roles.material_reception is None or roles.internal_dispatch is None:
+            return ()
+        ids = sorted((r.room_id for r in rooms), key=room_id_sort_value)
+        if roles.material_reception not in ids or roles.internal_dispatch not in ids:
+            return ()
+        start = ids.index(roles.material_reception)
+        end = ids.index(roles.internal_dispatch)
+        return tuple(ids[start : end + 1]) if end >= start else ()
 
     @staticmethod
     def _material_chain(rooms: Sequence[Room], roles: RoleTags) -> tuple[str, ...]:

@@ -958,9 +958,20 @@ class TestFlowOverlay:
         assert legs[0].from_room_id == model.roles.material_reception
         assert legs[-1].to_room_id == model.roles.internal_dispatch
 
-    def test_personnel_goes_up_the_grades_and_back_down(self) -> None:
-        """In through the change rooms ascending, out through the same descending."""
+    def test_personnel_traces_the_same_path_as_material(self) -> None:
+        """SPEC-v2 §11: personnel follows the same reading-order sequence as
+        material, reception to dispatch, not an isolated change-room circuit."""
         model = placed()
+
+        def chain(kind):
+            legs = [f for f in model.flows if f.kind is kind]
+            return [legs[0].from_room_id, *[f.to_room_id for f in legs]]
+
+        assert chain(FlowKind.PERSONNEL) == chain(FlowKind.MATERIAL)
+
+    def test_spec_v1_personnel_still_walks_the_change_rooms_up_and_down(self) -> None:
+        """The old circuit, selectable: in ascending, out descending."""
+        model = placed(set_overrides=["layout.flow_model=spec_v1"])
         legs = [f for f in model.flows if f.kind is FlowKind.PERSONNEL]
         chain = [legs[0].from_room_id, *[f.to_room_id for f in legs]]
         changes = [rid for rid in chain if model.room(rid).kind is RoomKind.CHANGE]
@@ -1055,8 +1066,18 @@ class TestFlowOverlay:
         for leg in inside:
             assert max(p.x.value for p in leg.polyline.points) <= right
 
-    def test_a_facility_with_no_change_rooms_draws_no_personnel_trace(self) -> None:
+    def test_personnel_is_drawn_even_with_no_change_rooms(self) -> None:
+        """SPEC-v2 §11: personnel traces the whole sequence, so it does not
+        depend on a change room existing -- the SPEC-v1 defect where a facility
+        with no grade boundary drew no personnel trace at all."""
         model = placed(set_overrides=["change_rooms.enabled=false"])
+        assert [f for f in model.flows if f.kind is FlowKind.PERSONNEL]
+
+    def test_spec_v1_draws_no_personnel_trace_without_change_rooms(self) -> None:
+        """The old behaviour, selectable: no change rooms, no personnel circuit."""
+        model = placed(
+            set_overrides=["layout.flow_model=spec_v1", "change_rooms.enabled=false"]
+        )
         assert not [f for f in model.flows if f.kind is FlowKind.PERSONNEL]
         assert any("no gowning transition" in n.text for n in model.open_items)
 

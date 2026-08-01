@@ -1404,6 +1404,15 @@
       "rationale": "SPEC-v2 §8b fills Room Rows in alternating (serpentine) direction so the last room of one row is the physical neighbour of the first room of the next, turning every row-to-row flow transition into a short vertical hop rather than a corner-to-corner diagonal. On by default. Room_IDs follow the fill direction per §8f, so consecutive ids are physical neighbours. Off restores SPEC-v1 straight fill; on the tracked fixture straight fill produces a diagonal jump at all six row transitions, which is the defect §8b was written to remove.",
       "evidence": "tests/fixtures/calibration.xlsx: straight fill = 6/6 diagonal transitions",
       "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-157",
+      "key": "layout.flow_model",
+      "tag": "CONFLICT",
+      "spec_ref": "10, 11",
+      "rationale": "SPEC-v2 §10 and §11 route both the material and the personnel trace through the physical reading-order sequence from Material Reception to Finished Goods Dispatch, the same path for both, with every room between them -- change rooms included, passed through inline. SPEC-v1 traced material flow by process sequence and personnel flow as an out-and-back circuit through the change rooms, which §11 calls the defect: personnel rendered as isolated zone circuits rather than the continuous path the batch travels. Default reading_order; spec_v1 keeps the old traces. On the tracked fixture the reading-order personnel chain has zero non-adjacent legs -- every leg a short hop between serpentine neighbours.",
+      "evidence": "tests/fixtures/calibration.xlsx: reading-order chain, 0 of 29 legs non-adjacent",
+      "review_status": "pending_reviewer"
     }
   ]
 }

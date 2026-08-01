@@ -767,6 +767,7 @@
       "Inspection & Primary Packaging",
       "Secondary Packaging"
     ],
+    "flow_model": "reading_order",
     "flat_id_threshold": 75,
     "corridor_door_threshold": 45.0
   },
