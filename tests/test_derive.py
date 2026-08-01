@@ -173,21 +173,22 @@ class TestFootprintLookup:
 
 
 class TestStatedQuantity:
-    """`Number of Equipment Required`, believed only when asked to be.
+    """`Number of Equipment Required` sizes the room, per SPEC-v2 §7e.
 
-    The column is read, stored and -- by default -- ignored for sizing, because
-    it does not always mean what its name says. One supplied matrix computes it
-    as ceil(daily production / rated throughput): a mill rated 96 vials/day
-    against a 33,333/day requirement yields 348, and honouring that builds a
-    42 x 31 m milling room. A second supplied matrix carries genuine counts of
-    one to five in the same column. Nothing in the value tells the two apart, so
-    the reviewer decides and the ceiling catches the mistake.
+    The room's equipment footprint is the count times the per-unit footprint, so
+    honouring the column is the spec's mandate and the default. It does not
+    always mean what its name says -- one supplied matrix computes it as
+    ceil(daily production / rated throughput), a mill rated 96 vials/day against
+    a 33,333/day requirement yielding 348, which would build a 42 x 31 m room --
+    so the `max_equipment_qty_per_row` ceiling refuses an absurd row rather than
+    drawing it. Setting the flag off restores the SPEC-v1 behaviour, where the
+    column was read but not sized on.
     """
 
     @staticmethod
-    def _honouring() -> DimensionResolver:
+    def _ignoring() -> DimensionResolver:
         return DimensionResolver.from_config(
-            load_config(set_overrides=["dimensions.honour_stated_quantity=true"])
+            load_config(set_overrides=["dimensions.honour_stated_quantity=false"])
         )
 
     def _area(self, resolver, report, *records) -> Decimal:
@@ -195,28 +196,29 @@ class TestStatedQuantity:
             tuple(records), "Core Aseptic Processing", "Filling", subject="R-01", report=report
         ).footprint.value
 
-    def test_off_by_default(self, dims) -> None:
-        assert dims.honour_quantity is False
+    def test_on_by_default(self, dims) -> None:
+        """SPEC-v2 §7e: room size = count x per-unit footprint."""
+        assert dims.honour_quantity is True
 
-    def test_ignored_while_off(self, dims, report) -> None:
-        one = self._area(dims, report, record(sid="EM-0001", qty=1))
-        five = self._area(dims, report, record(sid="EM-0001", qty=5))
+    def test_ignored_when_turned_off(self, report) -> None:
+        off = self._ignoring()
+        one = self._area(off, report, record(sid="EM-0001", qty=1))
+        five = self._area(off, report, record(sid="EM-0001", qty=5))
         assert one == five
 
-    def test_counted_while_on(self, report) -> None:
-        on = self._honouring()
-        one = self._area(on, report, record(sid="EM-0001", qty=1))
-        five = self._area(on, report, record(sid="EM-0001", qty=5))
+    def test_counted_by_default(self, dims, report) -> None:
+        one = self._area(dims, report, record(sid="EM-0001", qty=1))
+        five = self._area(dims, report, record(sid="EM-0001", qty=5))
         assert five == one * 5
 
-    def test_a_shared_room_holds_the_larger_requirement(self, report) -> None:
+    def test_a_shared_room_holds_the_larger_requirement(self, dims, report) -> None:
         """Two products, one machine, different counts -- the room holds five.
 
         Sharing a room already asserts campaign scheduling, so the machines are
         not run concurrently and five is the requirement, not eight. Keeping the
         first row by source id would make the answer depend on sheet order.
         """
-        on = self._honouring()
+        on = dims
         recs = (
             record(sid="EM-0001", drug="A", qty=5),
             record(sid="EM-0002", drug="B", qty=3),
@@ -226,25 +228,25 @@ class TestStatedQuantity:
             on, report, record(sid="X", qty=5)
         ), "the answer changed with sheet order"
 
-    def test_a_throughput_figure_is_refused_not_drawn(self, report) -> None:
-        """The 348 case, which is what the default exists to avoid."""
-        on = self._honouring()
+    def test_a_throughput_figure_is_refused_not_drawn(self, dims, report) -> None:
+        """The 348 case, which the ceiling exists to refuse."""
+        on = dims
         with pytest.raises(LimitExceeded) as exc:
             self._area(on, report, record(sid="EM-0001", qty=348))
         assert exc.value.code == "E-LIM-006"
         assert exc.value.remediation
         assert "throughput" in str(exc.value.context["hint"])
 
-    def test_the_ceiling_is_a_boundary_not_a_range(self, report, cfg) -> None:
+    def test_the_ceiling_is_a_boundary_not_a_range(self, dims, report, cfg) -> None:
         limit = cfg.integer("limits.max_equipment_qty_per_row")
-        on = self._honouring()
+        on = dims
         self._area(on, report, record(sid="EM-0001", qty=limit))
         with pytest.raises(LimitExceeded):
             self._area(on, report, record(sid="EM-0001", qty=limit + 1))
 
-    def test_the_ceiling_sleeps_while_the_flag_is_off(self, dims, report) -> None:
+    def test_the_ceiling_sleeps_while_the_flag_is_off(self, report) -> None:
         """348 is harmless when nothing counts it, so it must not raise."""
-        assert self._area(dims, report, record(sid="EM-0001", qty=348)) > 0
+        assert self._area(self._ignoring(), report, record(sid="EM-0001", qty=348)) > 0
 
 
 class TestStatedFootprintWins:

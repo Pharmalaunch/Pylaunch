@@ -851,7 +851,7 @@
         },
         "honour_stated_quantity": {
           "type": "boolean",
-          "description": "Your sheet's `Number of Equipment Required` column. Off, a row asking for 5 machines still gets a room sized for one. On, the room holds all five. Leave it off unless that column really counts machines standing on the floor -- one supplied matrix works the number out from output volume instead, asking for 348 of a single mill, which would draw a 42 x 31 m room. With it on, a row asking for more than `limits.max_equipment_qty_per_row` stops the run rather than drawing a room nobody could build."
+          "description": "Whether `Number of Equipment Required` sizes the room. On by default per SPEC-v2 §7e: room equipment footprint = count x per-unit footprint. A row above `limits.max_equipment_qty_per_row` is refused rather than drawn, catching the case where the column holds a throughput calculation (e.g. 348 of one mill) rather than a machine count. Off restores SPEC-v1 behaviour, where each item counts once regardless of the column."
         }
       }
     },
