@@ -241,6 +241,60 @@ class TestStatedFootprintWins:
         assert rule == "footprint.unreadable"
         assert footprint == Dim(Metres(Decimal("4.0")), Metres(Decimal("3.0")))
 
+    def test_two_products_listing_one_machine_still_count_once(self, dims) -> None:
+        """The dedup's premise holds when the rows agree, so it still applies.
+
+        A shared room holds one register row per product. Where both resolve to
+        the same footprint they are one machine recorded twice, which is exactly
+        what `distinct_category_only` was written for.
+        """
+        recs = (
+            record(sid="EM-0001", drug="Drug A", equipment_category="Liquid Filling Line"),
+            record(sid="EM-0002", drug="Drug B", equipment_category="Liquid Filling Line"),
+        )
+        assert [r.drug for r in dims._contributing(recs)] == ["Drug A"]
+
+    def test_two_products_stating_different_sizes_are_two_machines(self, dims) -> None:
+        """Different footprints refute the premise, so both count.
+
+        Deduplicating on the category label alone kept whichever row the sheet
+        listed first and dropped the other, silently sizing the room for a
+        machine that may be the smaller of the two.
+        """
+        recs = (
+            record(
+                sid="EM-0001",
+                drug="Drug A",
+                equipment_category="Liquid Filling Line",
+                equipment_footprint_raw="6.0 x 2.5 m",
+            ),
+            record(
+                sid="EM-0002",
+                drug="Drug B",
+                equipment_category="Liquid Filling Line",
+                equipment_footprint_raw="9.0 x 4.0 m",
+            ),
+        )
+        assert [r.drug for r in dims._contributing(recs)] == ["Drug A", "Drug B"]
+
+    def test_the_room_holds_the_larger_of_two_stated_machines(self, dims, report) -> None:
+        def area(*raw: str | None) -> Decimal:
+            recs = tuple(
+                record(
+                    sid=f"EM-000{i}",
+                    drug=f"Drug {i}",
+                    equipment_category="Liquid Filling Line",
+                    equipment_footprint_raw=value,
+                )
+                for i, value in enumerate(raw, start=1)
+            )
+            return dims.resolve(
+                recs, "Core Aseptic Processing", "Filling", subject="R-01", report=report
+            ).footprint.value
+
+        assert area(None, None) == area(None), "agreeing rows must still count once"
+        assert area("6.0 x 2.5 m", "9.0 x 4.0 m") > area("6.0 x 2.5 m", "6.0 x 2.5 m")
+
     def test_an_unreadable_cell_on_an_unknown_category_still_lands_somewhere(self, dims) -> None:
         footprint, rule = dims.footprint_for(
             record(equipment_category="Warp Core", equipment_footprint_raw="?")

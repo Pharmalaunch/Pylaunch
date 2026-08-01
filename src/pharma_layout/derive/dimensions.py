@@ -255,16 +255,36 @@ class DimensionResolver:
         """Which records contribute footprint area.
 
         With ``distinct_category_only`` a repeated category counts once: two
-        identical filling lines listed separately usually mean one line
-        recorded twice across products, not two machines on the floor. The flag
-        exists because that reading is a judgement, not a fact.
+        identical filling lines listed separately usually mean one line recorded
+        twice across products, not two machines on the floor. The flag exists
+        because that reading is a judgement, not a fact.
+
+        **The key is the category *and* the footprint, not the category alone.**
+        "Recorded twice" is a claim that the two rows describe one machine, and
+        two rows stating different sizes refute it: whatever they are, they are
+        not the same object. Deduplicating on the label alone kept the first row
+        by source id and dropped the other, so a room holding a 6.0 x 2.5 line
+        for one product and a 9.0 x 4.0 line for another was sized for the 6.0 --
+        chosen by nothing but which row the spreadsheet happened to list first,
+        and reported nowhere. ``footprint_is_absolute_floor`` cannot catch it
+        either, because the floor is computed from what survives this method.
+
+        On a two-product facility this is not a corner case: 19 of 43 rooms in
+        the supplied matrix hold one row per product under a shared category. It
+        is latent only because a footprint read from the table is a function of
+        the category, so both rows always agreed. A stated footprint is per row,
+        and can differ.
         """
         if not self.distinct_category_only:
             return tuple(sorted(records, key=lambda r: r.sid))
-        seen: dict[str, SourceRecord] = {}
+        seen: dict[tuple[str, Dim], SourceRecord] = {}
         for record in sorted(records, key=lambda r: r.sid):
-            seen.setdefault(slug(record.equipment_category), record)
-        return tuple(seen[k] for k in sorted(seen))
+            key = (slug(record.equipment_category), self.footprint_for(record)[0])
+            seen.setdefault(key, record)
+        # By source id rather than by the key: `shelf_pack` sorts its own input,
+        # so this ordering reaches nothing that depends on it, and matching the
+        # branch above keeps one order for the method rather than two.
+        return tuple(sorted(seen.values(), key=lambda r: r.sid))
 
     def _as_rectangle(self, optimum: SquareMetres, floor: SquareMetres) -> Dim:
         """Express an area as a rectangle under the inflation cap."""
