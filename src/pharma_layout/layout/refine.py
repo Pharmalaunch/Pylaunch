@@ -1,9 +1,14 @@
 """Phase 2: bounded local refinement.
 
-``layout.phase2_passes`` passes, three by default. In each, every room is
-considered for a swap with every other room in its own zone; the single
-best-improving swap is applied, with ascending Room_ID as the tie-break; the
-loop stops when the passes run out or when no swap improves the score.
+**Off by default under SPEC-v2**, which describes a purely deterministic packing
+with no optimization step; ``layout.phase2_passes`` is ``0`` unless a project
+turns it up, and everything below describes what happens when it does. It was a
+SPEC-v1 feature (§14-15) and is kept, configurable, rather than deleted.
+
+``layout.phase2_passes`` passes. In each, every room is considered for a swap
+with every other room in its own zone; the single best-improving swap is
+applied, with ascending Room_ID as the tie-break; the loop stops when the passes
+run out or when no swap improves the score.
 
 **Swaps are restricted to within one Room Row.** The spec was written for
 uniform cells, where a swap is a local move. With cards sized from their own
@@ -42,8 +47,9 @@ Both restrictions are the spec's -- §8g permits a swap within a zone, and one
 best-improving swap per pass -- so this is documented rather than widened. What
 it means in practice is that Phase 2's ceiling is ``layout.phase2_passes``
 swaps for a facility of any size, and that Phase 1's zone clustering is what
-determines the layout. On ``tests/fixtures/calibration.xlsx`` Phase 2 applies
-one swap, taking material travel from 9,657 units to 9,435.
+determines the layout. With the passes turned up on
+``tests/fixtures/calibration.xlsx``, Phase 2 applies one swap, taking material
+travel from 9,657 units to 9,435.
 """
 
 from __future__ import annotations

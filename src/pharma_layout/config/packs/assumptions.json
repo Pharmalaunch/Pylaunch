@@ -249,7 +249,7 @@
       "key": "layout.phase2_passes",
       "tag": "CONFIRMED",
       "spec_ref": "7a",
-      "rationale": "Bounded local refinement runs exactly three passes.",
+      "rationale": "Bounded local-refinement passes. SPEC-v2 describes a deterministic packing with no optimization step, so this is 0 by default -- the refiner does not run. It is a SPEC-v1 feature (§14-15) kept configurable: set it above zero to re-enable the within-row swap that reduces material travel. With the passes up, the tracked fixture takes one swap, cutting travel from 9,657 to 9,435 units.",
       "evidence": null,
       "review_status": "spec_stated"
     },
@@ -312,7 +312,7 @@
       "key": "sheets.split_threshold_rooms",
       "tag": "CONFIRMED",
       "spec_ref": "18a",
-      "rationale": "More than sixty rooms in one building, or more than one building, produces a hierarchical sheet set. Deliberately not the same number as the seventy-five-room composite-numbering threshold of section 9; the pack briefly carried this constant twice, under thresholds and under sheets, and one copy has been removed.",
+      "rationale": "Room count above which File 2 splits across sheets. SPEC-v2 renders single-page (§15/§16); that default flip is deferred to Phase 4, where the sheet and writer layer is reworked, rather than changed ahead of it. For now this keeps the SPEC-v1 threshold, which no current workbook reaches.",
       "evidence": null,
       "review_status": "spec_stated"
     },

@@ -105,8 +105,12 @@ output, so regressions surface early. Phase 4 adds the new files.
   read from the room's physical position, not its fill column, which was a real
   bug — under serpentine a column-based side sent a truck route across the
   interior (G09). Adjacency verified: 0 diagonal transitions across a 10-config
-  sweep. Serpentine off reproduces the pre-serpentine layout byte-for-byte.
-  Optimizer/splitting-as-settings still to do.
+  sweep. Serpentine off reproduces the pre-serpentine layout byte-for-byte. The
+  Phase-2 optimizer now defaults off (`layout.phase2_passes=0`) to match
+  SPEC-v2's no-optimization model, kept reachable by turning the passes up.
+  **Sheet-splitting's single-page default is deferred to Phase 4** (the sheet
+  and writer layer is reworked there, and no current workbook reaches the split
+  threshold), rather than flipped ahead of it.
 - **Phase 3 — flows.** Personnel-flow rewrite to full sequence (§11); confirm
   material flow (§10); parallel-offset where they coincide.
 - **Phase 4 — writers.** Room Register `.xlsx` (+ appendix + extra worksheets);

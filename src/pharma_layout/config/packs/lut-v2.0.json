@@ -745,7 +745,7 @@
     "max_rooms_per_row": 10,
     "serpentine_fill": true,
     "corridor_cadence_rows": 2,
-    "phase2_passes": 3,
+    "phase2_passes": 0,
     "phase2_swap_scope": "within_row",
     "force_row_end_after_internal_dispatch": true,
     "pinned_pair_overflow": "new_row",

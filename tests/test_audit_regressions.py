@@ -298,7 +298,11 @@ class TestTheProseMatchesTheMeasurement:
         assert quoted == (Decimal(offered), Decimal(changed))
 
     def test_refine_quotes_the_travel_it_measures(self) -> None:
-        config, model, rows = TestA4CalibrationNumbersAreStillTrue()._rows()
+        # The refiner is off by default under SPEC-v2, so the passes are turned
+        # up to measure the swap the docstring describes.
+        config, model, rows = TestA4CalibrationNumbersAreStillTrue()._rows(
+            set_overrides=["layout.phase2_passes=3"]
+        )
         _, report = Refiner.from_config(config).refine(rows, material_sequence(model.rooms))
         quoted = self._numbers(
             refine.__doc__ or "", r"travel from ([\d,]+) units to ([\d,]+)\."
