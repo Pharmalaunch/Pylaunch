@@ -511,6 +511,10 @@
         6.0,
         3.0
       ],
+      "pallet racking": [
+        6.0,
+        3.0
+      ],
       "sampling booth": [
         2.0,
         1.5
@@ -535,7 +539,15 @@
         1.8,
         1.0
       ],
+      "filtration skid": [
+        1.8,
+        1.0
+      ],
       "sterilizing filtration skid": [
+        1.8,
+        1.0
+      ],
+      "sterilising filter housing": [
         1.8,
         1.0
       ],
@@ -547,6 +559,10 @@
         2.2,
         2.2
       ],
+      "jacketed hold tank": [
+        2.2,
+        2.2
+      ],
       "bulk transfer system": [
         3.0,
         1.0
@@ -555,11 +571,19 @@
         3.5,
         1.5
       ],
+      "vial washer": [
+        3.5,
+        1.5
+      ],
       "depyrogenation tunnel": [
         6.0,
         1.8
       ],
       "liquid filling line": [
+        6.0,
+        2.5
+      ],
+      "filling line": [
         6.0,
         2.5
       ],
@@ -579,6 +603,10 @@
         2.0,
         1.5
       ],
+      "stopper processor": [
+        2.5,
+        1.8
+      ],
       "lyophilizer": [
         4.0,
         3.0
@@ -595,6 +623,10 @@
         2.5,
         1.5
       ],
+      "capping machine": [
+        2.5,
+        1.5
+      ],
       "ccit tester": [
         2.0,
         1.2
@@ -607,11 +639,19 @@
         2.0,
         1.2
       ],
+      "inspection machine": [
+        2.5,
+        1.2
+      ],
       "labeling machine": [
         3.0,
         1.2
       ],
       "labeling line": [
+        3.0,
+        1.2
+      ],
+      "labelling machine": [
         3.0,
         1.2
       ],
@@ -624,6 +664,10 @@
         2.0
       ],
       "palletizer": [
+        4.0,
+        3.0
+      ],
+      "palletiser": [
         4.0,
         3.0
       ],

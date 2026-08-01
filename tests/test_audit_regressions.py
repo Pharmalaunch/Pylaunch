@@ -12,6 +12,7 @@ carries the full entry.
 
 from __future__ import annotations
 
+import re
 import threading
 from decimal import Decimal
 from itertools import pairwise
@@ -23,9 +24,15 @@ from pharma_layout.config.loader import load_config
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.errors import ConfigError, IngestError
 from pharma_layout.ingest.workbook import read_matrix
+from pharma_layout.layout import cells, refine
 from pharma_layout.layout.cells import CellSizer
 from pharma_layout.layout.plan import item_dimensions
-from pharma_layout.layout.refine import Refiner, _fragmentation, _swapped
+from pharma_layout.layout.refine import (
+    Refiner,
+    _fragmentation,
+    _swapped,
+    material_sequence,
+)
 from pharma_layout.layout.rows import RowPlanner
 from pharma_layout.metrics import metrics_for
 from pharma_layout.model.geometry import Rect, u
@@ -251,4 +258,63 @@ class TestA4CalibrationNumbersAreStillTrue:
                     if _fragmentation(_swapped(row, i, j).cells) != _fragmentation(row.cells):
                         changed += 1
         assert changed == 0, f"{changed} swaps moved a term the module calls invariant"
-        assert offered == 34, f"refine.py says 34 legal swaps; measured {offered}"
+        assert offered == 37, f"refine.py says 37 legal swaps; measured {offered}"
+
+
+class TestTheProseMatchesTheMeasurement:
+    """The numbers quoted in module docstrings, read back and checked.
+
+    Pinning a number in a test and *repeating* it in prose is two copies of one
+    fact, and the prose copy has no way to fail. It duly drifted: a footprint
+    added to the lookup table moved Phase 2's travel figures, the swap-count
+    assertion above was the only pinned number in that module, and
+    ``refine.py`` went on claiming 9,662 -> 9,440 for two commits.
+
+    These tests read the docstring itself, so the sentence is the assertion. A
+    reader who trusts the prose is trusting something CI checks.
+    """
+
+    @staticmethod
+    def _numbers(text: str, pattern: str) -> tuple[Decimal, ...]:
+        match = re.search(pattern, text)
+        assert match is not None, f"prose no longer matches {pattern!r}; update the guard"
+        return tuple(Decimal(g.replace(",", "")) for g in match.groups())
+
+    def test_refine_quotes_the_swap_counts_it_measures(self) -> None:
+        config, _, rows = TestA4CalibrationNumbersAreStillTrue()._rows()
+        refiner = Refiner.from_config(config)
+        offered = changed = 0
+        for row in rows:
+            for i in range(len(row.cells)):
+                for j in range(i + 1, len(row.cells)):
+                    if not refiner._eligible(row, i, j):
+                        continue
+                    offered += 1
+                    if _fragmentation(_swapped(row, i, j).cells) != _fragmentation(row.cells):
+                        changed += 1
+        quoted = self._numbers(
+            refine.__doc__ or "", r"\*\*(\d+) legal swaps offered, (\d+) of them change"
+        )
+        assert quoted == (Decimal(offered), Decimal(changed))
+
+    def test_refine_quotes_the_travel_it_measures(self) -> None:
+        config, model, rows = TestA4CalibrationNumbersAreStillTrue()._rows()
+        _, report = Refiner.from_config(config).refine(rows, material_sequence(model.rooms))
+        quoted = self._numbers(
+            refine.__doc__ or "", r"travel from ([\d,]+) units to ([\d,]+)\."
+        )
+        measured = (
+            report.initial_cost.quantize(Decimal(1)),
+            report.final_cost.quantize(Decimal(1)),
+        )
+        assert quoted == measured
+        assert len(report.swaps_applied) == 1, "the prose says one swap"
+
+    def test_cells_quotes_the_fill_it_measures(self) -> None:
+        _, _, rows = TestA4CalibrationNumbersAreStillTrue()._rows(
+            set_overrides=['card.height_mode="scaled"']
+        )
+        used = sum(c.height.value for r in rows for c in r.cells)
+        band = sum(max(c.height.value for c in r.cells) * len(r.cells) for r in rows)
+        (quoted,) = self._numbers(cells.__doc__ or "", r"fill ([\d.]+)% of the row")
+        assert quoted == (used / band * 100).quantize(Decimal("0.1"))

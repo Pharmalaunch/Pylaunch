@@ -567,28 +567,27 @@ class TestGuessedFootprintsAreReported:
         assert len(notes) == 1
         assert not notes[0].startswith("All ")
 
-    def test_every_guess_in_the_tracked_fixture_is_named(self, real, tmp_path) -> None:
-        """The schema's promise, asserted against a real workbook.
+    def test_the_shipped_table_answers_for_the_shipped_fixture(self, real, tmp_path) -> None:
+        """No room in our own fixture is sized from the flat fallback.
 
-        The correspondence is the invariant, not the count: 11 of the fixture's
-        22 categories are unmatched today -- `Palletiser`, `Labelling Machine`,
-        `Vial Washer` and other spellings of entries the table already holds --
-        and that number should fall. What must not change is that every one of
-        them is named in an open item.
+        This asserted the *correspondence* -- every guess named in an open item
+        -- while 11 of the fixture's 22 categories were unmatched. Closing them
+        would have made that version vacuous: an empty set, an empty loop, a
+        test that passes by having nothing to check.
+
+        So it now asserts the stronger and non-vacuous thing. The report's
+        behaviour is covered by the synthetic cases above, which construct the
+        guess deliberately rather than relying on the fixture staying broken.
         """
         ctx = RunContext.build(load_config(), tmp_path)
         model = build_facility(normalize(extract(real, ctx), ctx), load_config(), input_digest="t")
         assert model.equipment, "fixture derived no equipment; this test proves nothing"
 
-        guessed = {
-            item.category
-            for item in model.equipment
-            if item.footprint_rule_id == "footprint.fallback"
-        }
-        notes = self._footprint_notes(model)
-        assert len(notes) == len(guessed)
-        for category in guessed:
-            assert any(repr(category) in note for note in notes), category
+        guessed = sorted(
+            {i.category for i in model.equipment if i.footprint_rule_id == "footprint.fallback"}
+        )
+        assert not guessed, f"categories the table cannot answer for: {guessed}"
+        assert self._footprint_notes(model) == []
 
 
 class TestAStatedFootprintReachesTheRoom:
