@@ -90,15 +90,25 @@ Each phase ends green: full suite, ruff, mypy --strict, and byte-identical
 re-runs. Phases 1–3 change the model/engines with the current SVG still the only
 output, so regressions surface early. Phase 4 adds the new files.
 
-- **Phase 1 — model deltas.** Cascade grade rule (§7a); Stage-primary zoning
-  (§7a); qty ON + ceiling (§7e); legibility floor logged (§7f).
+- **Phase 1 — model deltas.** ✅ qty ON + ceiling (§7e); Stage-primary zoning
+  (§7a, with `operation_first` kept); cascade grade rule (§7a) — **verified
+  already compliant**, the resolver takes the higher grade at an airlock and is
+  richer than the spec (it also handles local-within-background, which §7a is
+  silent on). **§7f legibility-floor *logging* moved to Phase 4**: the floor
+  itself exists and correctly changes what is drawn not what §7e computes, but
+  recording each floored room with its original value belongs with the
+  Assumptions Appendix writer, and its interaction with `height_mode` is
+  cleanest to settle there — building the log at derive-time now risks it
+  disagreeing with what rendering actually floors.
 - **Phase 2 — layout.** Serpentine fill (§8b); numbering follows it (§8f);
   optimizer/splitting become settings defaulting to spec (§6 decisions).
 - **Phase 3 — flows.** Personnel-flow rewrite to full sequence (§11); confirm
   material flow (§10); parallel-offset where they coincide.
 - **Phase 4 — writers.** Room Register `.xlsx` (+ appendix + extra worksheets);
   Equipment Register `.xlsx` (+ Watermark column); Schematic `.docx`; SVG →
-  4-field cards + combined overlays + rich-card toggle.
+  4-field cards + combined overlays + rich-card toggle. **§7f legibility-floor
+  logging** lands here, built alongside the appendix so the log and the
+  rendered floor cannot disagree.
 - **Phase 5 — gates.** Remap per the table; add the four new gates.
 - **Phase 6 — cross-file determinism.** One canonical model → four files that
   cannot disagree; byte-identity across all four, across environments.
