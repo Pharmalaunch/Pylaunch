@@ -49,6 +49,7 @@ from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.errors import RenderError
 from pharma_layout.layout.cells import CAP_RATIO, ITEM_MARK, CardBands, CellSizer
 from pharma_layout.layout.cells import baseline as _baseline
+from pharma_layout.layout.cells import line_box as _line_box
 from pharma_layout.metrics import FontMetrics
 from pharma_layout.model.dim import DimFormatter
 from pharma_layout.model.entities import Room
@@ -77,6 +78,16 @@ CHROME_INSET: Final = Decimal(4)
 CARD_LAYERS: Final[frozenset[str]] = frozenset(
     {"CARD_FILL", "WATERMARK", "CARD_CHROME", "CARD_TEXT"}
 )
+#: The two readings of the card. ``spec`` is the schematic-diagram spec's
+#: four-field card; ``rich`` is the SPEC-v1 card with equipment, pressure and the
+#: watermark on it. The value is `card.detail_level`.
+_SPEC: Final = "spec"
+#: Fields the spec card reserves height for before the room name gets the rest:
+#: the room id, the dimensions, and the Zone Class caption.
+_SPEC_FIXED_LINES: Final = 3
+#: Clear space each side of the spec card's centred text, inside the chrome line.
+_SPEC_TEXT_INSET: Final = Decimal(6)
+
 #: The mark before the room's dimensions. The equipment bullet is
 #: :data:`~pharma_layout.layout.cells.ITEM_MARK`, which lives with the sizer
 #: because the wrap has to account for its width.
@@ -131,6 +142,7 @@ class CardPainter:
     unstated_label: str
     unstated_icon: str
     show_dedication: bool
+    detail_level: str
     style: CardStyle
 
     @classmethod
@@ -171,6 +183,7 @@ class CardPainter:
             unstated_label=config.text("card.pressure_unstated_label"),
             unstated_icon=config.text("card.pressure_unstated_icon"),
             show_dedication=config.flag("card.show_dedication_chip"),
+            detail_level=config.text("card.detail_level"),
             style=style,
         )
 
@@ -188,7 +201,16 @@ class CardPainter:
         The bands come from the sizer, which is the same call that reserved this
         card's footprint in the row. Nothing below re-derives a position, and
         ``item_dims`` is the map layout measured against.
+
+        Under the four-field spec card the equipment block, the pressure regime,
+        the watermark and the product chip are withheld -- they live in the
+        registers -- so the card takes the shorter path and the flow overlay is
+        what the drawing is read for. The footprint is the same either way.
         """
+        if self.detail_level == _SPEC:
+            self._paint_spec(canvas, room, box)
+            return
+
         bands = self.sizer.bands(room, box.width, item_dims)
         footer = self._footer_box(box)
 
@@ -209,6 +231,59 @@ class CardPainter:
 
     def size(self, key: str) -> Decimal:
         return dict(self.sizes)[key]
+
+    # -------------------------------------------------------------- spec card
+
+    def _paint_spec(self, canvas: Canvas, room: Room, box: Rect) -> None:
+        """The four-field card: Room number, name, dimensions and Zone Class.
+
+        Every line is centred in the card and fitted to its width; the block is
+        centred in the card's height. The room name is the only field that wraps,
+        and it is bounded to the lines the card has room for after the fixed three
+        -- the card is tall enough that a real name never reaches the bound, but a
+        pathological one is cut to fit rather than run out through the border the
+        containment gate measures. Dimensions are the formatter's, the same string
+        the Room Register carries, so the drawing and File 1 cannot disagree.
+        """
+        self._shell(canvas, room, box)
+
+        # Sized off the dimensions line, which alone may not be shortened: G17
+        # compares it to the Room Register character for character, so a truncated
+        # `8.5 x 6.3 m` would fail the gate. At this size it fits the narrowest
+        # card the floor allows, and the other lines shorten to it if they must.
+        size = self.size("dims_size")
+        line = _line_box(size)
+        avail = box.width - Units(_SPEC_TEXT_INSET) * 2
+        room_for_name = max(1, int(box.height.value / line.value) - _SPEC_FIXED_LINES)
+        name_lines = self.metrics.wrap(room.name, size, avail.value)[:room_for_name]
+
+        # (text, bold, role, verbatim, may-shorten). The dimension is ROOM_DIM so
+        # the gate finds it; verbatim so `m` is not upper-cased into mega-`M`.
+        rows: list[tuple[str, bool, str, bool, bool]] = [
+            (room.room_id, True, "CARD_TEXT", False, True),
+            *[(text, False, "CARD_TEXT", False, True) for text in name_lines],
+            (self.formatter.render(room.dims), False, "ROOM_DIM", True, False),
+            (room.zone_class.label, True, "CARD_TEXT", False, True),
+        ]
+        top = box.y + (box.height - line * Decimal(len(rows))) / Decimal(2)
+        for index, (text, bold, role, verbatim, shorten) in enumerate(rows):
+            shown = self.metrics.truncate(text, size, avail.value, bold=bold) if shorten else text
+            if not shown:
+                continue
+            canvas.text(
+                role,
+                Point(box.centre.x, _baseline(top + line * Decimal(index), size, line)),
+                shown,
+                layer="CARD_TEXT",
+                size=size,
+                fill=self.style.ink,
+                family=self.style.sans,
+                weight="bold" if bold else "normal",
+                anchor="middle",
+                advance=self.metrics.advance(shown, size, bold=bold),
+                owner_id=room.room_id,
+                verbatim=verbatim,
+            )
 
     # ------------------------------------------------------------------ regions
 

@@ -1413,6 +1413,15 @@
       "rationale": "SPEC-v2 §10 and §11 route both the material and the personnel trace through the physical reading-order sequence from Material Reception to Finished Goods Dispatch, the same path for both, with every room between them -- change rooms included, passed through inline. SPEC-v1 traced material flow by process sequence and personnel flow as an out-and-back circuit through the change rooms, which §11 calls the defect: personnel rendered as isolated zone circuits rather than the continuous path the batch travels. Default reading_order; spec_v1 keeps the old traces. On the tracked fixture the reading-order personnel chain has zero non-adjacent legs -- every leg a short hop between serpentine neighbours.",
       "evidence": "tests/fixtures/calibration.xlsx: reading-order chain, 0 of 29 legs non-adjacent",
       "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-158",
+      "key": "card.detail_level",
+      "tag": "CONFLICT",
+      "spec_ref": "13a, 16",
+      "rationale": "The schematic-diagram spec's room card carries four fields only -- Room number, Room name, Room dimensions and Zone class, centred -- with equipment, pressure regime and the watermark withheld to the registers, so the flow overlay is the drawing's dominant element and the two schematic diagrams read apart. SPEC-v1 §13a put the equipment detail block, pressure regime and a watermark on the card and an equipment schedule on the sheet, so a single drawing repeated what the registers hold. The two readings cannot both be the default: `spec` is taken because File 2 is now the authoritative Equipment Register and a schematic whose cards each spend four lines on equipment buries the flow it exists to show. `rich` keeps the SPEC-v1 card for a self-contained drawing. Card footprints are unchanged between the two, so the layout does not move.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
     }
   ]
 }

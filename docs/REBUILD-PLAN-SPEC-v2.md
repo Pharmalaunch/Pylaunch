@@ -169,7 +169,18 @@ output, so regressions surface early. Phase 4 adds the new files.
     "File 2 of 2". The web app now serves the register workbooks too -- `.xlsx`
     joined its media allow-list, closing a gap that had hidden File 1 and File 2
     from the download page.
-  - **4d.** SVG → 4-field cards + combined overlays + rich-card toggle.
+  - **4d ✅ Four-field card (§16).** The room card now shows four fields --
+    Room number, Room name, Room dimensions and Zone Class, centred -- with the
+    equipment block, pressure regime, watermark and product chip withheld to the
+    registers and the equipment schedule dropped from the sheet, so the flow
+    overlay is the drawing's dominant element and File 3's two pages read apart.
+    Behind `card.detail_level` (default `spec`; `rich` restores the SPEC-v1 card
+    and its schedule). Card footprints are unchanged between the two, so the
+    layout does not move; the spec drawing is ~25% lighter. The dimension stays
+    on the card as a `ROOM_DIM` run so G17 still compares it to the Room Register
+    character for character. Rich-card and gate-can-fail tests were pinned to
+    `rich`; a `TestSpecCard` locks the new default. **Phase 4 is complete -- all
+    four files exist and the drawing is the schematic the spec asks for.**
   - **§7f legibility-floor logging** lands with the appendix work, so the log
     and the rendered floor cannot disagree.
 - **Phase 5 — gates.** Remap per the table; add the four new gates.

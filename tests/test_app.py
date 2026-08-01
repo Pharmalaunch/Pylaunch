@@ -486,11 +486,19 @@ class TestEquipmentOption:
         assert drawn == wanted.read_bytes()
 
     def test_a_different_option_is_a_different_drawing(self, stacked: Path, tmp_path: Path) -> None:
-        """And it is not vacuous: the choice has to change something."""
-        ctx = RunContext.build(load_config(), tmp_path / "a", option="1 - Premium")
+        """And it is not vacuous: the choice has to change something.
+
+        Against the rich card, whose equipment block puts the option's own
+        machines on the drawing. Under the four-field spec card an option that
+        swaps only equipment changes the Equipment Register, not the floor plan --
+        which is correct, the equipment having left the drawing for File 2.
+        """
+        cfg = ["card.detail_level=rich"]
+        ctx = RunContext.build(load_config(set_overrides=cfg), tmp_path / "a", option="1 - Premium")
         one = generate(stacked, ctx)
         other = generate(
-            stacked, RunContext.build(load_config(), tmp_path / "b", option="2 - Budget")
+            stacked,
+            RunContext.build(load_config(set_overrides=cfg), tmp_path / "b", option="2 - Budget"),
         )
         first = next(p for p in one.artifacts if p.suffix == ".svg").read_bytes()
         second = next(p for p in other.artifacts if p.suffix == ".svg").read_bytes()

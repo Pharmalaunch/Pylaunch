@@ -772,6 +772,7 @@
     "corridor_door_threshold": 45.0
   },
   "card": {
+    "detail_level": "spec",
     "min_size_units": [
       180.0,
       130.0

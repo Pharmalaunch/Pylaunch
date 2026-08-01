@@ -96,6 +96,8 @@ _CORRIDOR_CHIP = Units(Decimal(17))
 _CORRIDOR_ARROW = Units(Decimal(44))
 #: The `format.text_case` value that sets the sheet in capitals.
 _UPPER: Final = "upper"
+#: The `card.detail_level` value that drops the equipment detail from the sheet.
+_SPEC_CARD: Final = "spec"
 #: Offset and opacity of the shadow under a corridor band. Cards take theirs
 #: from ``card.shadow_*``; the band matches so the sheet has one light source.
 _BAND_SHADOW = (Decimal("2.5"), Decimal("0.10"))
@@ -433,7 +435,7 @@ def _floor_plan(
         if placement.shutter is not None:
             _shutter(canvas, placement.shutter, shift, style=style)
 
-    if config.flag("schedule.enabled"):
+    if _show_schedule(config):
         box = _schedule_box(model, building, config, metrics)
         SchedulePainter.from_config(config, metrics).paint(
             canvas,
@@ -473,6 +475,18 @@ def _floor_plan(
                 corridor_stroke=style.corridor_stroke,
             ),
         )
+
+
+def _show_schedule(config: ResolvedConfig) -> bool:
+    """Whether the equipment schedule is drawn on the sheet.
+
+    The four-field spec card withholds equipment to the Equipment Register (File
+    2), so a schedule repeating it on the drawing is the clutter the spec card
+    exists to remove -- and it is what buries the flow overlay on a schematic. It
+    is still gated by ``schedule.enabled`` for the rich card, which does carry its
+    equipment on the sheet.
+    """
+    return config.flag("schedule.enabled") and config.text("card.detail_level") != _SPEC_CARD
 
 
 def _upper(config: ResolvedConfig, metrics: FontMetrics) -> bool:
@@ -569,7 +583,7 @@ def _drawn_extent(
         extent = extent.union(model.site_boundary.bounds())
     if config.flag("legend.enabled"):
         extent = extent.union(_legend_box(model, building, config, metrics))
-    if config.flag("schedule.enabled"):
+    if _show_schedule(config):
         extent = extent.union(_schedule_box(model, building, config, metrics))
     return extent
 

@@ -1055,6 +1055,13 @@
       ],
       "additionalProperties": false,
       "properties": {
+        "detail_level": {
+          "enum": [
+            "spec",
+            "rich"
+          ],
+          "description": "How much each room card shows. `spec` is the schematic-diagram spec's four-field card -- Room number, Room name, Room dimensions and Zone class, centred -- with equipment, pressure and the watermark withheld to the registers and the equipment schedule dropped from the sheet, so the flow is the drawing's dominant element. `rich` restores the full card (equipment detail block, pressure regime, watermark) and the equipment schedule, for a single self-contained drawing that repeats what the registers hold."
+        },
         "min_size_units": {
           "type": "array",
           "items": {

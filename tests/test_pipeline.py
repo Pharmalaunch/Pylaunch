@@ -71,7 +71,9 @@ class TestEndToEnd:
         run.model.invariants()
 
     def test_every_room_gets_a_card(self, run) -> None:
-        tags = {e.owner_id for s in run.sheets for e in s.ledger if e.role == "ROOM_TAG"}
+        # CARD_FILL is the shell every room card draws in both detail levels; the
+        # rich card's ROOM_TAG chip is not drawn under the four-field spec card.
+        tags = {e.owner_id for s in run.sheets for e in s.ledger if e.role == "CARD_FILL"}
         assert tags == {r.room_id for r in run.model.rooms}
 
     def test_no_blocking_failures_on_a_clean_run(self, run) -> None:
@@ -88,15 +90,21 @@ class TestEndToEnd:
         assert "file 1" in text
         assert "no writer for" in text
 
-    def test_the_disclosure_never_names_something_that_is_drawn(self, run) -> None:
+    def test_the_disclosure_never_names_something_that_is_drawn(
+        self, matrix: Path, tmp_path: Path
+    ) -> None:
         """The defect the fixed sentence had: it went stale and nobody noticed.
 
         It kept claiming the card carried no zone badge, no pressure regime, no
         equipment block and no watermark, and that no legend was generated,
         long after all five were built. A disclosure that is out of date is
         worse than none, because someone acts on it. So what the sheet actually
-        emits is checked against what the run says it lacks.
+        emits is checked against what the run says it lacks. Run against the rich
+        card, which is the reading that draws all five -- the spec card withholds
+        them to the registers by design, and the disclosure names neither.
         """
+        config = load_config(set_overrides=["card.detail_level=rich"])
+        run = generate(matrix, RunContext.build(config, tmp_path / "rich"))
         text = " ".join(n.text.lower() for n in run.model.open_items)
         drawn = {e.role for s in run.sheets for e in s.ledger}
         for role, claim in (
@@ -113,14 +121,72 @@ class TestEndToEnd:
             assert claim not in text, f"disclosure claims {claim!r} is missing; it is drawn"
 
 
+class TestSpecCard:
+    """The four-field card is the default: Room number, name, dimensions and Zone
+    Class, and nothing else on the drawing. Equipment, pressure and the watermark
+    are withheld to the registers and the schedule is dropped, so the flow overlay
+    is what the drawing is read for.
+    """
+
+    def test_the_default_card_withholds_the_registers_detail(self, run) -> None:
+        roles = {e.role for s in run.sheets for e in s.ledger}
+        for withheld in (
+            "EQUIPMENT_LINE",
+            "EQUIPMENT_SUMMARY",
+            "PRESSURE_LABEL",
+            "ZONE_BADGE_TEXT",
+            "WATERMARK",
+            "SCHEDULE_CELL",
+        ):
+            assert withheld not in roles, f"{withheld} is drawn under the spec card"
+
+    def test_every_room_carries_its_dimension_matching_the_register(
+        self, run, ctx: RunContext
+    ) -> None:
+        """The dimension stays on the spec card -- it is the one field §16 keeps --
+        and G17 still compares it to the Room Register character for character."""
+        dims = {e.owner_id: e.text for s in run.sheets for e in s.ledger if e.role == "ROOM_DIM"}
+        assert dims == {r.room_id: ctx.formatter.render(r.dims) for r in run.model.rooms}
+
+    def test_the_room_number_reaches_every_card(self, run) -> None:
+        text = " ".join(
+            (e.text or "") for s in run.sheets for e in s.ledger if e.role == "CARD_TEXT"
+        ).upper()
+        for room in run.model.rooms:
+            assert room.room_id.upper() in text
+
+    def test_the_spec_drawing_is_lighter_than_the_rich_one(
+        self, matrix: Path, tmp_path: Path
+    ) -> None:
+        spec = generate(matrix, RunContext.build(load_config(), tmp_path / "s"))
+        rich = generate(
+            matrix,
+            RunContext.build(load_config(set_overrides=["card.detail_level=rich"]), tmp_path / "r"),
+        )
+        smaller = next(p for p in spec.artifacts if p.suffix == ".svg").stat().st_size
+        bigger = next(p for p in rich.artifacts if p.suffix == ".svg").stat().st_size
+        assert smaller < bigger
+
+
 class TestCardPresentation:
-    """What the drawing says on its face, checked against the emitted SVG.
+    """What the rich drawing says on its face, checked against the emitted SVG.
+
+    Run against `card.detail_level=rich`: these assert the equipment block, the
+    pressure regime and the watermark reached the card, which is exactly what the
+    four-field spec card withholds to the registers. The spec card's own presence
+    is asserted in `TestSpecCard`.
 
     Text comparisons here fold case. The sheet is set in capitals by
     `format.text_case`, so the ledger records what was drawn rather than the
     register's own spelling -- what these assert is that the *value* reached
     the drawing whole, which is the property §13a is about.
     """
+
+    @pytest.fixture
+    def ctx(self, tmp_path: Path) -> RunContext:
+        return RunContext.build(
+            load_config(set_overrides=["card.detail_level=rich"]), tmp_path / "out"
+        )
 
     def _svg(self, run: RunResult) -> str:
         return next(p for p in run.artifacts if p.suffix == ".svg").read_text(encoding="utf-8")
@@ -538,7 +604,9 @@ class TestCardPresentation:
         card carries the block itself now, so this is the other reading and has
         to ask for it.
         """
-        config = load_config(set_overrides=["card.equipment_block=schedule"])
+        config = load_config(
+            set_overrides=["card.detail_level=rich", "card.equipment_block=schedule"]
+        )
         run = generate(matrix, RunContext.build(config, tmp_path / "sched"))
         said = {
             e.owner_id: e.text
@@ -609,7 +677,18 @@ class TestDeterminism:
 
 
 class TestGatesCanFail:
-    """Each gate gets a model broken in the specific way it exists to catch."""
+    """Each gate gets a model broken in the specific way it exists to catch.
+
+    Run against `card.detail_level=rich`: the watermark, the equipment block and
+    the schedule these gates guard are drawn only by the rich card, so the spec
+    default would leave them nothing to catch and report NOT_APPLICABLE.
+    """
+
+    @pytest.fixture
+    def ctx(self, tmp_path: Path) -> RunContext:
+        return RunContext.build(
+            load_config(set_overrides=["card.detail_level=rich"]), tmp_path / "out"
+        )
 
     def _report(self, model, sheets, ctx: RunContext):
         return run_gates(
