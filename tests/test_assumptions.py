@@ -143,7 +143,7 @@ class TestResolvedConflictsAreLocked:
     """
 
     _LOCKED: ClassVar[dict[str, tuple[str, str]]] = {
-        "conformance.C1_pressure_on_card": ("icon_only", "resolved"),
+        "conformance.C1_pressure_on_card": ("icon_only", "deferred"),
         "conformance.C4_shutter_render": ("picture_asset", "resolved"),
         "conformance.C6_corridor_role": ("dual", "deferred"),
         "conformance.C7_corridor_count": ("ceil_formula", "resolved"),

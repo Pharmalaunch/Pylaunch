@@ -114,9 +114,9 @@
       "key": "conformance.C1_pressure_on_card",
       "tag": "CONFLICT",
       "spec_ref": "13a, 18c, 20",
-      "rationale": "§13a states the pressure regime is an icon on the card topline; the pressure-completeness gate, carried unchanged from the previous revision, requires both the icon and its abbreviated label and forbids showing one alone. §18c sides with the gate. Resolved as icon_and_label and locked to that single value, because icon_only fails the gate. The conflict was real; the decision is closed.",
+      "rationale": "§13a shows the pressure regime as an icon on the card topline; §18c and the earlier revision's gate favoured the icon paired with its abbreviated label. The tool renders the icon and label, and the icon_only reading -- §13a taken literally -- was never implemented, so the value is locked to the one rendering that exists rather than offered as a choice the generator cannot draw. Deferred rather than resolved: icon_only is a valid reading of the spec, not an invalid one, and the gate that once argued against it was removed as a phantom in this repository's own audit. If a project wants icon_only, it is a feature to build, not a flag to flip.",
       "evidence": "spec revision diff, sections 13a and 20",
-      "review_status": "resolved"
+      "review_status": "deferred"
     },
     {
       "id": "A-014",
