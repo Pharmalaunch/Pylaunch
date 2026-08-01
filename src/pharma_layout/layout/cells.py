@@ -33,8 +33,8 @@ space with it instead of quietly eating into the equipment block.
 behave alike, though: widths pack end to end, so a wide card costs exactly its
 own width, while a row is as tall as its *tallest* card, so one large room
 inflates the space beside every card in its row. Measured on
-``tests/fixtures/calibration.xlsx``, cards under ``scaled`` fill 79.8% of the row
-bands they sit in -- a fifth of the grid empty for nothing. ``uniform`` height
+``tests/fixtures/calibration.xlsx``, cards under ``scaled`` fill 82.3% of the row
+bands they sit in -- a sixth of the grid empty for nothing. ``uniform`` height
 keeps the proportional width -- which is what carries the size comparison a
 reader actually makes, along a row -- and drops the variation that only costs
 space. ``scaled``

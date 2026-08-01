@@ -834,7 +834,7 @@
       "NEGATIVE": "arrow_in",
       "AMBIENT_NA": "dash_open"
     },
-    "equipment_block": "schedule",
+    "equipment_block": "on_card",
     "equipment_summary_template": "{n} equipment item{s} — see Equipment Schedule",
     "equipment_summary_empty": "no equipment linked in the Equipment Register"
   },

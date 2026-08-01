@@ -139,14 +139,16 @@ measured against was not in the repository and is no longer on this machine.
 
    | Claim | Was | Now |
    |---|---|---|
-   | scaled height wastes | "about a sixth" (16.7%) | cards fill **79.8%** of their row bands |
-   | legal swaps offered | 49 | **34**, and still **0** change the term |
-   | Phase 2 applies | "none" | **one** swap, 9,662 → 9,440 units of travel |
+   | scaled height wastes | "about a sixth" (16.7%) | cards fill **82.3%** of their row bands |
+   | legal swaps offered | 49 | **37**, and still **0** change the term |
+   | Phase 2 applies | "none" | **one** swap, 9,657 → 9,435 units of travel |
    | open items on the fixture | nine | **six** |
 
-3. Both live numbers are pinned by
-   `TestA4CalibrationNumbersAreStillTrue`, so the prose fails a test when it
-   drifts. The remaining figures describe *past* states that justified a fix;
+3. The live numbers are pinned by `TestA4CalibrationNumbersAreStillTrue`, and
+   the sentences that quote them are themselves asserted by
+   `TestTheProseMatchesTheMeasurement`, which reads the docstrings and compares
+   the figures to a live run. Pinning a number in a test while repeating it in
+   prose is two copies of one fact, and only one of them can fail. The remaining figures describe *past* states that justified a fix;
    they now say "the workbook this was calibrated against" rather than naming a
    fixture a reader would try, and fail, to reproduce them from.
 

@@ -191,7 +191,7 @@ class TestCellSizing:
         assert sizer.size(loaded, NO_DIMS).height > sizer.size(bare, NO_DIMS).height
         assert sizer.size(loaded, NO_DIMS).width == sizer.size(bare, NO_DIMS).width
 
-    def test_the_schedule_takes_the_card_back_to_one_line(self, cfg, scale) -> None:
+    def test_the_schedule_takes_the_card_back_to_one_line(self, scale) -> None:
         """A room with forty items and one with none get the same card.
 
         The detail block is in the Equipment Schedule, so what the card carries
@@ -199,9 +199,10 @@ class TestCellSizing:
         space the room's own identity and its pictogram were being squeezed out
         of.
         """
-        sizer = CellSizer.from_config(cfg, scale)
+        config = load_config(set_overrides=["card.equipment_block=schedule"])
+        sizer = CellSizer.from_config(config, scale)
         bare = room("R-01", CNC)
-        loaded = replace(bare, records=tuple(record(sid=f"EM-{i:04d}") for i in range(40)))
+        loaded = replace(bare, records=_distinct_items(40))
         assert sizer.size(loaded, NO_DIMS).height == sizer.size(bare, NO_DIMS).height
         assert not sizer.bands(loaded, sizer.width_of(loaded), NO_DIMS).items
         # ...and it still says how many, so an empty room is not mistaken for a

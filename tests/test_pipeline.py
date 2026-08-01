@@ -104,7 +104,10 @@ class TestEndToEnd:
             ("PRESSURE_LABEL", "pressure regime"),
             ("WATERMARK", "watermark"),
             ("LEGEND_TITLE", "legend"),
-            ("EQUIPMENT_SUMMARY", "equipment detail block"),
+            # The card carries the block itself under the default
+            # `equipment_block=on_card`; `EQUIPMENT_SUMMARY` is the count-and-
+            # pointer line the other reading draws instead.
+            ("EQUIPMENT_LINE", "equipment detail block"),
         ):
             assert role in drawn, f"expected the sheet to draw {role}"
             assert claim not in text, f"disclosure claims {claim!r} is missing; it is drawn"
@@ -522,8 +525,17 @@ class TestCardPresentation:
         for row in rows:
             assert row.item and row.room_id
 
-    def test_a_card_points_at_the_schedule_rather_than_going_silent(self, run) -> None:
-        """A card with no block must still say what happened to its equipment."""
+    def test_a_card_points_at_the_schedule_rather_than_going_silent(
+        self, matrix: Path, tmp_path: Path
+    ) -> None:
+        """A card with no block must still say what happened to its equipment.
+
+        Under `equipment_block=schedule`, which is no longer the default: the
+        card carries the block itself now, so this is the other reading and has
+        to ask for it.
+        """
+        config = load_config(set_overrides=["card.equipment_block=schedule"])
+        run = generate(matrix, RunContext.build(config, tmp_path / "sched"))
         said = {
             e.owner_id: e.text
             for s in run.sheets
@@ -695,7 +707,7 @@ class TestGatesCanFail:
         """
         spilled = tuple(
             replace(e, rect=Rect(e.rect.x, e.rect.y, e.rect.width + u(60), e.rect.height))
-            if e.role == "EQUIPMENT_SUMMARY"
+            if e.role == "EQUIPMENT_LINE"
             else e
             for e in run.sheets[0].ledger
         )

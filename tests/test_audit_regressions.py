@@ -242,7 +242,7 @@ class TestA4CalibrationNumbersAreStillTrue:
         used = sum(c.height.value for r in rows for c in r.cells)
         band = sum(max(c.height.value for c in r.cells) * len(r.cells) for r in rows)
         fill = (used / band).quantize(Decimal("0.001"))
-        assert fill == Decimal("0.798"), f"cells.py says 79.8%; measured {fill * 100}%"
+        assert fill == Decimal("0.823"), f"cells.py says 82.3%; measured {fill * 100}%"
 
     def test_no_legal_swap_changes_the_fragmentation_term(self) -> None:
         """`layout/refine.py` says 34 offered, 0 changing. The second half is a theorem."""
