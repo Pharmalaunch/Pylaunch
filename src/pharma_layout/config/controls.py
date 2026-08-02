@@ -116,40 +116,38 @@ _PRESENTATION: Final[tuple[str, ...]] = (
 #: supply. The rest have defaults that are correct, and pestering somebody about
 #: a watermark opacity on every run is how a page teaches them to skim past the
 #: two questions that mattered.
+#: A blurb is a subtitle, not documentation. It sits under a tier heading on one
+#: line, and the reason for each individual setting is already on that setting.
+#: Kept short enough to stay one line: three lines of standing text above a list
+#: is three lines nobody reads twice.
 GROUPS: Final[tuple[tuple[str, str, bool, tuple[str, ...]], ...]] = (
     (
         "Decisions",
-        "These change what gets built. Each one is a place the spec leaves open "
-        "or contradicts itself, so somebody has to choose.",
+        "Places the spec leaves open or contradicts itself. Somebody has to choose.",
         True,
         _DECISIONS,
     ),
     (
         "Rooms",
-        "What the generator adds beyond the Equipment Matrix rows -- change rooms "
-        "at cleanliness boundaries and the QC and utility support rooms. Turn "
-        "either off for a leaner facility.",
+        "What the generator adds beyond the matrix rows. Turn either off for a leaner facility.",
         False,
         _ROOMS,
     ),
     (
         "Project",
-        "Facts about this job that no spreadsheet can supply. They appear in the "
-        "title block and on every register.",
+        "Facts no spreadsheet supplies. They print in the title block and on every register.",
         True,
         _PROJECT,
     ),
     (
         "Engineering",
-        "Constants the generator sizes rooms and corridors with. Sensible "
-        "defaults; change them only with a reason.",
+        "Constants the generator sizes rooms and corridors with. Change them only with a reason.",
         False,
         _ENGINEERING,
     ),
     (
         "Presentation",
-        "How the drawing looks. None of these moves a room, changes a dimension, "
-        "or alters a register value.",
+        "How the drawing looks. None of it moves a room or changes a register value.",
         False,
         _PRESENTATION,
     ),
