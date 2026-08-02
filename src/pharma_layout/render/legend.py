@@ -181,6 +181,10 @@ class LegendPainter:
     watermark_key: tuple[tuple[str, str], ...]
     site_key: tuple[tuple[str, str], ...]
     route_key: tuple[tuple[str, str], ...]
+    #: What the door row says -- whether the leaf's width carries the room's
+    #: door dimension, or is a fixed schematic mark. Set from the door config so
+    #: the key never claims a proportionality the drawing does not have.
+    door_note: str
     icon_colours: tuple[tuple[str, str], ...]
     site_icons: RecipeBook
     icons: RecipeBook
@@ -230,6 +234,12 @@ class LegendPainter:
             ),
             route_key=tuple(
                 sorted((str(k), str(v)) for k, v in config.mapping("site.route_labels").items())
+            ),
+            door_note=(
+                "Corridor door - leaf width follows the room's door dimension; "
+                "schematic, not a surveyed schedule"
+                if config.flag("doors.proportional_leaf")
+                else "Door symbol - schematic adjacency, not a door schedule"
             ),
             icon_colours=pairs("icons.colours"),
             site_icons=RecipeBook.from_config(
@@ -520,7 +530,7 @@ class LegendPainter:
             Entry("line_route", "", routes.get("inbound", "Truck route (inbound)")),
             Entry("line_route", "", routes.get("outbound", "Truck route (outbound)")),
             Entry("shutter", "", "Exterior roller shutter, on the outside wall"),
-            Entry("door", "", "Door symbol - schematic adjacency, not a door schedule"),
+            Entry("door", "", self.door_note),
             Entry("corridor", "", "Corridor, mixed material and personnel flow"),
         )
 

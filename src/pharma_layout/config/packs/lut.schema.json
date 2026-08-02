@@ -1031,13 +1031,18 @@
         "personnel_width_m",
         "personnel_height_m",
         "material_height_m",
-        "min_width_m"
+        "min_width_m",
+        "proportional_leaf"
       ],
       "additionalProperties": false,
       "properties": {
         "clearance_m": {
           "$ref": "#/$defs/positive",
           "description": "Metres added to the widest equipment footprint to size a material door's opening, so the equipment passes with room to spare."
+        },
+        "proportional_leaf": {
+          "type": "boolean",
+          "description": "Whether the drawn door leaf's width follows the room's door dimension, so a wide material door reads wider than a personnel door. Clamped to a quarter of the room width either way, so it never sweeps past the wall. Off restores the fixed schematic leaf of `layout.door_leaf_m`, one width for every door."
         },
         "personnel_width_m": {
           "$ref": "#/$defs/positive",

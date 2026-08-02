@@ -186,6 +186,7 @@ How the corridor-facing door into each room is dimensioned. The door must admit 
 | `doors.min_width_m` | number | yes | > 0 | The floor under a material door's opening: however small the widest equipment, the door is never narrower than this. |
 | `doors.personnel_height_m` | number | yes | > 0 | Height in metres of a personnel door -- the door into a room with no equipment. Shorter than the material door. |
 | `doors.personnel_width_m` | number | yes | > 0 | Opening width in metres of the door into a room that holds no equipment -- a change room or a support room. A personnel door, not sized for equipment ingress. |
+| `doors.proportional_leaf` | boolean | yes |  | Whether the drawn door leaf's width follows the room's door dimension, so a wide material door reads wider than a personnel door. Clamped to a quarter of the room width either way, so it never sweeps past the wall. Off restores the fixed schematic leaf of `layout.door_leaf_m`, one width for every door. |
 
 ## format
 

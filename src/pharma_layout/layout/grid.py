@@ -106,6 +106,12 @@ class GridBuilder:
     margin: Units
     corridor_height: Units
     door_leaf: Units
+    #: The scale, kept so the door leaf can be drawn to the room's own door
+    #: opening rather than a fixed schematic width.
+    scale: Scale
+    #: Whether the door leaf's width follows the room's door dimension. On by
+    #: default; off restores the fixed schematic leaf of `layout.door_leaf_m`.
+    proportional_leaf: bool
     corridor_role: str
     zone_headers: bool
     #: SPEC-v2 §8b. When true, even rows (Row 2, 4, ...) are laid out right to
@@ -126,6 +132,8 @@ class GridBuilder:
             margin=Units(config.decimal("layout.sheet_margin_units")),
             corridor_height=Metres(config.decimal("layout.corridor_width_m")).to_units(scale),
             door_leaf=Metres(config.decimal("layout.door_leaf_m")).to_units(scale),
+            scale=scale,
+            proportional_leaf=config.flag("doors.proportional_leaf"),
             corridor_role=_corridor_role(config),
             zone_headers=(config.text("conformance.C8_zone_label_placement") == ZONE_ON_RUN_HEADER),
             serpentine=config.flag("layout.serpentine_fill"),
@@ -424,9 +432,24 @@ class GridBuilder:
         return slack / Decimal(len(row.cells) - 1)
 
     def _door(self, cell: Cell, rect: Rect, edge: Edge, corridor: int) -> Door:
-        """One schematic door, on the edge that actually borders the corridor."""
+        """One door on the edge that borders the corridor, drawn to its opening.
+
+        The leaf follows the room's own door dimension so a wide material door
+        reads wider than a personnel door -- the reference's "width proportional
+        to the Room Door Dimension". It stays clamped to a quarter of the room
+        width, exactly the bound the fixed schematic leaf carried, so a wide door
+        in a small room cannot sweep past the wall and no overlap the layout
+        already prevented becomes possible. With `proportional_leaf` off, or a
+        room the door pass never reached, the fixed schematic leaf stands.
+        """
+        wall_clamp = Units(rect.width.value * _HINGE_AT)
+        opening = (
+            cell.room.door.length.to_units(self.scale)
+            if self.proportional_leaf and cell.room.door is not None
+            else self.door_leaf
+        )
         offset = Units(rect.width.value * _HINGE_AT)
-        leaf = min(self.door_leaf, Units(rect.width.value * _HINGE_AT))
+        leaf = min(opening, wall_clamp)
         y = rect.y if edge is Edge.TOP else rect.bottom
         hinge = Point(rect.x + offset, y)
         return Door(

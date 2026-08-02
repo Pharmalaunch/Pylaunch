@@ -473,6 +473,44 @@ class TestCorridorsAndDoors:
             expected = placement.rect.y if edge is Edge.TOP else placement.rect.bottom
             assert placement.door.hinge.y == expected
 
+    def _cell(self, room_id: str, door_m: str) -> Cell:
+        door = Dim(Metres(Decimal(door_m)), Metres(Decimal("2.4")))
+        return Cell(room(room_id, CNC, door=door), u(2000), u(200))
+
+    def test_a_wider_door_draws_a_wider_leaf(self, cfg, scale) -> None:
+        """Proportional leaf: the swing radius follows the room's door opening,
+        so a wide material door reads wider than a personnel one."""
+        builder = GridBuilder.from_config(cfg, scale)
+        roomy = Rect(u(0), u(0), u(2000), u(200))  # quarter-width clamp is 500; nothing binds
+        wide = builder._door(self._cell("R-01", "3.0"), roomy, Edge.TOP, 1)
+        narrow = builder._door(self._cell("R-02", "1.0"), roomy, Edge.TOP, 1)
+        assert wide.arc_radius == Metres(Decimal("3.0")).to_units(scale).value
+        assert narrow.arc_radius == Metres(Decimal("1.0")).to_units(scale).value
+        assert wide.arc_radius > narrow.arc_radius
+
+    def test_the_leaf_never_sweeps_past_a_quarter_of_the_room(self, cfg, scale) -> None:
+        """A wide door in a small room is clamped, exactly the bound the fixed
+        schematic leaf carried, so no overlap the layout prevents becomes possible."""
+        builder = GridBuilder.from_config(cfg, scale)
+        tight = Rect(u(0), u(0), u(200), u(200))
+        boxed = Cell(
+            room("R-03", CNC, door=Dim(Metres(Decimal("6.0")), Metres(Decimal("2.4")))),
+            u(200),
+            u(200),
+        )
+        door = builder._door(boxed, tight, Edge.TOP, 1)
+        assert door.arc_radius < Metres(Decimal("6.0")).to_units(scale).value  # clamped
+        assert door.arc_radius == tight.width.value * Decimal("0.25")
+
+    def test_the_fixed_leaf_returns_when_proportional_is_off(self, scale) -> None:
+        """Off restores one schematic width for every door, from layout.door_leaf_m."""
+        builder = GridBuilder.from_config(
+            load_config(set_overrides=["doors.proportional_leaf=false"]), scale
+        )
+        roomy = Rect(u(0), u(0), u(2000), u(200))
+        door = builder._door(self._cell("R-01", "3.0"), roomy, Edge.TOP, 1)
+        assert door.arc_radius == builder.door_leaf.value
+
     def test_a_corridor_band_spans_the_grid(self, cfg, scale) -> None:
         rows = RowPlanner.from_config(cfg).plan((cell("R-01", 300), cell("R-02", 900)), RoleTags())
         grid = GridBuilder.from_config(cfg, scale).build(rows)
