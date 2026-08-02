@@ -191,6 +191,18 @@ class TestCardPresentation:
     def _svg(self, run: RunResult) -> str:
         return next(p for p in run.artifacts if p.suffix == ".svg").read_text(encoding="utf-8")
 
+    def test_the_door_dimension_on_the_card_matches_the_register(
+        self, run: RunResult, ctx: RunContext
+    ) -> None:
+        """The rich card carries the door dimension, and it is the same formatter
+        on the same room.door as the Room Register cell -- one source, no drift.
+        Withheld from the four-field spec card, which leaves it to the register."""
+        doors = {e.owner_id: e.text for s in run.sheets for e in s.ledger if e.role == "DOOR_DIM"}
+        assert doors, "the rich card draws a door dimension per room"
+        assert doors == {
+            r.room_id: ctx.formatter.render(r.door) for r in run.model.rooms if r.door is not None
+        }
+
     def test_the_metrics_table_matches_the_typeface_drawn(self, ctx: RunContext) -> None:
         """Measuring against one face and drawing in another breaks everything.
 

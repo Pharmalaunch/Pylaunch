@@ -77,6 +77,11 @@ __all__ = [
 #: layout module, because the card sizer and the grid both have to agree on it.
 ZONE_ON_RUN_HEADER: Final = "run_header"
 
+#: The detail level that carries the door dimension on the card. The four-field
+#: spec card withholds it -- the door lives in the Room Register -- so only the
+#: rich card reserves a line for it.
+_RICH_CARD: Final = "rich"
+
 #: Vertical padding a pill adds to its type size, split evenly above and below.
 _PILL_PAD_Y: Final = Decimal(9)
 #: Horizontal padding a pill adds, split evenly either side of its text.
@@ -196,6 +201,10 @@ class CardBands:
     #: lives on the sheet rather than on the card, wrapped to the card's width.
     #: Empty when the block is on the card.
     summary: tuple[str, ...]
+    #: Top of the door-dimension line, below the equipment block. Reserved only
+    #: on the rich card; equal to the footer's top otherwise, so a painter that
+    #: does not draw a door writes nothing there.
+    door_top: Units
     height: Units
 
 
@@ -220,6 +229,9 @@ class CellSizer:
     dedication_size: Decimal
     item_size: Decimal
     on_card: bool
+    #: Whether the card carries a door-dimension line. True only for the rich
+    #: card; the spec card leaves the door to the Room Register.
+    door_on_card: bool
     summary_template: str
     summary_empty: str
     item_max_chars: int | None
@@ -267,6 +279,7 @@ class CellSizer:
             dedication_size=config.decimal("card.text.equipment_size"),
             item_size=config.decimal("card.text.equipment_size"),
             on_card=config.text("card.equipment_block") == "on_card",
+            door_on_card=config.text("card.detail_level") == _RICH_CARD,
             summary_template=config.text("card.equipment_summary_template"),
             summary_empty=config.text("card.equipment_summary_empty"),
             # `forbid` is the detail-block gate's reading of the conflict §13a
@@ -559,6 +572,14 @@ class CellSizer:
         cursor = cursor + self.line_height * sum(item.count for item in items)
         cursor = cursor + self.line_height * len(summary)
 
+        # The door dimension gets its own reserved line on the rich card, below
+        # the equipment it is sized from, at the same line height the equipment
+        # block uses. The spec card leaves it to the register, so nothing is
+        # reserved and door_top collapses onto the footer.
+        door_top = cursor
+        if self.door_on_card and room.door is not None:
+            cursor = cursor + self.line_height
+
         return CardBands(
             tag_top=tag_top,
             badge_top=badge_top,
@@ -573,6 +594,7 @@ class CellSizer:
             items=items,
             items_top=items_top,
             summary=summary,
+            door_top=door_top,
             height=cursor + self.footer + self.pad,
         )
 

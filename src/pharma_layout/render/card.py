@@ -92,6 +92,10 @@ _SPEC_TEXT_INSET: Final = Decimal(6)
 #: :data:`~pharma_layout.layout.cells.ITEM_MARK`, which lives with the sizer
 #: because the wrap has to account for its width.
 _ROOM_MARK: Final = "⬚ "
+
+#: The mark before the corridor door's dimension on the rich card. Short for
+#: "door", kept off the ROOM_DIM run so it never reaches the register comparison.
+_DOOR_MARK: Final = "Dr "
 #: How much of its own slot one watermark icon fills. The remainder is the air
 #: between stacked icons, which is what keeps two of them reading as two
 #: machines rather than one tall one.
@@ -227,6 +231,7 @@ class CardPainter:
         self._dedication(canvas, room, box, bands)
         self._rule(canvas, room, box, bands)
         self._equipment(canvas, room, box, bands, footer=footer)
+        self._door(canvas, room, box, bands)
         self._footer(canvas, room, footer)
 
     def size(self, key: str) -> Decimal:
@@ -720,6 +725,47 @@ class CardPainter:
             advance=self.metrics.advance(text, size),
             owner_id=owner_id,
             verbatim=verbatim,
+        )
+
+    def _door(self, canvas: Canvas, room: Room, box: Rect, bands: CardBands) -> None:
+        """The corridor door's dimension, below the equipment it must admit.
+
+        Rich card only: the sizer reserved this line, keyed on the same
+        ``card.detail_level == "rich"`` this painter runs under. The spec card
+        reserves nothing and leaves the door to the Room Register, so a room
+        whose sizer gave it no line draws nothing here. The ``Dr`` mark is its
+        own run, not a prefix inside the value, so the dimension reads the same
+        as the register cell it reproduces -- both are ``self.formatter`` on
+        ``room.door``, one source, no second path to drift.
+        """
+        if room.door is None or not self.sizer.door_on_card:
+            return
+        size = self.size("equipment_size")
+        left = box.x + self.sizer.pad
+        baseline = _baseline(box.y + bands.door_top, size, self.sizer.line_height)
+        canvas.text(
+            "DOOR_DIM_MARK",
+            Point(left, baseline),
+            _DOOR_MARK.rstrip(),
+            layer="CARD_TEXT",
+            size=size,
+            fill=self.style.ink_soft,
+            family=self.style.sans,
+            advance=self.metrics.advance(_DOOR_MARK.rstrip(), size),
+            owner_id=room.room_id,
+        )
+        text = self.formatter.render(room.door)
+        canvas.text(
+            "DOOR_DIM",
+            Point(left + Units(self.metrics.advance(_DOOR_MARK, size)), baseline),
+            text,
+            layer="CARD_TEXT",
+            size=size,
+            fill=self.style.ink,
+            family=self.style.sans,
+            advance=self.metrics.advance(text, size),
+            owner_id=room.room_id,
+            verbatim=True,
         )
 
     def _footer(self, canvas: Canvas, room: Room, box: Rect) -> None:

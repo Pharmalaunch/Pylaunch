@@ -57,6 +57,7 @@ def room(
     containment: bool = False,
     records: tuple[SourceRecord, ...] = (),
     lead_process_seq: int | None = 10,
+    door: Dim | None = None,
 ) -> Room:
     """A room with just enough shape for the sequence-walking engines."""
     label = name or f"Room {room_id}"
@@ -81,4 +82,5 @@ def room(
         traces=(),
         lead_process_seq=lead_process_seq,
         containment=containment,
+        door=door,
     )

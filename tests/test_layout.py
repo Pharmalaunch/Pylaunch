@@ -29,6 +29,7 @@ from pharma_layout.layout.sheets import KIND_CAMPUS, KIND_LEGEND_INDEX, SheetPla
 from pharma_layout.layout.site import SiteBuilder
 from pharma_layout.layout.spatial import RectIndex, overlapping
 from pharma_layout.layout.zones import RunSizer
+from pharma_layout.model.dim import Dim
 from pharma_layout.model.entities import DEDICATION_SEPARATOR, Placement, RoleTags
 from pharma_layout.model.enums import (
     Confidence,
@@ -40,7 +41,7 @@ from pharma_layout.model.enums import (
     ZoneClass,
 )
 from pharma_layout.model.geometry import Point, Polyline, Rect, u
-from pharma_layout.model.units import Scale, Units
+from pharma_layout.model.units import Metres, Scale, Units
 from pharma_layout.pipeline import RunContext, extract, normalize
 from tests.conftest import write_matrix
 from tests.helpers import record, room
@@ -248,6 +249,28 @@ class TestCellSizing:
         assert sizer.content_height(loaded, width, NO_DIMS) == sizer.content_height(
             bare, width, NO_DIMS
         ) + sizer.line_height * sum(item.count for item in items)
+
+    def test_the_rich_card_reserves_a_line_for_the_door_dimension(self, scale) -> None:
+        """The door line is the rich card's alone, and it is reserved so the
+        painter that draws it can never overrun the footer below."""
+        sizer = CellSizer.from_config(load_config(set_overrides=["card.detail_level=rich"]), scale)
+        door = Dim(Metres(Decimal("3.1")), Metres(Decimal("2.4")))
+        with_door = room("R-01", CNC, door=door)
+        without = room("R-01", CNC)
+        reserved = sizer.content_height(with_door, sizer.width_of(with_door), NO_DIMS)
+        bare = sizer.content_height(without, sizer.width_of(without), NO_DIMS)
+        assert reserved - bare == sizer.line_height
+
+    def test_the_spec_card_reserves_no_door_line(self, cfg, scale) -> None:
+        """The four-field spec card leaves the door to the register, so a door
+        on the room changes nothing about its footprint."""
+        sizer = CellSizer.from_config(cfg, scale)
+        door = Dim(Metres(Decimal("3.1")), Metres(Decimal("2.4")))
+        with_door = room("R-01", CNC, door=door)
+        without = room("R-01", CNC)
+        assert sizer.content_height(
+            with_door, sizer.width_of(with_door), NO_DIMS
+        ) == sizer.content_height(without, sizer.width_of(without), NO_DIMS)
 
     def test_the_zone_line_is_never_abbreviated_to_a_code(self, scale) -> None:
         """The defect this replaced: `SD` where `SAMPLING / DISPENSING` belongs.
