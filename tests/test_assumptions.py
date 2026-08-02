@@ -18,7 +18,11 @@ from pharma_layout.config.assumptions import (
     unregistered_builtin_values,
 )
 from pharma_layout.config.controls import is_exposed
-from pharma_layout.config.docgen import missing_descriptions, render_markdown
+from pharma_layout.config.docgen import (
+    missing_descriptions,
+    render_assumption_markdown,
+    render_markdown,
+)
 from pharma_layout.config.loader import load_config
 from pharma_layout.errors import ConfigError
 
@@ -84,6 +88,26 @@ class TestAppendixRendering:
 
     def test_rows_carry_every_column(self) -> None:
         assert all(len(r) == 6 for r in as_appendix_rows())
+
+    def test_appendix_is_deterministic(self) -> None:
+        assert render_assumption_markdown(as_appendix_rows()) == render_assumption_markdown(
+            as_appendix_rows()
+        )
+
+    def test_the_committed_appendix_is_current(self) -> None:
+        """The same guard `docs/CONFIG.md` has, for the file that lacked it.
+
+        `docs/ASSUMPTIONS.md` is generated from the same ledger by the same
+        command, and nothing checked it. So it drifted -- about ninety lines
+        stale before anyone looked, while the reference beside it was held
+        exact by a test. Which of two generated documents stays honest should
+        not depend on which one somebody remembered to pin.
+        """
+        committed = (Path(__file__).parents[1] / "docs" / "ASSUMPTIONS.md").read_text("utf-8")
+        assert committed == render_assumption_markdown(as_appendix_rows()), (
+            "docs/ASSUMPTIONS.md is stale; regenerate it with\n"
+            "  pharmalayout config docs --assumptions --out docs/ASSUMPTIONS.md"
+        )
 
 
 class TestConfigReference:
