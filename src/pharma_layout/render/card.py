@@ -258,12 +258,14 @@ class CardPainter:
         name_lines = self.metrics.wrap(room.name, size, avail.value)[:room_for_name]
 
         # (text, bold, role, verbatim, may-shorten). The dimension is ROOM_DIM so
-        # the gate finds it; verbatim so `m` is not upper-cased into mega-`M`.
+        # G17 finds it, verbatim so `m` is not upper-cased into mega-`M`; the Zone
+        # Class carries its own role so G29 can confirm it is stated as text and
+        # not by fill colour alone.
         rows: list[tuple[str, bool, str, bool, bool]] = [
             (room.room_id, True, "CARD_TEXT", False, True),
             *[(text, False, "CARD_TEXT", False, True) for text in name_lines],
             (self.formatter.render(room.dims), False, "ROOM_DIM", True, False),
-            (room.zone_class.label, True, "CARD_TEXT", False, True),
+            (room.zone_class.label, True, "ZONE_CLASS_TEXT", False, True),
         ]
         top = box.y + (box.height - line * Decimal(len(rows))) / Decimal(2)
         for index, (text, bold, role, verbatim, shorten) in enumerate(rows):

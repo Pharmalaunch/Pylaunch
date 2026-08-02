@@ -10,15 +10,17 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Callable, Sequence
 from decimal import Decimal
+from itertools import pairwise
 from typing import Final
 
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.layout.grid import corridor_count, door_edge
 from pharma_layout.layout.spatial import RectIndex, overlapping
 from pharma_layout.model.dim import DimFormatter
-from pharma_layout.model.enums import Edge, FlowKind, RoomKind, Severity
+from pharma_layout.model.enums import Edge, FlowKind, RoomKind, Severity, SiteSlot
 from pharma_layout.model.fdm import FacilityDataModel
 from pharma_layout.model.geometry import Rect
+from pharma_layout.model.sortkeys import room_id_sort_value
 from pharma_layout.model.units import Units
 from pharma_layout.render.canvas import RenderedSheet
 from pharma_layout.validate.gate import Evidence, GateContext, gate
@@ -35,6 +37,9 @@ _WALL_OF: Final[dict[Edge, Callable[[Rect], Units]]] = {
 #: a justified row's gap arithmetic without absorbing a defect; the overrun
 #: this check was written for was 230.
 _SHUTTER_TOLERANCE: Final = Decimal("0.5")
+#: How far a site panel's edge may sit from the room-grid edge. Half a unit is
+#: below what a plotter resolves; the panels are laid out to meet the grid exactly.
+_PANEL_TOLERANCE: Final = Decimal("0.5")
 
 __all__: list[str] = []
 
@@ -504,4 +509,113 @@ def flow_overlay(ctx: GateContext) -> Sequence[Evidence]:
         ),
         Evidence("missing_traces", str(len(missing)), "0", tuple(missing)),
         Evidence("shared_endpoints", str(len(coincident)), "0", tuple(coincident)),
+    )
+
+
+@gate(
+    id="G28_PERSONNEL_FLOW_CONTINUITY",
+    title="Personnel Flow Continuity",
+    spec_ref="§11, §18",
+    severity=Severity.BLOCKING,
+    narrative="The personnel trace runs {legs} connected leg(s) with no gap in the path and "
+    "no change room skipped.",
+)
+def personnel_flow_continuity(ctx: GateContext) -> Sequence[Evidence]:
+    """The personnel trace is one continuous path, not a set of isolated circuits.
+
+    §11 names the SPEC-v1 defect the reading-order model removes: personnel drawn
+    as out-and-back change-room loops rather than the continuous route the batch
+    travels. This checks the property the repair rests on -- the drawn legs, taken
+    in ordinal order, connect end to end, each leaving the room the last entered,
+    so the trace has no gap -- and that every change room within the traced span
+    is one of the rooms passed through inline rather than left off.
+
+    Reads the legs the model carries, which is what the renderer draws. A trace
+    with no personnel legs is NOT_APPLICABLE, not a pass: a facility with one
+    cleanliness class has no gowning transition, and that gap is disclosed as an
+    open item rather than asserted here.
+    """
+    model = _model(ctx)
+    legs = sorted(
+        (leg for leg in model.flows if leg.kind is FlowKind.PERSONNEL),
+        key=lambda leg: leg.ordinal,
+    )
+    if not legs:
+        return ()
+
+    gaps = [
+        f"{a.to_room_id} -> {b.from_room_id}"
+        for a, b in pairwise(legs)
+        if a.to_room_id != b.from_room_id
+    ]
+
+    order = {
+        room_id: index
+        for index, room_id in enumerate(
+            sorted((r.room_id for r in model.rooms), key=room_id_sort_value)
+        )
+    }
+    visited = {legs[0].from_room_id, *(leg.to_room_id for leg in legs)}
+    ends = [order[legs[0].from_room_id], order[legs[-1].to_room_id]]
+    lo, hi = min(ends), max(ends)
+    skipped_changes = sorted(
+        room.room_id
+        for room in model.rooms
+        if room.kind is RoomKind.CHANGE
+        and lo <= order[room.room_id] <= hi
+        and room.room_id not in visited
+    )
+
+    return (
+        Evidence("legs", str(len(legs)), str(len(legs))),
+        Evidence("gaps_in_the_trace", str(len(gaps)), "0", tuple(gaps)),
+        Evidence("change_rooms_skipped", str(len(skipped_changes)), "0", tuple(skipped_changes)),
+    )
+
+
+@gate(
+    id="G30_PANEL_WIDTH_FIDELITY",
+    title="Panel Width Fidelity",
+    spec_ref="§8b, §20",
+    severity=Severity.BLOCKING,
+    narrative="The site panels span the room-grid width on all {panels} row(s); "
+    "{off_grid} do not.",
+)
+def panel_width_fidelity(ctx: GateContext) -> Sequence[Evidence]:
+    """The site strips span the room grid edge to edge, not a ragged part of it.
+
+    §8b sets the Site Context Strip along the top and the Bottom Utility Row along
+    the foot, each spanning the same width as the corridors and Room Rows between
+    them, so the drawing reads as one bounded site rather than three widths
+    stacked. Measured against the building envelope, which is the grid's own
+    width: the left of the first box and the right of the last must meet its edges.
+    A strip that falls short leaves the site looking narrower than the building it
+    serves, which is the reading this refuses.
+    """
+    model = _model(ctx)
+    if not model.buildings or not model.site:
+        return ()
+    envelope = model.buildings[0].envelope
+    left, right = envelope.x.value, envelope.right.value
+
+    panels = 0
+    off_grid: list[str] = []
+    for slot in (SiteSlot.CONTEXT_STRIP, SiteSlot.UTILITY_ROW):
+        boxes = [element.rect for element in model.site if element.slot is slot]
+        if not boxes:
+            continue
+        panels += 1
+        span_left = min(box.x.value for box in boxes)
+        span_right = max(box.right.value for box in boxes)
+        if abs(span_left - left) > _PANEL_TOLERANCE or abs(span_right - right) > _PANEL_TOLERANCE:
+            off_grid.append(
+                f"{slot.value}: spans {span_left.quantize(Decimal('0.1'))}.."
+                f"{span_right.quantize(Decimal('0.1'))}, grid is "
+                f"{left.quantize(Decimal('0.1'))}..{right.quantize(Decimal('0.1'))}"
+            )
+    if not panels:
+        return ()
+    return (
+        Evidence("panels", str(panels), str(panels)),
+        Evidence("off_grid", str(len(off_grid)), "0", tuple(off_grid)),
     )

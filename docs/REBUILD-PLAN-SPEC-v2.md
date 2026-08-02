@@ -184,15 +184,24 @@ output, so regressions surface early. Phase 4 adds the new files.
   - **§7f legibility-floor logging** lands with the appendix work, so the log
     and the rendered floor cannot disagree.
 - **Phase 5 — gates.** Remap per the table; add the four new gates. In progress.
-  - **✅ Card Content Restriction** (`G27`): the four-field spec card draws Room
-    number, name, dimensions and Zone Class only -- any glyph on a card layer
-    whose role §16 withholds (equipment, pressure, watermark) fails the gate.
-    Reads the ledger, not the renderer, so a future field that forgets the
-    restriction is caught. NOT_APPLICABLE against the rich card, which carries
-    those fields by design. Failing-case test added, as every gate requires.
-  - **Next:** Personnel Flow Continuity, Zone Class Dual-Encoding, Panel Width
-    Fidelity (the other three net-new gates), then the merges/renames and the
-    drop of the watermark/schedule/legend gates the spec drawing no longer has.
+  - **✅ The four net-new §18 gates**, each with its failing-case test (the meta
+    check refuses a gate without one):
+    - **`G27` Card Content Restriction** -- the four-field spec card draws Room
+      number, name, dimensions and Zone Class only; any glyph on a card layer
+      whose role §16 withholds (equipment, pressure, watermark) fails. Reads the
+      ledger, not the renderer, so a field that forgets the restriction is caught.
+      NOT_APPLICABLE against the rich card, which carries those fields by design.
+    - **`G28` Personnel Flow Continuity** -- the personnel trace is one connected
+      path with no gap and no change room skipped, the §11 property the
+      reading-order model rests on.
+    - **`G29` Zone Class Dual-Encoding** -- every card states its Zone Class as
+      both a fill colour and a word, so the grade survives a greyscale print. The
+      spec card's Zone Class line carries its own `ZONE_CLASS_TEXT` role for this.
+    - **`G30` Panel Width Fidelity** -- the site strips span the room-grid width
+      edge to edge, against the building envelope.
+  - **Next:** the merges/renames, and dropping the watermark/schedule/legend
+    gates the spec drawing no longer carries (they already go NOT_APPLICABLE
+    under the spec card -- retire cleanly rather than delete rich-mode coverage).
 - **Phase 6 — cross-file determinism.** One canonical model → four files that
   cannot disagree; byte-identity across all four, across environments.
 

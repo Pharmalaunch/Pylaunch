@@ -25,7 +25,7 @@ from pharma_layout.layout.sheets import SheetPlanner
 from pharma_layout.metrics import HELVETICA, JETBRAINS_MONO, metrics_for
 from pharma_layout.model.dim import Dim
 from pharma_layout.model.entities import Building, Placement, RoleTags, RoomKind
-from pharma_layout.model.enums import Edge, GateStatus, Severity
+from pharma_layout.model.enums import Edge, FlowKind, GateStatus, Severity, SiteSlot
 from pharma_layout.model.geometry import Point, Polyline, Rect, u
 from pharma_layout.model.units import Metres
 from pharma_layout.pipeline import (
@@ -938,10 +938,61 @@ class TestGatesCanFail:
         report = self._report(spec.model, (broken,), ctx)
         assert self._status(report, "G27_CARD_CONTENT_RESTRICTION") is GateStatus.FAIL
 
+    def test_personnel_continuity_gate_catches_a_gap_in_the_trace(
+        self, run, ctx: RunContext
+    ) -> None:
+        """A personnel leg that lands somewhere the next one does not continue
+        from is the discontinuity §11 forbids."""
+        legs = [leg for leg in run.model.flows if leg.kind is FlowKind.PERSONNEL]
+        assert len(legs) >= 2
+        wrong = legs[-1].to_room_id  # a real room, but not where leg 2 begins
+        broken = replace(
+            run.model,
+            flows=tuple(
+                replace(leg, to_room_id=wrong) if leg is legs[0] else leg for leg in run.model.flows
+            ),
+        )
+        report = self._report(broken, run.sheets, ctx)
+        assert self._status(report, "G28_PERSONNEL_FLOW_CONTINUITY") is GateStatus.FAIL
+
+    def test_zone_class_gate_catches_a_card_encoded_by_colour_alone(
+        self, run, ctx: RunContext
+    ) -> None:
+        """A card with its fill but no Zone Class text fails the dual-encoding
+        the grade needs to survive a greyscale print."""
+        sheet = run.sheets[0]
+        stripped = tuple(
+            e for e in sheet.ledger if e.role not in ("ZONE_CLASS_TEXT", "ZONE_BADGE_TEXT")
+        )
+        report = self._report(run.model, (replace(sheet, ledger=stripped),), ctx)
+        assert self._status(report, "G29_ZONE_CLASS_DUAL_ENCODING") is GateStatus.FAIL
+
+    def test_panel_width_gate_catches_a_strip_short_of_the_grid(
+        self, run, ctx: RunContext
+    ) -> None:
+        """A site strip that does not reach the room-grid edge leaves the site
+        looking narrower than the building it serves."""
+        site = run.model.site
+        top = [e for e in site if e.slot is SiteSlot.CONTEXT_STRIP]
+        assert top
+        victim = max(top, key=lambda e: e.rect.right.value)
+        pulled_in = Rect(
+            victim.rect.x, victim.rect.y, victim.rect.width - u(120), victim.rect.height
+        )
+        broken = replace(
+            run.model,
+            site=tuple(replace(e, rect=pulled_in) if e is victim else e for e in site),
+        )
+        report = self._report(broken, run.sheets, ctx)
+        assert self._status(report, "G30_PANEL_WIDTH_FIDELITY") is GateStatus.FAIL
+
     def test_every_gate_has_a_failing_case(self) -> None:
         """Meta-check: no gate may be added without a test that fails it."""
         covered = {
             "G27_CARD_CONTENT_RESTRICTION",
+            "G28_PERSONNEL_FLOW_CONTINUITY",
+            "G29_ZONE_CLASS_DUAL_ENCODING",
+            "G30_PANEL_WIDTH_FIDELITY",
             "G01_ROOM_LAYOUT",
             "G02_ROUTE_BOUNDARY_OVERLAP",
             "G05_DOOR_COVERAGE",

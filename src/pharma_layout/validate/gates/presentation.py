@@ -55,7 +55,13 @@ _SPEC_DETAIL: Final = "spec"
 #: else on a card layer -- an equipment line, a pressure label, a watermark -- is
 #: a field §16 withholds to the registers, drawn where the spec says it must not.
 _SPEC_CARD_ROLES: Final[frozenset[str]] = frozenset(
-    {"CARD_FILL", "CARD_CHROME", "CARD_TEXT", "ROOM_DIM"}
+    {"CARD_FILL", "CARD_CHROME", "CARD_TEXT", "ROOM_DIM", "ZONE_CLASS_TEXT"}
+)
+#: The roles that state a room's Zone Class in words -- the spec card's own line
+#: and the rich card's badge -- either of which satisfies the text half of §16's
+#: dual encoding.
+_ZONE_CLASS_TEXT_ROLES: Final[frozenset[str]] = frozenset(
+    {"ZONE_CLASS_TEXT", "ZONE_BADGE_TEXT"}
 )
 
 
@@ -290,6 +296,46 @@ def card_content_restriction(ctx: GateContext) -> Sequence[Evidence]:
     return (
         Evidence("cards", str(cards), str(cards)),
         Evidence("withheld_fields_drawn", str(len(withheld)), "0", tuple(sorted(withheld))),
+    )
+
+
+@gate(
+    id="G29_ZONE_CLASS_DUAL_ENCODING",
+    title="Zone Class Dual-Encoding",
+    spec_ref="§16, §18c",
+    severity=Severity.BLOCKING,
+    narrative="Every one of {cards} card(s) states its Zone Class as a fill colour and as text; "
+    "{colour_only} state it by colour alone.",
+)
+def zone_class_dual_encoding(ctx: GateContext) -> Sequence[Evidence]:
+    """Every card states its Zone Class two ways: the fill colour and the text.
+
+    §16 and §18c require the Zone Class be readable both as the card's fill and
+    border colour, against the Legend's five-grade scale, and as a word on the
+    card -- so a reader who cannot separate the colours, on a greyscale print or
+    colour-blind, is not left without the grade. Colour alone is the failure this
+    catches: a card with a fill but no Zone Class text. Read off the ledger, so it
+    holds for the spec card's own line and the rich card's badge alike, either of
+    which satisfies the text half.
+    """
+    sheets = _sheets(ctx)
+    if not sheets:
+        return ()
+    coloured = {
+        e.owner_id for s in sheets for e in s.ledger if e.role == "CARD_FILL" and e.owner_id
+    }
+    if not coloured:
+        return ()
+    lettered = {
+        e.owner_id
+        for s in sheets
+        for e in s.ledger
+        if e.role in _ZONE_CLASS_TEXT_ROLES and e.owner_id
+    }
+    colour_only = sorted(coloured - lettered)
+    return (
+        Evidence("cards", str(len(coloured)), str(len(coloured))),
+        Evidence("colour_only", str(len(colour_only)), "0", tuple(colour_only)),
     )
 
 
