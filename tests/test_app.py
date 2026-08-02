@@ -219,6 +219,25 @@ class TestPage:
         # was always allowed to fold, and it survived the rewrite.
         assert "el('details', 'why')" in PAGE
 
+    def test_nothing_scrolls_through_the_strip_above_a_pinned_heading(self) -> None:
+        """A sticky heading offset `top:0` pins to its scroller's *content* box.
+
+        So padding-top on that scroller becomes a strip above the pinned
+        heading, and the rows underneath scroll through it in full view -- the
+        tier heading appears to have somebody else's checkbox sitting on top of
+        it. Twelve pixels of it shipped. The spacing has to be margin, which is
+        outside the scrollport and cannot be scrolled through; padding-right is
+        only the scrollbar gutter and is safe.
+        """
+        rule = re.search(r"\.scroller\s*\{([^}]*)\}", PAGE)
+        assert rule, "the scroll box must have moved"
+        body = rule.group(1)
+        assert "margin-top" in body, "the spacing above the scroll box must be margin"
+        padding = re.search(r"padding\s*:\s*([^;]+);", body)
+        assert padding, body
+        top = padding.group(1).split()[0]
+        assert top == "0", f"padding-top on a scroller holding a sticky heading: {top}"
+
     def test_the_prompt_is_what_replaces_the_buried_project_fields(self) -> None:
         """Everything still on a packaged default, counted, at the top.
 
