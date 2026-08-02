@@ -291,6 +291,10 @@ class SupportRoomEngine:
     qc: tuple[_FixedRoom, ...]
     utility: tuple[_FixedRoom, ...]
     builder: _Builder
+    #: When off, the facility-level QC and utility rooms are not generated. The
+    #: exterior Utility Yard / ETP / Fire Water parcels live in `site` and are
+    #: unaffected; no gate blocks on the absence of these rooms.
+    enabled: bool
 
     @classmethod
     def from_config(
@@ -326,12 +330,15 @@ class SupportRoomEngine:
                 *read("support_rooms.utility_conditional"),
             ),
             builder=_Builder(attrs, dims),
+            enabled=config.flag("support_rooms.enabled"),
         )
 
     def generate(
         self, records: Sequence[SourceRecord], *, report: VocabularyReport
     ) -> tuple[Room, ...]:
         """QC rooms first, then utilities, which the spec packs last."""
+        if not self.enabled:
+            return ()
         utilities = " ; ".join(sorted({u for r in records for u in r.utilities}))
         return tuple(
             self._room(spec, kind, report=report)

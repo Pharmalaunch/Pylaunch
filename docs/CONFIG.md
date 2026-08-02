@@ -491,6 +491,7 @@ Rooms generated at facility level rather than derived from matrix rows. They car
 
 | Key | Type | Required | Constraints | Description |
 | --- | --- | :-: | --- | --- |
+| `support_rooms.enabled` | boolean | yes |  | Whether the facility-level QC laboratories and utility rooms are generated. Off omits them for a leaner drawing; the exterior Utility Yard / ETP / Fire Water parcels in `site` are unaffected, and no gate blocks on the absence of these rooms. Per-room removal stays available by editing the lists below. |
 | `support_rooms.qc_fixed` | array | yes |  | Generated once per facility, never per drug, whichever QC operations the matrix happens to contain. |
 | `support_rooms.utility_conditional` | array | yes |  | Generated only when a row's utility requirements reference them. Omitted, never guessed, when unreferenced. |
 | `support_rooms.utility_fixed` | array | yes |  | Utility rooms always generated at facility level, whichever utilities the matrix names. |

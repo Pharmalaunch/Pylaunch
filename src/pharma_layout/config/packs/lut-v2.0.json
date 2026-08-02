@@ -1800,6 +1800,7 @@
     "landscaping_pictogram": "tree"
   },
   "support_rooms": {
+    "enabled": true,
     "qc_fixed": [
       {
         "id": "qc_chemical",

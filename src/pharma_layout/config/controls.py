@@ -52,6 +52,14 @@ _DECISIONS: Final[tuple[str, ...]] = (
     "conformance.C2_detail_block_ellipsis",
     "conformance.C8_zone_label_placement",
 )
+#: What the generator adds on top of the Equipment Matrix rows. Each is a real
+#: on/off toggle whose absence no gate blocks on, so a reviewer can lean the
+#: facility out -- fewer change rooms, no internal dispatch, no QC/utility rooms.
+_ROOMS: Final[tuple[str, ...]] = (
+    "change_rooms.enabled",
+    "dispatch.generate_internal",
+    "support_rooms.enabled",
+)
 #: Tier 2. Facts only the client knows; the generator can never derive them.
 _PROJECT: Final[tuple[str, ...]] = (
     "project.name",
@@ -79,6 +87,8 @@ _ENGINEERING: Final[tuple[str, ...]] = (
 )
 #: Tier 4. How the sheet looks. Never changes a room position or a register.
 _PRESENTATION: Final[tuple[str, ...]] = (
+    "card.detail_level",
+    "doors.proportional_leaf",
     "card.height_mode",
     "card.equipment_block",
     "card.show_dedication_chip",
@@ -97,6 +107,13 @@ GROUPS: Final[tuple[tuple[str, str, tuple[str, ...]], ...]] = (
         "These change what gets built. Each one is a place the spec leaves open "
         "or contradicts itself, so somebody has to choose.",
         _DECISIONS,
+    ),
+    (
+        "Rooms",
+        "What the generator adds beyond the Equipment Matrix rows -- change rooms "
+        "at cleanliness boundaries, an internal dispatch room, and the QC and "
+        "utility support rooms. Turn any off for a leaner facility.",
+        _ROOMS,
     ),
     (
         "Project",
@@ -153,6 +170,19 @@ _ASKED: Final[Mapping[str, tuple[str, Mapping[str, str]]]] = {
         "Does 'Number of Equipment Required' mean machines on the floor?",
         {},
     ),
+    "card.detail_level": (
+        "Room card detail",
+        {
+            "spec": "Four fields — decluttered, the detail in the registers",
+            "rich": "Full card — equipment block and the door dimension",
+        },
+    ),
+    # Flags: label only. An empty choice-map keeps the widget a checkbox -- a
+    # non-empty one would be read as an enum and render a dropdown instead.
+    "change_rooms.enabled": ("Generate change rooms at cleanliness boundaries", {}),
+    "dispatch.generate_internal": ("Generate an internal dispatch room", {}),
+    "support_rooms.enabled": ("Generate the QC and utility support rooms", {}),
+    "doors.proportional_leaf": ("Draw each door to the width of its opening", {}),
 }
 
 

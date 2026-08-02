@@ -353,6 +353,34 @@ class TestSettings:
         decisions = next(g for g in prepared["groups"] if g["title"] == "Decisions")
         assert all(c["rationale"] and c["spec"] for c in decisions["controls"])
 
+    def test_the_room_and_door_controls_are_offered(self, server: int, matrix: Path) -> None:
+        """The room-count toggles and the door/card options are changeable from
+        the page, not only from a config file."""
+        _, prepared = upload(server, matrix.read_bytes(), matrix.name)
+        groups = {g["title"]: {c["key"]: c for c in g["controls"]} for g in prepared["groups"]}
+        assert set(groups["Rooms"]) == {
+            "change_rooms.enabled",
+            "dispatch.generate_internal",
+            "support_rooms.enabled",
+        }
+        assert all(c["kind"] == "flag" for c in groups["Rooms"].values())
+        detail = groups["Presentation"]["card.detail_level"]
+        assert detail["kind"] == "choice"
+        assert {opt["value"] for opt in detail["choices"]} == {"spec", "rich"}
+        assert groups["Presentation"]["doors.proportional_leaf"]["kind"] == "flag"
+
+    def test_turning_support_rooms_off_lowers_the_room_count(
+        self, server: int, matrix: Path
+    ) -> None:
+        """The new toggle reaches the build: off, the QC and utility rooms are
+        gone, so the headline room count drops."""
+        _, prepared = upload(server, matrix.read_bytes(), matrix.name)
+        token = prepared["token"]
+        _, full = run(server, token)
+        _, lean = run(server, token, {"support_rooms.enabled": False})
+        assert full["ok"] and lean["ok"]
+        assert full["headline"] != lean["headline"]
+
     def test_a_pack_setting_changes_the_building_and_not_just_its_label(
         self, server: int, two_products: Path
     ) -> None:

@@ -1431,6 +1431,15 @@
       "rationale": "The Equipment Matrix states no door dimensions, and SPEC-v2 draws the door as a schematic adjacency symbol rather than a schedule, so a room's corridor door is sized here for equipment ingress: the widest equipment footprint plus a 0.6 m clearance, floored to a 1.0 m minimum and drawn at a 2.4 m material height, while a room with no equipment takes a 1.0 x 2.1 m personnel door. The clearance, the personnel door and the two heights are ordinary GMP door conventions rather than values measured from the supplied matrix, so every number here is a reviewer decision. The rule guarantees a door at least as wide as the equipment it must admit, which the Door Ingress Feasibility gate checks.",
       "evidence": null,
       "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-160",
+      "key": "support_rooms.enabled",
+      "tag": "ASSUMED",
+      "spec_ref": "16a, 17a",
+      "rationale": "The spec generates fixed QC laboratories (16a) and utility rooms (17a) once per facility. Whether a given package wants them enumerated as rooms is a facility-scope decision the Equipment Matrix does not carry: some layouts keep utilities as exterior parcels (Utility Yard, ETP, Fire Water, already modelled in `site`) and QC as a separate building. Defaulted on, because the spec asks for them; a reviewer turns it off for a leaner drawing without losing the exterior parcels or tripping a gate.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
     }
   ]
 }

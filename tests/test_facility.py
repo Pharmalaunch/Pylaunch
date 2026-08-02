@@ -248,6 +248,19 @@ class TestSupportRooms:
         )
         assert "WFI Generation & Storage" in {r.name for r in rooms}
 
+    def test_disabling_the_engine_produces_none(self, parts, report) -> None:
+        """`support_rooms.enabled=false` leaves the facility with no QC or utility
+        rooms, even a conditional one its utilities would otherwise call for."""
+        cfg = load_config(set_overrides=["support_rooms.enabled=false"])
+        engine = SupportRoomEngine.from_config(cfg, *parts)
+        assert engine.generate((record(utilities=("Purified Water/WFI",)),), report=report) == ()
+
+    def test_the_facility_omits_qc_and_utility_rooms_when_disabled(self) -> None:
+        model = facility(THREE_ROWS, set_overrides=["support_rooms.enabled=false"])
+        assert not [
+            r for r in model.rooms if r.kind in (RoomKind.QC_SUPPORT, RoomKind.UTILITY_SUPPORT)
+        ]
+
     def test_support_rooms_are_tagged_assumed_and_traceless(self) -> None:
         model = facility(THREE_ROWS)
         for r in model.rooms:

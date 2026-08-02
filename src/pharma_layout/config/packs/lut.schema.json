@@ -1699,12 +1699,17 @@
     "support_rooms": {
       "type": "object",
       "required": [
+        "enabled",
         "qc_fixed",
         "utility_fixed",
         "utility_conditional"
       ],
       "additionalProperties": false,
       "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether the facility-level QC laboratories and utility rooms are generated. Off omits them for a leaner drawing; the exterior Utility Yard / ETP / Fire Water parcels in `site` are unaffected, and no gate blocks on the absence of these rooms. Per-room removal stays available by editing the lists below."
+        },
         "qc_fixed": {
           "type": "array",
           "items": {
