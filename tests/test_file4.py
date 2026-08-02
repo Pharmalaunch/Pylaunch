@@ -22,6 +22,7 @@ from pharma_layout.model.enums import RoomKind
 from pharma_layout.model.units import Scale
 from pharma_layout.pipeline import RunContext, RunResult, generate
 from pharma_layout.programme import build_programme
+from pharma_layout.render.plotfit import render_plot_fit
 from pharma_layout.report.file4 import build_file4, write_file4
 
 
@@ -152,6 +153,40 @@ class TestTheSupportingRegisters:
         stated = [r for r in rows if r[2].strip()]
         assert stated, "the fixture must carry an HVAC column"
         assert all(r[3].strip() for r in rows), "every room states a zone class"
+
+
+class TestThePlotFitSchematic:
+    """§17e -- the plain drawing, on the page rather than beside it."""
+
+    def test_the_schematic_is_the_last_section(self, doc: Document) -> None:
+        headings = [p.text for p in doc.paragraphs if p.style.name == "Heading 1"]
+        assert headings[-1] == "Plot-fit schematic", headings
+
+    def test_it_is_embedded_as_the_vector_itself(
+        self, run: RunResult, config, formatter: DimFormatter, scale: Scale, tmp_path: Path
+    ) -> None:
+        """The same contract File 3 holds: the SVG travels in the archive, so
+        the document is a function of the model's bytes and not of a rasteriser."""
+        path = write_file4(run.model, config, formatter, scale, TestDeterminism._mkdir(tmp_path))
+        with zipfile.ZipFile(io.BytesIO(path.read_bytes())) as archive:
+            svgs = [n for n in archive.namelist() if n.endswith(".svg")]
+            assert len(svgs) == 1, archive.namelist()
+            drawing = archive.read(svgs[0]).decode("utf-8")
+        for room in run.model.rooms:
+            assert f">{room.room_id}<" in drawing, room.room_id
+
+    def test_the_drawing_is_the_one_the_renderer_makes(
+        self, run: RunResult, config, formatter: DimFormatter, scale: Scale, tmp_path: Path
+    ) -> None:
+        """File 4 must embed `render_plot_fit`'s output unaltered -- no second
+        drawing path that could fall behind the renderer's own tests."""
+        expected = render_plot_fit(
+            run.model, config, formatter, build_programme(run.model, config, scale)
+        )
+        path = write_file4(run.model, config, formatter, scale, TestDeterminism._mkdir(tmp_path))
+        with zipfile.ZipFile(io.BytesIO(path.read_bytes())) as archive:
+            name = next(n for n in archive.namelist() if n.endswith(".svg"))
+            assert archive.read(name) == expected
 
 
 class TestDeterminism:

@@ -32,7 +32,7 @@ from pathlib import Path
 import docx
 from docx.document import Document
 from docx.enum.text import WD_BREAK
-from docx.shared import Pt
+from docx.shared import Cm, Pt
 from docx.table import Table
 
 from pharma_layout.config.resolved import ResolvedConfig
@@ -43,7 +43,9 @@ from pharma_layout.model.sortkeys import ROOM_ORDER, room_id_sort_value
 from pharma_layout.model.units import Scale
 from pharma_layout.naming import artifact_name
 from pharma_layout.programme import Programme, build_programme
+from pharma_layout.render.plotfit import render_plot_fit
 from pharma_layout.report.file1 import corridor_details_sheet, exterior_access_sheet
+from pharma_layout.report.file3 import Diagram, aspect_ratio, embed_svg, fit_to_page
 from pharma_layout.report.ooxml import normalize_zip, pin_properties
 from pharma_layout.report.xlsx import Sheet
 
@@ -87,7 +89,40 @@ def build_file4(
     doc.add_heading("Supporting facility registers", level=1)
     for sheet in _registers(model, config, formatter):
         _sheet_table(doc, sheet)
+
+    _plot_fit(doc, model, config, formatter, programme)
     return doc
+
+
+def _plot_fit(
+    doc: Document,
+    model: FacilityDataModel,
+    config: ResolvedConfig,
+    formatter: DimFormatter,
+    programme: Programme,
+) -> None:
+    """§17e -- the simplified schematic, on its own page.
+
+    Embedded as the SVG itself through File 3's machinery, so this file is a
+    function of the model's bytes exactly as that one is. Not the coloured card
+    diagram: §17e asks for plain boxes showing how the rooms fit the plot, and
+    :mod:`pharma_layout.render.plotfit` draws only that.
+    """
+    svg = render_plot_fit(model, config, formatter, programme)
+    diagram = Diagram(label="Plot-fit schematic", svg=svg, ratio=aspect_ratio(svg))
+    doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
+    doc.add_heading("Plot-fit schematic", level=1)
+    _note(
+        doc,
+        "The same rooms, rows and corridors as the floor plan, drawn plainly to "
+        "show how they fit the plot. Each box carries its room number, its "
+        "dimensions and its door dimension; the plot is dimensioned on the outer "
+        "edges and matches the derivation above.",
+    )
+    width, height = fit_to_page(diagram.ratio)
+    paragraph = doc.add_paragraph()
+    paragraph.paragraph_format.space_before = Cm(0)
+    embed_svg(doc, paragraph.add_run(), diagram, width=width, height=height)
 
 
 def write_file4(

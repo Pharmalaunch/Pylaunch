@@ -51,7 +51,15 @@ from pharma_layout.naming import artifact_name
 from pharma_layout.render.sheet import render_sheets
 from pharma_layout.report.ooxml import normalize_zip, pin_properties
 
-__all__ = ["build_file3", "write_file3"]
+__all__ = [
+    "Diagram",
+    "aspect_ratio",
+    "build_file3",
+    "embed_svg",
+    "fallback_png",
+    "fit_to_page",
+    "write_file3",
+]
 
 #: The Microsoft extension that carries a vector SVG beside its raster fallback,
 #: and its fixed extension GUID. Registered on python-docx's namespace map so
@@ -76,7 +84,7 @@ _FALLBACK_W = 900
 
 
 @dataclass(frozen=True, slots=True)
-class _Diagram:
+class Diagram:
     """One page of File 3: its flow label, the SVG, and its raster fallback."""
 
     label: str
@@ -100,14 +108,14 @@ def build_file3(
     section.top_margin = section.bottom_margin = _MARGIN
 
     for index, diagram in enumerate(diagrams):
-        width, height = _fit(diagram.ratio)
+        width, height = fit_to_page(diagram.ratio)
         paragraph = doc.add_paragraph()
         paragraph.paragraph_format.space_before = Cm(0)
         paragraph.paragraph_format.space_after = Cm(0)
         run = paragraph.add_run()
         if index:
             run.add_break(WD_BREAK.PAGE)
-        _embed_svg(doc, run, diagram, width=width, height=height)
+        embed_svg(doc, run, diagram, width=width, height=height)
     return doc
 
 
@@ -154,7 +162,7 @@ def _diagram(
     formatter: DimFormatter,
     scale: Scale,
     label: str,
-) -> _Diagram:
+) -> Diagram:
     """Render one filtered floor plan to SVG bytes and measure its aspect ratio."""
     note = (
         f"File 3  ·  Schematic Diagram  ·  {label}  ·  "
@@ -163,10 +171,10 @@ def _diagram(
     with tempfile.TemporaryDirectory() as tmp:
         sheets = render_sheets(model, config, formatter, scale, Path(tmp), banner_note=note)
         svg = Path(sheets[0].path).read_bytes()
-    return _Diagram(label=label, svg=svg, ratio=_aspect_ratio(svg))
+    return Diagram(label=label, svg=svg, ratio=aspect_ratio(svg))
 
 
-def _aspect_ratio(svg: bytes) -> Decimal:
+def aspect_ratio(svg: bytes) -> Decimal:
     """Width over height, read off the SVG root the canvas wrote."""
     match = _SVG_SIZE.search(svg)
     if match is None:
@@ -175,7 +183,7 @@ def _aspect_ratio(svg: bytes) -> Decimal:
     return width / height if height > 0 else Decimal(1)
 
 
-def _fit(ratio: Decimal) -> tuple[Length, Length]:
+def fit_to_page(ratio: Decimal) -> tuple[Length, Length]:
     """The largest width x height at ``ratio`` fitting the available page area."""
     width: Length = _AVAIL_W
     height: Length = Emu(int(_AVAIL_W / ratio))
@@ -188,8 +196,8 @@ def _fit(ratio: Decimal) -> tuple[Length, Length]:
 # ------------------------------------------------------------ docx assembly
 
 
-def _embed_svg(
-    doc: Document, run: Run, diagram: _Diagram, *, width: Length, height: Length
+def embed_svg(
+    doc: Document, run: Run, diagram: Diagram, *, width: Length, height: Length
 ) -> None:
     """Place the SVG as the picture, with the raster fallback beside it.
 
@@ -197,7 +205,7 @@ def _embed_svg(
     picture and its ``<a:blip>``; the SVG is then related to the document part and
     named inside the blip's extension list, which is the pointer Word 2016+ reads.
     """
-    shape = run.add_picture(io.BytesIO(_fallback_png(diagram)), width=width, height=height)
+    shape = run.add_picture(io.BytesIO(fallback_png(diagram)), width=width, height=height)
     blip = shape._inline.graphic.graphicData.pic.blipFill.blip
 
     part = doc.part
@@ -215,7 +223,7 @@ def _embed_svg(
     blip.append(ext_lst)
 
 
-def _fallback_png(diagram: _Diagram) -> bytes:
+def fallback_png(diagram: Diagram) -> bytes:
     """A deterministic placeholder for a viewer that cannot show the SVG.
 
     Plain, ASCII, drawn with Pillow's built-in bitmap font, so its bytes depend
