@@ -24,10 +24,12 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Final
 
+from pharma_layout.derive.doors import governing_side
 from pharma_layout.derive.sharing import Criterion, presumption_notes
 from pharma_layout.model.entities import Equipment, ProvenanceNote, Room, SharingDecision
 from pharma_layout.model.enums import Confidence, RoomKind
 from pharma_layout.model.sortkeys import PROVENANCE_ORDER
+from pharma_layout.model.units import Metres
 from pharma_layout.normalize.resolver import VocabularyReport
 
 __all__ = ["assumption_notes", "open_item_notes"]
@@ -75,6 +77,59 @@ _GENERATED = {
 def _subjects(rooms: Sequence[Room]) -> tuple[str, ...]:
     ids = tuple(sorted(room.room_id for room in rooms))
     return ids[:_MAX_SUBJECTS]
+
+
+def _corridor_delivery_notes(
+    rooms: Sequence[Room], equipment: Sequence[Equipment], corridor_width: Metres
+) -> tuple[ProvenanceNote, ...]:
+    """Rooms holding a machine that cannot be brought in along a corridor.
+
+    Sizing the door correctly does not put the machine in the room. It still
+    has to travel there, and the corridor serving it is a fixed width -- so a
+    machine whose narrowest face is wider than the corridor cannot reach its
+    door however wide the door is. Nine rooms on the supplied matrix, including
+    a 4.0 m controlled-storage unit in a 2.4 m corridor.
+
+    This is not a defect the generator can fix by choosing better numbers. It is
+    a real property of the facility the input describes, and the answer is an
+    exterior access panel -- the same construction opening a real plant uses to
+    install a lyophiliser before the walls close, which §10 already models for
+    receipt and dispatch. So it is an open item: a decision for a reviewer, not
+    a failure of the run.
+
+    **The test is bare geometry and deliberately understates.** A machine's
+    narrow face against the corridor width, with no handling clearance and no
+    turning radius, because neither is a value this project has. Adding the
+    door's own clearance would raise the count from nine to twelve on the same
+    input, and the extra three would rest on an allowance nobody has agreed. A
+    room named here definitely has the problem; a room not named here has not
+    been cleared of it.
+    """
+    by_room: dict[str, list[Equipment]] = {}
+    for item in equipment:
+        by_room.setdefault(item.room_id, []).append(item)
+
+    blocked = [
+        room
+        for room in rooms
+        if by_room.get(room.room_id)
+        and max(governing_side(item.dims) for item in by_room[room.room_id]) > corridor_width
+    ]
+    if not blocked:
+        return ()
+    return (
+        ProvenanceNote(
+            tag=Confidence.ASSUMED,
+            spec_ref="7d, 10",
+            text=f"{len(blocked)} room(s) hold equipment whose narrowest face is wider than the "
+            f"{corridor_width} corridor serving them, so it cannot be delivered through the "
+            "building however wide the door is sized. Each needs an exterior access panel or a "
+            "construction opening, as receipt and dispatch already carry. Measured on bare "
+            "footprint against corridor width, with no handling clearance or turning radius "
+            "allowed for, so this is a floor on the count rather than the whole of it.",
+            subjects=_subjects(blocked),
+        ),
+    )
 
 
 def assumption_notes(rooms: Sequence[Room]) -> tuple[ProvenanceNote, ...]:
@@ -199,12 +254,14 @@ def open_item_notes(
     criteria: Sequence[Criterion],
     *,
     equipment: Sequence[Equipment],
+    corridor_width: Metres,
 ) -> tuple[ProvenanceNote, ...]:
     """Appendix B: everything awaiting a reviewer decision.
 
-    ``equipment`` is keyword-only and has no default. A default of ``()`` would
-    make a caller that forgot it produce a silent, empty result -- which is the
-    exact failure this parameter was added to end.
+    ``equipment`` and ``corridor_width`` are keyword-only and have no defaults.
+    A default of ``()`` would make a caller that forgot it produce a silent,
+    empty result -- which is the exact failure the first of them was added to
+    end, and the second would fail the same way.
     """
     notes: list[ProvenanceNote] = [
         ProvenanceNote(
@@ -246,6 +303,7 @@ def open_item_notes(
         )
 
     notes.extend(_footprint_notes(equipment))
+    notes.extend(_corridor_delivery_notes(rooms, equipment, corridor_width))
 
     quarantined = [room for room in rooms if room.is_quarantined]
     if quarantined:

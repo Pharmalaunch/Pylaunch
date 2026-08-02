@@ -37,6 +37,7 @@ from pharma_layout.derive.support import ChangeRoomEngine, DispatchEngine, Suppo
 from pharma_layout.errors import DeriveError, InvariantError, LimitExceeded
 from pharma_layout.model.entities import RoleTags, Room, SourceRecord
 from pharma_layout.model.fdm import FacilityDataModel, ScaleCounts
+from pharma_layout.model.units import Metres
 from pharma_layout.normalize.resolver import VocabularyReport
 
 __all__ = ["build_facility"]
@@ -112,7 +113,11 @@ def build_facility(
         ),
         assumptions=assumption_notes(rooms),
         open_items=open_item_notes(
-            rooms, report, deriver.policy.criteria, equipment=equipment
+            rooms,
+            report,
+            deriver.policy.criteria,
+            equipment=equipment,
+            corridor_width=Metres(config.decimal("layout.corridor_width_m")),
         ),
         counts=_counts(records, rooms, equipment),
     )

@@ -16,6 +16,7 @@ import pytest
 from pharma_layout.config.loader import load_config
 from pharma_layout.derive.attributes import AttributeResolver
 from pharma_layout.derive.dimensions import DimensionResolver
+from pharma_layout.derive.doors import governing_side
 from pharma_layout.derive.facility import build_facility
 from pharma_layout.derive.numbering import Numbering
 from pharma_layout.derive.roles import RoleDetector
@@ -540,7 +541,13 @@ class TestGuessedFootprintsAreReported:
 
     @staticmethod
     def _footprint_notes(model) -> list[str]:
-        return [n.text for n in model.open_items if "footprint" in n.text]
+        """By spec reference, not by looking for the word "footprint".
+
+        A substring match picked up the corridor-delivery note the moment it
+        was added, because that note also has to say "footprint" to say what it
+        measured. Every note this class is about is raised against §13c.
+        """
+        return [n.text for n in model.open_items if n.spec_ref == "13c"]
 
     @staticmethod
     def _categorised(*categories: str) -> tuple:
@@ -770,6 +777,50 @@ class TestOneMachineIsOneLine:
             assert len(drawn) == len(items), (
                 f"{each.room_id}: {len(items)} line(s) but {len(drawn)} glyph(s)"
             )
+
+
+class TestEquipmentThatCannotReachItsRoom:
+    """A door sized correctly does not put the machine in the room.
+
+    It still has to travel there. The corridor is a fixed width, so a machine
+    whose narrowest face is wider than it cannot reach its door however wide
+    the door is -- and no amount of choosing better numbers fixes that. It is a
+    property of the facility the input describes, so it is an open item.
+    """
+
+    @staticmethod
+    def _notes(model) -> list:
+        return [n for n in model.open_items if n.spec_ref == "7d, 10"]
+
+    def test_a_machine_wider_than_the_corridor_is_raised_for_a_reviewer(self, real: Path) -> None:
+        ctx = RunContext.build(load_config(), real.parent)
+        model = build_facility(normalize(extract(real, ctx), ctx), load_config(), input_digest="t")
+        notes = self._notes(model)
+        assert len(notes) == 1, notes
+        assert notes[0].subjects, "a note naming no room is not a work list"
+        assert "exterior access panel" in notes[0].text
+
+    def test_it_names_the_rooms_the_reviewer_has_to_act_on(self, real: Path) -> None:
+        """Measured against the corridor, so the note and the model agree."""
+        cfg = load_config()
+        corridor = cfg.decimal("layout.corridor_width_m")
+        ctx = RunContext.build(cfg, real.parent)
+        model = build_facility(normalize(extract(real, ctx), ctx), cfg, input_digest="t")
+        expected = {
+            room.room_id
+            for room in model.rooms
+            if (items := model.equipment_for(room.room_id))
+            and max(governing_side(i.dims) for i in items).value > corridor
+        }
+        assert set(self._notes(model)[0].subjects) == expected
+        assert expected, "the tracked fixture is meant to carry this case"
+
+    def test_a_wider_corridor_clears_it(self, real: Path) -> None:
+        """The note tracks the constraint rather than restating a fixed list."""
+        cfg = load_config(set_overrides=["layout.corridor_width_m=9.0"])
+        ctx = RunContext.build(cfg, real.parent)
+        model = build_facility(normalize(extract(real, ctx), ctx), cfg, input_digest="t")
+        assert self._notes(model) == []
 
 
 def test_the_fixture_rows_stay_in_step_with_the_pipeline_fixture(tmp_path: Path) -> None:
