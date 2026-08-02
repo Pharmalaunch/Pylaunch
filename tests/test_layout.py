@@ -220,6 +220,7 @@ class TestCellSizing:
         """
         config = load_config(
             set_overrides=[
+                "card.detail_level=rich",
                 "card.equipment_block=on_card",
                 "conformance.C8_zone_label_placement=card",
             ]
@@ -256,7 +257,9 @@ class TestCellSizing:
         code and then to nothing. Under `card` placement it has a band of its
         own, so the only question left is how many lines it takes.
         """
-        config = load_config(set_overrides=["conformance.C8_zone_label_placement=card"])
+        config = load_config(
+            set_overrides=["card.detail_level=rich", "conformance.C8_zone_label_placement=card"]
+        )
         sizer = CellSizer.from_config(config, scale)
         wide = room("R-01", CNC, zone="Sampling & Dispensing")
         for width in (sizer.min_width, sizer.min_width * 3):

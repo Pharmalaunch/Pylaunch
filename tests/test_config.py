@@ -288,12 +288,27 @@ class TestValidation:
                 'vocab.pressure_regime={"$append":[{"id":"boom","pattern":"(a+)+!"}]}',
                 "E-CFG-004",
             ),
+            # The four-field spec card carries the Zone Class, not the process
+            # zone, so it cannot honour C8=card -- the two would state the zone
+            # nowhere and fail G22 on every room. Refused at load, not at draw.
+            ("conformance.C8_zone_label_placement=card", "E-CFG-031"),
         ],
     )
     def test_bad_config_is_rejected(self, override: str, code: str) -> None:
         with pytest.raises(ConfigError) as exc:
             load_config(set_overrides=[override])
         assert exc.value.code == code
+
+    def test_the_rich_card_still_takes_card_zone_placement(self) -> None:
+        """The refusal is the spec card's alone: the rich card has a zone slot,
+        so C8=card is the setting it was written for and must keep working."""
+        cfg = load_config(
+            set_overrides=[
+                "card.detail_level=rich",
+                "conformance.C8_zone_label_placement=card",
+            ]
+        )
+        assert cfg.text("conformance.C8_zone_label_placement") == "card"
 
     def test_colour_pattern_blocks_svg_injection(self) -> None:
         """A skin must not be able to break out of an attribute in the output."""
