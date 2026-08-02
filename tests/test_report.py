@@ -522,11 +522,13 @@ class TestRegistersAreEmitted:
 
         assert digests("a") == digests("b")
 
-    def test_generate_writes_the_schematic_docx(self, run: RunResult) -> None:
-        docx = [p for p in run.artifacts if p.suffix == ".docx"]
-        assert len(docx) == 1, run.artifacts
-        assert docx[0].name.startswith("SCHEMATIC_DIAGRAMS")
-        assert docx[0].is_file()
+    def test_generate_writes_both_word_documents(self, run: RunResult) -> None:
+        """Two now: the schematic diagrams, and the area programme beside them."""
+        docx = sorted(p.name for p in run.artifacts if p.suffix == ".docx")
+        assert len(docx) == 2, run.artifacts
+        assert docx[0].startswith("AREA_PROGRAMME")
+        assert docx[1].startswith("SCHEMATIC_DIAGRAMS")
+        assert all(p.is_file() for p in run.artifacts if p.suffix == ".docx")
 
     def test_every_writer_target_is_no_longer_disclosed_as_undelivered(
         self, run: RunResult

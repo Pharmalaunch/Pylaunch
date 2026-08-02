@@ -5,7 +5,9 @@
   },
   "programme": {
     "wall_partition_fraction": 0.07,
-    "technical_space_fraction": 0.30
+    "technical_space_fraction": 0.30,
+    "sqft_per_sqm": 10.7639,
+    "feet_per_metre": 3.28084
   },
   "project": {
     "name": "PharmaLaunch - Facility Layout",
@@ -1981,7 +1983,8 @@
       "file1": "ROOM_REGISTER",
       "equipment": "EQUIPMENT_REGISTER",
       "file3": "SCHEMATIC_DIAGRAMS",
-      "file2": "FLOOR_PLAN"
+      "file2": "FLOOR_PLAN",
+      "file4": "AREA_PROGRAMME"
     },
     "artifact_name_fields": [
       "project.client",
@@ -1993,6 +1996,7 @@
       "equipment",
       "file3",
       "file2",
+      "file4",
       "model",
       "geometry",
       "validation",

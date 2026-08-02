@@ -1476,6 +1476,24 @@
       "rationale": "Air handlers, ducting, plenums, technical corridors and utility risers wrap every classified room and are programmed as grey space, never derived as a residual. 0.30 sits mid-band of the 20-35% §17a quotes for sterile plants. Applied to the same three physical categories as the partition allowance: §17a spells that base out for the wall line and not for this one, so taking the same base keeps the two comparable and the arithmetic linear rather than circular. A reviewer confirms both the fraction and the base.",
       "evidence": null,
       "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-165",
+      "key": "programme.sqft_per_sqm",
+      "tag": "CONFIRMED",
+      "spec_ref": "17a",
+      "rationale": "Square feet per square metre, for the dual-unit area matrix §17a asks for. 10.7639 is the exact SI-to-imperial conversion the section names, not an estimate, so this is CONFIRMED rather than assumed.",
+      "evidence": "1 m = 0.3048^-1 ft exactly; 1 m2 = 10.76391041670972 ft2, quoted to the four decimals the section gives.",
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-166",
+      "key": "programme.feet_per_metre",
+      "tag": "CONFIRMED",
+      "spec_ref": "17c",
+      "rationale": "Feet per metre, for the dual-unit plot derivation §17c asks for. 3.28084 is the exact conversion the section names.",
+      "evidence": "1 ft = 0.3048 m exactly; 1 m = 3.280839895013123 ft, quoted to the five decimals the section gives.",
+      "review_status": "spec_stated"
     }
   ]
 }

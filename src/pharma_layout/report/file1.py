@@ -53,7 +53,12 @@ from pharma_layout.report.registers import (
 )
 from pharma_layout.report.xlsx import Sheet, workbook_of, write_workbook
 
-__all__ = ["build_file1", "write_file1"]
+__all__ = [
+    "build_file1",
+    "corridor_details_sheet",
+    "exterior_access_sheet",
+    "write_file1",
+]
 
 #: The Room Register sort names the pack may use, each mapped to its ordering.
 _ROOM_SORTS: Mapping[str, Callable[[Room], tuple[object, ...]]] = {
@@ -90,8 +95,8 @@ def build_file1(
     return workbook_of(
         (
             _room_register(model, config, formatter),
-            _corridor_details(model, config),
-            _exterior_access(model, config),
+            corridor_details_sheet(model, config),
+            exterior_access_sheet(model, config),
             _assumptions(model),
             _traceability(model, config),
         )
@@ -158,7 +163,7 @@ def _traceability(model: FacilityDataModel, config: ResolvedConfig) -> Sheet:
     return Sheet("Traceability", columns, rows)
 
 
-def _exterior_access(model: FacilityDataModel, config: ResolvedConfig) -> Sheet:
+def exterior_access_sheet(model: FacilityDataModel, config: ResolvedConfig) -> Sheet:
     """§8e -- the Exterior Access & Shutter register.
 
     One row per exterior shutter, which the §7h rule attaches to the Material
@@ -186,7 +191,7 @@ def _exterior_access(model: FacilityDataModel, config: ResolvedConfig) -> Sheet:
     return Sheet("Exterior Access", columns, rows)
 
 
-def _corridor_details(model: FacilityDataModel, config: ResolvedConfig) -> Sheet:
+def corridor_details_sheet(model: FacilityDataModel, config: ResolvedConfig) -> Sheet:
     """§8d -- the Corridor and Other Details register, in Position / Box Name form.
 
     Three sections in a fixed order: the top-row site strip, the corridors in

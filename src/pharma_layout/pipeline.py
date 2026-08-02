@@ -45,6 +45,7 @@ from pharma_layout.render.sheet import render_sheets
 from pharma_layout.report.file1 import write_file1
 from pharma_layout.report.file2 import write_file2
 from pharma_layout.report.file3 import write_file3
+from pharma_layout.report.file4 import write_file4
 from pharma_layout.validate.gate import GateContext, ValidationReport, registry
 from pharma_layout.validate.runner import run_gates
 
@@ -230,7 +231,7 @@ def _downgrades(validation: ValidationReport, ctx: RunContext) -> tuple[Provenan
 #: naming it disappears by itself -- `file1` did exactly that when the Room
 #: Register writer arrived, having been listed and quietly dropped before it.
 EMITTABLE: Final[frozenset[str]] = frozenset(
-    {"file1", "equipment", "file3", "file2", "model", "validation"}
+    {"file1", "equipment", "file3", "file2", "file4", "model", "validation"}
 )
 
 
@@ -251,6 +252,8 @@ def report(
         written.append(write_file2(model, ctx.config, ctx.formatter, ctx.out_dir))
     if "file3" in emit:
         written.append(write_file3(model, ctx.config, ctx.formatter, ctx.scale, ctx.out_dir))
+    if "file4" in emit:
+        written.append(write_file4(model, ctx.config, ctx.formatter, ctx.scale, ctx.out_dir))
     if "model" in emit:
         path = ctx.out_dir / artifact_name(ctx.config, "model", ".json")
         path.write_text(canonical_json(model.summary(), indent=2) + "\n", encoding="utf-8")

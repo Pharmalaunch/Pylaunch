@@ -49,7 +49,7 @@ from pharma_layout.model.fdm import FacilityDataModel
 from pharma_layout.model.units import Scale
 from pharma_layout.naming import artifact_name
 from pharma_layout.render.sheet import render_sheets
-from pharma_layout.report.ooxml import EPOCH_DT, normalize_zip
+from pharma_layout.report.ooxml import normalize_zip, pin_properties
 
 __all__ = ["build_file3", "write_file3"]
 
@@ -93,7 +93,7 @@ def build_file3(
         _diagram(_personnel_only(model), config, formatter, scale, "Personnel Flow"),
     )
     doc = docx.Document()
-    _pin_properties(doc)
+    pin_properties(doc)
     section = doc.sections[0]
     section.page_width, section.page_height = _PAGE_W, _PAGE_H
     section.left_margin = section.right_margin = _MARGIN
@@ -240,15 +240,3 @@ def _fallback_png(diagram: _Diagram) -> bytes:
     image.save(out, format="PNG")
     return out.getvalue()
 
-
-def _pin_properties(doc: Document) -> None:
-    """Fix the document properties that would otherwise name the library or a date.
-
-    The archive normaliser rewrites the core.xml timestamps regardless; this
-    keeps the authorship line from reading ``python-docx`` on a governing document.
-    """
-    props = doc.core_properties
-    props.author = "pharma-layout"
-    props.last_modified_by = "pharma-layout"
-    props.created = EPOCH_DT
-    props.modified = EPOCH_DT

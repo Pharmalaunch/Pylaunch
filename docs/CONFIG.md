@@ -392,6 +392,8 @@ The §17a facility area programme: the two construction allowances a room schedu
 
 | Key | Type | Required | Constraints | Description |
 | --- | --- | :-: | --- | --- |
+| `programme.feet_per_metre` | number | yes | > 0 | Feet per metre, for the dual-unit plot derivation (§17c). 3.28084. |
+| `programme.sqft_per_sqm` | number | yes | > 0 | Square feet per square metre, for the dual-unit area matrix (§17a). 10.7639. |
 | `programme.technical_space_fraction` | number | yes | <= 1, > 0 | Mechanical/HVAC grey space -- air handlers, ducting, plenums, technical corridors, utility risers -- as a fraction of the same three physical categories. Industry band 20-35% for sterile plants; 0.30 here. Entered as its own line, never derived as a residual. |
 | `programme.wall_partition_fraction` | number | yes | <= 1, > 0 | Cleanroom partitions, chases and airlock walls, as a fraction of the three physical categories (net rooms, airlocks, circulation). Industry band 5-10%; 0.07 here. Applied to that sum because §17a(4) says "applied to the sum of the preceding categories", and §17a(5) takes the same base so both allowances stay comparable and the arithmetic stays linear. |
 

@@ -1109,6 +1109,7 @@ class TestArtifactLabels:
             "Room register",
             "Equipment register",
             "Schematic diagrams",
+            "Area programme",
             "Floor plan",
             "Model",
             "Validation",

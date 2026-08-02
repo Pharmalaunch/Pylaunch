@@ -697,6 +697,7 @@ def _label_for(name: str, config: ResolvedConfig) -> str:
         artifact_name(config, "file1", ".xlsx"): "Room register",
         artifact_name(config, "equipment", ".xlsx"): "Equipment register",
         artifact_name(config, "file3", ".docx"): "Schematic diagrams",
+        artifact_name(config, "file4", ".docx"): "Area programme",
         artifact_name(config, "file2", ".svg"): "Floor plan",
         artifact_name(config, "model", ".json"): "Model",
         artifact_name(config, "validation", ".json"): "Validation",

@@ -1069,6 +1069,29 @@ class TestGatesCanFail:
         report = self._report(model, run.sheets, ctx)
         assert self._status(report, "G32_EQUIPMENT_CONTAINMENT") is not GateStatus.FAIL
 
+    def test_area_programme_gate_catches_a_plot_that_is_not_the_plot(
+        self, run, ctx: RunContext
+    ) -> None:
+        """§17c: length x breadth "reconciles with the corresponding area".
+
+        Shrink the site boundary and the derivation still describes the plot the
+        layout drew, while the parcel area it is printed against no longer
+        matches -- which is the shape of the defect this catches: a derivation
+        and an area that have quietly stopped being about the same building.
+        """
+        boundary = run.model.site_boundary
+        assert boundary is not None, "the fixture must carry a site boundary"
+        pinched = replace(
+            boundary,
+            points=tuple(
+                replace(p, x=p.x * Decimal("0.5"), y=p.y * Decimal("0.5"))
+                for p in boundary.points
+            ),
+        )
+        broken = replace(run.model, site_boundary=pinched)
+        report = self._report(broken, run.sheets, ctx)
+        assert self._status(report, "G33_AREA_PROGRAMME") is GateStatus.FAIL
+
     def test_every_gate_has_a_failing_case(self) -> None:
         """Meta-check: no gate may be added without a test that fails it."""
         covered = {
@@ -1078,6 +1101,7 @@ class TestGatesCanFail:
             "G30_PANEL_WIDTH_FIDELITY",
             "G31_DOOR_INGRESS",
             "G32_EQUIPMENT_CONTAINMENT",
+            "G33_AREA_PROGRAMME",
             "G01_ROOM_LAYOUT",
             "G02_ROUTE_BOUNDARY_OVERLAP",
             "G05_DOOR_COVERAGE",

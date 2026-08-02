@@ -22,7 +22,8 @@ from pharma_layout.model.enums import Edge, FlowKind, RoomKind, Severity, SiteSl
 from pharma_layout.model.fdm import FacilityDataModel
 from pharma_layout.model.geometry import Rect
 from pharma_layout.model.sortkeys import room_id_sort_value
-from pharma_layout.model.units import Units
+from pharma_layout.model.units import Scale, Units
+from pharma_layout.programme import build_programme
 from pharma_layout.render.canvas import RenderedSheet
 from pharma_layout.validate.gate import Evidence, GateContext, gate
 
@@ -50,6 +51,12 @@ __all__: list[str] = []
 _SUPPORT_KINDS = frozenset(
     {RoomKind.QC_SUPPORT, RoomKind.UTILITY_SUPPORT, RoomKind.CHANGE, RoomKind.DISPATCH}
 )
+
+#: A centimetre, and the most one rounded span can be adrift from its true
+#: length. The area programme's tolerance is built from these rather than
+#: chosen, so it scales with the facility instead of fitting one of them.
+_CENT: Final = Decimal("0.01")
+_HALF_CENT: Final = Decimal("0.005")
 
 
 def _model(ctx: GateContext) -> FacilityDataModel:
@@ -734,4 +741,70 @@ def equipment_containment(ctx: GateContext) -> Sequence[Evidence]:
     return (
         Evidence("equipped_rooms", str(equipped), str(equipped)),
         Evidence("does_not_fit", str(len(oversize)), "0", tuple(sorted(oversize))),
+    )
+
+
+@gate(
+    id="G33_AREA_PROGRAMME",
+    title="Area Programme Arithmetic",
+    spec_ref="§17a, §17b, §17c",
+    severity=Severity.BLOCKING,
+    narrative="The area programme's {line_items} line items sum to the stated Building Gross "
+    "Area, the site figures reconcile, and the plot derivation matches the parcel it "
+    "describes; {discrepancies} do not.",
+)
+def area_programme(ctx: GateContext) -> Sequence[Evidence]:
+    """The document's own arithmetic, re-run against it.
+
+    §17a asks for the figure to be "auditable" and §17c says length x breadth
+    "reconciles with the corresponding area". Those are checks, so they are
+    checked rather than asserted in prose. Three of them:
+
+    * the five named categories sum to the Building Gross Area they are printed
+      under -- a bottom-up programme whose total is not the sum is a
+      bounding-box remainder wearing five labels;
+    * §17b's one defined relation, parcel = footprint + development, holds for
+      the figures *as printed*, not merely before rounding;
+    * the plot the derivation builds component by component is the plot whose
+      area §17b states.
+
+    The tolerance on the last is computed, not chosen: every span is rounded to
+    a centimetre, so a matrix of *n* spans can be off by *n* half-centimetres on
+    each side, and the area error that permits follows from the two edges. A
+    fixed tolerance would be too tight for a large facility and too loose for a
+    small one.
+    """
+    model = _model(ctx)
+    config = _config(ctx)
+    if not model.rooms:
+        return ()
+    scale = Scale(config.decimal("layout.units_per_metre"))
+    plan = build_programme(model, config, scale)
+
+    off: list[str] = []
+    summed = sum((line.area.value for line in plan.lines), Decimal(0)).quantize(_CENT)
+    if summed != plan.building_gross.value:
+        off.append(f"line items sum to {summed} m2, printed gross is {plan.building_gross.value}")
+
+    parts = plan.building_footprint.value + plan.site_development.value
+    if parts != plan.total_parcel.value:
+        off.append(
+            f"footprint + development is {parts} m2, printed parcel is {plan.total_parcel.value}"
+        )
+
+    breadth, length = plan.plot_breadth.value, plan.plot_length.value
+    slack = (
+        len(plan.breadth) * _HALF_CENT * length + len(plan.length) * _HALF_CENT * breadth
+    )
+    drift = abs(breadth * length - plan.total_parcel.value)
+    if drift > slack:
+        off.append(
+            f"{breadth} x {length} m is {(breadth * length).quantize(_CENT)} m2 against a "
+            f"{plan.total_parcel.value} m2 parcel, adrift by {drift.quantize(_CENT)} "
+            f"(rounding permits {slack.quantize(_CENT)})"
+        )
+
+    return (
+        Evidence("line_items", str(len(plan.lines)), str(len(plan.lines))),
+        Evidence("discrepancies", str(len(off)), "0", tuple(off)),
     )

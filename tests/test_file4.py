@@ -1,0 +1,183 @@
+"""File 4 -- the area programme document (§17).
+
+The arithmetic is proved in `test_programme.py`; what is proved here is that
+the document says what the arithmetic computed, carries every register §17d
+names, and is byte-identical between two runs of the same input like every
+other artifact.
+"""
+
+from __future__ import annotations
+
+import io
+import zipfile
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+from docx import Document
+
+from pharma_layout.config.loader import load_config
+from pharma_layout.model.dim import DimFormatter
+from pharma_layout.model.enums import RoomKind
+from pharma_layout.model.units import Scale
+from pharma_layout.pipeline import RunContext, RunResult, generate
+from pharma_layout.programme import build_programme
+from pharma_layout.report.file4 import build_file4, write_file4
+
+
+@pytest.fixture
+def config():
+    return load_config()
+
+
+@pytest.fixture
+def formatter(config) -> DimFormatter:
+    return DimFormatter.from_config(config)
+
+
+@pytest.fixture
+def scale(config) -> Scale:
+    return Scale(config.decimal("layout.units_per_metre"))
+
+
+@pytest.fixture
+def run(config, matrix: Path, tmp_path: Path) -> RunResult:
+    return generate(matrix, RunContext.build(config, tmp_path / "out"))
+
+
+@pytest.fixture
+def doc(run: RunResult, config, formatter: DimFormatter, scale: Scale) -> Document:
+    return build_file4(run.model, config, formatter, scale)
+
+
+def _tables(doc: Document) -> dict[str, list[list[str]]]:
+    """Every table keyed by its header row, as text."""
+    out = {}
+    for table in doc.tables:
+        rows = [[c.text for c in r.cells] for r in table.rows]
+        out[" | ".join(rows[0])] = rows[1:]
+    return out
+
+
+def _find(doc: Document, header_starts: str) -> list[list[str]]:
+    for key, rows in _tables(doc).items():
+        if key.startswith(header_starts):
+            return rows
+    raise AssertionError(f"no table starting {header_starts!r} in {list(_tables(doc))}")
+
+
+class TestTheDocumentSaysWhatWasComputed:
+    def test_the_area_matrix_prints_the_programme(
+        self, doc: Document, run: RunResult, config, scale: Scale
+    ) -> None:
+        """The document does no arithmetic of its own; it must print what
+        `build_programme` returned, line for line and in order."""
+        plan = build_programme(run.model, config, scale)
+        rows = _find(doc, "Line item")
+        assert len(rows) == len(plan.lines) + 1, rows
+        for row, line in zip(rows, plan.lines, strict=False):
+            assert row[0] == line.name
+            assert row[1] == str(line.area.value.quantize(Decimal("0.01")))
+            assert row[3] == line.arithmetic
+        assert rows[-1][0] == "BUILDING GROSS AREA"
+        assert rows[-1][1] == str(plan.building_gross.value)
+
+    def test_every_area_carries_both_units(self, doc: Document) -> None:
+        """§17a asks for the matrix "in both square metres and square feet"."""
+        headers = list(_tables(doc))
+        assert any(h.startswith("Line item | m") and "ft" in h for h in headers), headers
+        for row in _find(doc, "Line item"):
+            assert Decimal(row[2]) > Decimal(row[1]), row  # ft2 exceeds m2
+
+    def test_the_plot_matrices_carry_both_units_and_a_running_total(
+        self, doc: Document
+    ) -> None:
+        rows = _find(doc, "Component")
+        assert rows and rows[-1][0] == "TOTAL"
+        for row in rows[:-1]:
+            assert Decimal(row[2]) > Decimal(row[1]) or Decimal(row[1]) == 0
+            assert Decimal(row[3]) >= Decimal(row[1])
+
+    def test_the_three_site_figures_are_stated_separately(self, doc: Document) -> None:
+        """§17b: "never sum them into one figure"."""
+        rows = _find(doc, "Metric")
+        names = [r[0] for r in rows]
+        assert "Building gross area (programmed)" in names
+        assert "Site development area" in names
+        assert "Total site parcel" in names
+
+
+class TestTheSupportingRegisters:
+    def test_all_six_registers_are_present(self, doc: Document) -> None:
+        """§17d names six, two of which File 1 already builds and this reuses."""
+        headings = [p.text for p in doc.paragraphs if p.style.name == "Heading 2"]
+        for name in (
+            "Utility Register",
+            "HVAC / AHU Register",
+            "Personnel Transition Register",
+            "Site & Circulation Register",
+            "Corridor Details",
+            "Exterior Access",
+        ):
+            assert name in headings, headings
+
+    def test_every_change_room_states_the_boundary_it_bridges(
+        self, doc: Document, run: RunResult
+    ) -> None:
+        """`ZoneClass.UNCLASSIFIED_CNC` is 0, so a truthiness test on the
+        boundary pair silently blanked every change room starting from
+        unclassified -- two of the four on the tracked matrix."""
+        change = [r for r in run.model.rooms if r.kind is RoomKind.CHANGE]
+        rows = _find(doc, "Room_ID | Room Name | Grade boundary bridged")
+        assert len(rows) == len(change) > 0
+        for row in rows:
+            assert row[2].strip(), row
+            assert "→" in row[2], row
+
+    def test_the_utility_register_names_the_rooms_each_utility_serves(
+        self, doc: Document, run: RunResult
+    ) -> None:
+        rows = _find(doc, "Utility |")
+        assert rows, "the fixture must name utilities"
+        known = {u for r in run.model.records for u in r.utilities}
+        assert {row[0] for row in rows} == known
+        for row in rows:
+            assert int(row[1]) == len(row[2].split(", "))
+
+    def test_the_hvac_register_carries_the_input_text_beside_what_it_became(
+        self, doc: Document, run: RunResult
+    ) -> None:
+        rows = _find(doc, "Room_ID | Room Name | HVAC Classification")
+        assert len(rows) == len(run.model.rooms)
+        stated = [r for r in rows if r[2].strip()]
+        assert stated, "the fixture must carry an HVAC column"
+        assert all(r[3].strip() for r in rows), "every room states a zone class"
+
+
+class TestDeterminism:
+    @staticmethod
+    def _mkdir(path: Path) -> Path:
+        """`write_file4` writes into a directory the caller made, as
+        `write_file3` does; the pipeline is that caller in a real run."""
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    def test_two_runs_write_identical_bytes(
+        self, run: RunResult, config, formatter: DimFormatter, scale: Scale, tmp_path: Path
+    ) -> None:
+        """Same contract as every other artifact: a .docx is a ZIP with a
+        timestamp in every member, so the epoch pinning and the archive
+        normaliser have to reach this file too."""
+        first = write_file4(run.model, config, formatter, scale, self._mkdir(tmp_path / "a"))
+        second = write_file4(run.model, config, formatter, scale, self._mkdir(tmp_path / "b"))
+        assert first.read_bytes() == second.read_bytes()
+
+    def test_no_wall_clock_reaches_the_archive(
+        self, run: RunResult, config, formatter: DimFormatter, scale: Scale, tmp_path: Path
+    ) -> None:
+        path = write_file4(run.model, config, formatter, scale, self._mkdir(tmp_path / "c"))
+        with zipfile.ZipFile(io.BytesIO(path.read_bytes())) as archive:
+            assert {i.date_time for i in archive.infolist()} == {(1980, 1, 1, 0, 0, 0)}
+            core = archive.read("docProps/core.xml").decode("utf-8")
+        assert "2026" not in core and "2025" not in core
+        assert "python-docx" not in core
