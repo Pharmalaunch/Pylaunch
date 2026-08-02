@@ -33,7 +33,7 @@ from pharma_layout.config.assumptions import load_ledger
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.config.schema import load_schema
 
-__all__ = ["Control", "Group", "controls", "is_exposed", "uppercase_keys"]
+__all__ = ["Control", "Group", "Preset", "controls", "is_exposed", "presets", "uppercase_keys"]
 
 #: Tier 1. Each of these changes what gets built, and a client will have a view.
 #:
@@ -106,12 +106,22 @@ _PRESENTATION: Final[tuple[str, ...]] = (
     "output.svg_pretty",
 )
 
-#: Tier title, and the one-line reason the tier exists, in display order.
-GROUPS: Final[tuple[tuple[str, str, tuple[str, ...]], ...]] = (
+#: Tier title, the one-line reason the tier exists, whether it is *asked* rather
+#: than merely offered, and its keys -- in display order.
+#:
+#: ``ask`` is the difference between a question and a preference. A tier that
+#: asks is one where the packaged value is a placeholder standing in for an
+#: answer nobody has given yet: the spec conflicts somebody has to settle, and
+#: the project facts that print in the title block and that no spreadsheet can
+#: supply. The rest have defaults that are correct, and pestering somebody about
+#: a watermark opacity on every run is how a page teaches them to skim past the
+#: two questions that mattered.
+GROUPS: Final[tuple[tuple[str, str, bool, tuple[str, ...]], ...]] = (
     (
         "Decisions",
         "These change what gets built. Each one is a place the spec leaves open "
         "or contradicts itself, so somebody has to choose.",
+        True,
         _DECISIONS,
     ),
     (
@@ -119,29 +129,33 @@ GROUPS: Final[tuple[tuple[str, str, tuple[str, ...]], ...]] = (
         "What the generator adds beyond the Equipment Matrix rows -- change rooms "
         "at cleanliness boundaries and the QC and utility support rooms. Turn "
         "either off for a leaner facility.",
+        False,
         _ROOMS,
     ),
     (
         "Project",
         "Facts about this job that no spreadsheet can supply. They appear in the "
         "title block and on every register.",
+        True,
         _PROJECT,
     ),
     (
         "Engineering",
         "Constants the generator sizes rooms and corridors with. Sensible "
         "defaults; change them only with a reason.",
+        False,
         _ENGINEERING,
     ),
     (
         "Presentation",
         "How the drawing looks. None of these moves a room, changes a dimension, "
         "or alters a register value.",
+        False,
         _PRESENTATION,
     ),
 )
 
-EXPOSED: Final[frozenset[str]] = frozenset(key for _, _, keys in GROUPS for key in keys)
+EXPOSED: Final[frozenset[str]] = frozenset(key for *_, keys in GROUPS for key in keys)
 
 #: Plain-language replacements for a handful of keys whose real question is not
 #: the one the config path asks. A reviewer should not have to know what a
@@ -168,10 +182,37 @@ _ASKED: Final[Mapping[str, tuple[str, Mapping[str, str]]]] = {
             "dual": "Separate material and personnel corridors",
         },
     ),
+    "conformance.C2_detail_block_ellipsis": (
+        "May a long equipment name be shortened with an ellipsis?",
+        {
+            "forbid": "No - print every name in full",
+            "allow": "Yes - shorten at 30 characters, as the card section says",
+        },
+    ),
+    "conformance.C8_zone_label_placement": (
+        "Where does the process zone get named?",
+        {
+            "run_header": "Once above each run of same-zone rooms",
+            "card": "On every room card, as §13a lists it",
+        },
+    ),
     "card.height_mode": (
         "Room card height",
         {"uniform": "Same height for every card", "scaled": "Height scales with the room"},
     ),
+    # The title block, in the words the title block uses. `_title()` would
+    # render these as "Drawing number file1", which is a config path wearing a
+    # capital letter and not a question anybody can answer.
+    "project.name": ("Project title", {}),
+    "project.client": ("Client", {}),
+    "project.site": ("Site", {}),
+    "project.drawing_number_file1": ("Drawing number - registers", {}),
+    "project.drawing_number_file2": ("Drawing number - floor plan", {}),
+    "project.revision": ("Revision letter", {}),
+    "project.status": ("Status stamp", {}),
+    "project.drawn_by": ("Drawn by", {}),
+    "project.checked_by": ("Checked by", {}),
+    "project.approved_by": ("Approved by", {}),
     "dimensions.honour_stated_quantity": (
         "Does 'Number of Equipment Required' mean machines on the floor?",
         {},
@@ -192,7 +233,46 @@ _ASKED: Final[Mapping[str, tuple[str, Mapping[str, str]]]] = {
     "support_rooms.qc_max": ("How many QC laboratories (of 3)", {}),
     "support_rooms.utility_max": ("How many utility rooms (up to 5)", {}),
     "doors.proportional_leaf": ("Draw each door to the width of its opening", {}),
+    # A leaf's own name is not a label once it is out of its table. Two
+    # settings both reading "Enabled" is the clearest case: `_title` sees
+    # `legend.enabled` and `schedule.enabled` as the same word.
+    "legend.enabled": ("Draw the legend", {}),
+    "schedule.enabled": ("Draw the room schedule", {}),
+    "card.equipment_block": ("List the equipment on the card", {}),
+    "card.show_dedication_chip": ("Show the dedication chip", {}),
+    "card.watermark.opacity": ("Watermark opacity", {}),
+    "card.watermark.max_aspect": ("Watermark widest aspect", {}),
+    "zone_runs.tint_opacity": ("Zone run tint opacity", {}),
+    "output.svg_pretty": ("Indent the SVG source", {}),
 }
+
+
+#: Starting points, as bundles of ordinary overrides.
+#:
+#: Not a mode, and not a default. Every value here is one the reviewer could
+#: type into the control beside it, every key it sets shows up as a revertible
+#: chip and in the config digest, and the run is the same run. A preset is a
+#: shortcut for typing, which is why it may only name keys in ``EXPOSED`` --
+#: anything else would be the page deciding something it never showed.
+#:
+#: ``Full facility`` restates the packaged values rather than clearing an edit
+#: list. Applying it therefore *removes* those overrides, because a value equal
+#: to the default is not an override -- the same rule the individual controls
+#: follow, arrived at from the other direction.
+_PRESETS: Final[tuple[tuple[str, str, Mapping[str, Any]], ...]] = (
+    (
+        "Full facility",
+        "Everything the spec asks for: change rooms at each cleanliness boundary, "
+        "the QC laboratories and the utility rooms.",
+        {"change_rooms.enabled": True, "support_rooms.enabled": True},
+    ),
+    (
+        "Lean - process rooms only",
+        "Just the rooms the Equipment Matrix names, plus corridors and dispatch. "
+        "No change rooms, no QC or utility support.",
+        {"change_rooms.enabled": False, "support_rooms.enabled": False},
+    ),
+)
 
 
 #: Controls that name a *pack* rather than set a leaf value, mapped to the
@@ -270,6 +350,12 @@ class Control:
     spec_ref: str
     tag: str
     reviewed: bool
+    #: Which configuration layer last set this value. ``builtin`` means nobody
+    #: has: the packaged pack is still answering for it. That is the whole
+    #: signal the page's prompt is built on, and it is why a site that ships a
+    #: ``layout.config.json`` carrying its own client name is never asked for
+    #: it again -- the origin is that file, so the question is already answered.
+    source: str
     #: Whether this field takes capitals. The sheet is set in capitals, so a
     #: value typed in lower case is displayed in upper everywhere it appears --
     #: title block, register, filename -- while `model.json` and the config
@@ -284,7 +370,19 @@ class Control:
 class Group:
     title: str
     blurb: str
+    #: Whether this tier is *asked* on every run rather than merely offered.
+    #: See :data:`GROUPS`.
+    ask: bool
     controls: tuple[Control, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Preset:
+    """A named starting point: ordinary overrides, applied together."""
+
+    title: str
+    blurb: str
+    overrides: Mapping[str, Any]
 
 
 def controls(config: ResolvedConfig) -> tuple[Group, ...]:
@@ -292,15 +390,23 @@ def controls(config: ResolvedConfig) -> tuple[Group, ...]:
     schema = load_schema()
     ledger = {entry.key: entry for entry in load_ledger()}
     out: list[Group] = []
-    for title, blurb, keys in GROUPS:
+    for title, blurb, ask, keys in GROUPS:
         built = tuple(
             control
             for control in (_build(key, config, schema, ledger) for key in keys)
             if control is not None
         )
         if built:
-            out.append(Group(title=title, blurb=blurb, controls=built))
+            out.append(Group(title=title, blurb=blurb, ask=ask, controls=built))
     return tuple(out)
+
+
+def presets() -> tuple[Preset, ...]:
+    """The offered starting points, as overrides a control could have been given."""
+    return tuple(
+        Preset(title=title, blurb=blurb, overrides=dict(overrides))
+        for title, blurb, overrides in _PRESETS
+    )
 
 
 # --------------------------------------------------------------------- private
@@ -339,6 +445,7 @@ def _build(
         spec_ref="" if entry is None else str(entry.spec_ref),
         tag="" if entry is None else str(entry.tag),
         reviewed=bool(entry is not None and str(entry.review_status) != "pending_reviewer"),
+        source=config.origin(key),
         uppercase=kind == "text" and config.text("format.text_case") == _UPPER,
     )
 
@@ -402,5 +509,16 @@ def _ledger_for(key: str, ledger: Mapping[str, Any]) -> Any:
     return None
 
 
+#: Unit suffixes the config spells into the key itself, and how a label says
+#: them. `door_leaf_m` reading as "Door leaf m" is a config path wearing a
+#: capital letter; the measurement belongs in brackets after the name.
+_UNIT_SUFFIX: Final[Mapping[str, str]] = {"m": "m", "m2": "m²"}
+
+
 def _title(key: str) -> str:
-    return key.rsplit(".", 1)[-1].replace("_", " ").replace(" units", "").capitalize()
+    words = key.rsplit(".", 1)[-1].split("_")
+    unit = _UNIT_SUFFIX.get(words[-1]) if len(words) > 1 else None
+    if unit:
+        words = words[:-1]
+    text = " ".join(words).replace(" units", "").capitalize()
+    return f"{text} ({unit})" if unit else text

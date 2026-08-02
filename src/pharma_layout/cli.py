@@ -23,7 +23,12 @@ from typing import TYPE_CHECKING
 from pharma_layout import __version__
 from pharma_layout.config.assumptions import as_appendix_rows, load_ledger, summary
 from pharma_layout.config.docgen import render_assumption_markdown, render_markdown
-from pharma_layout.config.loader import load_config
+from pharma_layout.config.loader import (
+    PROJECT_CONFIG_NAME,
+    load_config,
+    parse_set_override,
+    write_project_config,
+)
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.digest import canonical_json
 from pharma_layout.errors import (
@@ -164,6 +169,25 @@ def build_parser() -> argparse.ArgumentParser:
     show.add_argument("--digest", action="store_true", help="print the content digest")
     show.add_argument("--key", metavar="PATH", help="print one dotted key")
     _add_config_flags(show)
+
+    save = config_sub.add_parser(
+        "save", help=f"record settings in a {PROJECT_CONFIG_NAME} beside a workbook"
+    )
+    save.add_argument(
+        "directory",
+        type=Path,
+        metavar="DIR",
+        help=f"where the {PROJECT_CONFIG_NAME} goes: the input workbook's own folder",
+    )
+    save.add_argument(
+        "--set",
+        dest="set_overrides",
+        action="append",
+        default=[],
+        required=True,
+        metavar="KEY=VALUE",
+        help="the setting to record; repeatable",
+    )
 
     docs = config_sub.add_parser("docs", help="generate the configuration reference")
     docs.add_argument("--out", type=Path, metavar="PATH", help="write here instead of stdout")
@@ -359,11 +383,28 @@ def _print_run_summary(result: RunResult, cfg: ResolvedConfig) -> None:
         print(line)
 
 
+def _cmd_config_save(args: argparse.Namespace) -> int:
+    """Record settings as the project layer beside a workbook.
+
+    The same function the settings page calls, exposed here so that remembering
+    an answer is a capability of the tool rather than a private power of the
+    page -- and so a site can pre-fill its client and site names for a folder
+    without opening a browser at all.
+    """
+    overrides = dict(parse_set_override(expr) for expr in args.set_overrides)
+    path = write_project_config(args.directory, overrides)
+    print(f"Recorded {len(overrides)} setting{'' if len(overrides) == 1 else 's'} in {path}")
+    for key in sorted(overrides):
+        print(f"  {key} = {canonical_json(overrides[key])}")
+    print("Runs reading a workbook in that folder now start from these values.")
+    return EXIT_CLEAN
+
+
 def _cmd_config(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
-    handlers = {"show": _cmd_config_show, "docs": _cmd_config_docs}
+    handlers = {"show": _cmd_config_show, "docs": _cmd_config_docs, "save": _cmd_config_save}
     handler = handlers.get(args.config_command)
     if handler is None:
-        parser.error("`config` needs a subcommand: show, docs")
+        parser.error("`config` needs a subcommand: show, docs, save")
     return handler(args)
 
 

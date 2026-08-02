@@ -51,10 +51,11 @@ from pharma_layout.cli import run_summary
 from pharma_layout.config.controls import (
     Control,
     controls,
+    presets,
     split_settings,
     uppercase_keys,
 )
-from pharma_layout.config.loader import load_config
+from pharma_layout.config.loader import load_config, write_project_config
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.digest import digest_of
 from pharma_layout.errors import PharmaLayoutError
@@ -171,6 +172,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._prepare()
         elif self.path == "/review":
             self._choose()
+        elif self.path == "/save-config":
+            self._save_config()
         elif self.path == "/run":
             self._generate()
         else:
@@ -259,6 +262,20 @@ class _Handler(BaseHTTPRequestHandler):
             )
             return
 
+        settings = payload.get("settings") or {}
+        if not isinstance(settings, dict):
+            self._json(HTTPStatus.BAD_REQUEST, {"error": "The settings were not a mapping."})
+            return
+
+        # A preview asks what a setting *would* do to the review already on
+        # screen: it reads the same workbook, the same worksheet and the same
+        # option, and only the overrides differ. So it records no choice and
+        # re-offers none -- a keystroke in a text field must not be able to
+        # clear an equipment option somebody picked a screen ago.
+        if payload.get("preview"):
+            self._review(token, source, settings=settings, preview=True)
+            return
+
         # A field the page omitted and a field it sent empty are different
         # answers: "leave this as it was" against "nothing is chosen". Folding
         # the two together would let a re-review silently keep a stale option
@@ -318,38 +335,112 @@ class _Handler(BaseHTTPRequestHandler):
             for c in found
         ]
 
-    def _review(self, token: str, source: Path) -> None:
-        """Extract, normalize and derive, and answer with what the input left open."""
+    def _review(
+        self,
+        token: str,
+        source: Path,
+        *,
+        settings: Mapping[str, Any] | None = None,
+        preview: bool = False,
+    ) -> None:
+        """Extract, normalize and derive, and answer with what the input left open.
+
+        Also the live preview. Deriving a facility costs a few tens of
+        milliseconds and writes nothing, so the page can ask what a setting
+        *would* do before anybody commits to a drawing -- and a setting whose
+        effect is visible is a setting nobody has to guess about. The preview
+        resolves its configuration through exactly the same function the run
+        does, because a preview that disagreed with the run it previews would
+        be worse than no preview at all.
+        """
         sheet = self.session.sheets.get(token)
         option = self.session.options.get(token)
         try:
-            config = load_config(project_dir=source.parent)
+            config = _configured(source.parent, settings or {})
             ctx = RunContext.build(config, source.parent, sheet=sheet, option=option)
             records = normalize(extract(source, ctx), ctx)
             model = derive(records, ctx, input_digest=digest_of({"n": len(records)}, length=16))
         except PharmaLayoutError as exc:
-            self._json(HTTPStatus.OK, {"ok": False, "error": exc.render()})
+            # Flagged as a preview failure so the page can put it against the
+            # control that caused it rather than treating it as a dead end.
+            # These are the refusals -- an out-of-range number, an incoherent
+            # pair of settings -- that otherwise surface only at Generate.
+            self._json(HTTPStatus.OK, {"ok": False, "preview": preview, "error": exc.render()})
             return
 
+        answer: dict[str, Any] = {
+            "ok": True,
+            "preview": preview,
+            "token": token,
+            "filename": source.name,
+            "option": option,
+            "sheet": sheet,
+            "sheets": self._sheet_list(source, config, sheet),
+            "summary": {
+                "products": len(model.drugs),
+                "rows": len(model.records),
+                "rooms": len(model.rooms),
+                "shared": sum(1 for r in model.rooms if len(r.drugs) > 1),
+            },
+            "products": list(model.drugs),
+            "assumptions": [_assumption(note) for note in model.open_items],
+        }
+        # The controls are deliberately absent from a preview. They carry the
+        # current value, so re-sending them would re-render the widget the
+        # reviewer is typing into -- and the preview fires on every keystroke.
+        if not preview:
+            answer["groups"] = _settings(config)
+            answer["presets"] = _presets()
+        self._json(HTTPStatus.OK, answer)
+
+    # ------------------------------------------------------- remembering them
+
+    def _save_config(self) -> None:
+        """Record the current answers as this workbook's project defaults.
+
+        The page's prompt asks about anything whose value still comes from the
+        packaged pack. This is how that stops being asked: the answers go into
+        ``layout.config.json`` beside the workbook, which is a layer the loader
+        already reads -- so the next run picks them up whether it comes from
+        this page or from ``pharmalayout generate``, and the prompt reports the
+        row as answered without a special case anywhere.
+        """
+        payload = self._payload()
+        if payload is None:
+            return
+        token = str(payload.get("token", ""))
+        source = self.session.uploads.get(token)
+        if source is None or not source.is_file():
+            self._json(
+                HTTPStatus.BAD_REQUEST,
+                {"error": "That upload is no longer available. Choose the workbook again."},
+            )
+            return
+        settings = payload.get("settings") or {}
+        if not isinstance(settings, dict):
+            self._json(HTTPStatus.BAD_REQUEST, {"error": "The settings were not a mapping."})
+            return
+
+        # Pack selections are excluded rather than silently written. Recording
+        # `sharing.policy_id` as a leaf would relabel the model without loading
+        # the criteria the label stands for -- the defect `PACK_CONTROLS` exists
+        # to prevent -- so it is named as skipped instead of quietly lost.
+        packs, values = split_settings(settings, uppercase=uppercase_keys(load_config()))
+        if not values:
+            self._json(
+                HTTPStatus.OK,
+                {"ok": False, "error": "Nothing to save: no setting has been changed."},
+            )
+            return
+        try:
+            with self.session.lock:
+                path = write_project_config(source.parent, values)
+        except PharmaLayoutError as exc:
+            self._json(HTTPStatus.OK, {"ok": False, "error": exc.render()})
+            return
         self._json(
             HTTPStatus.OK,
-            {
-                "ok": True,
-                "token": token,
-                "filename": source.name,
-                "option": option,
-                "sheet": sheet,
-                "sheets": self._sheet_list(source, config, sheet),
-                "summary": {
-                    "products": len(model.drugs),
-                    "rows": len(model.records),
-                    "rooms": len(model.rooms),
-                    "shared": sum(1 for r in model.rooms if len(r.drugs) > 1),
-                },
-                "products": list(model.drugs),
-                "assumptions": [_assumption(note) for note in model.open_items],
-                "groups": _settings(config),
-            },
+            {"ok": True, "path": str(path), "keys": sorted(values), "skipped": sorted(packs)},
         )
 
     # ------------------------------------------------------------- step three
@@ -445,24 +536,8 @@ class _Handler(BaseHTTPRequestHandler):
         instead of in somebody's memory.
         """
         out = source.parent
-        # Which settings take capitals depends on the pack, so it is read from
-        # the pack rather than assumed. Cased here rather than trusted from the
-        # page: the page is one caller, not the only possible one, and a value
-        # that arrives some other way must not be stored differently from one
-        # that was typed.
-        packs, values = split_settings(settings, uppercase=uppercase_keys(load_config()))
-        overrides = tuple(f"{key}={_scalar(value)}" for key, value in sorted(values.items()))
         try:
-            # Named rather than splatted: these are the loader's three pack
-            # parameters, and spelling them out is what keeps the type checker
-            # able to tell that a pack name reached the parameter it belongs to.
-            config = load_config(
-                project_dir=out,
-                set_overrides=overrides,
-                skin=packs.get("skin"),
-                sharing_policy=packs.get("sharing_policy"),
-                conformance=packs.get("conformance"),
-            )
+            config = _configured(out, settings)
             result = generate(
                 source,
                 RunContext.build(
@@ -559,6 +634,38 @@ class _Handler(BaseHTTPRequestHandler):
         """Silence the per-request access log; the page is the interface."""
 
 
+def _configured(out: Path, settings: Mapping[str, Any]) -> ResolvedConfig:
+    """The configuration a set of answers resolves to.
+
+    Shared by the run and by the live preview, deliberately: a preview that
+    resolved its settings by any other route could disagree with the run it is
+    a preview of, which is the one thing a preview must never do.
+
+    The answers arrive as ``--set``-shaped overrides and go through the same
+    loader the command line uses, so an out-of-range value is refused by the
+    schema here exactly as it would be there -- and the choice lands in the
+    config digest, which is what puts it in Appendix A instead of in somebody's
+    memory.
+
+    Which settings take capitals depends on the pack, so it is read from the
+    pack rather than assumed, and applied here rather than trusted from the
+    page: the page is one caller, not the only possible one, and a value that
+    arrives some other way must not be stored differently from one that was
+    typed.
+    """
+    packs, values = split_settings(settings, uppercase=uppercase_keys(load_config()))
+    # Named rather than splatted: these are the loader's three pack parameters,
+    # and spelling them out is what keeps the type checker able to tell that a
+    # pack name reached the parameter it belongs to.
+    return load_config(
+        project_dir=out,
+        set_overrides=tuple(f"{key}={_scalar(value)}" for key, value in sorted(values.items())),
+        skin=packs.get("skin"),
+        sharing_policy=packs.get("sharing_policy"),
+        conformance=packs.get("conformance"),
+    )
+
+
 def _scalar(value: Any) -> str:
     """A setting as ``--set`` spells it.
 
@@ -652,9 +759,17 @@ def _settings(config: ResolvedConfig) -> list[dict[str, Any]]:
         {
             "title": group.title,
             "blurb": group.blurb,
+            "ask": group.ask,
             "controls": [_control(c) for c in group.controls],
         }
         for group in controls(config)
+    ]
+
+
+def _presets() -> list[dict[str, Any]]:
+    """The offered starting points, as the page renders them."""
+    return [
+        {"title": p.title, "blurb": p.blurb, "overrides": dict(p.overrides)} for p in presets()
     ]
 
 
@@ -671,6 +786,9 @@ def _control(control: Control) -> dict[str, Any]:
         "rationale": control.rationale,
         "spec": control.spec_ref,
         "tag": control.tag,
+        # `builtin` is the page's cue that nobody has answered this yet; any
+        # other layer names who did, which is worth showing beside the value.
+        "source": control.source,
         "uppercase": control.uppercase,
     }
 

@@ -83,7 +83,7 @@
      rule is the same one the paths follow -- text is uppercased, values are
      not -- so the fields are left alone. */
   button { text-transform:uppercase; letter-spacing:.06em; }
-  input[type=text], input[type=number] { text-transform:none; letter-spacing:0; }
+  input[type=text], input[type=search], input[type=number] { text-transform:none; letter-spacing:0; }
 
   #app { height:100dvh; display:flex; flex-direction:column; padding:0 24px; }
   body.free #app { height:auto; min-height:100dvh; padding-bottom:64px; }
@@ -138,35 +138,82 @@
   #drop .ico { font-size:26px; display:block; margin-bottom:12px; opacity:.45; }
   input[type=file] { display:none; }
 
-  /* 2 — two columns, each scrolling in its own box */
+  /* 2 — one column: what this run still needs, then everything else.
+     There is no accordion here any more. Five collapsed panels meant a setting
+     could only be reached by remembering which tier it had been filed under,
+     and opening one closed the others, so changing two things in two tiers was
+     a hunt. Everything is open, everything is one scroll box, and the search
+     box above it is permanent chrome -- "where is that toggle" is answered by
+     typing it rather than by remembering. */
   .stats { flex:0 0 auto; display:grid; grid-template-columns:repeat(auto-fit,minmax(118px,1fr));
-           gap:8px; margin:14px 0; }
+           gap:8px; margin:14px 0 10px; }
   .stat { background:var(--card); border:1px solid var(--line); border-radius:10px;
           padding:10px 13px; }
   .stat b { display:block; font:700 19px/1.1 var(--mono); letter-spacing:.02em; }
   .stat span { color:var(--muted); font-size:10px; text-transform:uppercase; letter-spacing:.08em; }
+  /* A count that a pending setting has moved. The old value is kept and struck
+     through rather than replaced: "35 rooms" is a fact, "43 -> 35" is the
+     answer to the question the reviewer actually has, which is what the thing
+     they just changed did. Deriving the facility writes nothing and costs a
+     few tens of milliseconds, so there is no reason to make them generate a
+     drawing to find out. */
+  .stat .was { color:var(--muted); font-weight:400; text-decoration:line-through; }
+  .stat.moved { border-color:var(--accent); background:var(--accent-bg); }
 
-  .cols { flex:1 1 auto; min-height:0; display:grid; gap:16px;
-          grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); }
-  .col { min-height:0; display:flex; flex-direction:column; }
-  .col > header { flex:0 0 auto; padding-bottom:10px; }
+  /* Permanent chrome, above the scroll box: the one place a setting is looked
+     up, and the one place that says how far away it is. */
+  .find { flex:0 0 auto; display:flex; gap:10px; align-items:center; flex-wrap:wrap;
+          padding:0 0 10px; border-bottom:1px solid var(--line); }
+  .find input[type=search] { flex:0 1 260px; min-width:150px; padding:7px 11px;
+                             border:1px solid var(--line); border-radius:7px;
+                             background:var(--card); color:var(--ink); font:12px var(--mono);
+                             -webkit-appearance:none; appearance:none; }
+  .rail { margin-left:auto; display:flex; gap:4px; flex-wrap:wrap; }
+  .rail button { padding:5px 10px; font:400 10.5px var(--mono); letter-spacing:.07em;
+                 border-radius:999px; color:var(--muted); background:transparent; }
+  .rail button:hover { color:var(--accent); }
+  .rail button.due { color:var(--accent); background:var(--accent-bg); border-color:var(--accent); }
+
   .scroller { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain;
-              padding-right:6px; }
-  /* Too narrow for two columns: stack them and let the pair share one scroll
-     box. Never hide a column -- the assumptions are the reason this screen
-     exists, and a breakpoint that drops them takes away the one thing the
-     reviewer is here to read. */
-  @media (max-width:880px) {
-    .cols { grid-template-columns:minmax(0,1fr); grid-auto-rows:min-content;
-            overflow-y:auto; overscroll-behavior:contain; }
-    .col { min-height:min-content; }
-    .scroller { overflow:visible; flex:0 0 auto; padding-right:0; }
-  }
+              padding:12px 8px 0 0; }
   .scroller::-webkit-scrollbar { width:8px; }
   .scroller::-webkit-scrollbar-thumb { background:var(--line); border-radius:99px; }
   .scroller::-webkit-scrollbar-track { background:transparent; }
+  .hide { display:none !important; }
+  .nomatch { color:var(--muted); font-size:11.5px; padding:18px 2px; }
 
-  .note { border:1px solid var(--line); border-left:2px solid var(--warn); background:var(--card);
+  /* The prompt. Everything the packaged pack is still answering for, counted,
+     at the top of the screen, on every run. The project fields print in the
+     title block and no spreadsheet supplies them; filed third in a collapsed
+     panel they were indistinguishable from a watermark opacity. */
+  .prompt { border:1px solid var(--accent); border-radius:var(--r); background:var(--card);
+            padding:13px 16px 8px; margin-bottom:12px; }
+  .prompt > header { display:flex; gap:12px; align-items:baseline; flex-wrap:wrap; }
+  .prompt .score { margin-left:auto; font-size:11px; color:var(--accent); }
+  .prompt .score.done { color:var(--good); }
+  .prompt > .lede { margin-bottom:4px; }
+  .presets { display:flex; gap:7px; flex-wrap:wrap; padding:10px 0 2px; }
+  .presets button { padding:6px 12px; font:400 11.5px var(--mono); }
+  .presets button.on { border-color:var(--accent); background:var(--accent-bg); color:var(--accent); }
+  .savebar { display:flex; gap:10px; align-items:baseline; flex-wrap:wrap;
+             border-top:1px solid var(--line-soft); padding:11px 0; margin-top:2px; }
+  .savebar button { padding:6px 12px; font:400 11.5px var(--mono); }
+  .savebar .hint { color:var(--muted); font-size:10.5px; }
+
+  /* The assumptions, directly under the prompt rather than at the foot. They
+     are the reason this screen exists; behind forty controls they would not be
+     read. Open by default, one click to a single line -- never hidden. */
+  .assume { border:1px solid var(--line); border-radius:var(--r); background:var(--card);
+            padding:0 15px; margin-bottom:14px; }
+  .assume > summary { cursor:pointer; list-style:none; padding:12px 0; font-weight:700;
+                      font-size:12.5px; display:flex; gap:8px; align-items:baseline; }
+  .assume > summary::-webkit-details-marker { display:none; }
+  .assume > summary::after { content:"\2212"; margin-left:auto; color:var(--muted); font-size:15px; }
+  .assume:not([open]) > summary::after { content:"+"; }
+  .assume > summary em { font-style:normal; font-weight:400; color:var(--muted); font-size:10.5px; }
+  .assume .body { padding-bottom:6px; }
+
+  .note { border:1px solid var(--line); border-left:2px solid var(--warn); background:var(--paper);
           border-radius:10px; padding:12px 14px; margin-bottom:8px; }
   .note .top { display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; margin-bottom:4px;
                padding:0; }
@@ -180,15 +227,16 @@
           background:var(--line-soft); color:var(--soft); }
   .pill.more { background:transparent; color:var(--muted); }
 
-  .group { border:1px solid var(--line); border-radius:10px; background:var(--card);
-           margin-bottom:8px; overflow:hidden; }
-  .group > summary { cursor:pointer; padding:12px 15px; list-style:none; display:flex;
-                     gap:10px; align-items:flex-start; }
-  .group > summary::-webkit-details-marker { display:none; }
-  .group > summary::after { content:"+"; margin-left:auto; color:var(--muted); font-size:15px; }
-  .group[open] > summary::after { content:"\2212"; }
-  .group > summary .txt p { color:var(--muted); font-size:10.5px; margin-top:3px; }
-  .group .body { padding:2px 15px 12px; border-top:1px solid var(--line-soft); }
+  /* A tier heading that stays put while its controls scroll under it, in place
+     of a panel that had to be opened to be read. The name only: a heading is
+     pinned for the whole length of a section, and three lines of blurb pinned
+     to the top of the screen is three lines nobody asked to keep. The blurb is
+     said once, underneath, where it scrolls away like prose should. */
+  .sec { margin-bottom:12px; }
+  .sec > h3 { position:sticky; top:0; z-index:2; background:var(--paper);
+              padding:10px 0 8px; border-bottom:1px solid var(--line);
+              white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .sec > .lede { padding:9px 0 2px; }
 
   .ctl { padding:13px 0; border-bottom:1px solid var(--line-soft); }
   .ctl:last-child { border-bottom:0; }
@@ -201,6 +249,34 @@
   .ctl .why summary::before { content:"? "; }
   .ctl .why p { color:var(--soft); font-size:10.5px; margin-top:6px; padding-left:11px;
                 border-left:2px solid var(--line); }
+  /* A combination the loader will refuse, said now rather than at Generate.
+     The error classes already carry a remediation written for a person, so it
+     is shown whole; the controls it names are marked where they sit. */
+  .refusal { margin:0 0 12px; padding:13px 15px; border:1px solid var(--bad);
+             border-radius:10px; background:var(--bad-bg); color:var(--bad);
+             font:11px/1.6 var(--mono); white-space:pre-wrap; word-break:break-word; }
+  .ctl.offending { border-left:2px solid var(--bad); padding-left:10px; }
+
+  /* The prompt's own row: marker, question, answer. One line each, so fourteen
+     questions read as fourteen lines and not as fourteen blocks. */
+  .ctl.row { display:grid; grid-template-columns:15px minmax(0,1.05fr) minmax(0,1fr);
+             gap:6px 12px; align-items:baseline; padding:9px 0; }
+  .ctl.row .mark { color:var(--accent); font-size:11px; }
+  .ctl.row.set .mark { color:var(--good); }
+  .ctl.row .lab { margin-bottom:0; }
+  .ctl.row label { font-weight:400; }
+  .ctl.row.due label { font-weight:700; }
+  .ctl.row .why { margin-top:3px; }
+  .ctl.row .field { display:flex; flex-direction:column; gap:4px; align-items:flex-start; }
+  .ctl.row .field input[type=text], .ctl.row .field input[type=number] { max-width:none; padding:6px 9px; }
+  .ctl.row .radios { display:flex; flex-wrap:wrap; gap:5px; }
+  .ctl.row .radios label { padding:5px 9px; font-size:11.5px; }
+  .ctl.row .radios code { display:none; }
+  .ctl.row .from { color:var(--muted); font-size:10px; letter-spacing:.06em; }
+  @media (max-width:720px) {
+    .ctl.row { grid-template-columns:15px minmax(0,1fr); }
+    .ctl.row .field { grid-column:2; }
+  }
 
   /* The equipment-option chooser, shown in place of the drop zone when a
      workbook stacks more than one set. Sized like the drop zone it replaces so
@@ -250,8 +326,26 @@
   button:hover { border-color:var(--accent); }
   button.go { background:var(--ink); color:var(--paper); border-color:var(--ink); }
   button.go:hover { opacity:.86; }
+  button.go.arm { background:var(--warn-bg); color:var(--warn); border-color:var(--warn); }
   button:disabled { opacity:.45; cursor:progress; }
+  button.link { border:none; background:none; padding:4px 0; color:var(--muted);
+                font:400 11px var(--mono); letter-spacing:.05em; }
+  button.link:hover { color:var(--accent); }
   .bar .hint { color:var(--muted); font-size:11.5px; }
+  /* Every pending override, named, with the way back out of it. The old
+     footer said "3 settings changed" and left the reviewer to remember which
+     three -- across five collapsed panels, which is how a setting gets shipped
+     that nobody meant to change. */
+  .chips { display:flex; gap:5px; flex-wrap:wrap; max-height:56px; overflow-y:auto;
+           flex:1 1 220px; }
+  .chips button { display:flex; gap:6px; align-items:center; padding:4px 8px;
+                  border-radius:6px; background:var(--accent-bg); border-color:transparent;
+                  color:var(--accent); font:400 10.5px var(--mono); letter-spacing:0;
+                  text-transform:none; }
+  .chips button:hover { border-color:var(--accent); }
+  .chips button::after { content:"\00d7"; font-size:12px; }
+  #cmdOut { flex:1 1 100%; font-size:10.5px; color:var(--soft); word-break:break-all;
+            user-select:all; }
 
   /* 3 — the one view that scrolls */
   #pane3 { display:none; }
@@ -321,28 +415,52 @@
       <select id="sheetSel"></select>
       <span class="hint" id="sheetHint"></span>
     </div>
-    <div class="cols">
-      <div class="col" id="assumeBlock">
+
+    <div class="find">
+      <input type="search" id="find" placeholder="Search every setting"
+             aria-label="Search every setting" autocomplete="off" spellcheck="false">
+      <label class="switch"><input type="checkbox" id="onlyChanged"><span>Changed only</span></label>
+      <nav class="rail" id="rail" aria-label="Jump to a section"></nav>
+    </div>
+
+    <div class="scroller" id="review">
+      <pre class="refusal exact" id="refusal" hidden></pre>
+      <section class="prompt" id="promptBox">
         <header>
-          <h2>What we had to assume</h2>
+          <h2>Before you generate</h2>
+          <span class="score" id="score"></span>
+        </header>
+        <p class="lede">These are the values the packaged defaults are still answering
+          for. Everything below this box already has an answer that is right.</p>
+        <div class="presets" id="presets"></div>
+        <div id="promptList"></div>
+        <div class="savebar">
+          <button id="saveDefaults">Remember these for this workbook</button>
+          <span class="hint" id="saveHint"></span>
+        </div>
+      </section>
+
+      <details class="assume" id="assumeBlock">
+        <summary>What we had to assume <em id="assumeCount"></em></summary>
+        <div class="body">
           <p class="lede">Your spreadsheet does not state these. Each is listed in the
             final document for a reviewer to sign off.</p>
-        </header>
-        <div class="scroller" id="assumptions"></div>
-      </div>
-      <div class="col">
-        <header>
-          <h2>Settings</h2>
-          <p class="lede">Change anything here and the choice is stamped into the
-            drawing's own audit trail.</p>
-        </header>
-        <div class="scroller" id="groups"></div>
-      </div>
+          <div id="assumptions"></div>
+        </div>
+      </details>
+
+      <div id="groups"></div>
+      <p class="nomatch" id="nomatch" hidden>No setting matches that.</p>
     </div>
+
     <div class="bar">
       <button class="go" id="generate">Generate the floor plan</button>
+      <button id="standDown" hidden>Go back</button>
       <button id="back">Choose a different file</button>
+      <div class="chips" id="chips"></div>
       <span class="hint" id="changed">No changes to the defaults.</span>
+      <button class="link" id="copyCmd" hidden>Copy as terminal command</button>
+      <code class="exact" id="cmdOut" hidden></code>
     </div>
   </section>
 
@@ -546,29 +664,136 @@ const el = (tag, cls, text) => {
   return n;
 };
 
-function render(d) {
-  const stats = $('stats');
-  stats.textContent = '';
-  const shown = [
-    [d.summary.products, d.summary.products === 1 ? 'Product' : 'Products'],
-    [d.summary.rows, 'Matrix rows'],
-    [d.summary.rooms, 'Rooms'],
-    [d.summary.shared, 'Shared by 2+'],
-  ];
-  for (const [n, label] of shown) {
+// Every rendered control, in one flat list. The search reads it, the revert
+// chips and the presets write through it, and the prompt's counter is derived
+// from it. Exactly one entry per key and never two: the asked tiers render in
+// the prompt box and nowhere else, so there is no second widget for a value to
+// drift into and nothing to keep in step.
+let fields = [];
+// The counts before any pending setting, so a change can be shown as what it
+// did rather than only as where it landed.
+let baseline = null;
+let armed = false;              // the generate button has given its one warning
+let promptChip = null;          // the rail's own copy of the outstanding count
+let assumeChip = null;          // and its way back to what the input left open
+let previewTimer = 0, previewSeq = 0;
+
+const STATS = [
+  ['products', n => (n === 1 ? 'Product' : 'Products')],
+  ['rows', () => 'Matrix rows'],
+  ['rooms', () => 'Rooms'],
+  ['shared', () => 'Shared by 2+'],
+];
+
+function counts(now, from) {
+  const box = $('stats');
+  box.textContent = '';
+  for (const [key, label] of STATS) {
     const s = el('div', 'stat');
-    s.append(el('b', null, String(n)), el('span', null, label));
-    stats.append(s);
+    const b = el('b');
+    const moved = from && from[key] !== now[key];
+    if (moved) {
+      b.append(el('span', 'was', String(from[key])), document.createTextNode(' → ' + now[key]));
+    } else {
+      b.textContent = String(now[key]);
+    }
+    s.classList.toggle('moved', !!moved);
+    s.append(b, el('span', null, label(now[key])));
+    box.append(s);
   }
   // Which equipment set this review is of. It determines every dimension
   // below it, so a reviewer reading the room count needs to see it here
   // rather than remember what they picked a screen ago.
-  if (d.option) {
+  if (prepared && prepared.option) {
     const s = el('div', 'stat');
-    s.append(el('b', null, d.option), el('span', null, 'Equipment option'));
-    stats.append(s);
+    s.append(el('b', null, prepared.option), el('span', null, 'Equipment option'));
+    box.append(s);
   }
+}
 
+/* What the input did not decide.
+   Folded rather than laid out. On a real matrix this is eight notes and some
+   fifteen hundred pixels of prose, and putting that between "answer this" and
+   "change that" is the wall this screen was redesigned to remove -- a wall
+   people scroll past, which is not reading. So the summary line carries the
+   count and the tally by kind and is always on screen, the detail is one
+   click under it, and the rail has an entry for it. Nothing is hidden: these
+   are also printed in the delivered document for a reviewer to sign off. */
+function assumptions(list) {
+  const box = $('assumptions');
+  box.textContent = '';
+  $('assumeBlock').hidden = !list.length;
+  const tally = {};
+  for (const a of list) tally[a.tag] = (tally[a.tag] || 0) + 1;
+  const kinds = Object.keys(tally).sort().map(t => tally[t] + ' ' + t).join(' · ');
+  $('assumeCount').textContent = list.length
+    ? list.length + (list.length === 1 ? ' item' : ' items') + (kinds ? '  ·  ' + kinds : '')
+    : '';
+  if (assumeChip) {
+    assumeChip.textContent = 'Assumed (' + list.length + ')';
+    assumeChip.hidden = !list.length;
+  }
+  for (const a of list) {
+    const note = el('div', 'note');
+    const top = el('div', 'top');
+    top.append(el('span', 'tag', a.tag));
+    if (a.count) top.append(el('strong', null, a.count + (a.count === 1 ? ' room' : ' rooms')));
+    top.append(el('span', 'ref', '§' + a.spec));
+    note.append(top, el('p', null, a.text));
+    if (a.rooms.length) {
+      const rooms = el('div', 'rooms');
+      a.rooms.forEach(r => rooms.append(el('span', 'pill', r)));
+      if (a.more) rooms.append(el('span', 'pill more', '+' + a.more + ' more'));
+      note.append(rooms);
+    }
+    box.append(note);
+  }
+}
+
+function render(d) {
+  fields = [];
+  armed = false;
+  baseline = d.summary;
+  counts(d.summary, null);
+  refuse('');
+  worksheet(d);
+
+  // Two kinds of setting, and the difference is the whole design. A tier the
+  // backend marks `ask` is one where the packaged value is a placeholder
+  // standing in for an answer nobody has given -- the spec conflicts somebody
+  // must settle, and the project facts that print in the title block. Those go
+  // at the top, counted. Everything else has a default that is already right
+  // and belongs in the list below, where it can be found but does not nag.
+  const asked = d.groups.filter(g => g.ask);
+  const rest = d.groups.filter(g => !g.ask);
+
+  const promptList = $('promptList');
+  promptList.textContent = '';
+  for (const g of asked) for (const c of g.controls) promptList.append(control(c, g, true));
+  $('promptBox').hidden = !asked.length;
+  startingPoints(d.presets || []);
+
+  const groups = $('groups');
+  groups.textContent = '';
+  for (const g of rest) {
+    const sec = el('section', 'sec');
+    const body = el('div', 'body');
+    for (const c of g.controls) body.append(control(c, g, false));
+    sec.append(el('h3', null, g.title), el('p', 'lede', g.blurb), body);
+    groups.append(sec);
+  }
+  // After the rail exists: the assumptions block reports its count into it.
+  jumps(rest);
+  assumptions(d.assumptions);
+
+  $('find').value = '';
+  $('onlyChanged').checked = false;
+  $('saveHint').textContent = '';
+  sift();
+  mark();
+}
+
+function worksheet(d) {
   // Which worksheet the run is reading, and what else the workbook offers.
   // The pick is a score with a stated tie-break, not a certainty, so it is
   // shown and overridable rather than blocking: on the supplied files it is
@@ -594,67 +819,22 @@ function render(d) {
       : 'The only worksheet in this file that reads as a matrix.';
     sel.onchange = () => reviewWith({ sheet: sel.value });
   }
-
-  const list = $('assumptions');
-  list.textContent = '';
-  $('assumeBlock').style.display = d.assumptions.length ? '' : 'none';
-  for (const a of d.assumptions) {
-    const note = el('div', 'note');
-    const top = el('div', 'top');
-    top.append(el('span', 'tag', a.tag));
-    if (a.count) top.append(el('strong', null, a.count + (a.count === 1 ? ' room' : ' rooms')));
-    top.append(el('span', 'ref', '§' + a.spec));
-    note.append(top, el('p', null, a.text));
-    if (a.rooms.length) {
-      const rooms = el('div', 'rooms');
-      a.rooms.forEach(r => rooms.append(el('span', 'pill', r)));
-      if (a.more) rooms.append(el('span', 'pill more', '+' + a.more + ' more'));
-      note.append(rooms);
-    }
-    list.append(note);
-  }
-
-  const groups = $('groups');
-  groups.textContent = '';
-  d.groups.forEach((g, i) => {
-    const box = el('details', 'group');
-    box.open = i === 0;
-    const sum = document.createElement('summary');
-    const txt = el('div', 'txt');
-    txt.append(el('h3', null, g.title), el('p', null, g.blurb));
-    sum.append(txt);
-    const body = el('div', 'body');
-    g.controls.forEach(c => body.append(control(c)));
-    box.append(sum, body);
-
-    // One section open at a time. Four of them expanded at once is taller than
-    // the column, so the reader loses which group a control belonged to as
-    // soon as its heading scrolls away. Done in script rather than with the
-    // `name` attribute the HTML spec added for this, because that is recent
-    // enough that a browser here may not have it -- and silently getting four
-    // open panels is exactly the failure it would look like.
-    box.addEventListener('toggle', () => {
-      if (!box.open) return;
-      for (const other of groups.querySelectorAll('details.group')) {
-        if (other !== box) other.open = false;
-      }
-      // Everything above it just collapsed, so the heading the reader clicked
-      // has moved. Put it back under the cursor rather than leaving them
-      // looking at the middle of a section they did not choose.
-      sum.scrollIntoView({ block: 'nearest' });
-    });
-    groups.append(box);
-  });
-  mark();
 }
 
-function control(c) {
-  const box = el('div', 'ctl');
+/* One control, ready to render, and registered so the rest of the screen can
+   reach it. `compact` is the prompt's one-line form -- same widget, same rules,
+   less furniture, because fourteen questions have to read as fourteen lines. */
+function control(c, group, compact) {
+  const box = el('div', 'ctl' + (compact ? ' row' : ''));
+  const dot = compact ? el('span', 'mark') : null;
+  if (dot) box.append(dot);
+
+  const head = compact ? el('div') : box;
   const lab = el('div', 'lab');
   lab.append(el('label', null, c.label));
-  if (c.tag) lab.append(el('span', 'tag' + (c.tag === 'CONFIRMED' ? ' spec' : ''), c.tag));
-  box.append(lab);
-  if (c.description) box.append(el('p', 'desc', c.description));
+  if (c.tag && !compact) lab.append(el('span', 'tag' + (c.tag === 'CONFIRMED' ? ' spec' : ''), c.tag));
+  head.append(lab);
+  if (c.description && !compact) head.append(el('p', 'desc', c.description));
 
   // What the control started at, derived the same way the widget below is
   // initialised, so "back to where it was" means the same thing to both.
@@ -671,10 +851,17 @@ function control(c) {
   // choose into the config provenance as though they had.
   const set = v => {
     if (unchanged(v)) delete edits[c.key]; else edits[c.key] = v;
+    // A pending change is a new question, so the one warning the generate
+    // button gives is owed again.
+    armed = false;
     mark();
+    schedulePreview();
   };
+
+  let put, w;
   if (c.kind === 'choice') {
     const wrap = el('div', 'radios');
+    const buttons = [];
     for (const opt of c.choices) {
       const l = document.createElement('label');
       const r = document.createElement('input');
@@ -686,8 +873,10 @@ function control(c) {
       if (opt.label !== opt.value) t.append(el('code', null, opt.value));
       l.append(r, t);
       wrap.append(l);
+      buttons.push(r);
     }
-    box.append(wrap);
+    put = v => buttons.forEach(r => { r.checked = r.value === String(v); });
+    w = wrap;
   } else if (c.kind === 'flag') {
     const l = el('label', 'switch');
     const i = document.createElement('input');
@@ -695,7 +884,8 @@ function control(c) {
     const state = el('span', null, c.value ? 'On' : 'Off');
     i.addEventListener('change', () => { state.textContent = i.checked ? 'On' : 'Off'; set(i.checked); });
     l.append(i, state);
-    box.append(l);
+    put = v => { i.checked = !!v; state.textContent = v ? 'On' : 'Off'; };
+    w = l;
   } else {
     const i = document.createElement('input');
     i.type = c.kind === 'number' ? 'number' : 'text';
@@ -722,25 +912,297 @@ function control(c) {
       }
       set(i.value);
     });
-    box.append(i);
+    put = v => { i.value = v; };
+    w = i;
   }
+  if (compact) box.append(head, field(w, c)); else box.append(w);
 
   if (c.rationale) {
     const why = el('details', 'why');
     const s = document.createElement('summary');
     s.textContent = 'Why this default' + (c.spec ? ' (§' + c.spec + ')' : '');
     why.append(s, el('p', null, c.rationale));
-    box.append(why);
+    (compact ? head : box).append(why);
   }
+
+  fields.push({
+    key: c.key,
+    ask: !!group.ask,
+    // Which layer answered this. `builtin` means nobody has, and that is the
+    // only thing the prompt's counter is looking at.
+    source: c.source || 'builtin',
+    initial: initial,
+    node: box,
+    dot: dot,
+    hay: (c.label + ' ' + c.key + ' ' + (c.description || '')).toLowerCase(),
+    choose: v => { put(v); set(v); },
+    reset: () => { put(initial); set(initial); },
+  });
   return box;
 }
 
-function mark() {
-  const n = Object.keys(edits).length;
-  $('changed').textContent = n
-    ? n + ' setting' + (n === 1 ? '' : 's') + ' changed from the default.'
-    : 'No changes to the defaults.';
+/* The right-hand cell of a prompt row: the widget, and who answered it.
+   Naming the layer matters -- "from project" is the difference between a value
+   somebody chose for this job and one the packaged pack is standing in with. */
+function field(node, c) {
+  const wrap = el('div', 'field');
+  wrap.append(node);
+  if (c.source && c.source !== 'builtin') wrap.append(el('span', 'from', 'from ' + c.source));
+  return wrap;
 }
+
+/* Named starting points. Not a mode and not a default: each is a bundle of
+   ordinary overrides, every one of which shows up as a revertible chip and in
+   the config digest. `Full facility` restates the packaged values, so applying
+   it clears those overrides rather than adding any. */
+function startingPoints(list) {
+  const box = $('presets');
+  box.textContent = '';
+  box.hidden = !list.length;
+  for (const p of list) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = p.title;
+    b.title = p.blurb;
+    b.matches = () => Object.keys(p.overrides).every(key => {
+      const f = fields.find(x => x.key === key);
+      const now = f && (key in edits ? edits[key] : f.initial);
+      return f && String(now) === String(p.overrides[key]);
+    });
+    b.addEventListener('click', () => {
+      for (const key of Object.keys(p.overrides)) {
+        const f = fields.find(x => x.key === key);
+        if (f) f.choose(p.overrides[key]);
+      }
+    });
+    box.append(b);
+  }
+}
+
+/* The rail: where the sections are, permanently on screen. */
+function jumps(rest) {
+  const nav = $('rail');
+  nav.textContent = '';
+  const chip = (label, target) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    b.addEventListener('click', () => {
+      // A jump into a section a filter is hiding would land on nothing.
+      $('find').value = ''; $('onlyChanged').checked = false; sift();
+      const node = target();
+      if (node) node.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    });
+    nav.append(b);
+    return b;
+  };
+  promptChip = chip('Answer', () => $('promptBox'));
+  // Opened on the way, because a jump to a folded block lands on its own lid.
+  assumeChip = chip('Assumed', () => {
+    $('assumeBlock').open = true;
+    return $('assumeBlock');
+  });
+  rest.forEach((g, i) => chip(g.title, () => $('groups').children[i]));
+}
+
+/* Search and the changed-only filter, over every control on the screen. This
+   is the answer to "I forget which is where": a setting is found by typing its
+   name, not by remembering the tier somebody filed it under. */
+function sift() {
+  const q = $('find').value.trim().toLowerCase();
+  const only = $('onlyChanged').checked;
+  const filtering = !!q || only;
+  let shown = 0;
+  for (const f of fields) {
+    const ok = (!q || f.hay.includes(q)) && (!only || (f.key in edits));
+    f.node.classList.toggle('hide', !ok);
+    if (ok) shown++;
+  }
+  for (const sec of $('groups').querySelectorAll('.sec')) {
+    sec.classList.toggle('hide', !sec.querySelector('.ctl:not(.hide)'));
+  }
+  $('promptBox').classList.toggle('hide', filtering && !$('promptList').querySelector('.ctl:not(.hide)'));
+  // The assumptions are prose about the input, not settings. A settings filter
+  // moves them out of the way rather than pretending to have searched them.
+  $('assumeBlock').classList.toggle('hide', filtering);
+  $('nomatch').hidden = !filtering || shown > 0;
+}
+
+/* What a pending setting would do, before it costs a drawing.
+
+   Deriving the facility writes nothing and takes a few tens of milliseconds,
+   so there is no reason to make somebody generate a package to find out that
+   turning off the support rooms removed eight of them. The same call also
+   surfaces the refusals -- an out-of-range number, an incoherent pair -- that
+   otherwise wait until Generate. */
+function schedulePreview() {
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(preview, 320);
+}
+
+async function preview() {
+  if (!prepared) return;
+  const seq = ++previewSeq;
+  try {
+    const res = await fetch('/review', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: prepared.token, preview: true, settings: edits }),
+    });
+    const d = await res.json();
+    // A later keystroke has already asked a newer question; this answer is to
+    // a state the screen has left.
+    if (seq !== previewSeq) return;
+    refuse(d.ok ? '' : (d.error || ''));
+    if (d.ok) { counts(d.summary, baseline); assumptions(d.assumptions); }
+  } catch (err) {
+    // A preview is a courtesy. Its failure must never stand between somebody
+    // and a drawing, so it is silent and Generate is untouched.
+  }
+}
+
+function refuse(text) {
+  const box = $('refusal');
+  box.textContent = text || '';
+  box.hidden = !text;
+  for (const f of fields) f.node.classList.toggle('offending', !!text && text.indexOf(f.key) >= 0);
+}
+
+/* Everything that has to agree with `edits`, repainted in one place. */
+function mark() {
+  const keys = Object.keys(edits).sort();
+  const chips = $('chips');
+  chips.textContent = '';
+  for (const key of keys) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.title = 'Put ' + key + ' back to its packaged default';
+    b.append(el('span', null, key + ' = ' + String(edits[key])));
+    b.addEventListener('click', () => {
+      const f = fields.find(x => x.key === key);
+      if (f) f.reset();
+    });
+    chips.append(b);
+  }
+  $('changed').textContent = keys.length
+    ? keys.length + ' setting' + (keys.length === 1 ? '' : 's') + ' changed from the default.'
+    : 'No changes to the defaults.';
+  $('copyCmd').hidden = !keys.length;
+  $('cmdOut').hidden = true;
+  $('saveDefaults').disabled = !keys.length;
+
+  // The prompt's state: which of the asked values are still the packaged ones,
+  // and therefore how many nobody has answered for this run.
+  const asked = fields.filter(f => f.ask);
+  const due = asked.filter(f => f.source === 'builtin' && !(f.key in edits));
+  for (const f of asked) {
+    const answered = f.source !== 'builtin' || (f.key in edits);
+    f.node.classList.toggle('set', answered);
+    f.node.classList.toggle('due', !answered);
+    if (f.dot) f.dot.textContent = answered ? '✓' : '●';
+  }
+  const score = $('score');
+  score.textContent = asked.length ? (asked.length - due.length) + ' of ' + asked.length + ' answered' : '';
+  score.classList.toggle('done', !due.length);
+  if (promptChip) {
+    promptChip.textContent = due.length ? 'Answer (' + due.length + ')' : 'Answer';
+    promptChip.classList.toggle('due', due.length > 0);
+  }
+  for (const b of $('presets').children) b.classList.toggle('on', b.matches());
+
+  const go = $('generate');
+  go.classList.toggle('arm', armed);
+  go.textContent = armed
+    ? 'Generate anyway — ' + due.length + ' on the default'
+    : 'Generate the floor plan';
+  $('standDown').hidden = !armed;
+}
+
+$('find').addEventListener('input', sift);
+$('onlyChanged').addEventListener('change', sift);
+
+/* Record the answers where the next run will find them by itself.
+
+   `layout.config.json` beside the workbook is a layer the loader already
+   reads, so this is not the page remembering something privately: the file is
+   picked up by `pharmalayout generate` too, and the prompt reports those rows
+   as answered afterwards because their origin has stopped being `builtin`. */
+$('saveDefaults').addEventListener('click', async () => {
+  const btn = $('saveDefaults');
+  if (btn.disabled || busy) return;
+  btn.disabled = true;
+  $('saveHint').textContent = 'Saving...';
+  try {
+    const res = await fetch('/save-config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: prepared.token, settings: edits }),
+    });
+    const d = await res.json();
+    if (!d.ok) { $('saveHint').textContent = d.error || 'That did not work.'; return; }
+    let said = d.keys.length + ' setting' + (d.keys.length === 1 ? '' : 's') +
+               ' recorded in ' + d.path + '. Runs reading this workbook start from them now.';
+    if (d.skipped.length) {
+      said += ' ' + d.skipped.join(', ') + ' names a policy pack and stays a per-run choice.';
+    }
+    // Re-read rather than assume: if this page and the file it just wrote ever
+    // disagreed about what was saved, the file is the one that is right.
+    await reviewWith({});
+    $('saveHint').textContent = said;
+  } catch (err) {
+    $('saveHint').textContent = 'Could not reach the generator.';
+  } finally {
+    btn.disabled = !Object.keys(edits).length;
+  }
+});
+
+/* The same run, spelled for a terminal. Free to build, and it is the shortest
+   demonstration that this page decides nothing: everything it applies is an
+   override the command line would take. */
+const shellish = v => {
+  const s = v === true ? 'true' : v === false ? 'false' : String(v);
+  return /[^A-Za-z0-9._\/-]/.test(s) ? "'" + s.split("'").join("'\\''") + "'" : s;
+};
+
+$('copyCmd').addEventListener('click', async () => {
+  const sets = Object.keys(edits).sort().map(k => '--set ' + k + '=' + shellish(edits[k]));
+  const cmd = 'pharmalayout generate ' + shellish(prepared.filename) + ' ' + sets.join(' ');
+  const out = $('cmdOut');
+  out.textContent = cmd;
+  try {
+    await navigator.clipboard.writeText(cmd);
+    out.hidden = true;
+    $('copyCmd').textContent = 'Copied';
+    setTimeout(() => { $('copyCmd').textContent = 'Copy as terminal command'; }, 1600);
+  } catch (err) {
+    // No clipboard permission: show it instead, in a box that keeps its case.
+    out.hidden = false;
+  }
+});
+
+/* Keys, so the screen can be worked without reaching for the mouse.
+
+   "Is the cursor in a field?" is a question about *text entry*, not about
+   whether an `<input>` has focus. A focused radio or checkbox is not somewhere
+   a slash belongs, and treating it as one meant `/` did nothing for the whole
+   time a reviewer was working through the choices -- which is most of the
+   time they are on this screen. */
+const TEXT_ENTRY = /^(text|search|number|email|url|tel|password)$/;
+const entering = () => {
+  const node = document.activeElement;
+  if (!node) return false;
+  if (node.tagName === 'TEXTAREA' || node.tagName === 'SELECT') return true;
+  return node.tagName === 'INPUT' && TEXT_ENTRY.test(node.type);
+};
+
+document.addEventListener('keydown', e => {
+  if (!$('pane2').classList.contains('on')) return;
+  if (e.key === '/' && !entering()) { e.preventDefault(); $('find').focus(); return; }
+  if (e.key === 'Escape' && document.activeElement === $('find')) {
+    $('find').value = ''; sift(); $('find').blur(); return;
+  }
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $('generate').click(); }
+});
 
 // Both routes back to step one land on the drop zone, not on a chooser left
 // over from the file being replaced.
@@ -749,7 +1211,23 @@ $('again').addEventListener('click', () => {
   hide(); showOptions(false); file.value = ''; step(1);
 });
 
-$('generate').addEventListener('click', () => run([]));
+/* Generate, with one warning and no wall.
+
+   Nothing here blocks: a drawing on the packaged defaults is a legitimate
+   thing to want. But four title-block fields about to print as placeholders is
+   worth one deliberate click, so the first press scrolls the prompt back into
+   view and says what is outstanding, and the second press runs. Filling
+   anything in withdraws the warning, because the question has been answered. */
+$('generate').addEventListener('click', () => {
+  const due = fields.filter(f => f.ask && f.source === 'builtin' && !(f.key in edits));
+  if (!due.length || armed) { run([]); return; }
+  armed = true;
+  $('find').value = ''; $('onlyChanged').checked = false; sift();
+  $('promptBox').scrollIntoView({ block: 'start', behavior: 'smooth' });
+  mark();
+});
+
+$('standDown').addEventListener('click', () => { armed = false; mark(); });
 
 // `allow` names the gates this run may ship past. Empty on the first attempt
 // always: a downgrade is a decision about one drawing, so it is never carried

@@ -9,7 +9,8 @@ from typing import Any, ClassVar
 
 import pytest
 
-from pharma_layout.config.loader import load_config, parse_set_override
+from pharma_layout.config.controls import _ASKED, controls, is_exposed, presets
+from pharma_layout.config.loader import load_config, parse_set_override, write_project_config
 from pharma_layout.config.merge import apply_directives, deep_merge, leaf_paths
 from pharma_layout.config.schema import validate_regex
 from pharma_layout.errors import ConfigError
@@ -372,3 +373,148 @@ class TestPackagedFiles:
             if path.parent.name in ("sharing", "skins", "conformance"):
                 data = json.loads(path.read_text(encoding="utf-8"))
                 assert data.get("$comment"), f"{path.name} has no `$comment` explaining it"
+
+
+# ------------------------------------------------------------------- controls
+
+
+class TestOfferedControls:
+    """What the settings page is handed, and why each part of it is true."""
+
+    def test_a_tier_is_asked_only_where_the_packaged_value_is_a_placeholder(
+        self, cfg: Any
+    ) -> None:
+        """`ask` marks the tiers a run is incomplete without.
+
+        The spec conflicts somebody has to settle, and the project facts that
+        print in the title block. Every other tier ships a value that is
+        already right, and asking about a watermark opacity on every run is how
+        a reader is taught to skim past the two questions that mattered.
+        """
+        asked = {g.title for g in controls(cfg) if g.ask}
+        assert asked == {"Decisions", "Project"}
+
+    def test_every_control_names_the_layer_that_answered_it(self, cfg: Any) -> None:
+        """`builtin` is the page's cue that nobody has."""
+        offered = [c for g in controls(cfg) for c in g.controls]
+        assert offered, "no controls; the tiers must have moved"
+        assert all(c.source for c in offered)
+        assert all(c.source == "builtin" for c in offered), "a bare load is all packaged defaults"
+
+    def test_a_project_file_answers_the_question_rather_than_the_page(
+        self, tmp_path: Path
+    ) -> None:
+        """The prompt and the persistence are one mechanism, so they agree.
+
+        A site that ships its own `layout.config.json` has already answered;
+        being asked again on every run is the exact complaint this is built
+        around. Nothing special-cases it -- the origin simply stops being
+        `builtin`.
+        """
+        (tmp_path / "layout.config.json").write_text(
+            json.dumps({"project": {"client": "ACME PHARMA"}}), encoding="utf-8"
+        )
+        answered = {
+            c.key: c
+            for g in controls(load_config(project_dir=tmp_path))
+            for c in g.controls
+            if g.ask
+        }
+        assert answered["project.client"].source == "project"
+        assert answered["project.site"].source == "builtin", "only what the file states"
+
+    def test_no_two_controls_are_offered_under_the_same_label(self, cfg: Any) -> None:
+        """`legend.enabled` and `schedule.enabled` both read as "Enabled".
+
+        A leaf's own name stops being a label the moment it is shown outside
+        its table, and two identical labels in one list is a reviewer changing
+        the wrong one. There is no way to see this from the schema, so it is
+        asserted here.
+        """
+        labels = [c.label for g in controls(cfg) for c in g.controls]
+        twice = sorted({label for label in labels if labels.count(label) > 1})
+        assert twice == [], f"same label on two settings: {twice}"
+
+    def test_a_label_is_never_written_for_a_setting_nobody_is_offered(
+        self, cfg: Any
+    ) -> None:
+        """A typo in `_ASKED` is silent: the label is simply never used."""
+        offered = {c.key for g in controls(cfg) for c in g.controls}
+        assert set(_ASKED) <= offered, sorted(set(_ASKED) - offered)
+
+    def test_a_preset_can_only_name_settings_the_page_already_offers(self) -> None:
+        """A preset is a shortcut for typing, not a second way to decide.
+
+        A key it could set that no control shows would be the page changing
+        something it never disclosed -- which is the one thing this layer is
+        built to prevent.
+        """
+        assert presets(), "no presets; the starting points must have moved"
+        for preset in presets():
+            assert preset.title and preset.blurb
+            assert preset.overrides, f"{preset.title} sets nothing"
+            for key in preset.overrides:
+                assert is_exposed(key), f"{preset.title} sets the unexposed {key}"
+
+    def test_every_preset_value_is_one_the_loader_accepts(self) -> None:
+        """Applied through the same `--set` path a typed answer takes."""
+        for preset in presets():
+            overrides = [
+                f"{key}={'true' if value is True else 'false' if value is False else value}"
+                for key, value in sorted(preset.overrides.items())
+            ]
+            resolved = load_config(set_overrides=overrides)
+            for key, value in preset.overrides.items():
+                assert resolved.raw(key) == value, f"{preset.title}: {key}"
+
+    def test_an_answer_written_here_is_read_back_as_the_project_layer(
+        self, tmp_path: Path
+    ) -> None:
+        """Round-trip, because the writer and the reader must be one mechanism.
+
+        The settings page asks about anything whose value is still `builtin`;
+        this is how a question stops being asked. If the two ever diverged the
+        page would either nag about something already answered or report an
+        answer nobody gave.
+        """
+        path = write_project_config(tmp_path, {"project.client": "ACME", "project.site": "HYD"})
+        assert path.name == "layout.config.json"
+        resolved = load_config(project_dir=tmp_path)
+        assert resolved.raw("project.client") == "ACME"
+        assert resolved.origin("project.site") == "project"
+
+    def test_writing_merges_rather_than_replaces(self, tmp_path: Path) -> None:
+        """A caller records one leaf without restating the table around it."""
+        write_project_config(tmp_path, {"project.client": "ACME"})
+        write_project_config(tmp_path, {"support_rooms.qc_max": 1})
+        resolved = load_config(project_dir=tmp_path)
+        assert resolved.raw("project.client") == "ACME"
+        assert resolved.raw("support_rooms.qc_max") == 1
+
+    def test_the_same_answers_produce_the_same_bytes(self, tmp_path: Path) -> None:
+        """Written canonically, so a config saved twice diffs as nothing."""
+        first = write_project_config(tmp_path, {"project.site": "HYD", "project.client": "ACME"})
+        was = first.read_bytes()
+        write_project_config(tmp_path, {"project.client": "ACME", "project.site": "HYD"})
+        assert first.read_bytes() == was
+        assert was.endswith(b"\n")
+
+    def test_a_file_the_loader_could_not_read_is_never_written(self, tmp_path: Path) -> None:
+        """It would break every later run of that workbook, including the one
+        that would have corrected it. So the merge is validated first."""
+        write_project_config(tmp_path, {"project.client": "ACME"})
+        path = tmp_path / "layout.config.json"
+        was = path.read_bytes()
+        with pytest.raises(ConfigError) as caught:
+            write_project_config(tmp_path, {"support_rooms.qc_max": 99})
+        assert caught.value.code == "E-CFG-020"
+        assert path.read_bytes() == was, "the refusal must leave the file alone"
+
+    def test_the_full_facility_preset_restates_the_packaged_values(self, cfg: Any) -> None:
+        """Which is what makes applying it *remove* overrides rather than add them.
+
+        The controls drop an override equal to the default; a preset that
+        spelled "full" as an empty bundle could not clear a lean one.
+        """
+        full = next(p for p in presets() if p.title == "Full facility")
+        assert all(cfg.raw(key) == value for key, value in full.overrides.items())

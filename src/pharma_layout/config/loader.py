@@ -27,7 +27,7 @@ from typing import Any
 from pharma_layout.config.merge import deep_merge, leaf_paths
 from pharma_layout.config.resolved import ConfigLayer, ResolvedConfig
 from pharma_layout.config.schema import validate_config
-from pharma_layout.digest import load_json_decimal
+from pharma_layout.digest import canonical_json, load_json_decimal
 from pharma_layout.errors import ConfigError
 
 __all__ = [
@@ -36,6 +36,7 @@ __all__ = [
     "load_config",
     "parse_set_override",
     "read_config_file",
+    "write_project_config",
 ]
 
 BUILTIN_PACK = "lut-v2.0.json"
@@ -115,6 +116,43 @@ def parse_set_override(expr: str) -> tuple[str, Any]:
     except ValueError:
         value = raw
     return key, value
+
+
+def write_project_config(directory: Path, overrides: Mapping[str, Any]) -> Path:
+    """Record answers as the project layer, so the next run does not ask again.
+
+    This is the other half of the settings page's prompt. A value typed into
+    the page is an override for one run and is forgotten; written here it
+    becomes ``layout.config.json`` beside the workbook, which is layer three of
+    the list at the top of this module -- picked up automatically by the next
+    run, whether that run comes from the page or from the command line. The
+    page then shows the row as answered rather than asking again, and it does
+    so without a special case: the origin has simply stopped being ``builtin``.
+
+    Existing content is merged into, never replaced, and keys arrive dotted so
+    a caller can record one leaf without restating the table around it.
+
+    **Validated before anything is written.** A project file the loader cannot
+    read is worse than an unanswered question: it breaks every later run of
+    that workbook, including the run that would have corrected it. So the
+    result is merged onto the built-in pack and put through the same
+    :func:`~pharma_layout.config.schema.validate_config` the loader uses, and
+    the file is only written once that passes.
+    """
+    path = directory / PROJECT_CONFIG_NAME
+    candidate: Mapping[str, Any] = read_config_file(path) if path.is_file() else {}
+    for key, value in overrides.items():
+        candidate = deep_merge(candidate, _nest(key, value))
+
+    validate_config(deep_merge(load_json_decimal(_builtin_text(BUILTIN_PACK)), candidate))
+
+    directory.mkdir(parents=True, exist_ok=True)
+    # Canonical rather than `json.dumps`: it sorts keys, renders Decimals
+    # without turning 0.6 into 0.5999999999999999, and is the same writer every
+    # other JSON artifact goes through -- so a config saved twice is the same
+    # bytes twice, and a diff between two runs shows only what changed.
+    path.write_text(canonical_json(candidate, indent=2) + "\n", encoding="utf-8")
+    return path
 
 
 def _nest(path: str, value: Any) -> dict[str, Any]:

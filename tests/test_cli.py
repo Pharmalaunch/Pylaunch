@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 from pharma_layout.cli import build_parser, main
+from pharma_layout.config.loader import load_config
 from pharma_layout.errors import (
     EXIT_CLEAN,
     EXIT_GATE_FAILURE,
@@ -182,6 +183,30 @@ class TestConfig:
     def test_docs_assumptions_render(self, capsys) -> None:
         assert main(["config", "docs", "--assumptions"]) == EXIT_CLEAN
         assert "A-0" in capsys.readouterr().out
+
+    def test_save_records_answers_the_next_run_reads_by_itself(
+        self, tmp_path: Path, capsys
+    ) -> None:
+        """The same function the settings page calls, so remembering an answer
+        is a capability of the tool rather than a private power of the page."""
+        code = main(
+            ["config", "save", str(tmp_path), "--set", "project.client=ACME", "--set",
+             "support_rooms.qc_max=1"]
+        )
+        assert code == EXIT_CLEAN
+        printed = capsys.readouterr().out
+        assert "2 settings" in printed and "layout.config.json" in printed
+        resolved = load_config(project_dir=tmp_path)
+        assert resolved.raw("project.client") == "ACME"
+        assert resolved.origin("support_rooms.qc_max") == "project"
+
+    def test_save_refuses_a_value_the_schema_will_not_take(self, tmp_path: Path) -> None:
+        assert main(["config", "save", str(tmp_path), "--set", "support_rooms.qc_max=99"]) != 0
+        assert not (tmp_path / "layout.config.json").exists()
+
+    def test_save_needs_something_to_save(self, tmp_path: Path) -> None:
+        with pytest.raises(SystemExit):
+            main(["config", "save", str(tmp_path)])
 
 
 class TestSelfCheck:

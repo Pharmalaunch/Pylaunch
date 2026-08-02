@@ -95,6 +95,23 @@ def run_with(
         conn.close()
 
 
+def send(port: int, route: str, payload: dict) -> tuple[int, dict]:
+    """One JSON POST, the way the page makes them."""
+    body = json.dumps(payload).encode()
+    conn = HTTPConnection("127.0.0.1", port, timeout=120)
+    try:
+        conn.request(
+            "POST",
+            route,
+            body=body,
+            headers={"Content-Type": "application/json", "Content-Length": str(len(body))},
+        )
+        response = conn.getresponse()
+        return response.status, json.loads(response.read())
+    finally:
+        conn.close()
+
+
 def post(port: int, body: bytes, filename: str) -> tuple[int, dict]:
     """Upload and generate in one call, the way the page does it in two."""
     status, prepared = upload(port, body, filename)
@@ -181,22 +198,59 @@ class TestPage:
         assert "a.download = file.name;" in PAGE, "the real filename must survive the label"
         assert "a.title = file.name;" in PAGE, "the real filename must be readable somewhere"
 
-    def test_the_settings_groups_open_one_at_a_time(self) -> None:
-        """Four expanded panels are taller than the column they sit in.
+    def test_no_setting_has_to_be_opened_to_be_changed(self) -> None:
+        """The replacement for the accordion, and the invariant it got wrong.
 
-        The reader then loses which group a control belonged to as soon as its
-        heading scrolls away, so opening one closes the rest. Written in script
-        rather than with the `name` attribute the HTML spec added for exactly
-        this, because that is recent enough that a browser here may not have
-        it -- and the failure would be silent: four open panels, which is
-        indistinguishable from nobody having asked for an accordion.
+        Five collapsed panels, one open at a time, meant a setting could only
+        be reached by remembering which tier it had been filed under -- and
+        opening one closed the others, so changing two things in two tiers was
+        a hunt. Nothing collapses now: the tiers are sections with sticky
+        headings, and the way to a setting is to type its name.
         """
-        assert "box.addEventListener('toggle'" in PAGE
-        assert "other.open = false" in PAGE
-        assert "details.group" in PAGE, "the sweep must be scoped to the group panels"
-        # Not the nested "why this default" disclosures, which are inside a
-        # group and must stay independent of it.
+        assert "details.group" not in PAGE, "the accordion is what this replaced"
+        assert "other.open = false" not in PAGE, "opening one must no longer close the rest"
+        assert 'id="find"' in PAGE and "function sift()" in PAGE, "no search over the settings"
+        # A control is found by label, by dotted key or by its own description,
+        # because a reviewer looking for the door leaf may know any of the three.
+        assert "f.hay.includes(q)" in PAGE
+        assert re.search(r"hay:\s*\(c\.label \+ ' ' \+ c\.key \+ ' ' \+ \(c\.description", PAGE)
+        assert re.search(r"\.sec\s*>\s*h3\s*\{[^}]*position\s*:\s*sticky", PAGE), "no sticky tier"
+        # The per-control "why this default" disclosure is the one thing that
+        # was always allowed to fold, and it survived the rewrite.
         assert "el('details', 'why')" in PAGE
+
+    def test_the_prompt_is_what_replaces_the_buried_project_fields(self) -> None:
+        """Everything still on a packaged default, counted, at the top.
+
+        The whole point of the redesign: the ten project fields print in the
+        title block, four of them ship as `null`, and they sat third in a
+        collapsed panel. The marker and the count are driven by `source`, so
+        the page holds no list of which settings matter -- the backend says.
+        """
+        assert 'id="promptBox"' in PAGE and 'id="score"' in PAGE
+        assert "d.groups.filter(g => g.ask)" in PAGE, "the tiers must decide, not the page"
+        assert "f.source === 'builtin'" in PAGE, "unanswered is a provenance question"
+        assert "' of ' + asked.length + ' answered'" in PAGE
+
+    def test_generating_on_the_defaults_warns_once_and_never_blocks(self) -> None:
+        """A drawing on the packaged defaults is a legitimate thing to want.
+
+        So nothing here is a wall. But four title-block fields about to print
+        as placeholders is worth one deliberate click: the first press says
+        what is outstanding, the second runs, and answering anything withdraws
+        the warning because the question has been answered.
+        """
+        assert "if (!due.length || armed) { run([]); return; }" in PAGE
+        assert "'Generate anyway — ' + due.length + ' on the default'" in PAGE
+        assert 'id="standDown"' in PAGE, "the warning needs a way back out"
+        assert "armed = false;" in PAGE
+
+    def test_a_setting_shows_what_it_did_before_it_costs_a_drawing(self) -> None:
+        """Deriving writes nothing, so a change does not have to be a guess."""
+        assert "preview: true" in PAGE
+        assert "if (seq !== previewSeq) return;" in PAGE, "a stale preview must not paint"
+        assert "counts(d.summary, baseline)" in PAGE, "the delta is the whole point"
+        assert re.search(r"\.stat \.was\s*\{[^}]*line-through", PAGE)
 
     def test_only_the_floor_plan_view_scrolls(self) -> None:
         """The app fills the viewport; a long list scrolls inside its own box.
@@ -422,6 +476,196 @@ class TestSettings:
         status, payload = run(server, "no-such-upload")
         assert status == 400
         assert "again" in payload["error"]
+
+    def test_the_page_is_told_which_tiers_are_questions(self, server: int, matrix: Path) -> None:
+        """`ask` is what puts a setting in the prompt instead of in the list.
+
+        The page holds no list of which settings matter; it renders whatever
+        the tiers mark. So this is the one place that fact is asserted.
+        """
+        _, prepared = upload(server, matrix.read_bytes(), matrix.name)
+        asked = {g["title"] for g in prepared["groups"] if g["ask"]}
+        assert asked == {"Decisions", "Project"}
+        assert [p["title"] for p in prepared["presets"]] == [
+            "Full facility",
+            "Lean - process rooms only",
+        ]
+
+    def test_an_unanswered_setting_is_one_the_packaged_pack_answered(
+        self, server: int, matrix: Path
+    ) -> None:
+        """On a bare workbook every offered value is `builtin` -- which is the
+        state the prompt exists to make impossible to walk past."""
+        _, prepared = upload(server, matrix.read_bytes(), matrix.name)
+        offered = [c for g in prepared["groups"] for c in g["controls"]]
+        assert offered and all(c["source"] == "builtin" for c in offered)
+
+    def test_a_preview_answers_what_a_setting_would_do(
+        self, server: int, matrix: Path
+    ) -> None:
+        """Deriving writes nothing, so the effect can be shown before the run.
+
+        And the controls are deliberately absent from the answer: they carry
+        the current value, and re-sending them would re-render the widget the
+        reviewer is typing into.
+        """
+        _, prepared = upload(server, matrix.read_bytes(), matrix.name)
+        token = prepared["token"]
+        status, lean = send(
+            server,
+            "/review",
+            {"token": token, "preview": True, "settings": {"support_rooms.enabled": False}},
+        )
+        assert status == 200 and lean["ok"] and lean["preview"]
+        assert lean["summary"]["rooms"] < prepared["summary"]["rooms"]
+        assert "groups" not in lean and "presets" not in lean
+
+    def test_a_preview_and_the_run_it_previews_agree(self, server: int, matrix: Path) -> None:
+        """They resolve their configuration through one function, so they must.
+
+        A preview that disagreed with the run would be worse than no preview:
+        it would be a number somebody planned around and did not get.
+        """
+        _, prepared = upload(server, matrix.read_bytes(), matrix.name)
+        token = prepared["token"]
+        settings = {"support_rooms.enabled": False, "change_rooms.enabled": False}
+        _, seen = send(server, "/review", {"token": token, "preview": True, "settings": settings})
+        _, made = run(server, token, settings)
+        assert made["ok"], made
+        assert f"{seen['summary']['rooms']} rooms" in made["headline"]
+
+    def test_a_refusal_arrives_at_the_setting_rather_than_at_generate(
+        self, server: int, matrix: Path
+    ) -> None:
+        """The incoherent pair that used to surface only as a failed run.
+
+        A spec card carries the Zone Class, not the process zone, so asking for
+        the zone label on the card states it nowhere. The loader refuses it;
+        the preview is what makes the refusal arrive while it can still be
+        undone in one click.
+        """
+        _, prepared = upload(server, matrix.read_bytes(), matrix.name)
+        status, refused = send(
+            server,
+            "/review",
+            {
+                "token": prepared["token"],
+                "preview": True,
+                "settings": {
+                    "card.detail_level": "spec",
+                    "conformance.C8_zone_label_placement": "card",
+                },
+            },
+        )
+        assert status == 200 and not refused["ok"] and refused["preview"]
+        assert "E-CFG-031" in refused["error"]
+        # The page marks the controls the message names, so the text has to
+        # carry the keys rather than only prose about them.
+        assert "card.detail_level" in refused["error"]
+        assert "conformance.C8_zone_label_placement" in refused["error"]
+
+    def test_a_preview_cannot_disturb_the_worksheet_or_option(
+        self, server: int, stacked: Path
+    ) -> None:
+        """It fires on every keystroke, so it must record nothing.
+
+        A preview that went through the choice-recording path would let typing
+        in a text field clear an equipment option chosen a screen ago.
+        """
+        _, prepared = upload(server, stacked.read_bytes(), stacked.name)
+        assert prepared["needs_option"], "this fixture is here to stack options"
+        token = prepared["token"]
+        _, chosen = choose(server, token, "2 - Budget")
+        assert chosen["ok"] and chosen["option"] == "2 - Budget"
+        _, after = send(
+            server, "/review", {"token": token, "preview": True, "settings": {"project.site": "X"}}
+        )
+        assert after["ok"] and after["option"] == "2 - Budget"
+        assert "needs_option" not in after
+
+    def test_an_answer_can_be_recorded_where_the_next_run_finds_it(
+        self, server: int, matrix: Path
+    ) -> None:
+        """The other half of the prompt.
+
+        A value typed into the page is an override for one run. Written to
+        `layout.config.json` beside the workbook it becomes a layer the loader
+        already reads -- so the row comes back answered, and it does so with no
+        special case: the origin has simply stopped being `builtin`.
+        """
+        _, prepared = upload(server, matrix.read_bytes(), matrix.name)
+        token = prepared["token"]
+        status, saved = send(
+            server,
+            "/save-config",
+            {"token": token, "settings": {"project.client": "acme pharma"}},
+        )
+        assert status == 200 and saved["ok"], saved
+        assert saved["keys"] == ["project.client"]
+        written = Path(saved["path"])
+        assert written.name == "layout.config.json"
+        # Cased on the way in, so the file holds what the sheet will print.
+        assert "ACME PHARMA" in written.read_text(encoding="utf-8")
+
+        _, again = send(server, "/review", {"token": token})
+        client = next(
+            c for g in again["groups"] for c in g["controls"] if c["key"] == "project.client"
+        )
+        assert client["source"] == "project"
+        assert client["value"] == "ACME PHARMA"
+        # Only what was asked for. Nothing else has quietly become an answer.
+        others = [
+            c
+            for g in again["groups"]
+            for c in g["controls"]
+            if c["key"] != "project.client"
+        ]
+        assert all(c["source"] == "builtin" for c in others)
+
+    def test_a_pack_selection_is_named_as_skipped_rather_than_written(
+        self, server: int, matrix: Path
+    ) -> None:
+        """`sharing.policy_id` names a pack, and a leaf cannot stand for one.
+
+        Written into the project file it would relabel the model without
+        loading the criteria the label stands for -- the defect `PACK_CONTROLS`
+        exists to prevent. So it is reported as skipped rather than lost.
+        """
+        _, prepared = upload(server, matrix.read_bytes(), matrix.name)
+        _, saved = send(
+            server,
+            "/save-config",
+            {
+                "token": prepared["token"],
+                "settings": {
+                    "project.site": "HYDERABAD",
+                    "sharing.policy_id": "sterile-core-dedicated",
+                },
+            },
+        )
+        assert saved["ok"] and saved["keys"] == ["project.site"]
+        assert saved["skipped"] == ["sharing_policy"]
+        assert "sharing" not in Path(saved["path"]).read_text(encoding="utf-8")
+
+    def test_a_value_the_schema_refuses_is_never_written(
+        self, server: int, matrix: Path
+    ) -> None:
+        """A project file the loader cannot read breaks every later run of that
+        workbook -- including the one that would have corrected it."""
+        _, prepared = upload(server, matrix.read_bytes(), matrix.name)
+        token = prepared["token"]
+        _, saved = send(
+            server, "/save-config", {"token": token, "settings": {"support_rooms.qc_max": 99}}
+        )
+        assert not saved["ok"]
+        assert "E-CFG-020" in saved["error"]
+        _, still = send(server, "/review", {"token": token})
+        assert still["ok"], "the review must still load"
+
+    def test_saving_nothing_says_so(self, server: int, matrix: Path) -> None:
+        _, prepared = upload(server, matrix.read_bytes(), matrix.name)
+        _, saved = send(server, "/save-config", {"token": prepared["token"], "settings": {}})
+        assert not saved["ok"] and "Nothing to save" in saved["error"]
 
 
 class TestLauncher:
