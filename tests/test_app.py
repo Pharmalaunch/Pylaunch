@@ -358,10 +358,22 @@ class TestSettings:
         the page, not only from a config file."""
         _, prepared = upload(server, matrix.read_bytes(), matrix.name)
         groups = {g["title"]: {c["key"]: c for c in g["controls"]} for g in prepared["groups"]}
+        rooms = groups["Rooms"]
         # dispatch.generate_internal is deliberately absent: it is the flow
         # overlay's terminus, so off produces an undeliverable drawing (G21).
-        assert set(groups["Rooms"]) == {"change_rooms.enabled", "support_rooms.enabled"}
-        assert all(c["kind"] == "flag" for c in groups["Rooms"].values())
+        assert set(rooms) == {
+            "change_rooms.enabled",
+            "change_rooms.split_on_containment",
+            "support_rooms.enabled",
+            "support_rooms.qc_max",
+            "support_rooms.utility_max",
+        }
+        assert rooms["support_rooms.enabled"]["kind"] == "flag"
+        # the counts render as number fields with their bounds
+        qc = rooms["support_rooms.qc_max"]
+        assert qc["kind"] == "number"
+        assert (qc["min"], qc["max"]) == (0, 3)
+        assert rooms["support_rooms.utility_max"]["kind"] == "number"
         detail = groups["Presentation"]["card.detail_level"]
         assert detail["kind"] == "choice"
         assert {opt["value"] for opt in detail["choices"]} == {"spec", "rich"}

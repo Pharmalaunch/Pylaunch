@@ -1700,6 +1700,8 @@
       "type": "object",
       "required": [
         "enabled",
+        "qc_max",
+        "utility_max",
         "qc_fixed",
         "utility_fixed",
         "utility_conditional"
@@ -1709,6 +1711,18 @@
         "enabled": {
           "type": "boolean",
           "description": "Whether the facility-level QC laboratories and utility rooms are generated. Off omits them for a leaner drawing; the exterior Utility Yard / ETP / Fire Water parcels in `site` are unaffected, and no gate blocks on the absence of these rooms. Per-room removal stays available by editing the lists below."
+        },
+        "qc_max": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3,
+          "description": "How many QC laboratories to generate, capped in `qc_fixed` order (Chemical, Microbiology, Environmental Monitoring). The default keeps all three; a smaller number takes the first few; zero omits them. Only removes rooms, never invents one."
+        },
+        "utility_max": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5,
+          "description": "How many utility rooms to generate, capped after the conditional rooms have been matched against the matrix, in order (HVAC, Electrical, then whichever of WFI / Purified Water / Compressed-air the matrix asked for). The default keeps all that apply; a smaller number takes the first few; zero omits them."
         },
         "qc_fixed": {
           "type": "array",

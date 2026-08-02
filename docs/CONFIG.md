@@ -493,8 +493,10 @@ Rooms generated at facility level rather than derived from matrix rows. They car
 | --- | --- | :-: | --- | --- |
 | `support_rooms.enabled` | boolean | yes |  | Whether the facility-level QC laboratories and utility rooms are generated. Off omits them for a leaner drawing; the exterior Utility Yard / ETP / Fire Water parcels in `site` are unaffected, and no gate blocks on the absence of these rooms. Per-room removal stays available by editing the lists below. |
 | `support_rooms.qc_fixed` | array | yes |  | Generated once per facility, never per drug, whichever QC operations the matrix happens to contain. |
+| `support_rooms.qc_max` | integer | yes | >= 0, <= 3 | How many QC laboratories to generate, capped in `qc_fixed` order (Chemical, Microbiology, Environmental Monitoring). The default keeps all three; a smaller number takes the first few; zero omits them. Only removes rooms, never invents one. |
 | `support_rooms.utility_conditional` | array | yes |  | Generated only when a row's utility requirements reference them. Omitted, never guessed, when unreferenced. |
 | `support_rooms.utility_fixed` | array | yes |  | Utility rooms always generated at facility level, whichever utilities the matrix names. |
+| `support_rooms.utility_max` | integer | yes | >= 0, <= 5 | How many utility rooms to generate, capped after the conditional rooms have been matched against the matrix, in order (HVAC, Electrical, then whichever of WFI / Purified Water / Compressed-air the matrix asked for). The default keeps all that apply; a smaller number takes the first few; zero omits them. |
 
 ## thresholds
 

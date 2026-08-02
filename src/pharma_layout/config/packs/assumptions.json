@@ -1440,6 +1440,24 @@
       "rationale": "The spec generates fixed QC laboratories (16a) and utility rooms (17a) once per facility. Whether a given package wants them enumerated as rooms is a facility-scope decision the Equipment Matrix does not carry: some layouts keep utilities as exterior parcels (Utility Yard, ETP, Fire Water, already modelled in `site`) and QC as a separate building. Defaulted on, because the spec asks for them; a reviewer turns it off for a leaner drawing without losing the exterior parcels or tripping a gate.",
       "evidence": null,
       "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-161",
+      "key": "support_rooms.qc_max",
+      "tag": "ASSUMED",
+      "spec_ref": "16a",
+      "rationale": "How many of the QC laboratories a package wants is a facility-scope decision the Equipment Matrix does not state -- a small site may run one combined QC lab where a large one runs three. Defaulted to the full list of three, so the spec's QC provision is present unless a reviewer trims it; the cap only removes rooms in list order, never invents one.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-162",
+      "key": "support_rooms.utility_max",
+      "tag": "ASSUMED",
+      "spec_ref": "17a",
+      "rationale": "How many utility rooms a package enumerates is a facility-scope decision the Equipment Matrix does not carry: utilities are often drawn as exterior parcels rather than rooms. Defaulted to the full set that the matrix's utilities call for, applied after the conditional rooms are matched, so nothing is added; a reviewer trims the count for a leaner drawing.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
     }
   ]
 }

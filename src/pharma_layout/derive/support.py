@@ -295,6 +295,12 @@ class SupportRoomEngine:
     #: exterior Utility Yard / ETP / Fire Water parcels live in `site` and are
     #: unaffected; no gate blocks on the absence of these rooms.
     enabled: bool
+    #: How many QC laboratories and utility rooms to keep, in pack order. A cap:
+    #: the default keeps the whole list, a smaller number takes the first few, and
+    #: zero is the same as none of that kind. The utility cap applies after the
+    #: conditional rooms have been filtered against the matrix's utilities.
+    qc_max: int
+    utility_max: int
 
     @classmethod
     def from_config(
@@ -331,22 +337,33 @@ class SupportRoomEngine:
             ),
             builder=_Builder(attrs, dims),
             enabled=config.flag("support_rooms.enabled"),
+            qc_max=config.integer("support_rooms.qc_max"),
+            utility_max=config.integer("support_rooms.utility_max"),
         )
 
     def generate(
         self, records: Sequence[SourceRecord], *, report: VocabularyReport
     ) -> tuple[Room, ...]:
-        """QC rooms first, then utilities, which the spec packs last."""
+        """QC rooms first, then utilities, which the spec packs last.
+
+        The counts are caps in pack order: the QC list is taken up to ``qc_max``,
+        and the utility list -- after its conditional rooms are filtered against
+        the matrix -- up to ``utility_max``. Both default to the full list, so
+        the caps only ever remove rooms, never invent them.
+        """
         if not self.enabled:
             return ()
         utilities = " ; ".join(sorted({u for r in records for u in r.utilities}))
+        qc = self.qc[: self.qc_max]
+        util = tuple(
+            u for u in self.utility if u.when is None or u.when.search(utilities)
+        )[: self.utility_max]
         return tuple(
             self._room(spec, kind, report=report)
             for spec, kind in (
-                *((q, RoomKind.QC_SUPPORT) for q in self.qc),
-                *((u, RoomKind.UTILITY_SUPPORT) for u in self.utility),
+                *((q, RoomKind.QC_SUPPORT) for q in qc),
+                *((u, RoomKind.UTILITY_SUPPORT) for u in util),
             )
-            if spec.when is None or spec.when.search(utilities)
         )
 
     def _room(self, spec: _FixedRoom, kind: RoomKind, *, report: VocabularyReport) -> Room:

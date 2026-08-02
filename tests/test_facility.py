@@ -261,6 +261,22 @@ class TestSupportRooms:
             r for r in model.rooms if r.kind in (RoomKind.QC_SUPPORT, RoomKind.UTILITY_SUPPORT)
         ]
 
+    def test_the_qc_count_caps_the_labs_in_list_order(self, parts, report) -> None:
+        """`qc_max` keeps the first N QC labs and no more; zero omits them."""
+        cfg = load_config(set_overrides=["support_rooms.qc_max=1"])
+        engine = SupportRoomEngine.from_config(cfg, *parts)
+        qc = [r for r in engine.generate((record(utilities=()),), report=report)
+              if r.kind is RoomKind.QC_SUPPORT]
+        assert len(qc) == 1
+
+    def test_the_utility_count_caps_after_conditional_matching(self, parts, report) -> None:
+        """`utility_max` caps the utilities that actually apply, not the raw list."""
+        cfg = load_config(set_overrides=["support_rooms.utility_max=1"])
+        engine = SupportRoomEngine.from_config(cfg, *parts)
+        util = [r for r in engine.generate((record(utilities=("WFI",)),), report=report)
+                if r.kind is RoomKind.UTILITY_SUPPORT]
+        assert len(util) == 1
+
     def test_support_rooms_are_tagged_assumed_and_traceless(self) -> None:
         model = facility(THREE_ROWS)
         for r in model.rooms:

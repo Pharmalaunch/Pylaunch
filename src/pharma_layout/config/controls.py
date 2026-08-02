@@ -53,13 +53,18 @@ _DECISIONS: Final[tuple[str, ...]] = (
     "conformance.C8_zone_label_placement",
 )
 #: What the generator adds on top of the Equipment Matrix rows, and can be leaned
-#: out without breaking the drawing -- fewer change rooms, no QC/utility rooms.
+#: out without breaking the drawing. Each toggle is followed by the control that
+#: refines it: whether change-room boundaries split into entry+exit airlocks, and
+#: how many QC labs and utility rooms to keep.
 #: `dispatch.generate_internal` is deliberately *not* here: the internal dispatch
 #: is the flow overlay's terminus (§10), so turning it off collapses the flows and
 #: fails G21. It stays a config-file-only diagnosis switch.
 _ROOMS: Final[tuple[str, ...]] = (
     "change_rooms.enabled",
+    "change_rooms.split_on_containment",
     "support_rooms.enabled",
+    "support_rooms.qc_max",
+    "support_rooms.utility_max",
 )
 #: Tier 2. Facts only the client knows; the generator can never derive them.
 _PROJECT: Final[tuple[str, ...]] = (
@@ -178,10 +183,14 @@ _ASKED: Final[Mapping[str, tuple[str, Mapping[str, str]]]] = {
             "rich": "Full card — equipment block and the door dimension",
         },
     ),
-    # Flags: label only. An empty choice-map keeps the widget a checkbox -- a
-    # non-empty one would be read as an enum and render a dropdown instead.
+    # Flags and numbers: label only. An empty choice-map keeps a boolean a
+    # checkbox and an integer a number field -- a non-empty one would be read as
+    # an enum and render a dropdown instead.
     "change_rooms.enabled": ("Generate change rooms at cleanliness boundaries", {}),
+    "change_rooms.split_on_containment": ("Split airlocks into entry + exit at containment", {}),
     "support_rooms.enabled": ("Generate the QC and utility support rooms", {}),
+    "support_rooms.qc_max": ("How many QC laboratories (of 3)", {}),
+    "support_rooms.utility_max": ("How many utility rooms (up to 5)", {}),
     "doors.proportional_leaf": ("Draw each door to the width of its opening", {}),
 }
 
