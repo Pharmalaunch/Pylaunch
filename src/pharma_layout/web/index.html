@@ -256,11 +256,18 @@
   .ctl .why p { color:var(--soft); font-size:10.5px; margin-top:6px; padding-left:11px;
                 border-left:2px solid var(--line); }
   /* A combination the loader will refuse, said now rather than at Generate.
-     The error classes already carry a remediation written for a person, so it
-     is shown whole; the controls it names are marked where they sit. */
-  .refusal { margin:0 0 12px; padding:13px 15px; border:1px solid var(--bad);
+
+     Shown as a sentence and a fix, not as the console dump it arrives as. The
+     error carries a `key : value` context block underneath its message, and on
+     screen that block is noise twice over: the controls it names are already
+     marked, and each is sitting there displaying the value. What a reader
+     needs is what is wrong, what to do, and a way to get there. */
+  .refusal { margin:0 0 12px; padding:12px 15px; border:1px solid var(--bad);
              border-radius:10px; background:var(--bad-bg); color:var(--bad);
-             font:11px/1.6 var(--mono); white-space:pre-wrap; word-break:break-word; }
+             font:11.5px/1.6 var(--mono); word-break:break-word; }
+  .refusal p { margin:0; }
+  .refusal .fix { color:var(--soft); font-size:10.5px; margin-top:6px; }
+  .refusal button { margin-top:8px; color:var(--bad); }
   .ctl.offending { border-left:2px solid var(--bad); padding-left:10px; }
 
   /* The prompt's own row: marker, question, answer. One line each, so fourteen
@@ -341,15 +348,32 @@
   /* Every pending override, named, with the way back out of it. The old
      footer said "3 settings changed" and left the reviewer to remember which
      three -- across five collapsed panels, which is how a setting gets shipped
-     that nobody meant to change. */
-  .chips { display:flex; gap:5px; flex-wrap:wrap; max-height:56px; overflow-y:auto;
-           flex:1 1 220px; }
-  .chips button { display:flex; gap:6px; align-items:center; padding:4px 8px;
-                  border-radius:6px; background:var(--accent-bg); border-color:transparent;
-                  color:var(--accent); font:400 10.5px var(--mono); letter-spacing:0;
-                  text-transform:none; }
+     that nobody meant to change.
+
+     No scroll box. A scrollbar inside an action bar is a second, tiny scroll
+     region a few pixels from the page's real one, and it hides the very thing
+     the chips exist to show. Past a handful they collapse to a count that
+     switches the list to changed-only instead -- the same answer, in the place
+     already built to give it. */
+  .chips { display:flex; gap:5px; flex-wrap:wrap; align-items:center; min-width:0; }
+  .chips button { display:flex; gap:6px; align-items:center; max-width:190px;
+                  padding:4px 8px; border-radius:6px; background:var(--accent-bg);
+                  border-color:transparent; color:var(--accent);
+                  font:400 10.5px var(--mono); letter-spacing:0; text-transform:none; }
+  .chips button span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .chips button:hover { border-color:var(--accent); }
-  .chips button::after { content:"\00d7"; font-size:12px; }
+  .chips button::after { content:"\00d7"; font-size:12px; flex:0 0 auto; }
+  .chips button.more { background:transparent; color:var(--muted); }
+  .chips button.more::after { content:""; }
+  /* Icon-only actions. A label is worth its width when it is the main verb and
+     not when it is "copy" -- so the verb is the shape, and the words live in
+     the tooltip where a screen reader still reads them. */
+  button.icon { display:inline-flex; align-items:center; justify-content:center;
+                padding:6px; border-radius:7px; border-color:transparent;
+                background:transparent; color:var(--muted); }
+  button.icon:hover { color:var(--accent); border-color:var(--line); }
+  button.icon svg { display:block; }
+  button.icon.done { color:var(--good); }
   #cmdOut { flex:1 1 100%; font-size:10.5px; color:var(--soft); word-break:break-all;
             user-select:all; }
 
@@ -430,7 +454,11 @@
     </div>
 
     <div class="scroller" id="review">
-      <pre class="refusal exact" id="refusal" hidden></pre>
+      <div class="refusal exact" id="refusal" hidden>
+        <p id="refusalWhat"></p>
+        <p class="fix" id="refusalFix"></p>
+        <button type="button" class="link" id="refusalShow"></button>
+      </div>
       <section class="prompt" id="promptBox">
         <header>
           <h2>Before you generate</h2>
@@ -465,7 +493,9 @@
       <button id="back">Choose a different file</button>
       <div class="chips" id="chips"></div>
       <span class="hint" id="changed">No changes to the defaults.</span>
-      <button class="link" id="copyCmd" hidden>Copy as terminal command</button>
+      <button class="icon" id="copyCmd" hidden
+              title="Copy this run as a terminal command"
+              aria-label="Copy this run as a terminal command"></button>
       <code class="exact" id="cmdOut" hidden></code>
     </div>
   </section>
@@ -933,6 +963,7 @@ function control(c, group, compact) {
 
   fields.push({
     key: c.key,
+    label: c.label,
     ask: !!group.ask,
     // Which layer answered this. `builtin` means nobody has, and that is the
     // only thing the prompt's counter is looking at.
@@ -1067,31 +1098,76 @@ async function preview() {
   }
 }
 
+/* A refusal, read out rather than dumped.
+
+   `PharmaLayoutError.render()` is written for a console: a headline, an
+   indented `key : value` context block, then a `  -> ` remediation. On screen
+   the context block is noise twice over -- the controls it names are marked,
+   and each is displaying its value already -- so what is kept is the sentence,
+   the fix, and a way to get to the settings the message named. */
 function refuse(text) {
   const box = $('refusal');
-  box.textContent = text || '';
   box.hidden = !text;
   for (const f of fields) f.node.classList.toggle('offending', !!text && text.indexOf(f.key) >= 0);
+  if (!text) return;
+
+  const lines = text.split('\n');
+  $('refusalWhat').textContent = lines[0].replace(/^ERROR\s+/, '');
+  const fix = lines.find(line => line.trimStart().startsWith('->'));
+  $('refusalFix').textContent = fix ? fix.trimStart().slice(2).trim() : '';
+  $('refusalFix').hidden = !fix;
+
+  const named = fields.filter(f => f.node.classList.contains('offending'));
+  const jump = $('refusalShow');
+  jump.hidden = !named.length;
+  jump.textContent = named.length === 1
+    ? 'Show the setting'
+    : 'Show the ' + named.length + ' settings';
+  jump.onclick = () => {
+    // A filter left on would scroll to a row that is not being drawn.
+    $('find').value = ''; $('onlyChanged').checked = false; sift();
+    named[0].node.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  };
 }
+
+//: Chips shown before the rest collapse to a count. Enough to read the run at
+//: a glance; past it the count is the more useful summary, and it hands the
+//: reader to the changed-only filter rather than to a scrollbar.
+const CHIP_CAP = 4;
 
 /* Everything that has to agree with `edits`, repainted in one place. */
 function mark() {
   const keys = Object.keys(edits).sort();
   const chips = $('chips');
   chips.textContent = '';
-  for (const key of keys) {
+  for (const key of keys.slice(0, CHIP_CAP)) {
+    const f = fields.find(x => x.key === key);
     const b = document.createElement('button');
     b.type = 'button';
-    b.title = 'Put ' + key + ' back to its packaged default';
-    b.append(el('span', null, key + ' = ' + String(edits[key])));
-    b.addEventListener('click', () => {
-      const f = fields.find(x => x.key === key);
-      if (f) f.reset();
-    });
+    // The friendly label, not the dotted path: "Client" reads where
+    // `project.client` only spells. The path is on the tooltip, with the value
+    // in full, because the chip itself is allowed to run out of room.
+    b.title = key + ' = ' + String(edits[key]) + '  (click to put it back)';
+    b.append(el('span', null, ((f && f.label) || key) + ' = ' + String(edits[key])));
+    b.addEventListener('click', () => { if (f) f.reset(); });
     chips.append(b);
   }
+  if (keys.length > CHIP_CAP) {
+    const more = document.createElement('button');
+    more.type = 'button';
+    more.className = 'more';
+    more.textContent = '+' + (keys.length - CHIP_CAP) + ' more';
+    more.title = 'Show only the settings that changed';
+    more.addEventListener('click', () => {
+      $('find').value = '';
+      $('onlyChanged').checked = true;
+      sift();
+      $('review').scrollTop = 0;
+    });
+    chips.append(more);
+  }
   $('changed').textContent = keys.length
-    ? keys.length + ' setting' + (keys.length === 1 ? '' : 's') + ' changed from the default.'
+    ? keys.length + ' changed'
     : 'No changes to the defaults.';
   $('copyCmd').hidden = !keys.length;
   $('cmdOut').hidden = true;
@@ -1170,16 +1246,35 @@ const shellish = v => {
   return /[^A-Za-z0-9._\/-]/.test(s) ? "'" + s.split("'").join("'\\''") + "'" : s;
 };
 
+/* Drawn here rather than served, because the page has to work with no network
+   at all -- the same reason the typeface is packaged. Two paths, no `xmlns`:
+   inline SVG in HTML needs none, and the one it would carry is a URL this
+   page is not allowed to contain. */
+const ICON_COPY =
+  '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" focusable="false">' +
+  '<rect x="5.75" y="5.75" width="8" height="8" rx="1.6" fill="none" stroke="currentColor"' +
+  ' stroke-width="1.3"/><path d="M10.25 3.4V2.6a1.35 1.35 0 0 0-1.35-1.35H2.6A1.35 1.35 0 0 0' +
+  ' 1.25 2.6v6.3A1.35 1.35 0 0 0 2.6 10.25h.8" fill="none" stroke="currentColor"' +
+  ' stroke-width="1.3" stroke-linecap="round"/></svg>';
+const ICON_DONE =
+  '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" focusable="false">' +
+  '<path d="M2.5 8.6l3.4 3.4 7.6-8" fill="none" stroke="currentColor" stroke-width="1.6"' +
+  ' stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+$('copyCmd').innerHTML = ICON_COPY;
+
 $('copyCmd').addEventListener('click', async () => {
   const sets = Object.keys(edits).sort().map(k => '--set ' + k + '=' + shellish(edits[k]));
   const cmd = 'pharmalayout generate ' + shellish(prepared.filename) + ' ' + sets.join(' ');
+  const btn = $('copyCmd');
   const out = $('cmdOut');
   out.textContent = cmd;
   try {
     await navigator.clipboard.writeText(cmd);
     out.hidden = true;
-    $('copyCmd').textContent = 'Copied';
-    setTimeout(() => { $('copyCmd').textContent = 'Copy as terminal command'; }, 1600);
+    btn.innerHTML = ICON_DONE;
+    btn.classList.add('done');
+    setTimeout(() => { btn.innerHTML = ICON_COPY; btn.classList.remove('done'); }, 1600);
   } catch (err) {
     // No clipboard permission: show it instead, in a box that keeps its case.
     out.hidden = false;

@@ -264,6 +264,44 @@ class TestPage:
         assert 'id="standDown"' in PAGE, "the warning needs a way back out"
         assert "armed = false;" in PAGE
 
+    def test_the_action_bar_has_no_scroll_region_of_its_own(self) -> None:
+        """A scrollbar inside the action bar is a second, tiny scroll area a few
+        pixels from the page's real one, and it hides the very thing the chips
+        exist to show. Past a handful they collapse to a count instead."""
+        rule = re.search(r"\.chips\s*\{([^}]*)\}", PAGE)
+        assert rule, "the chip row must have moved"
+        assert "overflow" not in rule.group(1), rule.group(1)
+        assert "max-height" not in rule.group(1), rule.group(1)
+        assert "CHIP_CAP" in PAGE, "nothing bounds how many chips are drawn"
+        assert "'+' + (keys.length - CHIP_CAP) + ' more'" in PAGE
+        # and the overflow hands the reader to the filter already built for it
+        assert re.search(r"more\.addEventListener[^}]*onlyChanged'\)\.checked = true", PAGE, re.S)
+
+    def test_a_refusal_is_read_out_rather_than_dumped(self) -> None:
+        """`render()` is written for a console: a headline, an indented
+        `key : value` block, then a `  -> ` remediation. On screen that middle
+        block is noise twice over -- the controls it names are marked, and each
+        is displaying its value already."""
+        assert 'id="refusalWhat"' in PAGE and 'id="refusalFix"' in PAGE
+        assert "lines[0].replace(/^ERROR\\s+/, '')" in PAGE, "the headline must be lifted"
+        assert "line.trimStart().startsWith('->')" in PAGE, "the fix must be lifted"
+        # and a way to reach the settings the message named
+        assert 'id="refusalShow"' in PAGE
+        assert "named[0].node.scrollIntoView" in PAGE
+
+    def test_copying_the_command_is_an_icon_drawn_in_the_page(self) -> None:
+        """No label, because the verb is the shape -- and no request, because
+        the page has to work with no network at all. An inline SVG in HTML
+        needs no `xmlns`, and the one it would carry is a URL this page is not
+        allowed to contain."""
+        assert re.search(r'id="copyCmd"[^>]*class="icon"|class="icon" id="copyCmd"', PAGE)
+        assert 'aria-label="Copy this run as a terminal command"' in PAGE, "no name for a reader"
+        for icon in ("ICON_COPY", "ICON_DONE"):
+            assert icon in PAGE, icon
+        svgs = re.findall(r"<svg[^>]*>", PAGE)
+        assert svgs, "the icon must be drawn in the page"
+        assert all("xmlns" not in tag for tag in svgs), svgs
+
     def test_a_setting_shows_what_it_did_before_it_costs_a_drawing(self) -> None:
         """Deriving writes nothing, so a change does not have to be a guess."""
         assert "preview: true" in PAGE
