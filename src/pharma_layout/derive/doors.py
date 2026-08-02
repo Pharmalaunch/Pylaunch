@@ -1,10 +1,25 @@
 """How wide the door into a room has to be, and how tall.
 
 A room's corridor-facing door has to admit the largest piece of equipment that
-works in it, so its opening is the widest equipment footprint plus a clearance,
+works in it, so its opening is that machine's footprint plus a clearance,
 floored to a personnel door. A room with no equipment -- a change room, a
 support room -- takes the personnel door outright, and at the personnel height
 rather than the taller material height.
+
+**Which side of the footprint governs.** The narrower one. Equipment goes
+through an opening presenting its smallest face, the way a sofa goes through a
+doorway, so the door has to clear the machine's *short* plan dimension and not
+its long one. Sizing on the longer side reads as the cautious choice and is
+simply the wrong move modelled: it built a 6.6 m opening for a 6.0 x 1.8 m
+depyrogenation tunnel that goes through 2.4 m end-on, and put that opening in a
+room whose own wall was 6.0 m. Across the supplied matrices the change moves 28
+of 30 equipped doors into the 2.4-4.6 m band real equipment doors occupy.
+
+This does not make the opening the only constraint on getting a machine into a
+room, and the sizer does not pretend otherwise: the corridor serving it is
+``layout.corridor_width_m`` wide, and a machine whose short face exceeds that
+cannot reach the door whatever the door says. That is a fact about the layout
+rather than about the door, so it is not decided here.
 
 One sizer, read from config, so the Room Register cell, the card line and the
 drawing's door leaf are the same number. It is the :class:`DimFormatter`
@@ -26,7 +41,19 @@ from pharma_layout.model.dim import Dim
 from pharma_layout.model.entities import Equipment, Room
 from pharma_layout.model.units import Metres
 
-__all__ = ["DoorSizer", "attach_doors"]
+__all__ = ["DoorSizer", "attach_doors", "governing_side"]
+
+
+def governing_side(footprint: Dim) -> Metres:
+    """The side of a footprint that has to clear the opening: the narrower one.
+
+    A machine is turned to present its smallest face and pushed through. Named
+    and exported rather than written twice, because the gate that checks the
+    door is wide enough has to mean the same thing by "wide enough" as the sizer
+    that set it -- two copies of this line is how a gate comes to certify the
+    rule it was meant to police.
+    """
+    return min(footprint.length, footprint.width)
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,16 +81,16 @@ class DoorSizer:
 
         A room with no equipment is a personnel space -- a change room or a
         support room -- so it takes the personnel door. Otherwise the opening is
-        the widest equipment footprint plus the clearance, never below the
+        the governing equipment footprint plus the clearance, never below the
         minimum, and at the material height.
         """
-        widest = max(
-            (max(item.dims.length, item.dims.width) for item in equipment),
+        governing = max(
+            (governing_side(item.dims) for item in equipment),
             default=None,
         )
-        if widest is None:
+        if governing is None:
             return Dim(self.personnel_width, self.personnel_height)
-        opening = max(self.min_width, widest + self.clearance)
+        opening = max(self.min_width, governing + self.clearance)
         return Dim(opening, self.material_height)
 
 

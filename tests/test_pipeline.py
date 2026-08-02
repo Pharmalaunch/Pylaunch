@@ -1012,6 +1012,27 @@ class TestGatesCanFail:
         report = self._report(broken, run.sheets, ctx)
         assert self._status(report, "G31_DOOR_INGRESS") is GateStatus.FAIL
 
+    def test_door_ingress_gate_catches_a_door_wider_than_its_own_wall(
+        self, run, ctx: RunContext
+    ) -> None:
+        """The bound the gate did not have, and the defect it let through.
+
+        A 6.6 m opening was recorded against a 5.5 m wall and passed, because
+        the only question asked was whether the door was too small. The v3
+        script's own Door-Fit sweep has the same hole.
+        """
+        equipped = next(r for r in run.model.rooms if run.model.equipment_for(r.room_id))
+        overhung = replace(
+            equipped,
+            door=Dim(equipped.dims.length + Metres(Decimal("1.0")), Metres(Decimal("2.4"))),
+        )
+        broken = replace(
+            run.model,
+            rooms=tuple(overhung if r is equipped else r for r in run.model.rooms),
+        )
+        report = self._report(broken, run.sheets, ctx)
+        assert self._status(report, "G31_DOOR_INGRESS") is GateStatus.FAIL
+
     def test_containment_gate_catches_a_machine_bigger_than_its_room(
         self, run, ctx: RunContext
     ) -> None:

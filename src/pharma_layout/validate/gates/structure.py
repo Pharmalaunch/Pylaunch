@@ -14,6 +14,7 @@ from itertools import pairwise
 from typing import Final
 
 from pharma_layout.config.resolved import ResolvedConfig
+from pharma_layout.derive.doors import governing_side
 from pharma_layout.layout.grid import corridor_count, door_edge
 from pharma_layout.layout.spatial import RectIndex, overlapping
 from pharma_layout.model.dim import DimFormatter
@@ -627,20 +628,31 @@ def panel_width_fidelity(ctx: GateContext) -> Sequence[Evidence]:
     spec_ref="§13a, §13c",
     severity=Severity.BLOCKING,
     narrative="Each of {equipped_rooms} equipped room(s) has a corridor door wide enough for its "
-    "widest equipment; {too_narrow} do not, and {rooms_without_a_door} room(s) carry no door "
-    "dimension at all.",
+    "equipment and narrow enough for the wall it hangs on; {too_narrow} are too narrow, "
+    "{wider_than_the_wall} do not fit their wall, and {rooms_without_a_door} room(s) carry no "
+    "door dimension at all.",
 )
 def door_ingress(ctx: GateContext) -> Sequence[Evidence]:
-    """A room's corridor door has to admit the equipment that works in it.
+    """A room's corridor door has to admit its equipment *and* fit in its wall.
 
-    The DoorSizer builds the opening as the widest equipment footprint plus a
-    clearance, so this passes by construction -- which is the reason to check it.
-    A config with a negative clearance, or a future change to the sizing rule,
-    would ship a room whose equipment cannot physically enter, and the Room
-    Register would state a Door Dimension too small to be true. The door width is
-    ``door.length`` -- the opening -- against the widest footprint dimension the
-    equipment presents edge-on. Rooms with no equipment take a personnel door and
-    carry no ingress requirement, so they are not counted.
+    Two bounds, because only checking the lower one is how a 6.6 m opening came
+    to be recorded against a 5.5 m wall and pass. The v3 script's own Door-Fit
+    sweep has the same hole -- it asks only that no door be too small -- so a
+    conformant generator would ship the same contradiction.
+
+    The lower bound uses :func:`~pharma_layout.derive.doors.governing_side`,
+    imported rather than restated: a gate that re-derives the rule it polices
+    ends up certifying its own copy of a mistake.
+
+    The upper bound is the corridor-facing wall, which is the room's `length`
+    -- the edge the layout packs along and hangs the door on. There is
+    deliberately no clamp in the sizer for this. Shrinking the opening to fit
+    the wall would produce a Room Register stating a door too small to admit the
+    machine, trading a visible geometric conflict for a quiet falsehood, so the
+    conflict is reported instead.
+
+    Rooms with no equipment take a personnel door and carry no ingress
+    requirement, so they are not counted.
     """
     model = _model(ctx)
     if not model.rooms:
@@ -650,20 +662,26 @@ def door_ingress(ctx: GateContext) -> Sequence[Evidence]:
 
     equipped = 0
     too_narrow: list[str] = []
+    too_wide: list[str] = []
     for room in model.rooms:
         items = model.equipment_for(room.room_id)
         if not items or room.door is None:
             continue
         equipped += 1
-        widest = max(max(item.dims.length, item.dims.width) for item in items)
-        if room.door.length < widest:
+        governing = max(governing_side(item.dims) for item in items)
+        if room.door.length < governing:
             too_narrow.append(
-                f"{room.room_id}: door opening {room.door.length} < widest equipment {widest}"
+                f"{room.room_id}: door opening {room.door.length} < equipment {governing}"
+            )
+        if room.door.length > room.dims.length:
+            too_wide.append(
+                f"{room.room_id}: door opening {room.door.length} > its wall {room.dims.length}"
             )
 
     return (
         Evidence("equipped_rooms", str(equipped), str(equipped)),
         Evidence("too_narrow", str(len(too_narrow)), "0", tuple(sorted(too_narrow))),
+        Evidence("wider_than_the_wall", str(len(too_wide)), "0", tuple(sorted(too_wide))),
         Evidence("rooms_without_a_door", str(len(missing_door)), "0", tuple(missing_door)),
     )
 
