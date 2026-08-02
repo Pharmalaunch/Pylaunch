@@ -258,6 +258,10 @@ class Room:
     boundary: tuple[ZoneClass, ZoneClass] | None = None
     serves: tuple[str, ...] = ()
     provenance: tuple[ProvenanceNote, ...] = ()
+    #: The corridor-facing door, width x height, sized from the room's equipment
+    #: ingress by :class:`~pharma_layout.derive.doors.DoorSizer`. ``None`` until
+    #: the derive step attaches it, and on a model built before doors existed.
+    door: Dim | None = None
 
     @property
     def has_equipment(self) -> bool:

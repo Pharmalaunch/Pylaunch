@@ -771,6 +771,13 @@
     "flat_id_threshold": 75,
     "corridor_door_threshold": 45.0
   },
+  "doors": {
+    "clearance_m": 0.6,
+    "personnel_width_m": 1.0,
+    "personnel_height_m": 2.1,
+    "material_height_m": 2.4,
+    "min_width_m": 1.0
+  },
   "card": {
     "detail_level": "spec",
     "min_size_units": [
@@ -2006,6 +2013,7 @@
         "Zone",
         "Zone Class",
         "Room Dimensions",
+        "Door Dimension",
         "Pressure Regime",
         "Shared (2+ drugs)",
         "Source_Record_ID(s)",

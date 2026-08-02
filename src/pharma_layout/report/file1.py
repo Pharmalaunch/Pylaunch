@@ -256,6 +256,7 @@ def _room_builders(
         "Zone": lambda r: r.zone,
         "Zone Class": lambda r: r.zone_class.label,
         "Room Dimensions": lambda r: formatter.render(r.dims),
+        "Door Dimension": lambda r: formatter.render(r.door) if r.door is not None else "",
         "Pressure Regime": lambda r: _pressure(r, abbr, unstated),
         "Shared (2+ drugs)": lambda r: "Yes" if _is_shared(r) else "No",
         "Source_Record_ID(s)": _sids,

@@ -13,6 +13,7 @@
     "vocab",
     "dimensions",
     "layout",
+    "doors",
     "card",
     "palette",
     "corridors",
@@ -1019,6 +1020,40 @@
             "spec_v1"
           ],
           "description": "How the material and personnel flow traces are sequenced. SPEC-v2 §10/§11 route both as room-to-room legs through the physical reading-order sequence (§8f) from Material Reception to Finished Goods Dispatch -- the same path for both, every room between them included, change rooms passed through inline: reading_order, the default. Because that order is the packed/serpentine numbering, every leg is a short hop between neighbours. spec_v1 restores the SPEC-v1 traces: material flow by ascending process sequence, and personnel flow as an out-and-back circuit through the change rooms in grade order, which §11 names as the defect reading_order removes."
+        }
+      }
+    },
+    "doors": {
+      "type": "object",
+      "description": "How the corridor-facing door into each room is dimensioned. The door must admit the largest piece of equipment the room holds, so a material door's opening is the widest equipment footprint plus a clearance; a room with no equipment takes the personnel door instead. One rule, read once, so the Room Register's Door Dimension cell, the rich card's door line and the drawing's door leaf are the same number -- doors under the same one-source guarantee as room and equipment dimensions.",
+      "required": [
+        "clearance_m",
+        "personnel_width_m",
+        "personnel_height_m",
+        "material_height_m",
+        "min_width_m"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "clearance_m": {
+          "$ref": "#/$defs/positive",
+          "description": "Metres added to the widest equipment footprint to size a material door's opening, so the equipment passes with room to spare."
+        },
+        "personnel_width_m": {
+          "$ref": "#/$defs/positive",
+          "description": "Opening width in metres of the door into a room that holds no equipment -- a change room or a support room. A personnel door, not sized for equipment ingress."
+        },
+        "personnel_height_m": {
+          "$ref": "#/$defs/positive",
+          "description": "Height in metres of a personnel door -- the door into a room with no equipment. Shorter than the material door."
+        },
+        "material_height_m": {
+          "$ref": "#/$defs/positive",
+          "description": "Height in metres of the door into an equipped room, tall enough for the equipment and its handling."
+        },
+        "min_width_m": {
+          "$ref": "#/$defs/positive",
+          "description": "The floor under a material door's opening: however small the widest equipment, the door is never narrower than this."
         }
       }
     },

@@ -986,6 +986,20 @@ class TestGatesCanFail:
         report = self._report(broken, run.sheets, ctx)
         assert self._status(report, "G30_PANEL_WIDTH_FIDELITY") is GateStatus.FAIL
 
+    def test_door_ingress_gate_catches_a_door_too_narrow_for_the_equipment(
+        self, run, ctx: RunContext
+    ) -> None:
+        """A door pinched below the room's widest equipment cannot admit it, so
+        the Room Register would state a Door Dimension that is not physically true."""
+        equipped = next(r for r in run.model.rooms if run.model.equipment_for(r.room_id))
+        pinched = replace(equipped, door=Dim(Metres(Decimal("0.3")), Metres(Decimal("2.4"))))
+        broken = replace(
+            run.model,
+            rooms=tuple(pinched if r is equipped else r for r in run.model.rooms),
+        )
+        report = self._report(broken, run.sheets, ctx)
+        assert self._status(report, "G31_DOOR_INGRESS") is GateStatus.FAIL
+
     def test_every_gate_has_a_failing_case(self) -> None:
         """Meta-check: no gate may be added without a test that fails it."""
         covered = {
@@ -993,6 +1007,7 @@ class TestGatesCanFail:
             "G28_PERSONNEL_FLOW_CONTINUITY",
             "G29_ZONE_CLASS_DUAL_ENCODING",
             "G30_PANEL_WIDTH_FIDELITY",
+            "G31_DOOR_INGRESS",
             "G01_ROOM_LAYOUT",
             "G02_ROUTE_BOUNDARY_OVERLAP",
             "G05_DOOR_COVERAGE",

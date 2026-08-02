@@ -160,6 +160,19 @@ class TestRoomRegister:
         for room in run.model.rooms:
             assert by_id[room.room_id][dim_col] == formatter.render(room.dims)
 
+    def test_every_room_carries_its_door_dimension(
+        self, run: RunResult, config, formatter: DimFormatter
+    ) -> None:
+        """The Door Dimension column is the sizer's value, rendered by the same
+        formatter as every other dimension, so it reads and compares the same."""
+        sheets = _sheets(serialize_workbook(build_file1(run.model, config, formatter)))
+        columns = list(sheets["Room Register"][0])
+        door_col = columns.index("Door Dimension")
+        by_id = {row[0]: row for row in sheets["Room Register"][1:]}
+        for room in run.model.rooms:
+            assert room.door is not None, f"{room.room_id} has no door dimension"
+            assert by_id[room.room_id][door_col] == formatter.render(room.door)
+
     def test_a_generated_room_has_no_source_record_id(
         self, run: RunResult, config, formatter: DimFormatter
     ) -> None:

@@ -19,6 +19,7 @@ reports which layer set each value.
 - [`corridors`](#corridors) — Circulation band naming, role and the annotations it carries
 - [`dimensions`](#dimensions) — Room and equipment sizing
 - [`dispatch`](#dispatch) — The §10 Internal Dispatch room
+- [`doors`](#doors) — How the corridor-facing door into each room is dimensioned
 - [`format`](#format) — Number and text formatting
 - [`gates`](#gates) — Per-gate severity and enablement
 - [`icons`](#icons) — Multi-primitive vector recipes
@@ -173,6 +174,18 @@ The §10 Internal Dispatch room. The External Dispatch Court is a site element r
 | `dispatch.internal_name` | string | yes |  | Name of the generated room, used only when the matrix does not already contain one. |
 | `dispatch.zone` | string | yes |  | Functional zone for the generated room. Must appear in `zones.sequence`. |
 | `dispatch.zone_class` | `UNCLASSIFIED_CNC` \| `GRADE_D` \| `GRADE_C` \| `GRADE_B` \| `GRADE_A` \| `UNRESOLVED` | yes |  | Classification for the generated room. |
+
+## doors
+
+How the corridor-facing door into each room is dimensioned. The door must admit the largest piece of equipment the room holds, so a material door's opening is the widest equipment footprint plus a clearance; a room with no equipment takes the personnel door instead. One rule, read once, so the Room Register's Door Dimension cell, the rich card's door line and the drawing's door leaf are the same number -- doors under the same one-source guarantee as room and equipment dimensions.
+
+| Key | Type | Required | Constraints | Description |
+| --- | --- | :-: | --- | --- |
+| `doors.clearance_m` | number | yes | > 0 | Metres added to the widest equipment footprint to size a material door's opening, so the equipment passes with room to spare. |
+| `doors.material_height_m` | number | yes | > 0 | Height in metres of the door into an equipped room, tall enough for the equipment and its handling. |
+| `doors.min_width_m` | number | yes | > 0 | The floor under a material door's opening: however small the widest equipment, the door is never narrower than this. |
+| `doors.personnel_height_m` | number | yes | > 0 | Height in metres of a personnel door -- the door into a room with no equipment. Shorter than the material door. |
+| `doors.personnel_width_m` | number | yes | > 0 | Opening width in metres of the door into a room that holds no equipment -- a change room or a support room. A personnel door, not sized for equipment ingress. |
 
 ## format
 

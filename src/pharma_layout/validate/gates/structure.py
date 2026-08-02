@@ -619,3 +619,50 @@ def panel_width_fidelity(ctx: GateContext) -> Sequence[Evidence]:
         Evidence("panels", str(panels), str(panels)),
         Evidence("off_grid", str(len(off_grid)), "0", tuple(off_grid)),
     )
+
+
+@gate(
+    id="G31_DOOR_INGRESS",
+    title="Door Ingress Feasibility",
+    spec_ref="§13a, §13c",
+    severity=Severity.BLOCKING,
+    narrative="Each of {equipped_rooms} equipped room(s) has a corridor door wide enough for its "
+    "widest equipment; {too_narrow} do not, and {rooms_without_a_door} room(s) carry no door "
+    "dimension at all.",
+)
+def door_ingress(ctx: GateContext) -> Sequence[Evidence]:
+    """A room's corridor door has to admit the equipment that works in it.
+
+    The DoorSizer builds the opening as the widest equipment footprint plus a
+    clearance, so this passes by construction -- which is the reason to check it.
+    A config with a negative clearance, or a future change to the sizing rule,
+    would ship a room whose equipment cannot physically enter, and the Room
+    Register would state a Door Dimension too small to be true. The door width is
+    ``door.length`` -- the opening -- against the widest footprint dimension the
+    equipment presents edge-on. Rooms with no equipment take a personnel door and
+    carry no ingress requirement, so they are not counted.
+    """
+    model = _model(ctx)
+    if not model.rooms:
+        return ()
+
+    missing_door = sorted(room.room_id for room in model.rooms if room.door is None)
+
+    equipped = 0
+    too_narrow: list[str] = []
+    for room in model.rooms:
+        items = model.equipment_for(room.room_id)
+        if not items or room.door is None:
+            continue
+        equipped += 1
+        widest = max(max(item.dims.length, item.dims.width) for item in items)
+        if room.door.length < widest:
+            too_narrow.append(
+                f"{room.room_id}: door opening {room.door.length} < widest equipment {widest}"
+            )
+
+    return (
+        Evidence("equipped_rooms", str(equipped), str(equipped)),
+        Evidence("too_narrow", str(len(too_narrow)), "0", tuple(sorted(too_narrow))),
+        Evidence("rooms_without_a_door", str(len(missing_door)), "0", tuple(missing_door)),
+    )

@@ -1422,6 +1422,15 @@
       "rationale": "The schematic-diagram spec's room card carries four fields only -- Room number, Room name, Room dimensions and Zone class, centred -- with equipment, pressure regime and the watermark withheld to the registers, so the flow overlay is the drawing's dominant element and the two schematic diagrams read apart. SPEC-v1 §13a put the equipment detail block, pressure regime and a watermark on the card and an equipment schedule on the sheet, so a single drawing repeated what the registers hold. The two readings cannot both be the default: `spec` is taken because File 2 is now the authoritative Equipment Register and a schematic whose cards each spend four lines on equipment buries the flow it exists to show. `rich` keeps the SPEC-v1 card for a self-contained drawing. Card footprints are unchanged between the two, so the layout does not move.",
       "evidence": null,
       "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-159",
+      "key": "doors",
+      "tag": "ASSUMED",
+      "spec_ref": "13a, 13c",
+      "rationale": "The Equipment Matrix states no door dimensions, and SPEC-v2 draws the door as a schematic adjacency symbol rather than a schedule, so a room's corridor door is sized here for equipment ingress: the widest equipment footprint plus a 0.6 m clearance, floored to a 1.0 m minimum and drawn at a 2.4 m material height, while a room with no equipment takes a 1.0 x 2.1 m personnel door. The clearance, the personnel door and the two heights are ordinary GMP door conventions rather than values measured from the supplied matrix, so every number here is a reviewer decision. The rule guarantees a door at least as wide as the equipment it must admit, which the Door Ingress Feasibility gate checks.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
     }
   ]
 }

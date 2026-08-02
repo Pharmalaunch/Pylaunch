@@ -28,6 +28,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 
 from pharma_layout.config.resolved import ResolvedConfig
+from pharma_layout.derive.doors import attach_doors
 from pharma_layout.derive.numbering import Numbering
 from pharma_layout.derive.provenance import assumption_notes, open_item_notes
 from pharma_layout.derive.roles import RoleDetector
@@ -82,6 +83,7 @@ def build_facility(
     by_handle = _index_by_handle(rooms)
     rooms = _attach_serves(rooms, serves, by_handle)
     equipment = equipment_for(rooms, deriver.dims)
+    rooms = attach_doors(rooms, equipment, config)
 
     model = FacilityDataModel(
         spec_version=config.text("meta.spec_version"),
