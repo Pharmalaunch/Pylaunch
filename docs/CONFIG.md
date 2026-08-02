@@ -170,7 +170,7 @@ The §10 Internal Dispatch room. The External Dispatch Court is a site element r
 | Key | Type | Required | Constraints | Description |
 | --- | --- | :-: | --- | --- |
 | `dispatch.detect_pattern` | string | yes |  | Recognises an Internal Dispatch room already derived from matrix rows, so one is not generated alongside it. |
-| `dispatch.generate_internal` | boolean | yes |  | §10 makes an Internal Dispatch room with its own Room_ID mandatory, distinct from Finished Goods Storage. Off fails the Dispatch gate. |
+| `dispatch.generate_internal` | boolean | yes |  | §10 makes an Internal Dispatch room with its own Room_ID mandatory, distinct from Finished Goods Storage. The internal dispatch is the flow overlay's terminus, so off collapses the material and personnel flows to nothing and fails the Flow Overlay gate (G21) wherever change rooms are present. A config-only diagnosis switch, not for delivery, and deliberately not offered as a settings toggle. |
 | `dispatch.internal_name` | string | yes |  | Name of the generated room, used only when the matrix does not already contain one. |
 | `dispatch.zone` | string | yes |  | Functional zone for the generated room. Must appear in `zones.sequence`. |
 | `dispatch.zone_class` | `UNCLASSIFIED_CNC` \| `GRADE_D` \| `GRADE_C` \| `GRADE_B` \| `GRADE_A` \| `UNRESOLVED` | yes |  | Classification for the generated room. |

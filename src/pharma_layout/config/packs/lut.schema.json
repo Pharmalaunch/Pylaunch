@@ -1962,7 +1962,7 @@
       "properties": {
         "generate_internal": {
           "type": "boolean",
-          "description": "§10 makes an Internal Dispatch room with its own Room_ID mandatory, distinct from Finished Goods Storage. Off fails the Dispatch gate."
+          "description": "§10 makes an Internal Dispatch room with its own Room_ID mandatory, distinct from Finished Goods Storage. The internal dispatch is the flow overlay's terminus, so off collapses the material and personnel flows to nothing and fails the Flow Overlay gate (G21) wherever change rooms are present. A config-only diagnosis switch, not for delivery, and deliberately not offered as a settings toggle."
         },
         "internal_name": {
           "type": "string",

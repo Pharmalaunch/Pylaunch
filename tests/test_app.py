@@ -358,11 +358,9 @@ class TestSettings:
         the page, not only from a config file."""
         _, prepared = upload(server, matrix.read_bytes(), matrix.name)
         groups = {g["title"]: {c["key"]: c for c in g["controls"]} for g in prepared["groups"]}
-        assert set(groups["Rooms"]) == {
-            "change_rooms.enabled",
-            "dispatch.generate_internal",
-            "support_rooms.enabled",
-        }
+        # dispatch.generate_internal is deliberately absent: it is the flow
+        # overlay's terminus, so off produces an undeliverable drawing (G21).
+        assert set(groups["Rooms"]) == {"change_rooms.enabled", "support_rooms.enabled"}
         assert all(c["kind"] == "flag" for c in groups["Rooms"].values())
         detail = groups["Presentation"]["card.detail_level"]
         assert detail["kind"] == "choice"

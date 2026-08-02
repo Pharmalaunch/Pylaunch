@@ -52,12 +52,13 @@ _DECISIONS: Final[tuple[str, ...]] = (
     "conformance.C2_detail_block_ellipsis",
     "conformance.C8_zone_label_placement",
 )
-#: What the generator adds on top of the Equipment Matrix rows. Each is a real
-#: on/off toggle whose absence no gate blocks on, so a reviewer can lean the
-#: facility out -- fewer change rooms, no internal dispatch, no QC/utility rooms.
+#: What the generator adds on top of the Equipment Matrix rows, and can be leaned
+#: out without breaking the drawing -- fewer change rooms, no QC/utility rooms.
+#: `dispatch.generate_internal` is deliberately *not* here: the internal dispatch
+#: is the flow overlay's terminus (§10), so turning it off collapses the flows and
+#: fails G21. It stays a config-file-only diagnosis switch.
 _ROOMS: Final[tuple[str, ...]] = (
     "change_rooms.enabled",
-    "dispatch.generate_internal",
     "support_rooms.enabled",
 )
 #: Tier 2. Facts only the client knows; the generator can never derive them.
@@ -111,8 +112,8 @@ GROUPS: Final[tuple[tuple[str, str, tuple[str, ...]], ...]] = (
     (
         "Rooms",
         "What the generator adds beyond the Equipment Matrix rows -- change rooms "
-        "at cleanliness boundaries, an internal dispatch room, and the QC and "
-        "utility support rooms. Turn any off for a leaner facility.",
+        "at cleanliness boundaries and the QC and utility support rooms. Turn "
+        "either off for a leaner facility.",
         _ROOMS,
     ),
     (
@@ -180,7 +181,6 @@ _ASKED: Final[Mapping[str, tuple[str, Mapping[str, str]]]] = {
     # Flags: label only. An empty choice-map keeps the widget a checkbox -- a
     # non-empty one would be read as an enum and render a dropdown instead.
     "change_rooms.enabled": ("Generate change rooms at cleanliness boundaries", {}),
-    "dispatch.generate_internal": ("Generate an internal dispatch room", {}),
     "support_rooms.enabled": ("Generate the QC and utility support rooms", {}),
     "doors.proportional_leaf": ("Draw each door to the width of its opening", {}),
 }
