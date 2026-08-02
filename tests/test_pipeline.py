@@ -1012,6 +1012,42 @@ class TestGatesCanFail:
         report = self._report(broken, run.sheets, ctx)
         assert self._status(report, "G31_DOOR_INGRESS") is GateStatus.FAIL
 
+    def test_containment_gate_catches_a_machine_bigger_than_its_room(
+        self, run, ctx: RunContext
+    ) -> None:
+        """The defect this gate was written for, reproduced.
+
+        Both supplied matrices shipped a 6.0 x 1.8 m depyrogenation tunnel in a
+        5.5 x 4.1 m room: 10.8 m2 of machine in 22.6 m2 of room, clearing the
+        area floor twice over and still half a metre too short to hold it. Every
+        gate passed, because area was the only thing anything checked.
+        """
+        equipped = next(r for r in run.model.rooms if run.model.equipment_for(r.room_id))
+        shrunk = replace(equipped, dims=Dim(Metres(Decimal("1.0")), Metres(Decimal("1.0"))))
+        broken = replace(
+            run.model,
+            rooms=tuple(shrunk if r is equipped else r for r in run.model.rooms),
+        )
+        report = self._report(broken, run.sheets, ctx)
+        assert self._status(report, "G32_EQUIPMENT_CONTAINMENT") is GateStatus.FAIL
+
+    def test_containment_reads_both_orientations(self, run, ctx: RunContext) -> None:
+        """Neither rectangle has a fixed orientation -- the layout places the
+        room and an installer places the machine -- so a 6.0 x 1.8 m tunnel in a
+        4.1 x 6.0 m room is a fit. Reading the axes literally would fail it."""
+        equipped = next(r for r in run.model.rooms if run.model.equipment_for(r.room_id))
+        items = run.model.equipment_for(equipped.room_id)
+        longest = max(max(i.dims.length, i.dims.width) for i in items)
+        shortest = max(min(i.dims.length, i.dims.width) for i in items)
+        # the room's own dimensions, transposed: short side first
+        turned = replace(equipped, dims=Dim(shortest, longest))
+        model = replace(
+            run.model,
+            rooms=tuple(turned if r is equipped else r for r in run.model.rooms),
+        )
+        report = self._report(model, run.sheets, ctx)
+        assert self._status(report, "G32_EQUIPMENT_CONTAINMENT") is not GateStatus.FAIL
+
     def test_every_gate_has_a_failing_case(self) -> None:
         """Meta-check: no gate may be added without a test that fails it."""
         covered = {
@@ -1020,6 +1056,7 @@ class TestGatesCanFail:
             "G29_ZONE_CLASS_DUAL_ENCODING",
             "G30_PANEL_WIDTH_FIDELITY",
             "G31_DOOR_INGRESS",
+            "G32_EQUIPMENT_CONTAINMENT",
             "G01_ROOM_LAYOUT",
             "G02_ROUTE_BOUNDARY_OVERLAP",
             "G05_DOOR_COVERAGE",

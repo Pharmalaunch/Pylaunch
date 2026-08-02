@@ -49,7 +49,7 @@ it means in practice is that Phase 2's ceiling is ``layout.phase2_passes``
 swaps for a facility of any size, and that Phase 1's zone clustering is what
 determines the layout. With the passes turned up on
 ``tests/fixtures/calibration.xlsx``, Phase 2 applies one swap, taking material
-travel from 9,657 units to 9,435.
+travel from 9,678 units to 9,456.
 """
 
 from __future__ import annotations

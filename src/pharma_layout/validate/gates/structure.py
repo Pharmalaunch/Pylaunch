@@ -666,3 +666,54 @@ def door_ingress(ctx: GateContext) -> Sequence[Evidence]:
         Evidence("too_narrow", str(len(too_narrow)), "0", tuple(sorted(too_narrow))),
         Evidence("rooms_without_a_door", str(len(missing_door)), "0", tuple(missing_door)),
     )
+
+
+@gate(
+    id="G32_EQUIPMENT_CONTAINMENT",
+    title="Equipment Containment",
+    spec_ref="§13c",
+    severity=Severity.BLOCKING,
+    narrative="Each of {equipped_rooms} equipped room(s) is large enough to hold every machine "
+    "assigned to it; {does_not_fit} machine(s) are larger than the room they are in.",
+)
+def equipment_containment(ctx: GateContext) -> Sequence[Evidence]:
+    """A machine has to fit inside the room it is drawn in.
+
+    Area does not answer this and for a long time was all that was checked. The
+    three-component formula sizes a room by square metres and then shapes it at
+    a fixed elongation, while a machine is whatever shape it is -- so a 6.0 x
+    1.8 m depyrogenation tunnel occupies 10.8 m2, gets a 22.6 m2 room, clears
+    the area floor twice over, and does not fit: the room was 5.5 m long. Both
+    supplied matrices carried exactly that room, and every gate passed.
+
+    Compared long side to long side. Neither rectangle has a fixed orientation
+    -- the layout places the room and an installer places the machine -- so a
+    6.0 x 1.8 m tunnel in a 4.1 x 6.0 m room is a fit, and reading the axes
+    literally would have failed it.
+    """
+    model = _model(ctx)
+    if not model.rooms:
+        return ()
+
+    equipped = 0
+    oversize: list[str] = []
+    for room in model.rooms:
+        items = model.equipment_for(room.room_id)
+        if not items:
+            continue
+        equipped += 1
+        room_long = max(room.dims.length, room.dims.width)
+        room_short = min(room.dims.length, room.dims.width)
+        for item in items:
+            item_long = max(item.dims.length, item.dims.width)
+            item_short = min(item.dims.length, item.dims.width)
+            if item_long > room_long or item_short > room_short:
+                oversize.append(
+                    f"{room.room_id}: {item.name} is {item_long} x {item_short} "
+                    f"in a {room_long} x {room_short} room"
+                )
+
+    return (
+        Evidence("equipped_rooms", str(equipped), str(equipped)),
+        Evidence("does_not_fit", str(len(oversize)), "0", tuple(sorted(oversize))),
+    )

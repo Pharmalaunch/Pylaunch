@@ -249,7 +249,7 @@
       "key": "layout.phase2_passes",
       "tag": "CONFIRMED",
       "spec_ref": "7a",
-      "rationale": "Bounded local-refinement passes. SPEC-v2 describes a deterministic packing with no optimization step, so this is 0 by default -- the refiner does not run. It is a SPEC-v1 feature (§14-15) kept configurable: set it above zero to re-enable the within-row swap that reduces material travel. With the passes up, the tracked fixture takes one swap, cutting travel from 9,657 to 9,435 units.",
+      "rationale": "Bounded local-refinement passes. SPEC-v2 describes a deterministic packing with no optimization step, so this is 0 by default -- the refiner does not run. It is a SPEC-v1 feature (§14-15) kept configurable: set it above zero to re-enable the within-row swap that reduces material travel. With the passes up, the tracked fixture takes one swap, cutting travel from 9,678 to 9,456 units.",
       "evidence": null,
       "review_status": "spec_stated"
     },

@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import ROUND_CEILING, Decimal
 from typing import Final
 
 from pharma_layout.config.resolved import ResolvedConfig
@@ -82,8 +82,22 @@ class DimensionResult:
     footprint: SquareMetres
 
 
-def shelf_pack(footprints: tuple[Dim, ...]) -> SquareMetres:
-    """Combine several equipment footprints into one packed area.
+def _ceil_sides(box: Dim) -> tuple[Metres, Metres]:
+    """A rectangle's long and short side, each rounded *up* to one decimal.
+
+    Up, because this is a floor a room has to clear. Rounding it the usual way
+    would let a 6.04 m machine be answered with a 6.0 m room, which is the exact
+    class of defect the floor exists to prevent.
+    """
+    step = Decimal("0.1")
+    sides = sorted((box.length.value, box.width.value), reverse=True)
+    return tuple(  # type: ignore[return-value]
+        Metres(side.quantize(step, rounding=ROUND_CEILING)) for side in sides
+    )
+
+
+def shelf_pack(footprints: tuple[Dim, ...]) -> Dim | None:
+    """Combine several equipment footprints into one packed *rectangle*.
 
     Next-fit decreasing-height shelving: sort by depth, lay items along a shelf
     until the row is as wide as it is going to get, start another. Deterministic
@@ -93,23 +107,34 @@ def shelf_pack(footprints: tuple[Dim, ...]) -> SquareMetres:
     because it assumes items tessellate perfectly, and a filling line does not
     slot into the gap beside a lyophiliser. Shelving keeps the wasted strip
     above each shorter item, which is closer to how equipment actually sits.
+
+    **The shape is returned, not just the area.** Every shelf is the same width,
+    so the packed area was always ``shelf_width x sum(shelf depths)`` -- a
+    rectangle the old signature computed and then threw away. Keeping it is what
+    lets a caller ask the question area alone cannot answer: *does this actually
+    fit?* A 6.0 x 1.8 m depyrogenation tunnel is 10.8 m2, and a room of 22.6 m2
+    comfortably clears that on area while being 5.5 m long -- half a metre too
+    short to put the tunnel in. ``.area`` is unchanged, to the digit.
+
+    ``None`` where there is nothing to pack: :class:`Dim` is positive by
+    construction, so a zero rectangle is not a value this can return.
     """
     if not footprints:
-        return SquareMetres(Decimal(0))
+        return None
 
     ordered = sorted(footprints, key=lambda d: (-d.width.value, -d.length.value))
     shelf_width = max(d.length for d in ordered)
 
-    total = SquareMetres(Decimal(0))
+    depth = Metres(Decimal(0))
     run = Metres(Decimal(0))
     tallest = Metres(Decimal(0))
     for item in ordered:
         if run.value > 0 and (run + item.length).value > shelf_width.value:
-            total = total + shelf_width.by(tallest)
+            depth = depth + tallest
             run, tallest = Metres(Decimal(0)), Metres(Decimal(0))
         run = run + item.length
         tallest = max(tallest, item.width)
-    return total + shelf_width.by(tallest)
+    return Dim(shelf_width, depth + tallest)
 
 
 @dataclass(frozen=True, slots=True)
@@ -224,7 +249,8 @@ class DimensionResolver:
             return self._from_zone(zone)
 
         chosen = self._contributing(records)
-        packed = shelf_pack(self._footprints(chosen))
+        box = shelf_pack(self._footprints(chosen))
+        packed = SquareMetres(Decimal(0)) if box is None else box.area
 
         extra = Decimal(0)
         buffer_rule = "process_buffer.none"
@@ -236,21 +262,34 @@ class DimensionResolver:
             buffer_rule = resolution.rule_id
 
         optimum = packed + SquareMetres(self.circulation) + SquareMetres(extra)
-        dims = self._as_rectangle(optimum, packed)
+        dims = self._as_rectangle(optimum, box)
+
+        inputs = {
+            "items": str(len(chosen)),
+            "packed_footprint_m2": str(packed.value),
+            "circulation_m2": str(self.circulation),
+            "process_buffer_m2": str(extra),
+            "process_buffer_rule": buffer_rule,
+            "optimum_m2": str(optimum.value),
+            "inflation": str(dims.area.ratio_to(optimum).quantize(Decimal("0.001"))),
+        }
+        # Only where it bit. A room the area formula already sized correctly
+        # says nothing, so the appearance of this line is itself the finding:
+        # this room is larger than its area calls for because a machine in it
+        # would not otherwise fit.
+        if box is not None and dims.area.value > 0:
+            grown = self._as_rectangle(optimum, None)
+            if grown != dims:
+                inputs["packed_footprint_m"] = f"{box.length.value} x {box.width.value}"
+                inputs["grown_to_contain_equipment_from"] = (
+                    f"{grown.length.value} x {grown.width.value} m"
+                )
 
         trace = RuleTrace.of(
             "dim.three_component_area",
             f"{dims.length.value} x {dims.width.value} m",
             confidence=Confidence.DERIVED,
-            inputs={
-                "items": str(len(chosen)),
-                "packed_footprint_m2": str(packed.value),
-                "circulation_m2": str(self.circulation),
-                "process_buffer_m2": str(extra),
-                "process_buffer_rule": buffer_rule,
-                "optimum_m2": str(optimum.value),
-                "inflation": str(dims.area.ratio_to(optimum).quantize(Decimal("0.001"))),
-            },
+            inputs=inputs,
             spec_ref="dimensions.formula",
         )
         return DimensionResult(dims, Confidence.DERIVED, trace, optimum, packed)
@@ -339,8 +378,19 @@ class DimensionResolver:
         # branch above keeps one order for the method rather than two.
         return tuple(sorted(seen.values(), key=lambda r: r.sid))
 
-    def _as_rectangle(self, optimum: SquareMetres, floor: SquareMetres) -> Dim:
-        """Express an area as a rectangle under the inflation cap."""
+    def _as_rectangle(self, optimum: SquareMetres, packed: Dim | None) -> Dim:
+        """Express an area as a rectangle under the inflation cap.
+
+        Two floors, and they are not the same floor. The area floor keeps a room
+        from being smaller than the square metres its equipment occupies; the
+        *linear* floor keeps it from being the wrong shape to hold them. Area
+        alone does not settle it, because the room is built at a fixed
+        elongation and the equipment is whatever shape it is: a 6.0 x 1.8 m
+        depyrogenation tunnel needs 10.8 m2 and gets a 22.6 m2 room, which
+        clears the area floor twice over and is still 5.5 m long -- half a metre
+        too short to put the tunnel in. This module's own opening paragraph
+        already promised otherwise, and only the area half of it was true.
+        """
         if optimum.value <= 0:
             raise DeriveError(
                 "E-DRV-004",
@@ -357,11 +407,32 @@ class DimensionResolver:
             shrink = ceiling.ratio_to(dims.area).sqrt()
             dims = dims.scaled(shrink)
 
+        floor = SquareMetres(Decimal(0)) if packed is None else packed.area
         if self.footprint_is_floor and floor.value > 0 and dims.area.value < floor.value:
             grow = floor.ratio_to(dims.area).sqrt()
             dims = dims.scaled(grow)
 
-        return Dim(dims.length.quantize(1), dims.width.quantize(1))
+        return self._contain(Dim(dims.length.quantize(1), dims.width.quantize(1)), packed)
+
+    def _contain(self, dims: Dim, packed: Dim | None) -> Dim:
+        """Widen or lengthen a room until the packed equipment actually fits.
+
+        Applied after quantising, not before: rounding half-even can take a
+        side *down*, and a room rounded to one decimal below the thing it has to
+        hold would be a defect reintroduced by the tidying step. The packed
+        rectangle is rounded the other way -- up -- for the same reason, so the
+        floor can never be understated by the printed precision.
+
+        Both rectangles are compared long-side to long-side, because neither has
+        a fixed orientation: the room is placed by the layout and the equipment
+        is placed by whoever installs it.
+        """
+        if packed is None or not self.footprint_is_floor:
+            return dims
+        need_long, need_short = _ceil_sides(packed)
+        long_, short = max(dims.length, dims.width), min(dims.length, dims.width)
+        grown = Dim(max(long_, need_long), max(short, need_short))
+        return dims if grown == Dim(long_, short) else grown
 
     def _from_zone(self, zone: Zone) -> DimensionResult:
         """Fallback for a room with no equipment linkage.

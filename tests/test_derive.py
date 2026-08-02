@@ -43,21 +43,40 @@ def report() -> VocabularyReport:
 
 class TestShelfPacking:
     def test_no_equipment_packs_to_nothing(self) -> None:
-        assert shelf_pack(()).value == 0
+        """`Dim` is positive by construction, so nothing to pack is `None`."""
+        assert shelf_pack(()) is None
 
-    def test_one_item_is_its_own_area(self) -> None:
-        assert shelf_pack((Dim(m("6.0"), m("2.5")),)).value == Decimal("15.00")
+    def test_one_item_is_its_own_rectangle(self) -> None:
+        packed = shelf_pack((Dim(m("6.0"), m("2.5")),))
+        assert packed == Dim(m("6.0"), m("2.5"))
+        assert packed.area.value == Decimal("15.00")
 
     def test_packing_never_understates_the_bare_sum(self) -> None:
         """Equipment does not tessellate; a bare area sum assumes it does."""
         items = (Dim(m("6.0"), m("2.5")), Dim(m("4.0"), m("3.0")), Dim(m("2.0"), m("1.5")))
         bare = sum((d.area.value for d in items), Decimal(0))
-        assert shelf_pack(items).value >= bare
+        assert shelf_pack(items).area.value >= bare
 
     def test_order_does_not_affect_the_result(self) -> None:
         """The formula must be fixed, so the same set always packs identically."""
         items = (Dim(m("6.0"), m("2.5")), Dim(m("4.0"), m("3.0")), Dim(m("2.0"), m("1.2")))
         assert shelf_pack(items) == shelf_pack(tuple(reversed(items)))
+
+    def test_the_area_is_the_rectangle_it_returns(self) -> None:
+        """Every shelf is the same width, so the packed area always *was* a
+        rectangle -- the shape was computed and then discarded. Keeping it must
+        not have changed a single digit of the area."""
+        items = (Dim(m("6.0"), m("2.5")), Dim(m("4.0"), m("3.0")), Dim(m("2.0"), m("1.5")))
+        packed = shelf_pack(items)
+        assert packed.area == packed.length.by(packed.width)
+
+    def test_every_item_fits_inside_the_packed_rectangle(self) -> None:
+        """What makes the rectangle usable as a floor for the room."""
+        items = (Dim(m("6.0"), m("1.8")), Dim(m("2.0"), m("3.0")), Dim(m("1.5"), m("1.5")))
+        packed = shelf_pack(items)
+        for item in items:
+            assert max(item.length, item.width) <= max(packed.length, packed.width)
+            assert min(item.length, item.width) <= min(packed.length, packed.width)
 
 
 class TestDimensionFormula:
@@ -96,6 +115,57 @@ class TestDimensionFormula:
             report=report,
         )
         assert result.dims.area.value >= result.footprint.value
+
+    def test_the_floor_is_linear_and_not_only_area(self, dims, report) -> None:
+        """The half of that promise the code did not keep.
+
+        A depyrogenation tunnel is 6.0 x 1.8 m -- 10.8 m2 in a room the formula
+        sizes at 22.6 m2, so it clears the area floor twice over. It is also
+        6.0 m long in a room 5.5 m long, which is not a rounding question
+        either. Area cannot settle this, because the room is built at a fixed
+        elongation and the tunnel is whatever shape a tunnel is.
+        """
+        result = dims.resolve(
+            (record(equipment_category="Depyrogenation Tunnel"),),
+            "Core Aseptic Processing",
+            "Depyrogenation",
+            subject="R-01",
+            report=report,
+        )
+        room_long, room_short = max(result.dims.length, result.dims.width), min(
+            result.dims.length, result.dims.width
+        )
+        assert room_long.value >= Decimal("6.0"), result.dims
+        assert room_short.value >= Decimal("1.8"), result.dims
+        # And it is recorded, because the room is now bigger than its own area
+        # calculation asked for and a reviewer is owed the reason.
+        inputs = dict(result.trace.inputs)
+        assert inputs["packed_footprint_m"] == "6.0 x 1.8"
+        assert "grown_to_contain_equipment_from" in inputs
+
+    def test_a_room_the_formula_already_sized_says_nothing_extra(self, dims, report) -> None:
+        """The containment note appears only where it bit, so its presence is
+        itself the finding rather than noise on every room."""
+        result = dims.resolve(
+            (record(),), "Core Aseptic Processing", "Aseptic Liquid Filling",
+            subject="R-01", report=report,
+        )
+        assert "grown_to_contain_equipment_from" not in dict(result.trace.inputs)
+
+    def test_rounding_can_never_take_a_side_below_the_equipment(self, dims, report) -> None:
+        """Half-even rounding takes a side down as readily as up, so the floor
+        is applied after quantising and the equipment rounded the other way."""
+        for category in ("Depyrogenation Tunnel", "Lyophilizer", "Autoclave"):
+            result = dims.resolve(
+                (record(equipment_category=category),),
+                "Core Aseptic Processing",
+                "Lyophilization",
+                subject="R-01",
+                report=report,
+            )
+            # one decimal place, exactly as printed on the card and register
+            for side in (result.dims.length, result.dims.width):
+                assert side.value == side.value.quantize(Decimal("0.1")), (category, side)
 
     def test_a_matching_operation_gets_its_process_buffer(self, dims, report) -> None:
         with_buffer = dims.resolve(
