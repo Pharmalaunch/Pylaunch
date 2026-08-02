@@ -9,6 +9,7 @@ from typing import Any, ClassVar
 
 import pytest
 
+from pharma_layout.config.coherence import RULES
 from pharma_layout.config.controls import _ASKED, controls, is_exposed, presets
 from pharma_layout.config.loader import load_config, parse_set_override, write_project_config
 from pharma_layout.config.merge import apply_directives, deep_merge, leaf_paths
@@ -441,6 +442,44 @@ class TestOfferedControls:
         """A typo in `_ASKED` is silent: the label is simply never used."""
         offered = {c.key for g in controls(cfg) for c in g.controls}
         assert set(_ASKED) <= offered, sorted(set(_ASKED) - offered)
+
+    def test_every_incompatible_pair_can_be_left_from_either_side(self) -> None:
+        """What lets the page settle a pair the loader can only refuse.
+
+        Each key names the value it takes when it is the one that gives way, so
+        the reviewer keeps whichever control they just touched. A resolution
+        equal to the value being escaped would resolve nothing, and a missing
+        one would leave the page with no answer from that side.
+        """
+        assert RULES, "no rules; the table must have moved"
+        for rule in RULES:
+            assert len(rule.forbidden) >= 2, rule.code
+            assert set(rule.resolutions) == set(rule.forbidden), rule.code
+            for key, escape in rule.resolutions.items():
+                assert escape != rule.forbidden[key], f"{rule.code}: {key} escapes to itself"
+            assert rule.because and not rule.because.endswith("."), rule.code
+
+    def test_an_incompatible_pair_only_names_settings_the_page_offers(self) -> None:
+        """The page settles these, so it has to be able to reach both halves."""
+        for rule in RULES:
+            for key in rule.forbidden:
+                assert is_exposed(key), f"{rule.code} names the unexposed {key}"
+
+    def test_every_escape_is_a_value_the_loader_accepts(self) -> None:
+        """Applied through the same `--set` path a typed answer takes."""
+        for rule in RULES:
+            for key, escape in rule.resolutions.items():
+                resolved = load_config(set_overrides=[f"{key}={escape}"])
+                assert resolved.raw(key) == escape, f"{rule.code}: {key}"
+
+    def test_the_forbidden_combination_is_actually_refused(self) -> None:
+        """The table and the validator are one mechanism, so this must hold for
+        every rule and not only the one that happened to be written first."""
+        for rule in RULES:
+            overrides = [f"{k}={v}" for k, v in sorted(rule.forbidden.items())]
+            with pytest.raises(ConfigError) as caught:
+                load_config(set_overrides=overrides)
+            assert caught.value.code == rule.code
 
     def test_a_preset_can_only_name_settings_the_page_already_offers(self) -> None:
         """A preset is a shortcut for typing, not a second way to decide.

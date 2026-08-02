@@ -268,6 +268,16 @@
   .refusal p { margin:0; }
   .refusal .fix { color:var(--soft); font-size:10.5px; margin-top:6px; }
   .refusal button { margin-top:8px; color:var(--bad); }
+
+  /* Two settings that cannot both hold, settled rather than refused. The page
+     knows which control was just touched, so it moves the other one -- and then
+     has to say so, here, because a setting that changed itself and kept quiet
+     is worse than the error it replaced. Informational, not a failure: nothing
+     was lost, and the moved setting is a chip like any other. */
+  .notice { margin:0 0 12px; padding:11px 15px; border:1px solid var(--accent);
+            border-left-width:2px; border-radius:10px; background:var(--accent-bg);
+            color:var(--accent); font:11.5px/1.6 var(--mono); word-break:break-word; }
+  .notice p { margin:0; }
   .ctl.offending { border-left:2px solid var(--bad); padding-left:10px; }
 
   /* The prompt's own row: marker, question, answer. One line each, so fourteen
@@ -454,6 +464,9 @@
     </div>
 
     <div class="scroller" id="review">
+      <div class="notice" id="notice" hidden>
+        <p id="noticeWhat"></p>
+      </div>
       <div class="refusal exact" id="refusal" hidden>
         <p id="refusalWhat"></p>
         <p class="fix" id="refusalFix"></p>
@@ -712,6 +725,12 @@ let baseline = null;
 let armed = false;              // the generate button has given its one warning
 let promptChip = null;          // the rail's own copy of the outstanding count
 let assumeChip = null;          // and its way back to what the input left open
+// Pairs the loader would refuse. The page settles them instead, so it has to
+// know which control the reviewer touched last: that one is kept and the other
+// gives way.
+let coherence = [];
+let lastTouched = null;
+let settling = false;
 let previewTimer = 0, previewSeq = 0;
 
 const STATS = [
@@ -789,9 +808,12 @@ function assumptions(list) {
 function render(d) {
   fields = [];
   armed = false;
+  lastTouched = null;
+  coherence = d.coherence || [];
   baseline = d.summary;
   counts(d.summary, null);
   refuse('');
+  $('notice').hidden = true;
   worksheet(d);
 
   // Two kinds of setting, and the difference is the whole design. A tier the
@@ -890,8 +912,12 @@ function control(c, group, compact) {
     // A pending change is a new question, so the one warning the generate
     // button gives is owed again.
     armed = false;
+    if (!settling) lastTouched = c.key;
     mark();
-    schedulePreview();
+    // Settle any pair this has just broken before asking the server what the
+    // settings do -- otherwise the preview reports a refusal the page is about
+    // to resolve by itself, and the reviewer reads an error that never was.
+    if (settling || !settle()) schedulePreview();
   };
 
   let put, w;
@@ -964,6 +990,7 @@ function control(c, group, compact) {
   fields.push({
     key: c.key,
     label: c.label,
+    choices: c.choices || [],
     ask: !!group.ask,
     // Which layer answered this. `builtin` means nobody has, and that is the
     // only thing the prompt's counter is looking at.
@@ -1096,6 +1123,67 @@ async function preview() {
     // A preview is a courtesy. Its failure must never stand between somebody
     // and a drawing, so it is silent and Generate is untouched.
   }
+}
+
+/* Two settings that cannot both hold, settled instead of refused.
+
+   The loader has to refuse: a config file has nobody to ask. A page does not.
+   It knows which control the reviewer just touched, so it keeps that one and
+   moves the other to the value the rule names for it -- both directions are
+   declared in the table, so nothing here infers an answer.
+
+   Everything about it stays visible. The moved setting is an ordinary override:
+   it appears as a chip, it is in the config digest, and clicking its × puts it
+   back -- which re-breaks the pair, and settles it the other way, because by
+   then the reverted key is the one that was touched last. That is why undoing
+   works without a special case and without a loop. */
+function settle() {
+  const value = key => {
+    if (key in edits) return String(edits[key]);
+    const f = fields.find(x => x.key === key);
+    return f ? String(f.initial) : null;
+  };
+  for (const rule of coherence) {
+    const keys = Object.keys(rule.forbidden);
+    if (!keys.every(k => value(k) === String(rule.forbidden[k]))) continue;
+    const giving = keys.find(k => k !== lastTouched);
+    const touched = keys.some(k => k === lastTouched);
+    const f = giving && fields.find(x => x.key === giving);
+    // With neither key touched -- a pair that arrived already broken -- there is
+    // nothing to keep, so leave it to the preview and its refusal.
+    if (!f || !touched) continue;
+    const to = rule.resolutions[giving];
+    if (to === undefined) continue;
+    settling = true;
+    try {
+      f.choose(to);
+    } finally {
+      settling = false;
+    }
+    announce(giving, to, rule.because);
+    schedulePreview();
+    return true;
+  }
+  $('notice').hidden = true;
+  return false;
+}
+
+/* One line: what moved, and why.
+
+   Only the setting that gave way is named. The other is the one the reviewer
+   just clicked, and telling somebody what they have this second chosen is how a
+   notice earns being skipped. The chips carry both, so nothing is hidden by
+   saying less. Option labels are written to explain themselves -- "Full card --
+   equipment block and the door dimension" -- and here the name alone is the
+   part that carries, so the clause after the dash is dropped. */
+function announce(giving, to, because) {
+  const f = fields.find(x => x.key === giving);
+  const hit = f && (f.choices || []).find(o => String(o.value) === String(to));
+  const reads = (hit ? hit.label : String(to)).split(/\s+[-—]{1,2}\s+/)[0];
+  $('noticeWhat').textContent =
+    ((f && f.label) || giving) + ' set to "' + reads + '" — ' + because + '.';
+  $('notice').hidden = false;
+  refuse('');
 }
 
 /* A refusal, read out rather than dumped.

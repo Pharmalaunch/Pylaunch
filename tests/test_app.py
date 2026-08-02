@@ -277,6 +277,20 @@ class TestPage:
         # and the overflow hands the reader to the filter already built for it
         assert re.search(r"more\.addEventListener[^}]*onlyChanged'\)\.checked = true", PAGE, re.S)
 
+    def test_an_incompatible_pair_is_settled_rather_than_refused(self) -> None:
+        """The loader has to refuse -- a config file has nobody to ask. A page
+        does not: it knows which control was just touched, keeps that one and
+        moves the other to the value the rule names for it. Both directions come
+        from the shared table, so nothing here infers an answer from prose."""
+        assert "coherence = d.coherence || []" in PAGE, "the table must reach the page"
+        assert "function settle()" in PAGE
+        assert "keys.find(k => k !== lastTouched)" in PAGE, "the untouched key gives way"
+        assert "rule.resolutions[giving]" in PAGE, "the value must come from the table"
+        # settling must not be mistaken for the reviewer's own edit, or removing
+        # the chip it created would fight the rule instead of reversing it
+        assert "if (!settling) lastTouched = c.key;" in PAGE
+        assert "if (settling || !settle()) schedulePreview();" in PAGE
+
     def test_a_refusal_is_read_out_rather_than_dumped(self) -> None:
         """`render()` is written for a console: a headline, an indented
         `key : value` block, then a `  -> ` remediation. On screen that middle

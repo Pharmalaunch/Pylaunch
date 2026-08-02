@@ -48,6 +48,7 @@ from typing import Any, Final
 
 from pharma_layout import __version__
 from pharma_layout.cli import run_summary
+from pharma_layout.config.coherence import RULES
 from pharma_layout.config.controls import (
     Control,
     controls,
@@ -391,6 +392,7 @@ class _Handler(BaseHTTPRequestHandler):
         if not preview:
             answer["groups"] = _settings(config)
             answer["presets"] = _presets()
+            answer["coherence"] = _coherence()
         self._json(HTTPStatus.OK, answer)
 
     # ------------------------------------------------------- remembering them
@@ -770,6 +772,25 @@ def _presets() -> list[dict[str, Any]]:
     """The offered starting points, as the page renders them."""
     return [
         {"title": p.title, "blurb": p.blurb, "overrides": dict(p.overrides)} for p in presets()
+    ]
+
+
+def _coherence() -> list[dict[str, Any]]:
+    """The pairs that cannot both hold, and the way out of each.
+
+    The loader turns one of these into a refusal, because a config file has
+    nobody to ask. The page can do better: it knows which control was just
+    touched, so it moves the other one and says so. Both read this table, so
+    what the page resolves is exactly what the loader would have refused.
+    """
+    return [
+        {
+            "code": rule.code,
+            "forbidden": dict(rule.forbidden),
+            "resolutions": dict(rule.resolutions),
+            "because": rule.because,
+        }
+        for rule in RULES
     ]
 
 

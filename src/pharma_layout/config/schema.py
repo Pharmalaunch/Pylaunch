@@ -33,6 +33,7 @@ from typing import Any
 from jsonschema import Draft202012Validator
 from jsonschema.validators import extend
 
+from pharma_layout.config.coherence import violated
 from pharma_layout.digest import load_json_decimal
 from pharma_layout.errors import ConfigError
 
@@ -280,7 +281,7 @@ def _validate_semantics(data: Mapping[str, Any]) -> None:
 
     _validate_recipes(data)
     _validate_zone_coverage(data)
-    _validate_card_zone_placement(data)
+    _validate_coherence(data)
 
 
 def _validate_recipes(data: Mapping[str, Any]) -> None:
@@ -327,36 +328,34 @@ def _count_primitives(parts: object) -> int:
     return total
 
 
-def _validate_card_zone_placement(data: Mapping[str, Any]) -> None:
-    """The four-field spec card carries the Zone Class, not the process zone.
+def _validate_coherence(data: Mapping[str, Any]) -> None:
+    """Refuse a pair of settings that are each valid and cannot both hold.
 
-    §16's card states Room number, name, dimensions and Zone Class -- the
-    cleanliness grade. The process zone (§13a: Warehouse, Core Aseptic, ...) it
-    has no slot for, so under the spec card the zone can only be stated by a run
-    header. `conformance.C8_zone_label_placement` set to `card` asks each card to
-    carry the zone instead and draws no headers -- which the rich card obeys with
-    its ZONE_LABEL field, but the spec card cannot. The two together state the
-    process zone nowhere, and every room then fails the Zone Run Coverage gate
-    (G22) after the whole package is drawn.
+    The pairs live in :mod:`~pharma_layout.config.coherence`, declared once and
+    read twice: here, where a config file or a ``--set`` has nobody to ask and
+    the only honest answer is a refusal; and by the settings page, which knows
+    which control was just touched and can move the other one instead.
 
-    Refuse the pair here, naming both keys, for the same reason
+    The one this was written for: §16's card states Room number, name,
+    dimensions and Zone Class -- the cleanliness grade. The process zone (§13a:
+    Warehouse, Core Aseptic, ...) it has no slot for, so under the spec card the
+    zone can only be stated by a run header. `C8_zone_label_placement` set to
+    `card` asks each card to carry the zone instead and draws no headers -- which
+    the rich card obeys with its ZONE_LABEL field, and the spec card cannot. The
+    two together state the process zone nowhere, and every room then fails the
+    Zone Run Coverage gate (G22) after the whole package is drawn.
+
+    Refused here, naming both keys, for the same reason
     :func:`_validate_recipes` does: a coherent config error at load time is worth
     more than a blocking gate failure on a package already written to disk.
     """
-    if _at(data, "card.detail_level") != "spec":
-        return
-    if _at(data, "conformance.C8_zone_label_placement") != "card":
-        return
-    raise ConfigError(
-        "E-CFG-031",
-        "`card.detail_level` is `spec` and `conformance.C8_zone_label_placement` is `card`, "
-        "but the four-field spec card carries the Zone Class (cleanliness grade), not the "
-        "process zone -- so under it the process zone would be stated nowhere on the drawing.",
-        remediation="Leave `conformance.C8_zone_label_placement` at `run_header` (the default: "
-        "the zone is named once over each run of same-zone rooms), or set `card.detail_level` "
-        "to `rich`, whose larger card carries the process zone on every room.",
-        context={"card.detail_level": "spec", "conformance.C8_zone_label_placement": "card"},
-    )
+    for rule in violated(lambda key: _at(data, key)):
+        raise ConfigError(
+            rule.code,
+            rule.message,
+            remediation=rule.remediation,
+            context=dict(rule.forbidden),
+        )
 
 
 def _validate_zone_coverage(data: Mapping[str, Any]) -> None:
