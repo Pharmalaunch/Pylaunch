@@ -1458,6 +1458,24 @@
       "rationale": "How many utility rooms a package enumerates is a facility-scope decision the Equipment Matrix does not carry: utilities are often drawn as exterior parcels rather than rooms. Defaulted to the full set that the matrix's utilities call for, applied after the conditional rooms are matched, so nothing is added; a reviewer trims the count for a leaner drawing.",
       "evidence": null,
       "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-163",
+      "key": "programme.wall_partition_fraction",
+      "tag": "ASSUMED",
+      "spec_ref": "17a",
+      "rationale": "Cleanroom partitions, chases and airlock walls occupy floor a room schedule cannot see, so §17a programmes them as their own line rather than letting them vanish between the rooms. The fraction is applied to the three physical categories because §17a(4) says \"applied to the sum of the preceding categories\". 0.07 sits mid-band of the 5-10% the section quotes; the wall build-up a project actually specifies is not an Equipment Matrix field, so a reviewer confirms it.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-164",
+      "key": "programme.technical_space_fraction",
+      "tag": "ASSUMED",
+      "spec_ref": "17a",
+      "rationale": "Air handlers, ducting, plenums, technical corridors and utility risers wrap every classified room and are programmed as grey space, never derived as a residual. 0.30 sits mid-band of the 20-35% §17a quotes for sterile plants. Applied to the same three physical categories as the partition allowance: §17a spells that base out for the wall line and not for this one, so taking the same base keeps the two comparable and the arithmetic linear rather than circular. A reviewer confirms both the fraction and the base.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
     }
   ]
 }

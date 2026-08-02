@@ -32,6 +32,7 @@ reports which layer set each value.
 - [`operation_synonyms`](#operation_synonyms) — Merge operations the derivation key would otherwise treat as distinct rooms
 - [`output`](#output) — What is written and how
 - [`palette`](#palette) — Every colour and font stack the sheet draws with, in one place
+- [`programme`](#programme) — The §17a facility area programme: the two construction allowances a room schedule cannot see, and the metric-to-imperial constants the matrix is reported in.
 - [`project`](#project) — Per-project identity
 - [`registers`](#registers) — Column contracts
 - [`schedule`](#schedule) — The Equipment Schedule: a table on the sheet carrying every Equipment Register item linked to a room
@@ -384,6 +385,15 @@ Every colour and font stack the sheet draws with, in one place. §7f governs the
 | `palette.site_stroke` | string | yes | pattern-constrained | Border of a landscaped site parcel. |
 | `palette.utility_fill` | string | yes | pattern-constrained | Bottom Utility Row parcels, which are built rather than landscaped. |
 | `palette.utility_stroke` | string | yes | pattern-constrained | Border of a utility parcel. |
+
+## programme
+
+The §17a facility area programme: the two construction allowances a room schedule cannot see, and the metric-to-imperial constants the matrix is reported in.
+
+| Key | Type | Required | Constraints | Description |
+| --- | --- | :-: | --- | --- |
+| `programme.technical_space_fraction` | number | yes | <= 1, > 0 | Mechanical/HVAC grey space -- air handlers, ducting, plenums, technical corridors, utility risers -- as a fraction of the same three physical categories. Industry band 20-35% for sterile plants; 0.30 here. Entered as its own line, never derived as a residual. |
+| `programme.wall_partition_fraction` | number | yes | <= 1, > 0 | Cleanroom partitions, chases and airlock walls, as a fraction of the three physical categories (net rooms, airlocks, circulation). Industry band 5-10%; 0.07 here. Applied to that sum because §17a(4) says "applied to the sum of the preceding categories", and §17a(5) takes the same base so both allowances stay comparable and the arithmetic stays linear. |
 
 ## project
 

@@ -303,6 +303,29 @@
         }
       }
     },
+    "programme": {
+      "type": "object",
+      "description": "The §17a facility area programme: the two construction allowances a room schedule cannot see, and the metric-to-imperial constants the matrix is reported in.",
+      "required": [
+        "wall_partition_fraction",
+        "technical_space_fraction"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "wall_partition_fraction": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "description": "Cleanroom partitions, chases and airlock walls, as a fraction of the three physical categories (net rooms, airlocks, circulation). Industry band 5-10%; 0.07 here. Applied to that sum because §17a(4) says \"applied to the sum of the preceding categories\", and §17a(5) takes the same base so both allowances stay comparable and the arithmetic stays linear."
+        },
+        "technical_space_fraction": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "description": "Mechanical/HVAC grey space -- air handlers, ducting, plenums, technical corridors, utility risers -- as a fraction of the same three physical categories. Industry band 20-35% for sterile plants; 0.30 here. Entered as its own line, never derived as a residual."
+        }
+      }
+    },
     "project": {
       "type": "object",
       "description": "Per-project identity. These were literals in the prototype ('PL-FAC-BD-001', 'Rev A'); nothing here is generator-owned.",

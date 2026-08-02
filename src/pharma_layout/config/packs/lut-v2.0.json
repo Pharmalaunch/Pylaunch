@@ -3,6 +3,10 @@
     "lookup_version": "LUT v2.0",
     "spec_version": "Room-driven Layout Block Diagram, sections 1-25, rev 2026-07-30"
   },
+  "programme": {
+    "wall_partition_fraction": 0.07,
+    "technical_space_fraction": 0.30
+  },
   "project": {
     "name": "PharmaLaunch - Facility Layout",
     "client": null,

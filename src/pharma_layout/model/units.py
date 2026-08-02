@@ -246,6 +246,22 @@ class Scale:
             )
         object.__setattr__(self, "units_per_metre", upm)
 
+    def to_metres(self, length: Units) -> Metres:
+        """Sheet units back to metres, for a figure that is reported as derived.
+
+        :class:`Units` deliberately has no ``to_metres`` of its own, and that
+        stays true: the objection there is that "a value read back out of it
+        would be a derived quantity masquerading as a source one". This is the
+        crossing for the case where it is not masquerading as anything -- the
+        facility area programme, whose whole contract is to show its arithmetic
+        and be audited as a computed figure.
+
+        It lives on ``Scale`` rather than on ``Units`` for the same reason
+        :meth:`Metres.to_units` does: a conversion site has to name the factor it
+        used, and cannot reach one by accident.
+        """
+        return Metres(CONTEXT.divide(length.value, self.units_per_metre))
+
     def __str__(self) -> str:
         return f"{self.units_per_metre} units/m"
 
