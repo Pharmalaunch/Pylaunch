@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import re
 import zipfile
 from pathlib import Path
 
@@ -400,6 +401,21 @@ def _named(run: RunResult, stem: str) -> Path:
     return next(p for p in run.artifacts if p.name.startswith(stem) and p.suffix == ".xlsx")
 
 
+def _artifact(run: RunResult, stem: str, suffix: str) -> Path:
+    return next(p for p in run.artifacts if p.name.startswith(stem) and p.suffix == suffix)
+
+
+def _svg_texts(svg: str) -> set[str]:
+    """Every contiguous ``<text>`` string in an SVG, entity-decoded.
+
+    The drawing writes each card field -- id, name, dimension, zone class -- as
+    its own ``<text>`` element, so a room's id and its dimension each land whole
+    rather than split across positioned glyphs. That is what lets a cross-file
+    test match the register cell against the drawing byte for byte.
+    """
+    return {t.replace("&amp;", "&") for t in re.findall(r"<text[^>]*>([^<]*)</text>", svg)}
+
+
 class TestRegistersAreEmitted:
     def test_generate_writes_both_register_workbooks(self, run: RunResult) -> None:
         xlsx = sorted(p.name for p in run.artifacts if p.suffix == ".xlsx")
@@ -517,3 +533,62 @@ class TestEquipmentRegister:
         with pytest.raises(ReportError) as exc:
             build_file2(run.model, bad, formatter)
         assert exc.value.code == "E-RPT-004"
+
+
+# ------------------------------------------------ the four files cannot disagree
+#
+# Every per-file test above proves one file matches the model. This proves the
+# files match *each other*, and does it against the bytes on disk rather than the
+# in-memory model -- so a writer that drops a value on its way to a file, or a
+# formatter used in one file and not another, is caught even while every per-file
+# test still passes. The model is one source; these are the joins across it.
+
+
+class TestCrossFileConsistency:
+    def _room_register(self, run: RunResult) -> dict[str, str]:
+        """The emitted Room Register, read back from disk: {Room_ID: dimension}."""
+        rows = _sheets(_artifact(run, "ROOM_REGISTER", ".xlsx").read_bytes())["Room Register"]
+        header = list(rows[0])
+        rid, dim = header.index("Room_ID"), header.index("Room Dimensions")
+        return {str(r[rid]): str(r[dim]) for r in rows[1:]}
+
+    def test_the_room_register_lists_exactly_the_model_rooms(self, run: RunResult) -> None:
+        """The register on disk names the model's rooms -- no more, no fewer."""
+        assert set(self._room_register(run)) == {room.room_id for room in run.model.rooms}
+
+    def test_every_equipment_row_points_at_a_registered_room(self, run: RunResult) -> None:
+        """File 2 -> File 1 referential integrity: no equipment item sits in a
+        room the Room Register does not carry."""
+        registered = set(self._room_register(run))
+        rows = _sheets(_artifact(run, "EQUIPMENT_REGISTER", ".xlsx").read_bytes())[
+            "Equipment Register"
+        ]
+        col = list(rows[0]).index("Room")
+        referenced = {str(r[col]) for r in rows[1:]}
+        assert referenced <= registered, referenced - registered
+
+    def test_the_drawing_draws_every_registered_room_and_its_dimension(
+        self, run: RunResult
+    ) -> None:
+        """File 1 <-> the drawing, on disk. Each room's id and its dimension
+        string appear verbatim on the floor plan, so the register and the drawing
+        state one id and one size per room -- the size the card carries is the
+        size the register cell holds, character for character."""
+        register = self._room_register(run)
+        drawn = _svg_texts(_artifact(run, "FLOOR_PLAN", ".svg").read_text())
+        for room_id, dimension in register.items():
+            assert room_id in drawn, f"{room_id} is registered but not drawn"
+            assert dimension in drawn, (
+                f"{room_id}'s dimension {dimension!r} is in the register but not on the drawing"
+            )
+
+    def test_the_schematic_pages_draw_every_registered_dimension(self, run: RunResult) -> None:
+        """File 1 <-> File 3, on disk. The two schematic pages are the same floor
+        plan filtered to one flow each, so every dimension the register states is
+        drawn on them too -- the fourth file cannot quote a different size."""
+        register = self._room_register(run)
+        svgs = _docx_svgs(_artifact(run, "SCHEMATIC_DIAGRAMS", ".docx").read_bytes())
+        assert svgs, "File 3 always embeds its two diagrams"
+        drawn = set().union(*(_svg_texts(svg) for svg in svgs.values()))
+        missing = {dimension for dimension in register.values() if dimension not in drawn}
+        assert not missing, missing

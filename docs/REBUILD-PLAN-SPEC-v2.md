@@ -199,11 +199,28 @@ output, so regressions surface early. Phase 4 adds the new files.
       spec card's Zone Class line carries its own `ZONE_CLASS_TEXT` role for this.
     - **`G30` Panel Width Fidelity** -- the site strips span the room-grid width
       edge to edge, against the building envelope.
-  - **Next:** the merges/renames, and dropping the watermark/schedule/legend
-    gates the spec drawing no longer carries (they already go NOT_APPLICABLE
-    under the spec card -- retire cleanly rather than delete rich-mode coverage).
-- **Phase 6 — cross-file determinism.** One canonical model → four files that
-  cannot disagree; byte-identity across all four, across environments.
+  - **The merges/renames, deliberately not done.** The remap table would rename
+    the existing gates to §18's exact names and drop the watermark/schedule/legend
+    gates. Both were declined once built: the renames churn every gate id, the
+    `covered` meta-list and the run summaries for no functional change (§18's names
+    already live in the gate *titles*, e.g. `G21` is "Flow Overlay Routing"); and
+    the "drops" would leave the rich-card toggle ungated, when those gates already
+    report NOT_APPLICABLE under the spec card and PASS under `rich` -- exactly the
+    right behaviour. The gate set is aligned with §18 by coverage, not by id.
+- **Phase 6 — cross-file consistency. ✅** One canonical model, four files that
+  cannot disagree. Byte-identity across all four across TZ/locale/seed was proven
+  every phase by the determinism suite; this closes the other half -- that the
+  files agree *with each other*, checked against the bytes on disk rather than the
+  in-memory model. `TestCrossFileConsistency` reads the emitted Room Register,
+  Equipment Register, floor plan and schematic `.docx` back from disk and joins
+  them: the register lists exactly the model's rooms; every equipment row points
+  at a registered room (File 2 → File 1 referential integrity); every room id and
+  dimension the register states is drawn on the floor plan verbatim (File 1 ↔ the
+  drawing); and every registered dimension appears on the two schematic pages
+  (File 1 ↔ File 3). A writer that drops a value on its way to a file, or a
+  formatter used in one file and not another, now fails a test even while every
+  per-file test still passes. **The rebuild's four files exist, agree, and are
+  byte-deterministic; SPEC-v2 is functionally complete.**
 
 ## Open questions (per phase, resolved as we reach them — not blocking)
 
