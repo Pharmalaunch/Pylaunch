@@ -236,8 +236,7 @@ class LegendPainter:
                 sorted((str(k), str(v)) for k, v in config.mapping("site.route_labels").items())
             ),
             door_note=(
-                "Corridor door - leaf width follows the room's door dimension; "
-                "schematic, not a surveyed schedule"
+                "Corridor door - width follows its door dimension"
                 if config.flag("doors.proportional_leaf")
                 else "Door symbol - schematic adjacency, not a door schedule"
             ),
