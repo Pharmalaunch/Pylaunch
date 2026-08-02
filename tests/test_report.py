@@ -120,6 +120,71 @@ class TestDeterministicWorkbook:
 
 
 class TestRoomRegister:
+    def test_the_register_carries_the_layout_reconstruction_fields(
+        self, run: RunResult, config, formatter: DimFormatter
+    ) -> None:
+        """Row Number and Corridor Number are §15's own last two columns and
+        were missing outright. With Fill Direction, Door Edge, Role Tag and
+        Exterior Shutter Side they are the set a later module needs to rebuild
+        the geometry from this workbook alone, without the Equipment Matrix.
+
+        Every one is checked against the *placed* layout, not recomputed: the
+        register has to state where the drawing actually put the room.
+        """
+        sheets = _sheets(serialize_workbook(build_file1(run.model, config, formatter)))
+        rows = sheets["Room Register"]
+        col = {name: i for i, name in enumerate(rows[0])}
+        for name in ("Row Number", "Corridor Number", "Fill Direction", "Door Edge",
+                     "Role Tag", "Exterior Shutter Side"):
+            assert name in col, name
+        by_id = {row[col["Room_ID"]]: row for row in rows[1:]}
+
+        seen_shutter = seen_role = False
+        for building in run.model.buildings:
+            at = {p.room_id: p for p in building.placements}
+            for planned in building.rows:
+                for room_id in planned.room_ids:
+                    row, placement = by_id[room_id], at[room_id]
+                    assert row[col["Row Number"]] == str(planned.number)
+                    assert row[col["Corridor Number"]] == str(planned.corridor)
+                    assert row[col["Door Edge"]] == placement.door.edge.value.title()
+                    if placement.shutter is not None:
+                        seen_shutter = True
+                        assert (row[col["Exterior Shutter Side"]]
+                                == placement.shutter.elevation.value.title())
+                    else:
+                        # An empty string is written as an empty cell and reads
+                        # back as None; either way the register says nothing,
+                        # which is the point -- no shutter, no side.
+                        assert not row[col["Exterior Shutter Side"]]
+                    if row[col["Role Tag"]]:
+                        seen_role = True
+        assert seen_shutter and seen_role, "the fixture must exercise both"
+
+    def test_fill_direction_is_measured_from_the_placement(
+        self, run: RunResult, config, formatter: DimFormatter
+    ) -> None:
+        """Read off the drawing, not inferred from the row number's parity.
+
+        Parity is only the serpentine setting's behaviour, and a register
+        reporting a direction the placement did not take would be worse than one
+        omitting it. Both directions must appear, or the assertion is vacuous.
+        """
+        sheets = _sheets(serialize_workbook(build_file1(run.model, config, formatter)))
+        rows = sheets["Room Register"]
+        col = {name: i for i, name in enumerate(rows[0])}
+        by_id = {row[col["Room_ID"]]: row for row in rows[1:]}
+        directions = set()
+        for building in run.model.buildings:
+            at = {p.room_id: p for p in building.placements}
+            for planned in building.rows:
+                placed = [at[r] for r in planned.room_ids if r in at]
+                want = "L->R" if placed[-1].rect.x.value >= placed[0].rect.x.value else "R->L"
+                directions.add(want)
+                for room_id in planned.room_ids:
+                    assert by_id[room_id][col["Fill Direction"]] == want
+        assert directions == {"L->R", "R->L"}, directions
+
     def test_the_workbook_carries_every_supporting_register(
         self, run: RunResult, config, formatter: DimFormatter
     ) -> None:
@@ -155,7 +220,7 @@ class TestRoomRegister:
         """The one-source guarantee: the register cell is the card's own string."""
         sheets = _sheets(serialize_workbook(build_file1(run.model, config, formatter)))
         columns = list(sheets["Room Register"][0])
-        dim_col = columns.index("Room Dimensions")
+        dim_col = columns.index("Dimensions (m)")
         by_id = {row[0]: row for row in sheets["Room Register"][1:]}
         for room in run.model.rooms:
             assert by_id[room.room_id][dim_col] == formatter.render(room.dims)
@@ -167,7 +232,7 @@ class TestRoomRegister:
         formatter as every other dimension, so it reads and compares the same."""
         sheets = _sheets(serialize_workbook(build_file1(run.model, config, formatter)))
         columns = list(sheets["Room Register"][0])
-        door_col = columns.index("Door Dimension")
+        door_col = columns.index("Room Door Dimension (m)")
         by_id = {row[0]: row for row in sheets["Room Register"][1:]}
         for room in run.model.rooms:
             assert room.door is not None, f"{room.room_id} has no door dimension"
@@ -497,17 +562,35 @@ class TestEquipmentRegister:
         got = [(row[0], row[1]) for row in body]
         assert got == want
 
-    def test_the_equipment_name_is_the_schedule_display_name(
+    def test_the_name_and_the_model_are_two_columns(
         self, run: RunResult, config, formatter: DimFormatter
     ) -> None:
-        """One source: the register's name is the record's display_equipment."""
+        """§14 lists both, and they were one.
+
+        The single column was filled from `display_equipment` -- the *card's*
+        reading, which joins them because a detail block has one line to spend.
+        In a register that produced one 150-character cell holding both and no
+        Equipment Model Name column at all. Split here; joined still on the
+        card, and the two together must reproduce exactly what the card shows,
+        so the split loses nothing.
+        """
         sheets = _sheets(serialize_workbook(build_file2(run.model, config, formatter)))
         columns = list(sheets["Equipment Register"][0])
-        name_col = columns.index("Equipment")
+        name_col, model_col = columns.index("Equipment"), columns.index("Equipment Model Name")
         display = {r.sid: r.display_equipment for r in run.model.records}
         by_sid = {row[1]: row for row in sheets["Equipment Register"][1:]}
+        seen_a_model = False
         for item in run.model.equipment:
-            assert by_sid[item.sid][name_col] == display[item.sid]
+            row = by_sid[item.sid]
+            assert row[name_col] == item.name
+            # Carried through unchanged, blank where the input row leaves it
+            # blank, "never defaulted to an invented value" -- §14's own words.
+            assert row[model_col] == (item.model or "")
+            if row[model_col]:
+                seen_a_model = True
+            joined = f"{row[model_col]} {row[name_col]}".strip()
+            assert joined == display[item.sid], item.sid
+        assert seen_a_model, "the fixture must exercise a row that states a model"
 
     def test_the_quantity_is_a_number_and_the_dimension_is_the_formatter(
         self, run: RunResult, config, formatter: DimFormatter
@@ -521,15 +604,22 @@ class TestEquipmentRegister:
             assert isinstance(by_sid[item.sid][qty_col], int)
             assert by_sid[item.sid][dim_col] == formatter.render(item.dims)
 
-    def test_the_watermark_names_the_pictogram_the_legend_keys(
+    def test_the_watermark_is_a_short_label_for_the_pictogram_it_names(
         self, run: RunResult, config, formatter: DimFormatter
     ) -> None:
-        """The Watermark text is the category-rule note the Legend uses, so the
-        register and the drawing describe the same glyph."""
-        notes: dict[str, str] = {}
+        """§13 asks this column for "a short descriptive icon-category label",
+        and gives `Storage/Shelf` as one of its examples.
+
+        It carried the rule's `note` instead -- *Storage, quarantine or
+        controlled storage* -- which is the sentence written to explain the rule
+        to a reviewer. The Legend keeps the note, and rightly: a legend says
+        what a glyph covers. The register says what it is called. Different
+        wording, same pictogram, which is what this now asserts.
+        """
+        labels: dict[str, str] = {}
         for rule in config.seq("icons.category_rules"):
-            if rule.get("value") and rule.get("note"):
-                notes.setdefault(str(rule["value"]), str(rule["note"]))
+            if rule.get("value") and rule.get("label"):
+                labels.setdefault(str(rule["value"]), str(rule["label"]))
         recipe = {icon.sid: icon.recipe_id for room in run.model.rooms for icon in room.icons}
 
         sheets = _sheets(serialize_workbook(build_file2(run.model, config, formatter)))
@@ -537,7 +627,18 @@ class TestEquipmentRegister:
         wm_col = columns.index("Watermark")
         by_sid = {row[1]: row for row in sheets["Equipment Register"][1:]}
         for item in run.model.equipment:
-            assert by_sid[item.sid][wm_col] == notes[recipe[item.sid]]
+            shown = by_sid[item.sid][wm_col]
+            assert shown == labels[recipe[item.sid]]
+            # A label, not the sentence: §13's examples are two or three words.
+            assert shown and len(shown) <= 24, shown
+            assert "," not in shown, f"{shown} reads as prose, not a label"
+
+    def test_every_pictogram_rule_carries_a_label(self, config) -> None:
+        """§13: a category matching no pattern "resolves to the generic fallback
+        label, never a blank cell" -- so every rule needs one, the catch-all
+        included, or some row somewhere reaches a rule with nothing to print."""
+        for rule in config.seq("icons.category_rules"):
+            assert rule.get("label"), rule.get("id")
 
     def test_an_unknown_sort_is_refused(
         self, run: RunResult, formatter: DimFormatter
@@ -562,7 +663,7 @@ class TestCrossFileConsistency:
         """The emitted Room Register, read back from disk: {Room_ID: dimension}."""
         rows = _sheets(_artifact(run, "ROOM_REGISTER", ".xlsx").read_bytes())["Room Register"]
         header = list(rows[0])
-        rid, dim = header.index("Room_ID"), header.index("Room Dimensions")
+        rid, dim = header.index("Room_ID"), header.index("Dimensions (m)")
         return {str(r[rid]): str(r[dim]) for r in rows[1:]}
 
     def test_the_room_register_lists_exactly_the_model_rooms(self, run: RunResult) -> None:
@@ -576,7 +677,7 @@ class TestCrossFileConsistency:
         rows = _sheets(_artifact(run, "EQUIPMENT_REGISTER", ".xlsx").read_bytes())[
             "Equipment Register"
         ]
-        col = list(rows[0]).index("Room")
+        col = list(rows[0]).index("Room (Room_ID)")
         referenced = {str(r[col]) for r in rows[1:]}
         assert referenced <= registered, referenced - registered
 

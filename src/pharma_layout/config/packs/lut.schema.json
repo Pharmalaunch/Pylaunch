@@ -167,6 +167,10 @@
           "type": "string",
           "description": "Rationale carried into the report so a reviewer sees why the rule exists."
         },
+        "label": {
+          "type": "string",
+          "description": "Short display label, where a rule's result is reported as text in a register column rather than only used internally. The Equipment Register's Watermark column reads this: §13 asks there for a short icon-category label such as `Storage/Shelf`, not the sentence `note` carries for a reviewer."
+        },
         "confidence": {
           "$ref": "#/$defs/confidence"
         }

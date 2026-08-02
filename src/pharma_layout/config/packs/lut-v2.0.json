@@ -1327,56 +1327,65 @@
         "id": "ic_vessel",
         "pattern": "(?i)vessel|tank|hold|compounding|reactor",
         "value": "cylinder",
-        "note": "Vessel, tank, hold, compounding or reactor"
+        "note": "Vessel, tank, hold, compounding or reactor",
+        "label": "Cylinder/Vessel"
       },
       {
         "id": "ic_filtration",
         "pattern": "(?i)filtration|skid",
         "value": "skid_gauges",
-        "note": "Filtration or process skid"
+        "note": "Filtration or process skid",
+        "label": "Skid"
       },
       {
         "id": "ic_transfer",
         "pattern": "(?i)transfer|conveyor|bulk transfer",
         "value": "conveyor",
-        "note": "Transfer, conveyor or bulk transfer"
+        "note": "Transfer, conveyor or bulk transfer",
+        "label": "Conveyor"
       },
       {
         "id": "ic_tunnel",
         "pattern": "(?i)washing|tunnel|depyrogenation",
         "value": "tunnel",
-        "note": "Washing, tunnel or depyrogenation"
+        "note": "Washing, tunnel or depyrogenation",
+        "label": "Wash/Tunnel"
       },
       {
         "id": "ic_filler",
         "pattern": "(?i)filling|stoppering|capping|crimping|line",
         "value": "filler",
-        "note": "Filling, stoppering, capping or crimping line"
+        "note": "Filling, stoppering, capping or crimping line",
+        "label": "Filling Line"
       },
       {
         "id": "ic_lyo",
         "pattern": "(?i)lyophiliz|lyophilis|freeze[- ]dry",
         "value": "lyo",
-        "note": "Lyophilizer / freeze-drying"
+        "note": "Lyophilizer / freeze-drying",
+        "label": "Lyophilizer"
       },
       {
         "id": "ic_rack",
         "pattern": "(?i)storage|quarantine|controlled storage|system",
         "value": "rack",
-        "note": "Storage, quarantine or controlled storage"
+        "note": "Storage, quarantine or controlled storage",
+        "label": "Storage/Shelf"
       },
       {
         "id": "ic_station",
         "pattern": "(?i)station|booth|weighing|testing|tester",
         "value": "station",
-        "note": "Station, booth, weighing or testing"
+        "note": "Station, booth, weighing or testing",
+        "label": "Station/Booth"
       },
       {
         "id": "ic_fallback",
         "pattern": "(?s).*",
         "value": "station",
         "matched": false,
-        "note": "Anything the rules above do not match"
+        "note": "Anything the rules above do not match",
+        "label": "Generic Skid"
       }
     ],
     "fallback_recipe": "station",
@@ -2016,21 +2025,28 @@
         "Room Name",
         "Zone",
         "Zone Class",
-        "Room Dimensions",
-        "Door Dimension",
+        "Dimensions (m)",
         "Pressure Regime",
+        "Room Door Dimension (m)",
         "Shared (2+ drugs)",
         "Source_Record_ID(s)",
-        "Confidence"
+        "Confidence",
+        "Row Number",
+        "Corridor Number",
+        "Fill Direction",
+        "Door Edge",
+        "Role Tag",
+        "Exterior Shutter Side"
       ],
       "sort": "room_id_asc",
       "extra_columns": []
     },
     "equipment": {
       "columns": [
-        "Room",
+        "Room (Room_ID)",
         "Source_Record_ID",
         "Equipment",
+        "Equipment Model Name",
         "Category",
         "Qty",
         "Dimensions"

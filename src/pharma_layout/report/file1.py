@@ -31,7 +31,9 @@ canonical model, so they cannot disagree with the drawing or with one another.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Final
 
 from openpyxl import Workbook
 
@@ -125,7 +127,7 @@ def _room_register(
 ) -> Sheet:
     """The Room Register: one row per room, in Room_ID order."""
     columns = columns_for("room", config)
-    builders = _room_builders(config, formatter)
+    builders = _room_builders(model, config, formatter)
     check_builders("room", columns, builders)
     order = resolve_sort("room", config, _ROOM_SORTS)
     rooms = sorted(model.rooms, key=order)
@@ -241,27 +243,100 @@ def _note_row(kind: str, note: ProvenanceNote) -> tuple[object, ...]:
 
 
 def _room_builders(
-    config: ResolvedConfig, formatter: DimFormatter
+    model: FacilityDataModel, config: ResolvedConfig, formatter: DimFormatter
 ) -> Mapping[str, Callable[[Room], object]]:
     """One builder per Room Register column, keyed by the column's header.
 
     The pressure vocabulary is the card's own, read once here, so the regime a
     reviewer reads in the register is the string the drawing prints on the card.
+
+    **The layout-reconstruction fields.** Row Number and Corridor Number are
+    §15's own last two columns and were simply missing; Fill Direction, Door
+    Edge, Role Tag and Exterior Shutter Side complete the set a later module
+    would need to rebuild the geometry from this workbook alone, without going
+    back to the Equipment Matrix. Every one is read off the placed layout rather
+    than recomputed -- the register states where the drawing actually put the
+    room, which is the only version of it worth writing down.
+
+    Two headers carry their old spelling alongside the spec's, so a pack pinned
+    to the previous names still resolves rather than failing
+    :func:`check_builders`.
     """
     abbr = {str(k): str(v) for k, v in config.mapping("vocab.pressure_abbr").items()}
     unstated = config.text("card.pressure_unstated_label")
+    placed = _layout_fields(model)
+    role_of = _role_labels(model)
+
+    def at(room: Room, field: str) -> str:
+        return str(getattr(placed.get(room.room_id, _NOWHERE), field))
+
     return {
         "Room_ID": lambda r: r.room_id,
         "Room Name": lambda r: r.name,
         "Zone": lambda r: r.zone,
         "Zone Class": lambda r: r.zone_class.label,
+        "Dimensions (m)": lambda r: formatter.render(r.dims),
         "Room Dimensions": lambda r: formatter.render(r.dims),
-        "Door Dimension": lambda r: formatter.render(r.door) if r.door is not None else "",
+        "Room Door Dimension (m)": lambda r: formatter.render(r.door) if r.door else "",
+        "Door Dimension": lambda r: formatter.render(r.door) if r.door else "",
         "Pressure Regime": lambda r: _pressure(r, abbr, unstated),
         "Shared (2+ drugs)": lambda r: "Yes" if _is_shared(r) else "No",
         "Source_Record_ID(s)": _sids,
         "Confidence": lambda r: r.confidence.value,
+        "Row Number": lambda r: at(r, "row"),
+        "Corridor Number": lambda r: at(r, "corridor"),
+        "Fill Direction": lambda r: at(r, "fill"),
+        "Door Edge": lambda r: at(r, "door_edge"),
+        "Role Tag": lambda r: role_of.get(r.room_id, ""),
+        "Exterior Shutter Side": lambda r: at(r, "shutter"),
     }
+
+
+@dataclass(frozen=True, slots=True)
+class _Placed:
+    """Where the layout actually put one room, as the register states it."""
+
+    row: str = ""
+    corridor: str = ""
+    fill: str = ""
+    door_edge: str = ""
+    shutter: str = ""
+
+
+#: For a room the layout never placed. Blank cells rather than a guessed row --
+#: a register that invents a coordinate is worse than one that admits a gap.
+_NOWHERE: Final = _Placed()
+
+
+def _layout_fields(model: FacilityDataModel) -> Mapping[str, _Placed]:
+    """Each room's row, corridor, fill direction, door edge and shutter side.
+
+    Fill direction is measured, not assumed. The rows serpentine by default, so
+    it could be derived from the row number's parity -- but only while that
+    setting is on, and a register that reported a direction the placement did
+    not take would be worse than one that omitted it. Comparing the first and
+    last placed x in the row reads the direction off the drawing itself, and is
+    right under any packing rule.
+    """
+    out: dict[str, _Placed] = {}
+    for building in model.buildings:
+        at = {p.room_id: p for p in building.placements}
+        for row in building.rows:
+            placed = [at[rid] for rid in row.room_ids if rid in at]
+            if not placed:
+                continue
+            fill = "L->R" if placed[-1].rect.x.value >= placed[0].rect.x.value else "R->L"
+            for placement in placed:
+                out[placement.room_id] = _Placed(
+                    row=str(row.number),
+                    corridor=str(row.corridor),
+                    fill=fill,
+                    door_edge=placement.door.edge.value.title() if placement.door else "",
+                    shutter=(
+                        placement.shutter.elevation.value.title() if placement.shutter else ""
+                    ),
+                )
+    return out
 
 
 def _pressure(room: Room, abbr: Mapping[str, str], unstated: str) -> str:

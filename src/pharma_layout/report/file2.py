@@ -79,40 +79,65 @@ def _equipment_builders(
 ) -> Mapping[str, Callable[[Equipment], object]]:
     """One builder per Equipment Register column, keyed by the column's header.
 
-    The name and the watermark are looked up through the model once here: the
-    display name from the source record the item came from, the watermark from
-    the pictogram the room assigned that item, so both trace to the same source
-    the drawing uses rather than being recomputed.
+    **The name and the model are two columns, because §14 lists two.** They were
+    one, filled from ``display_equipment`` -- the *card's* reading, which joins
+    them for a detail block with a single line to spend. In a register that
+    produced one 150-character cell holding both, and no Equipment Model Name
+    column at all: `ZT230 RFID/Barcode Receiving Station with WMS Integration
+    Fully Automated Material Receipt & Verification System for Goods Receipt &
+    Verification`. The model is carried through unchanged and left blank where
+    the input row leaves it blank, which §14 requires in those words.
+
+    The card keeps ``display_equipment``. Joining them there is right -- it has
+    one line -- and this is a register, where a column is a field.
+
+    ``Room (Room_ID)`` is §14's own header; ``Room`` is kept beside it so a pack
+    pinned to the older name still resolves rather than failing
+    :func:`check_builders`.
     """
-    display = {record.sid: record.display_equipment for record in model.records}
     watermark = _watermark_labels(model, config)
     return {
+        "Room (Room_ID)": lambda e: e.room_id,
         "Room": lambda e: e.room_id,
         "Source_Record_ID": lambda e: e.sid,
-        "Equipment": lambda e: display.get(e.sid, e.name),
+        "Equipment": lambda e: e.name,
+        "Equipment Model Name": lambda e: e.model or "",
         "Category": lambda e: e.category,
         "Qty": lambda e: e.qty,
         "Dimensions": lambda e: formatter.render(e.dims),
+        # §14 calls this column `Dimensions` and that is the shipped default.
+        # The later script renames it `Equipment Footprint (m)`; resolving both
+        # costs a line and lets a pack pick without a code change.
+        "Equipment Footprint (m)": lambda e: formatter.render(e.dims),
         "Watermark": lambda e: watermark.get(e.sid, ""),
     }
 
 
 def _watermark_labels(model: FacilityDataModel, config: ResolvedConfig) -> Mapping[str, str]:
-    """Each equipment item's sid mapped to the words its watermark pictogram means.
+    """Each equipment item's sid mapped to what its watermark pictogram is called.
 
     Two hops, both from tables the drawing already uses: the item's pictogram is
-    the ``recipe_id`` the room assigned it, and that recipe's words are the
-    ``note`` on the ``icons.category_rules`` entry that names it -- the very
-    mapping the Legend keys its watermark section from. First note wins where a
-    recipe is reached by more than one rule, matching the Legend.
+    the ``recipe_id`` the room assigned it, and that recipe's name is the
+    ``label`` on the ``icons.category_rules`` entry that names it -- the very
+    mapping the Legend keys its watermark section from. First rule wins where a
+    recipe is reached by more than one, matching the Legend.
+
+    ``label``, not ``note``. §13 asks this column for "a short descriptive
+    icon-category label" and gives `Storage/Shelf` as one of its examples; the
+    note is the sentence explaining the rule to a reviewer -- *Storage,
+    quarantine or controlled storage* -- which is what the column carried, and
+    is prose where a label was wanted. The note remains the fallback so a pack
+    written before labels existed still fills the column rather than blanking
+    it, which §13 forbids outright.
     """
-    notes: dict[str, str] = {}
+    labels: dict[str, str] = {}
     for rule in config.seq("icons.category_rules"):
-        value, note = rule.get("value"), rule.get("note")
-        if value and note:
-            notes.setdefault(str(value), str(note))
+        value = rule.get("value")
+        text = rule.get("label") or rule.get("note")
+        if value and text:
+            labels.setdefault(str(value), str(text))
     return {
-        icon.sid: notes.get(icon.recipe_id, "")
+        icon.sid: labels.get(icon.recipe_id, "")
         for room in model.rooms
         for icon in room.icons
     }
