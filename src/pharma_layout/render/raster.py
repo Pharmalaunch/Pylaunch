@@ -40,6 +40,8 @@ from typing import Final
 
 from PIL import Image, ImageDraw, ImageFont
 
+from pharma_layout.errors import RenderError
+
 __all__ = ["rasterise"]
 
 _SVG_NS: Final = "{http://www.w3.org/2000/svg}"
@@ -68,15 +70,26 @@ _HEX_LEN: Final = 7
 #: Coordinates arrive as decimals with one place, so anything this small is the
 #: residue of float arithmetic rather than a length worth drawing.
 _EPSILON: Final = 1e-9
-#: Samples per bezier. None appear in the current drawings; this is here so a
-#: future curve does not silently render as its chord.
-_BEZIER_STEPS: Final = 24
-#: Coordinate pairs each path command consumes.
-_ARITY: Final = {"M": 2, "L": 2, "H": 1, "V": 1, "C": 6, "Q": 4, "A": 7}
+#: Points per rounded corner when a dashed border is walked as a polyline.
+_CORNER_STEPS: Final = 6
+#: Font size divided by this gives the outline stroke that stands in for bold.
+_BOLD_DIVISOR: Final = 18
+#: Coordinate pairs each path command consumes. This *is* the supported
+#: vocabulary: the canvas emits `M`, `L`, `A` and `Z` and nothing else, across
+#: every drawing this build produces, and anything outside it is refused rather
+#: than approximated. `Z` takes no coordinates and is handled before this.
+_ARITY: Final = {"M": 2, "L": 2, "A": 7}
+_CLOSE: Final = "Zz"
 
 _NUMBER: Final = re.compile(r"[-+]?(?:\d*\.\d+|\d+)(?:[eE][-+]?\d+)?")
-_COMMAND: Final = re.compile(r"[MmLlHhVvCcQqAaZz]")
-_TOKEN: Final = re.compile(rf"{_COMMAND.pattern}|{_NUMBER.pattern}")
+#: Any letter, not only the implemented ones. Matching just the known set would
+#: let an unknown command fall through the tokeniser unseen, and its coordinates
+#: would then be read as more arguments to the command before it -- geometry
+#: quietly drawn in the wrong place, which is the one failure a fallback image
+#: must not have. The number pattern comes first so the `e` of an exponent is
+#: never mistaken for a command.
+_COMMAND: Final = re.compile(r"[A-Za-z]")
+_TOKEN: Final = re.compile(rf"{_NUMBER.pattern}|{_COMMAND.pattern}")
 
 Point = tuple[float, float]
 Colour = tuple[int, int, int, int]
@@ -151,17 +164,42 @@ def _rect(pen: ImageDraw.ImageDraw, element: ET.Element, scale: float) -> None:
     box = (x, y, x + _num(element, "width") * scale, y + _num(element, "height") * scale)
     radius = _num(element, "rx") * scale
     if paint.dash and paint.stroke is not None:
+        # Pillow strokes solid outlines only, so a dashed border is walked as a
+        # polyline -- which has to follow the corner radius, or the fourteen
+        # dashed site strips come out square against their own rounded fill.
         if paint.fill is not None:
-            pen.rectangle(box, fill=paint.fill)
-        _stroke_polyline(pen, [
-            (box[0], box[1]), (box[2], box[1]), (box[2], box[3]), (box[0], box[3]), (box[0], box[1])
-        ], paint)
+            if radius > 0:
+                pen.rounded_rectangle(box, radius=radius, fill=paint.fill)
+            else:
+                pen.rectangle(box, fill=paint.fill)
+        _stroke_polyline(pen, _outline(box, radius), paint)
         return
     if radius > 0:
         pen.rounded_rectangle(box, radius=radius, fill=paint.fill,
                               outline=paint.stroke, width=paint.width)
     else:
         pen.rectangle(box, fill=paint.fill, outline=paint.stroke, width=paint.width)
+
+
+def _outline(box: tuple[float, float, float, float], radius: float) -> list[Point]:
+    """The border of a rectangle as a closed polyline, corners rounded."""
+    left, top, right, bottom = box
+    radius = min(radius, (right - left) / 2, (bottom - top) / 2)
+    if radius <= 0:
+        return [(left, top), (right, top), (right, bottom), (left, bottom), (left, top)]
+    corners = (
+        ((right - radius, top + radius), 270.0),
+        ((right - radius, bottom - radius), 0.0),
+        ((left + radius, bottom - radius), 90.0),
+        ((left + radius, top + radius), 180.0),
+    )
+    points: list[Point] = []
+    for (cx, cy), start in corners:
+        for step in range(_CORNER_STEPS + 1):
+            angle = math.radians(start + 90.0 * step / _CORNER_STEPS)
+            points.append((cx + radius * math.cos(angle), cy + radius * math.sin(angle)))
+    points.append(points[0])
+    return points
 
 
 def _circle(pen: ImageDraw.ImageDraw, element: ET.Element, scale: float) -> None:
@@ -195,10 +233,11 @@ def _text(pen: ImageDraw.ImageDraw, element: ET.Element, scale: float) -> None:
     if not content.strip():
         return
     size = max(1, round(_num(element, "font-size", 10) * scale))
-    font = _font(size, element.get("font-weight") == "bold")
+    font = _font(size)
     spacing = _num(element, "letter-spacing") * scale
     fill = _colour(element.get("fill"), 1.0) or (0, 0, 0, 255)
     x, y = _num(element, "x") * scale, _num(element, "y") * scale
+    weight = _weight(size) if element.get("font-weight") == "bold" else 0
 
     advance = sum(font.getlength(c) for c in content) + spacing * max(0, len(content) - 1)
     anchor = element.get("text-anchor", "start")
@@ -208,11 +247,26 @@ def _text(pen: ImageDraw.ImageDraw, element: ET.Element, scale: float) -> None:
         x -= advance
 
     if not spacing:
-        pen.text((x, y), content, font=font, fill=fill, anchor="ls")
+        pen.text((x, y), content, font=font, fill=fill, anchor="ls",
+                 stroke_width=weight, stroke_fill=fill)
         return
     for char in content:
-        pen.text((x, y), char, font=font, fill=fill, anchor="ls")
+        pen.text((x, y), char, font=font, fill=fill, anchor="ls",
+                 stroke_width=weight, stroke_fill=fill)
         x += font.getlength(char) + spacing
+
+
+def _weight(size: int) -> int:
+    """How far to thicken a glyph outline to read as bold.
+
+    Pillow's bundled face ships one weight, and half the strings on the floor
+    plan are bold -- every room number, every row banner, the zone captions. A
+    raster that renders them all regular loses the hierarchy the drawing uses to
+    separate a room's identity from its dimensions. Stroking the outline is the
+    ordinary way to synthesise the missing weight, scaled with the size so it
+    reads as a heavier face rather than an outline drawn round a light one.
+    """
+    return max(1, round(size / _BOLD_DIVISOR))
 
 
 # ----------------------------------------------------------------- painting
@@ -288,15 +342,16 @@ def _dashes(points: list[Point], pattern: tuple[float, ...]) -> list[tuple[Point
 
 
 @lru_cache(maxsize=256)
-def _font(size: int, bold: bool) -> ImageFont.FreeTypeFont:
+def _font(size: int) -> ImageFont.FreeTypeFont:
     """Pillow's own bundled face, which travels with the library.
 
     Not the drawing's JetBrains Mono: reading a font off the host is the
     reproducibility hole this build refuses everywhere else, and the woff2 the
-    page ships cannot be handed to Pillow without a decoder. Cached because a
-    sheet asks for the same handful of sizes several hundred times.
+    page ships cannot be handed to Pillow without a decoder. It has one weight,
+    so bold is synthesised in :func:`_weight` rather than asked for here.
+    Cached because a sheet asks for the same handful of sizes several hundred
+    times.
     """
-    del bold  # the bundled face has one weight; asking for another silently returns it
     font = ImageFont.load_default(size=size)
     if not isinstance(font, ImageFont.FreeTypeFont):  # pragma: no cover - Pillow < 10.1
         msg = "Pillow 10.1 or later is needed for a scalable bundled font."
@@ -348,7 +403,7 @@ class _Trace:
 
 
 def _flatten(d: str, scale: float) -> list[tuple[list[Point], bool]]:
-    """Every subpath of ``d`` as a point list, curves and arcs sampled."""
+    """Every subpath of ``d`` as a point list, arcs sampled."""
     trace = _Trace(scale=scale)
     tokens = _TOKEN.findall(d)
     index, command = 0, ""
@@ -357,26 +412,48 @@ def _flatten(d: str, scale: float) -> list[tuple[list[Point], bool]]:
         if _COMMAND.fullmatch(tokens[index]):
             command = tokens[index]
             index += 1
-            if command in "Zz":
+            if command in _CLOSE:
                 trace.close(joined=True)
                 continue
-        elif command in "Mm":
+            _refuse_unless_implemented(command, d)
+        elif command in ("M", "m"):
             # A moveto with extra coordinate pairs continues as a lineto.
             command = "L" if command == "M" else "l"
-        if index >= len(tokens) or not command:
+        if index >= len(tokens):
             break
+        if not command:
+            _refuse_unless_implemented(tokens[index], d)
 
-        arity = _ARITY.get(command.upper())
-        if arity is None:  # an unknown command would mis-place everything after it
-            break
+        arity = _ARITY[command.upper()]
         values = [float(v) for v in tokens[index : index + arity]]
         if len(values) < arity:
-            break
+            _refuse(f"command {command!r} wants {arity} numbers and got {len(values)}", d)
         index += arity
         _apply(trace, command, values)
 
     trace.close(joined=False)
     return trace.done
+
+
+def _refuse_unless_implemented(command: str, d: str) -> None:
+    if command.upper() not in _ARITY and command not in _CLOSE:
+        _refuse(f"path command {command!r} is not implemented", d)
+
+
+def _refuse(problem: str, d: str) -> None:
+    """Stop, rather than draw something the drawing did not ask for.
+
+    The canvas emits `M`, `L`, `A` and `Z`. If it ever emits anything else the
+    right answer is a failed run and a new test, not a picture that is quietly
+    missing a shape -- nobody reading the document would know.
+    """
+    raise RenderError(
+        "E-RND-010",
+        f"Cannot rasterise a path: {problem}.",
+        remediation="Add the command to `render/raster.py` with a test, or check "
+        "what in the canvas started emitting it.",
+        context={"path": d[:120]},
+    )
 
 
 def _apply(trace: _Trace, command: str, values: list[float]) -> None:
@@ -387,13 +464,6 @@ def _apply(trace: _Trace, command: str, values: list[float]) -> None:
         trace.moveto(ox + values[0], oy + values[1])
     elif upper == "L":
         trace.lineto(ox + values[0], oy + values[1])
-    elif upper == "H":
-        trace.lineto(ox + values[0], trace.y)
-    elif upper == "V":
-        trace.lineto(trace.x, oy + values[0])
-    elif upper in "CQ":
-        controls = [(ox + values[i], oy + values[i + 1]) for i in range(0, len(values), 2)]
-        trace.extend(_bezier((trace.x, trace.y), controls, trace.scale), controls[-1])
     elif upper == "A":
         rx, ry, rotation, large, sweep, ex, ey = values
         end = (ox + ex, oy + ey)
@@ -402,22 +472,6 @@ def _apply(trace: _Trace, command: str, values: list[float]) -> None:
             rotation=rotation, large=bool(large), sweep=bool(sweep), scale=trace.scale,
         )
         trace.extend(points, end)
-
-
-def _bezier(start: Point, controls: list[Point], scale: float) -> list[Point]:
-    """A cubic or quadratic sampled at a fixed step, in device pixels."""
-    points = [start, *controls]
-    out: list[Point] = []
-    for step in range(1, _BEZIER_STEPS + 1):
-        t = step / _BEZIER_STEPS
-        current = points
-        while len(current) > 1:
-            current = [
-                (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
-                for a, b in itertools.pairwise(current)
-            ]
-        out.append((current[0][0] * scale, current[0][1] * scale))
-    return out
 
 
 def _arc(

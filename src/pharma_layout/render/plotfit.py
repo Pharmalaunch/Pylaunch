@@ -201,8 +201,9 @@ def _door(s: _Sketch, door: Door, room_id: str) -> None:
     clamped to the room by the layout. Recomputing it from the room's dimension
     would be a second answer to a question that has one.
     """
-    hinge, end = s.shift, door.leaf_end
-    x, y = hinge.x + min(door.hinge.x, end.x), hinge.y + door.hinge.y
+    end = door.leaf_end
+    x = s.shift.x + min(door.hinge.x, end.x)
+    y = s.shift.y + door.hinge.y
     span = Units(abs(end.x.value - door.hinge.x.value))
     s.canvas.path(
         "PLOTFIT_DOOR",

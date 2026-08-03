@@ -16,12 +16,13 @@ import pytest
 from PIL import Image
 
 from pharma_layout.config.loader import load_config
+from pharma_layout.errors import RenderError
 from pharma_layout.model.dim import DimFormatter
 from pharma_layout.model.units import Scale
 from pharma_layout.pipeline import RunContext, RunResult, generate
 from pharma_layout.programme import build_programme
 from pharma_layout.render.plotfit import render_plot_fit
-from pharma_layout.render.raster import rasterise
+from pharma_layout.render.raster import _flatten, rasterise
 
 _WHITE = (255, 255, 255)
 
@@ -67,6 +68,12 @@ class TestItDrawsWhatTheVectorDraws:
 
     def test_the_aspect_ratio_follows_the_viewbox(self) -> None:
         image = _image(_svg("", width=200, height=50), width_px=400)
+        assert (image.width, image.height) == (400, 100)
+
+    def test_a_drawing_without_a_viewbox_falls_back_to_its_stated_size(self) -> None:
+        svg = (b'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="50">'
+               b'<rect x="0" y="0" width="200" height="50" fill="#FF0000"/></svg>')
+        image = Image.open(io.BytesIO(rasterise(svg, width_px=400)))
         assert (image.width, image.height) == (400, 100)
 
     def test_a_real_sheet_is_not_a_blank_page(self, drawing: bytes) -> None:
@@ -132,6 +139,18 @@ class TestThePrimitives:
         assert _colours(arc)[_WHITE] != _colours(chord)[_WHITE]
         assert arc.convert("RGB").getpixel((50, 50)) == _WHITE, "the chord's midpoint is inked"
 
+    def test_a_dashed_border_keeps_the_corner_radius_it_was_given(self) -> None:
+        """Fourteen site strips are rounded *and* dashed. Walking the border as
+        four straight edges drew square corners against their own rounded fill."""
+        rounded = _image(_svg('<rect x="10" y="10" width="80" height="80" fill="none" '
+                              'rx="20" stroke="#000000" stroke-width="2" '
+                              'stroke-dasharray="4 3"/>'))
+        square = _image(_svg('<rect x="10" y="10" width="80" height="80" fill="none" '
+                             'stroke="#000000" stroke-width="2" stroke-dasharray="4 3"/>'))
+        # the square border puts ink in the very corner; the rounded one cuts it away
+        assert square.convert("RGB").getpixel((11, 11)) != _WHITE
+        assert rounded.convert("RGB").getpixel((11, 11)) == _WHITE
+
     def test_a_circle_and_an_ellipse_are_both_drawn(self) -> None:
         circle = _image(_svg('<circle cx="50" cy="50" r="30" fill="#0000FF"/>'))
         ellipse = _image(_svg('<ellipse cx="50" cy="50" rx="40" ry="10" fill="#0000FF"/>'))
@@ -139,10 +158,57 @@ class TestThePrimitives:
         assert _colours(ellipse)[(0, 0, 255)] > 500
 
 
+class TestTheVocabularyIsClosed:
+    """The canvas emits `M`, `L`, `A` and `Z`. Anything else is refused."""
+
+    def test_the_four_implemented_commands_all_draw(self) -> None:
+        subpaths = _flatten("M 0 0 L 10 0 A 5 5 0 0 1 20 0 Z", 1.0)
+        assert subpaths, "nothing was traced"
+        points, closed = subpaths[0]
+        assert closed
+        assert len(points) > 3, "the arc was drawn as its chord"
+
+    @pytest.mark.parametrize("command", ["C", "Q", "H", "V", "S", "T"])
+    def test_an_unimplemented_command_is_refused_not_approximated(
+        self, command: str
+    ) -> None:
+        """The tokeniser used to match only known letters, so an unknown one was
+        dropped and its coordinates were read as more arguments to the command
+        before it -- geometry drawn in the wrong place, with no error and no way
+        for a reader of the document to tell."""
+        with pytest.raises(RenderError) as caught:
+            _flatten(f"M 0 0 L 10 0 {command} 1 1 2 2 3 3 4 4", 1.0)
+        assert caught.value.code == "E-RND-010"
+
+    def test_a_command_short_of_its_arguments_is_refused(self) -> None:
+        with pytest.raises(RenderError):
+            _flatten("M 0 0 A 5 5 0 0 1", 1.0)
+
+    def test_an_exponent_is_a_number_and_not_a_command(self) -> None:
+        """Matching every letter as a command must not break `1e2`."""
+        (points, _), = _flatten("M 1e2 0 L 2e2 0", 1.0)
+        assert points == [(100.0, 0.0), (200.0, 0.0)]
+
+    def test_a_moveto_with_extra_pairs_continues_as_a_lineto(self) -> None:
+        (points, _), = _flatten("M 0 0 5 5 10 10", 1.0)
+        assert points == [(0.0, 0.0), (5.0, 5.0), (10.0, 10.0)]
+
+
 class TestText:
     def test_text_is_rendered_at_all(self) -> None:
         image = _image(_svg('<text x="10" y="50" font-size="20" fill="#000000">R-01</text>'))
         assert len(_colours(image)) > 1, "no glyphs reached the surface"
+
+    def test_bold_is_heavier_than_regular(self) -> None:
+        """Pillow's bundled face has one weight, and half the strings on the
+        floor plan are bold -- every room number, every row banner. Rendering
+        them all regular loses the hierarchy the drawing reads by."""
+        def ink(weight: str) -> int:
+            image = _image(_svg(f'<text x="10" y="60" font-size="24" fill="#000000" '
+                                f'font-weight="{weight}">R-01</text>'), width_px=200)
+            return _colours(image).total() - _colours(image)[_WHITE]
+
+        assert ink("bold") > ink("normal") * 1.2
 
     def test_the_three_anchors_place_a_string_differently(self) -> None:
         """`text-anchor` is how every centred label in the drawing is placed; an

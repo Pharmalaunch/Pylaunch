@@ -180,10 +180,17 @@ class ReportError(PharmaLayoutError):
 class ValidationFailure(PharmaLayoutError):
     """E-VAL-*: one or more blocking quality gates failed.
 
-    Carries the full gate result set so the CLI can print the matrix rather than
-    just the first failure.  Under the default policy the artifacts are still
-    written -- stamped with a failure banner -- and this is raised afterwards so
-    the exit code reflects reality.
+    Carries the full gate result set so a caller can print the matrix rather
+    than just the first failure.
+
+    **Nothing in this build raises it, deliberately.** A failed gate is reported,
+    not raised: the artifacts are still written so a reviewer can see *why*
+    something failed, and whether that should stop a build is the caller's
+    policy (``pipeline.generate``'s docstring states the rule). The CLI reads
+    ``result.validation.blocking`` and returns :data:`EXIT_GATE_FAILURE`
+    directly. This class stays as the typed form of that outcome for an embedder
+    who wants an exception instead of a return code, and it carries the same
+    exit code so the two paths cannot disagree about what a gate failure means.
     """
 
     exit_code = EXIT_GATE_FAILURE
