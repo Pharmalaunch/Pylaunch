@@ -9,10 +9,12 @@ separated onto their own pages rather than layered on one.
 **Vector, not raster.** Each diagram is embedded as the SVG itself, so File 3 is
 a function of the model's bytes exactly as the other files are; a rasteriser
 would make the document depend on a font stack and a cairo version no determinism
-contract could pin. OOXML requires a raster *fallback* beside the vector, so a
-small, deterministic placeholder is generated for the rare pre-2016 Word that
-cannot show the SVG -- it names the diagram and says where to open it. Word 2016
-and later, Word Online and Word for Mac all render the vector.
+contract could pin. OOXML requires a raster *fallback* beside the vector, and that fallback is the
+same drawing rendered to pixels rather than a note about where to open the file:
+Word 2016 and later read the vector, and every other reader -- Google Docs,
+Pages, Preview, LibreOffice -- sees only the raster, so it has to carry the
+drawing. Both come from one set of bytes; see
+:mod:`pharma_layout.render.raster`.
 
 **The drawing is not re-rendered here.** The two diagrams come from
 ``render_sheets`` -- the one drawing engine -- against a model with its flows
@@ -39,8 +41,6 @@ from docx.oxml.ns import nsmap, qn
 from docx.parts.image import ImagePart
 from docx.shared import Cm, Emu, Length
 from docx.text.run import Run
-from PIL import Image as PILImage
-from PIL import ImageDraw, ImageFont
 
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.model.dim import DimFormatter
@@ -48,8 +48,9 @@ from pharma_layout.model.enums import FlowKind
 from pharma_layout.model.fdm import FacilityDataModel
 from pharma_layout.model.units import Scale
 from pharma_layout.naming import artifact_name
+from pharma_layout.render.raster import rasterise
 from pharma_layout.render.sheet import render_sheets
-from pharma_layout.report.ooxml import normalize_zip, pin_properties
+from pharma_layout.report.ooxml import normalize_zip, page_setup, pin_properties
 
 __all__ = [
     "Diagram",
@@ -69,19 +70,13 @@ _SVG_NS = "http://schemas.microsoft.com/office/drawing/2016/SVG/main"
 _SVG_EXT_URI = "{96DAC541-7B7A-43D3-8B79-37D633B846F1}"
 nsmap.setdefault("asvg", _SVG_NS)
 
-#: A4 portrait with 1 cm margins, leaving a 19 x 27.3 cm area a diagram fits into.
+#: A4 portrait with 1 cm margins -- a diagram page gives the drawing everything
+#: the sheet has, which is the whole point of putting one diagram on one page.
 _PAGE_W, _PAGE_H = Cm(21.0), Cm(29.7)
 _MARGIN = Cm(1.0)
-_AVAIL_W, _AVAIL_H = Cm(19.0), Cm(27.3)
 
 #: Reads the width and height off the SVG root, for the fit-to-page aspect ratio.
 _SVG_SIZE = re.compile(rb'<svg\b[^>]*?\bwidth="([\d.]+)"[^>]*?\bheight="([\d.]+)"')
-
-#: Width in pixels of the deterministic fallback raster; the height follows the
-#: diagram's aspect ratio. Large enough to read the placeholder, small enough
-#: that the fallback costs a few kilobytes against a vector it will rarely show.
-_FALLBACK_W = 900
-
 
 @dataclass(frozen=True, slots=True)
 class Diagram:
@@ -102,13 +97,10 @@ def build_file3(
     )
     doc = docx.Document()
     pin_properties(doc)
-    section = doc.sections[0]
-    section.page_width, section.page_height = _PAGE_W, _PAGE_H
-    section.left_margin = section.right_margin = _MARGIN
-    section.top_margin = section.bottom_margin = _MARGIN
+    available = page_setup(doc, width=_PAGE_W, height=_PAGE_H, margin=_MARGIN)
 
     for index, diagram in enumerate(diagrams):
-        width, height = fit_to_page(diagram.ratio)
+        width, height = fit_to_page(diagram.ratio, available)
         paragraph = doc.add_paragraph()
         paragraph.paragraph_format.space_before = Cm(0)
         paragraph.paragraph_format.space_after = Cm(0)
@@ -183,13 +175,19 @@ def aspect_ratio(svg: bytes) -> Decimal:
     return width / height if height > 0 else Decimal(1)
 
 
-def fit_to_page(ratio: Decimal) -> tuple[Length, Length]:
-    """The largest width x height at ``ratio`` fitting the available page area."""
-    width: Length = _AVAIL_W
-    height: Length = Emu(int(_AVAIL_W / ratio))
-    if height > _AVAIL_H:
-        height = _AVAIL_H
-        width = Emu(int(_AVAIL_H * ratio))
+def fit_to_page(ratio: Decimal, available: tuple[Length, Length]) -> tuple[Length, Length]:
+    """The largest width x height at ``ratio`` fitting ``available``.
+
+    The area is passed in rather than read from a constant here: the caller is
+    the only one that knows what page it set, and a drawing sized against
+    somebody else's page is a drawing that runs off its own.
+    """
+    avail_w, avail_h = available
+    width: Length = avail_w
+    height: Length = Emu(int(avail_w / ratio))
+    if height > avail_h:
+        height = avail_h
+        width = Emu(int(avail_h * ratio))
     return width, height
 
 
@@ -224,27 +222,12 @@ def embed_svg(
 
 
 def fallback_png(diagram: Diagram) -> bytes:
-    """A deterministic placeholder for a viewer that cannot show the SVG.
+    """The drawing itself, for a viewer that cannot show the vector.
 
-    Plain, ASCII, drawn with Pillow's built-in bitmap font, so its bytes depend
-    on nothing but the label -- no host font, no timestamp. It names the diagram
-    and says where the vector opens, rather than being blank, which would read as
-    a broken image.
+    Not a placeholder. Word 2016 and later read the SVG; Google Docs, Pages,
+    Preview, LibreOffice and Word 2013 read only this, and for those readers a
+    note saying "open this elsewhere" is a blank page where the deliverable
+    should be. :func:`~pharma_layout.render.raster.rasterise` renders the very
+    bytes being embedded, so the two pictures cannot show different drawings.
     """
-    height = max(1, int(_FALLBACK_W / float(diagram.ratio)))
-    image = PILImage.new("RGB", (_FALLBACK_W, height), (245, 245, 242))
-    draw = ImageDraw.Draw(image)
-    font = ImageFont.load_default()
-    lines = (
-        f"Schematic Diagram - {diagram.label}",
-        "Vector image; open in Word 2016+ or Word Online to view.",
-        "The floor plan is File 4.",
-    )
-    y = max(0, height // 2 - len(lines) * 8)
-    for line in lines:
-        draw.text((40, y), line, fill=(90, 90, 84), font=font)
-        y += 20
-    out = io.BytesIO()
-    image.save(out, format="PNG")
-    return out.getvalue()
-
+    return rasterise(diagram.svg)

@@ -23,7 +23,9 @@ from pharma_layout.model.units import Scale
 from pharma_layout.pipeline import RunContext, RunResult, generate
 from pharma_layout.programme import build_programme
 from pharma_layout.render.plotfit import render_plot_fit
+from pharma_layout.render.raster import rasterise
 from pharma_layout.report.file4 import build_file4, write_file4
+from tests.helpers import assert_images_fit, made
 
 
 @pytest.fixture
@@ -167,13 +169,32 @@ class TestThePlotFitSchematic:
     ) -> None:
         """The same contract File 3 holds: the SVG travels in the archive, so
         the document is a function of the model's bytes and not of a rasteriser."""
-        path = write_file4(run.model, config, formatter, scale, TestDeterminism._mkdir(tmp_path))
+        path = write_file4(run.model, config, formatter, scale, made(tmp_path))
         with zipfile.ZipFile(io.BytesIO(path.read_bytes())) as archive:
             svgs = [n for n in archive.namelist() if n.endswith(".svg")]
             assert len(svgs) == 1, archive.namelist()
             drawing = archive.read(svgs[0]).decode("utf-8")
         for room in run.model.rooms:
             assert f">{room.room_id}<" in drawing, room.room_id
+
+    def test_the_raster_beside_the_vector_is_the_drawing_itself(
+        self, run: RunResult, config, formatter: DimFormatter, scale: Scale, tmp_path: Path
+    ) -> None:
+        """The reader without Word 2016 sees only this image, so it has to be
+        the schematic and not a note about where to open the file."""
+        path = write_file4(run.model, config, formatter, scale, made(tmp_path))
+        with zipfile.ZipFile(io.BytesIO(path.read_bytes())) as archive:
+            svg = next(n for n in archive.namelist() if n.endswith(".svg"))
+            png = next(n for n in archive.namelist() if n.endswith(".png"))
+            assert archive.read(png) == rasterise(archive.read(svg))
+
+    def test_the_schematic_fits_the_page_it_is_placed_on(
+        self, run: RunResult, config, formatter: DimFormatter, scale: Scale, tmp_path: Path
+    ) -> None:
+        """This file sets A4 with 2 cm margins; sizing the drawing against File
+        3's 1 cm page ran it 2.3 cm past the column and onto the next sheet."""
+        path = write_file4(run.model, config, formatter, scale, made(tmp_path))
+        assert_images_fit(Document(str(path)))
 
     def test_the_drawing_is_the_one_the_renderer_makes(
         self, run: RunResult, config, formatter: DimFormatter, scale: Scale, tmp_path: Path
@@ -183,34 +204,27 @@ class TestThePlotFitSchematic:
         expected = render_plot_fit(
             run.model, config, formatter, build_programme(run.model, config, scale)
         )
-        path = write_file4(run.model, config, formatter, scale, TestDeterminism._mkdir(tmp_path))
+        path = write_file4(run.model, config, formatter, scale, made(tmp_path))
         with zipfile.ZipFile(io.BytesIO(path.read_bytes())) as archive:
             name = next(n for n in archive.namelist() if n.endswith(".svg"))
             assert archive.read(name) == expected
 
 
 class TestDeterminism:
-    @staticmethod
-    def _mkdir(path: Path) -> Path:
-        """`write_file4` writes into a directory the caller made, as
-        `write_file3` does; the pipeline is that caller in a real run."""
-        path.mkdir(parents=True, exist_ok=True)
-        return path
-
     def test_two_runs_write_identical_bytes(
         self, run: RunResult, config, formatter: DimFormatter, scale: Scale, tmp_path: Path
     ) -> None:
         """Same contract as every other artifact: a .docx is a ZIP with a
         timestamp in every member, so the epoch pinning and the archive
         normaliser have to reach this file too."""
-        first = write_file4(run.model, config, formatter, scale, self._mkdir(tmp_path / "a"))
-        second = write_file4(run.model, config, formatter, scale, self._mkdir(tmp_path / "b"))
+        first = write_file4(run.model, config, formatter, scale, made(tmp_path / "a"))
+        second = write_file4(run.model, config, formatter, scale, made(tmp_path / "b"))
         assert first.read_bytes() == second.read_bytes()
 
     def test_no_wall_clock_reaches_the_archive(
         self, run: RunResult, config, formatter: DimFormatter, scale: Scale, tmp_path: Path
     ) -> None:
-        path = write_file4(run.model, config, formatter, scale, self._mkdir(tmp_path / "c"))
+        path = write_file4(run.model, config, formatter, scale, made(tmp_path / "c"))
         with zipfile.ZipFile(io.BytesIO(path.read_bytes())) as archive:
             assert {i.date_time for i in archive.infolist()} == {(1980, 1, 1, 0, 0, 0)}
             core = archive.read("docProps/core.xml").decode("utf-8")

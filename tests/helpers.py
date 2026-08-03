@@ -9,6 +9,7 @@ it is about.
 from __future__ import annotations
 
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 from pharma_layout.model.dim import Dim
@@ -17,7 +18,7 @@ from pharma_layout.model.enums import Confidence, RoomKind, Zone, ZoneClass
 from pharma_layout.model.trace import RuleTrace
 from pharma_layout.model.units import Metres
 
-__all__ = ["record", "room"]
+__all__ = ["assert_images_fit", "made", "record", "room"]
 
 _RECORD: dict[str, Any] = {
     "sid": "EM-0001",
@@ -84,3 +85,28 @@ def room(
         containment=containment,
         door=door,
     )
+
+
+def made(path: Path) -> Path:
+    """A directory the writers expect their caller to have created."""
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def assert_images_fit(doc: Any) -> None:
+    """Every picture sits inside the text area of the section holding it.
+
+    A file that sizes an image against a page it did not set produces one that
+    runs past the margin and pushes the rest onto following sheets -- which
+    reads, to somebody opening it, as a document full of blank pages.
+    """
+    for section in doc.sections:
+        usable_w = section.page_width - section.left_margin - section.right_margin
+        usable_h = section.page_height - section.top_margin - section.bottom_margin
+        for shape in doc.inline_shapes:
+            assert shape.width <= usable_w, (
+                f"{shape.width / 360000:.2f} cm wide in a {usable_w / 360000:.2f} cm column"
+            )
+            assert shape.height <= usable_h, (
+                f"{shape.height / 360000:.2f} cm tall on a {usable_h / 360000:.2f} cm page"
+            )

@@ -17,6 +17,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
+from docx import Document
 from openpyxl import load_workbook
 
 from pharma_layout.config.loader import load_config
@@ -26,10 +27,12 @@ from pharma_layout.model.enums import FlowKind, SiteSlot
 from pharma_layout.model.sortkeys import EQUIPMENT_ORDER, room_id_sort_value
 from pharma_layout.model.units import Scale
 from pharma_layout.pipeline import RunContext, RunResult, generate
+from pharma_layout.render.raster import rasterise
 from pharma_layout.report.file1 import build_file1
 from pharma_layout.report.file2 import build_file2
 from pharma_layout.report.file3 import _material_only, _personnel_only, write_file3
 from pharma_layout.report.xlsx import Sheet, serialize_workbook, workbook_of
+from tests.helpers import assert_images_fit, made
 
 _EPOCH_ZIP = (1980, 1, 1, 0, 0, 0)
 
@@ -404,6 +407,29 @@ class TestSchematicDiagrams:
         assert len(svgs) == 2, sorted(svgs)
         # both diagrams point at their SVG through the svgBlip extension
         assert _docx_document(data).count("svgBlip") == 2
+
+    def test_the_raster_beside_each_vector_is_the_drawing_itself(
+        self, run: RunResult, config, formatter: DimFormatter, scale: Scale, tmp_path: Path
+    ) -> None:
+        """Word 2016 reads the SVG; Google Docs, Pages and Preview read only the
+        raster, so a placeholder there is a blank page for those readers. The
+        bytes must be the rasterised vector, not a second drawing that could
+        drift from it."""
+        data = _emit_file3(run.model, config, formatter, scale, tmp_path / "d")
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            pngs = sorted(n for n in archive.namelist() if n.endswith(".png"))
+            svgs = sorted(n for n in archive.namelist() if n.endswith(".svg"))
+            assert len(pngs) == len(svgs) == 2, archive.namelist()
+            for png, svg in zip(pngs, svgs, strict=True):
+                assert archive.read(png) == rasterise(archive.read(svg))
+
+    def test_every_diagram_fits_the_page_it_is_placed_on(
+        self, run: RunResult, config, formatter: DimFormatter, scale: Scale, tmp_path: Path
+    ) -> None:
+        """An image sized against a page the file did not set runs off the sheet
+        and spills onto the next one."""
+        path = write_file3(run.model, config, formatter, scale, made(tmp_path / "p"))
+        assert_images_fit(Document(str(path)))
 
     def test_the_two_pages_are_separated_by_a_page_break(
         self, run: RunResult, config, formatter: DimFormatter, scale: Scale, tmp_path: Path

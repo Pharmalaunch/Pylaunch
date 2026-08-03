@@ -32,7 +32,7 @@ from pathlib import Path
 import docx
 from docx.document import Document
 from docx.enum.text import WD_BREAK
-from docx.shared import Cm, Pt
+from docx.shared import Cm, Length, Pt
 from docx.table import Table
 
 from pharma_layout.config.resolved import ResolvedConfig
@@ -46,7 +46,7 @@ from pharma_layout.programme import Programme, build_programme
 from pharma_layout.render.plotfit import render_plot_fit
 from pharma_layout.report.file1 import corridor_details_sheet, exterior_access_sheet
 from pharma_layout.report.file3 import Diagram, aspect_ratio, embed_svg, fit_to_page
-from pharma_layout.report.ooxml import normalize_zip, pin_properties
+from pharma_layout.report.ooxml import normalize_zip, page_setup, pin_properties
 from pharma_layout.report.xlsx import Sheet
 
 __all__ = ["build_file4", "write_file4"]
@@ -63,6 +63,12 @@ _SQ: str = chr(0x00B2)
 _TABLE_STYLE = "Table Grid"
 
 
+#: A4 portrait. Wider margins than File 3's diagram pages: this file is running
+#: text and ten tables, which a 1 cm margin sets uncomfortably close to the edge.
+_PAGE_W, _PAGE_H = Cm(21.0), Cm(29.7)
+_MARGIN = Cm(2.0)
+
+
 def build_file4(
     model: FacilityDataModel, config: ResolvedConfig, formatter: DimFormatter, scale: Scale
 ) -> Document:
@@ -73,6 +79,7 @@ def build_file4(
 
     doc = docx.Document()
     pin_properties(doc)
+    available = page_setup(doc, width=_PAGE_W, height=_PAGE_H, margin=_MARGIN)
     doc.add_heading(config.text("project.name"), level=0)
     _note(
         doc,
@@ -90,7 +97,7 @@ def build_file4(
     for sheet in _registers(model, config, formatter):
         _sheet_table(doc, sheet)
 
-    _plot_fit(doc, model, config, formatter, programme)
+    _plot_fit(doc, model, config, formatter, programme, available=available)
     return doc
 
 
@@ -100,6 +107,8 @@ def _plot_fit(
     config: ResolvedConfig,
     formatter: DimFormatter,
     programme: Programme,
+    *,
+    available: tuple[Length, Length],
 ) -> None:
     """§17e -- the simplified schematic, on its own page.
 
@@ -119,7 +128,7 @@ def _plot_fit(
         "dimensions and its door dimension; the plot is dimensioned on the outer "
         "edges and matches the derivation above.",
     )
-    width, height = fit_to_page(diagram.ratio)
+    width, height = fit_to_page(diagram.ratio, available)
     paragraph = doc.add_paragraph()
     paragraph.paragraph_format.space_before = Cm(0)
     embed_svg(doc, paragraph.add_run(), diagram, width=width, height=height)

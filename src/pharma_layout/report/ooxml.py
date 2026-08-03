@@ -29,9 +29,11 @@ import io
 import re
 import zipfile
 from datetime import UTC, datetime
-from typing import Final
+from typing import Any, Final
 
-__all__ = ["EPOCH_DT", "normalize_zip", "pin_properties"]
+from docx.shared import Length
+
+__all__ = ["EPOCH_DT", "normalize_zip", "page_setup", "pin_properties"]
 
 #: The one instant every timestamp in an archive is pinned to. 1980-01-01 is the
 #: earliest a ZIP date field can express, so it reads unmistakably as "not a real
@@ -100,3 +102,19 @@ def pin_properties(doc: object) -> None:
     props.comments = ""
     props.created = EPOCH_DT
     props.modified = EPOCH_DT
+
+
+def page_setup(doc: Any, *, width: Length, height: Length, margin: Length) -> tuple[Length, Length]:
+    """Set the page on every section and return the area content may occupy.
+
+    Returned rather than recomputed by the caller, because the two numbers that
+    matter to a full-page image -- how wide and how tall it may be -- are a
+    function of the page just set. A file that sized an image against a page it
+    did not set is how File 4 came to place a 17.6 cm drawing in a 15.2 cm
+    column and spill it onto the next sheet.
+    """
+    for section in doc.sections:
+        section.page_width, section.page_height = width, height
+        section.left_margin = section.right_margin = margin
+        section.top_margin = section.bottom_margin = margin
+    return Length(width - margin * 2), Length(height - margin * 2)
