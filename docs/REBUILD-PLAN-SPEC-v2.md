@@ -226,8 +226,15 @@ output, so regressions surface early. Phase 4 adds the new files.
 
 - **§7a cascade:** which classification fields signal an airlock cascade, and is
   "higher grade governs" already latent in `normalize/grades.py`?
-- **§7e:** exact per-unit footprints for the two estimates still mine (Stopper
-  Processor, Inspection Machine) — your numbers.
+- **§7e footprints — closed, and not by a number.** No script version states a
+  single footprint; all three name only the mechanism. Measured on the tracked
+  matrix: 30 of 30 categories resolve by name, none reaches the fallback, and 22
+  of the 24 unexercised entries are spelling variants of a category that *is*
+  exercised. Only `stopper processor` and `inspection machine` rest on judgement
+  alone, neither appears in this matrix or the reference register, and both are
+  held rather than folded into a neighbouring family — a stopper processor
+  washes stoppers where a stoppering unit inserts them. Recorded in full at
+  A-008; a row that states its own footprint overrides the table regardless.
 - **§8b serpentine:** tie-break when a role-pinned room (§8c) collides with the
   serpentine direction — pinning wins; confirm.
 - **File 1 columns (§13):** exact order fixed by spec; the extra worksheets

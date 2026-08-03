@@ -69,9 +69,9 @@
       "key": "dimensions.equipment_footprint",
       "tag": "ASSUMED",
       "spec_ref": "13b, 24",
-      "rationale": "The source workbook expresses equipment capacity as rated throughput, not footprint, so no footprint can be read from the input. Every entry in this table is an engineering estimate by equipment category.",
+      "rationale": "The source workbook expresses equipment capacity as rated throughput, not footprint, so no footprint can be read from the input. Every entry in this table is an engineering estimate by equipment category; no version of the script supplies a value, all three naming only the mechanism -- a versioned table keyed by equipment category. Checked against the tracked 49-row matrix: all 30 of its categories resolve by name and none reaches `equipment_footprint_fallback`. Of the 24 entries that matrix does not exercise, 22 are spelling variants carrying the identical value to a category it does (lyophiliser/lyophilizer, vial washer/vial washing machine, and so on), so they are covered by a row that was checked in context. Two are not: `stopper processor` and `inspection machine` have neither a row in this matrix nor a variant twin, and are the only entries resting on judgement alone. Both are held rather than folded into a neighbouring family, because a stopper processor washes and sterilises stoppers where a stoppering unit inserts them -- different machines that a keyword match on `stopper` would wrongly equate. A row stating its own footprint overrides this table outright (`footprint.stated`), so a workbook that carries the column never depends on any of it.",
       "evidence": null,
-      "review_status": "pending_reviewer"
+      "review_status": "measured_pending_reviewer"
     },
     {
       "id": "A-009",
