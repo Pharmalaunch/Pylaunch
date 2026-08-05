@@ -14,8 +14,10 @@ exit 0.
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from collections.abc import Sequence
+from decimal import Decimal
 from importlib import metadata
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -37,6 +39,19 @@ from pharma_layout.errors import (
     EXIT_USAGE,
     IngestError,
     PharmaLayoutError,
+)
+from pharma_layout.matrix.combine import combine
+from pharma_layout.matrix.filler import anthropic_transport, fill_cache, require_key
+from pharma_layout.matrix.vendors import (
+    DEFAULT_OEE,
+    DEFAULT_OPERATING_HOURS,
+    DEFAULT_WORKING_DAYS,
+    VendorCache,
+    build_vendor_list,
+    cache_template,
+    contexts_in,
+    missing_contexts,
+    write_vendor_list,
 )
 from pharma_layout.model.enums import GateStatus
 from pharma_layout.selfcheck import check, required
@@ -84,6 +99,35 @@ def _resolve(args: argparse.Namespace, project_dir: Path | None = None) -> Resol
     )
 
 
+def _add_vendor_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """The `vendors` command: build the list, and fill its cache."""
+    vendors = sub.add_parser(
+        "vendors", help="build the vendor list, and fill its lookup cache"
+    )
+    vendors.add_argument("matrix", type=Path, help="an Equipment Matrix or a Step 2 workbook")
+    vendors.add_argument("--out", type=Path, metavar="FILE", help="write the vendor list here")
+    vendors.add_argument(
+        "--cache", type=Path, required=True, metavar="FILE", help="the vendor lookup cache"
+    )
+    vendors.add_argument(
+        "--fill", action="store_true", help="answer any context the cache does not hold"
+    )
+    vendors.add_argument(
+        "--refresh", action="store_true", help="re-ask every context, replacing cached answers"
+    )
+    vendors.add_argument("--model", default="claude-sonnet-4-5", metavar="NAME")
+    vendors.add_argument(
+        "--api-key-env",
+        default="ANTHROPIC_API_KEY",
+        metavar="VAR",
+        help="environment variable holding the API key; the key is never a flag",
+    )
+    vendors.add_argument("--oee", type=Decimal, metavar="FRACTION")
+    vendors.add_argument("--working-days", type=int, metavar="N")
+    vendors.add_argument("--operating-hours", type=int, metavar="N")
+    _add_config_flags(vendors)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="pharmalayout",
@@ -102,6 +146,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     inspect.add_argument("--option", metavar="VALUE", help="which equipment option to use")
     _add_config_flags(inspect)
+
+    _add_vendor_parser(sub)
 
     generate = sub.add_parser("generate", help="produce the layout package")
     generate.add_argument("matrix", type=Path)
@@ -431,6 +477,69 @@ def _cmd_app(args: argparse.Namespace) -> int:
     return EXIT_CLEAN
 
 
+#: How many per-row flags the vendor command prints before summarising. A
+#: hundred identical 'no cached model' lines bury the one that differs.
+_FLAGS_SHOWN = 10
+
+
+def _cmd_vendors(args: argparse.Namespace) -> int:
+    """Build the vendor list, and fill its cache where asked.
+
+    Filling and building are one command because they answer one question --
+    "what machines does this facility buy" -- but they stay two operations: a
+    build never fills, so a run that forgets `--fill` reports the gap rather
+    than quietly reaching for the network.
+    """
+    result = combine(args.matrix)
+    contexts = contexts_in(result)
+    print(f"{len(contexts)} distinct lookup context(s) across {result.groups} combined row(s).")
+
+    if args.fill or args.refresh:
+        key = require_key(os.environ.get(args.api_key_env), args.api_key_env)
+        report = fill_cache(
+            contexts,
+            args.cache,
+            anthropic_transport(args.model, key),
+            model_name=args.model,
+            refresh=args.refresh,
+        )
+        print(
+            f"cache: {report.reused} reused, {report.asked} asked, {report.filled} filled, "
+            f"{len(report.failed)} failed."
+        )
+        for context_key, problem in report.failed:
+            print(f"  unanswered  {context_key}\n              {problem}", file=sys.stderr)
+    elif not args.cache.is_file():
+        args.cache.with_suffix(".template.json").write_text(
+            cache_template(contexts), encoding="utf-8"
+        )
+        print(
+            f"no cache at {args.cache}; wrote a fillable template beside it. "
+            f"Re-run with --fill to answer every context."
+        )
+
+    cache = VendorCache.load(args.cache)
+    outstanding = missing_contexts(result, cache)
+    if outstanding:
+        print(f"{len(outstanding)} context(s) unanswered; their rows will be flagged.")
+
+    rows, flags = build_vendor_list(
+        result,
+        cache,
+        oee=args.oee if args.oee is not None else DEFAULT_OEE,
+        working_days=args.working_days or DEFAULT_WORKING_DAYS,
+        operating_hours=args.operating_hours or DEFAULT_OPERATING_HOURS,
+    )
+    if args.out:
+        write_vendor_list(rows, args.out)
+        print(f"wrote {args.out} -- {len(rows)} row(s).")
+    for flag in flags[:_FLAGS_SHOWN]:
+        print(f"  {flag}", file=sys.stderr)
+    if len(flags) > _FLAGS_SHOWN:
+        print(f"  ... and {len(flags) - _FLAGS_SHOWN} more flag(s).", file=sys.stderr)
+    return EXIT_CLEAN
+
+
 def _dispatch(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     if args.command == "config":
         return _cmd_config(args, parser)
@@ -438,6 +547,8 @@ def _dispatch(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         return _cmd_generate(args)
     if args.command == "app":
         return _cmd_app(args)
+    if args.command == "vendors":
+        return _cmd_vendors(args)
     if args.command == "selfcheck":
         return _cmd_selfcheck()
     print(

@@ -1,0 +1,306 @@
+"""Filling the vendor cache (Step 3 §7).
+
+This is the only thing in the package that talks to the outside world, and it is
+deliberately a *separate tool* from the generator. `pylaunch generate` reads the
+cache and never writes it; this writes the cache and never draws anything. Two
+programs, one file between them, and the boundary is what lets the same drugs
+list produce the same factory tomorrow.
+
+**What it asks, and what it accepts.** §7.4's prompt, filled from the five
+fields of the context. The reply must be strict JSON: an array of exactly two
+objects, ranked, each carrying §7.3's nine fields. Anything else is retried and
+then recorded as a failure -- never patched up, never half-read. A model name
+invented to fill a gap is worse than a gap, because a gap is visible.
+
+**Temperature zero, and asked once.** §7.4 asks for a deterministic call and
+§7.2 for a cache; together they mean a context is answered once, ever, and every
+later run reads the answer rather than re-asking. The cache file is the record:
+plain sorted JSON, one entry per context, each stamped with where it came from
+and when, so a reviewer can see what was quoted and correct it by hand.
+
+**The transport is injected.** The default speaks the Anthropic Messages API
+over the standard library, but nothing here depends on that -- a test passes a
+function that returns a fixed string, and a future filler can pass one that
+reads a vendor's price list.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, Final
+
+from pharma_layout.errors import MatrixError
+from pharma_layout.matrix.vendors import CHOICES, Context, VendorCache
+
+__all__ = [
+    "FillReport",
+    "Transport",
+    "anthropic_transport",
+    "fill_cache",
+    "prompt_for",
+    "require_key",
+    "verify",
+]
+
+#: A transport takes one prompt and returns the model's reply, as text.
+Transport = Callable[[str], str]
+
+#: §7.5 -- how many times a malformed or failed call is retried before the
+#: context is recorded as unanswered.
+MAX_ATTEMPTS: Final = 3
+#: Seconds between attempts, doubling. Short: this is a slow batch job already
+#: and a stuck context should surface rather than stall the run.
+BACKOFF_SECONDS: Final = 2.0
+
+#: §7.3 -- every field a model record must carry. A reply missing one is
+#: malformed, not partially usable.
+REQUIRED_FIELDS: Final = (
+    "rank",
+    "equipment_model_name",
+    "manufacturer",
+    "approx_cost_inr",
+    "market_rating",
+    "rated_capacity_display",
+    "rated_throughput_per_hour",
+    "throughput_unit",
+    "throughput_limited",
+)
+
+_ENDPOINT: Final = "https://api.anthropic.com/v1/messages"
+_API_VERSION: Final = "2023-06-01"
+_MAX_TOKENS: Final = 1500
+_RATING_CEILING: Final = 5.0
+
+#: §7.4's template. Kept verbatim rather than paraphrased: the wording is part
+#: of the specification, and a reworded prompt is a different question.
+PROMPT: Final = """You are a pharmaceutical manufacturing equipment specialist.
+For the manufacturing operation below, name the TWO most industry-standard,
+commercially available equipment models suitable for it, ranked best first.
+They must be two genuinely different products (ideally different manufacturers).
+
+  Dosage form:            {dosage_form}
+  Manufacturing stage:    {manufacturing_stage}
+  Manufacturing operation:{manufacturing_operation}
+  Equipment category:     {equipment_category}
+  Equipment function:     {equipment_function}
+  Cost/automation tier:   {option_tier}
+
+Return STRICT JSON exactly matching this schema and nothing else -- no prose,
+no code fence:
+
+[
+  {{
+    "rank": 1,
+    "equipment_model_name": "<real commercial model name/number>",
+    "manufacturer": "<company that makes it>",
+    "approx_cost_inr": <integer, estimated purchase price in INR>,
+    "market_rating": <number 0.0-5.0, higher = better>,
+    "rated_capacity_display": "<human-readable capacity, e.g. '30,000 vials/day'>",
+    "rated_throughput_per_hour": <number or null>,
+    "throughput_unit": "<e.g. vials, units, or null>",
+    "throughput_limited": <true|false>
+  }},
+  {{ "rank": 2, ... same fields ... }}
+]
+
+Costs in INR. Give realistic current market estimates; if unknown, best
+professional estimate. If the equipment is not production-rate-limited
+(storage racks, QC/LIMS workflow, goods receipt, sampling/dispensing booths),
+set throughput_limited=false and rated_throughput_per_hour=null.
+"""
+
+
+@dataclass(slots=True)
+class FillReport:
+    """What one fill run did, in enough detail to re-run only what failed."""
+
+    asked: int = 0
+    filled: int = 0
+    reused: int = 0
+    failed: list[tuple[str, str]] = field(default_factory=list)
+
+
+def prompt_for(context: Context, stage: str = "") -> str:
+    """§7.4's prompt, filled from one context."""
+    return PROMPT.format(
+        dosage_form=context.dosage_form or "not stated",
+        manufacturing_stage=stage or "not stated",
+        manufacturing_operation=context.operation,
+        equipment_category=context.category,
+        equipment_function=context.function or "not stated",
+        option_tier=context.option,
+    )
+
+
+def anthropic_transport(model: str, api_key: str, *, timeout: float = 120.0) -> Transport:
+    """A transport speaking the Anthropic Messages API over the stdlib.
+
+    No SDK, so the package gains no dependency for a tool most runs never
+    invoke. Temperature is pinned to zero because §7.4 asks for a repeatable
+    call, and because a cache filled from a wandering model is a cache whose
+    entries cannot be compared with each other.
+    """
+
+    def send(prompt: str) -> str:
+        payload = json.dumps({
+            "model": model,
+            "max_tokens": _MAX_TOKENS,
+            "temperature": 0,
+            "messages": [{"role": "user", "content": prompt}],
+        }).encode("utf-8")
+        request = urllib.request.Request(
+            _ENDPOINT,
+            data=payload,
+            headers={
+                "content-type": "application/json",
+                "x-api-key": api_key,
+                "anthropic-version": _API_VERSION,
+            },
+        )
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            body = json.loads(response.read().decode("utf-8"))
+        blocks = body.get("content", [])
+        return "".join(block.get("text", "") for block in blocks if block.get("type") == "text")
+
+    return send
+
+
+def _parse(reply: str) -> list[dict[str, Any]]:
+    """§7.3 -- read the reply as two ranked records, or refuse it.
+
+    Parsed defensively per §7.4: a fenced block is unwrapped and leading prose
+    is trimmed to the first bracket, because those are the two ways a model
+    ordinarily decorates JSON. Anything past that is malformed and retried.
+    """
+    text = reply.strip()
+    if text.startswith("```"):
+        text = text.split("```")[1] if "```" in text[3:] else text[3:]
+        text = text.removeprefix("json").strip()
+    start, end = text.find("["), text.rfind("]")
+    if start < 0 or end < start:
+        msg = "no JSON array in the reply"
+        raise ValueError(msg)
+    models = json.loads(text[start : end + 1])
+
+    if not isinstance(models, list) or len(models) != len(CHOICES):
+        msg = f"expected {len(CHOICES)} ranked models, got {len(models)}"
+        raise ValueError(msg)
+    for record in models:
+        missing = [field for field in REQUIRED_FIELDS if field not in record]
+        if missing:
+            msg = f"model record is missing {', '.join(missing)}"
+            raise ValueError(msg)
+        if not 0 <= float(record["market_rating"]) <= _RATING_CEILING:
+            msg = f"market_rating {record['market_rating']} is outside 0.0-5.0"
+            raise ValueError(msg)
+        if record["throughput_limited"] and not record["rated_throughput_per_hour"]:
+            msg = "throughput_limited is true but no rate was given"
+            raise ValueError(msg)
+    if sorted(int(record["rank"]) for record in models) != list(CHOICES):
+        msg = "the two records are not ranked 1 and 2"
+        raise ValueError(msg)
+    return sorted(models, key=lambda record: int(record["rank"]))
+
+
+def _ask(context: Context, transport: Transport, stage: str) -> tuple[list[dict[str, Any]], str]:
+    """One context, retried per §7.5. Returns the models, or the last error."""
+    prompt = prompt_for(context, stage)
+    problem = ""
+    for attempt in range(MAX_ATTEMPTS):
+        try:
+            return _parse(transport(prompt)), ""
+        except (ValueError, KeyError, TypeError, urllib.error.URLError, OSError) as exc:
+            problem = f"{type(exc).__name__}: {exc}"
+            if attempt + 1 < MAX_ATTEMPTS:
+                time.sleep(BACKOFF_SECONDS * (attempt + 1))
+    return [], problem
+
+
+def fill_cache(
+    contexts: Iterable[Context],
+    cache_path: Path,
+    transport: Transport,
+    *,
+    model_name: str = "unknown",
+    stages: dict[str, str] | None = None,
+    refresh: bool = False,
+) -> FillReport:
+    """Answer every context the cache does not already hold.
+
+    Reuse is the default and refresh is explicit, because a re-quote changes
+    prices, which changes machine counts, which changes room sizes, which
+    changes every coordinate on the drawing. That should be something a person
+    decided, not something a rerun did.
+    """
+    existing = json.loads(cache_path.read_text("utf-8")) if cache_path.is_file() else {}
+    report = FillReport()
+    stages = stages or {}
+
+    for context in contexts:
+        entry = existing.get(context.key)
+        if entry and entry.get("models") and not refresh:
+            report.reused += 1
+            continue
+        report.asked += 1
+        models, problem = _ask(context, transport, stages.get(context.key, ""))
+        if not models:
+            report.failed.append((context.key, problem))
+            continue
+        existing[context.key] = {
+            "source": model_name,
+            "fetched": datetime.now(UTC).date().isoformat(),
+            "asked": {
+                "equipment_category": context.category,
+                "manufacturing_operation": context.operation,
+                "equipment_function": context.function,
+                "dosage_form": context.dosage_form,
+                "option_tier": context.option,
+            },
+            "models": models,
+        }
+        report.filled += 1
+        # Written after every answer, not at the end: a batch of ninety-four
+        # calls that dies on the ninetieth should not throw away eighty-nine.
+        _write(cache_path, existing)
+
+    _write(cache_path, existing)
+    return report
+
+
+def _write(path: Path, entries: dict[str, Any]) -> None:
+    """Sorted, indented, newline-terminated -- a file meant to be read and edited."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(entries, indent=2, sort_keys=True, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+
+
+def verify(cache_path: Path, contexts: Iterable[Context]) -> list[str]:
+    """Keys the cache holds that no context asks for -- stale after a rename."""
+    cache = VendorCache.load(cache_path)
+    wanted = {context.key for context in contexts}
+    return sorted(key for key in cache.entries if key not in wanted)
+
+
+def require_key(value: str | None, variable: str) -> str:
+    """The API key, read from the environment and never from an argument.
+
+    A key passed on a command line reaches the shell history, the process
+    table and any log that records the invocation.
+    """
+    if not value:
+        raise MatrixError(
+            "E-MTX-040",
+            f"{variable} is not set.",
+            remediation=f"Export the API key as {variable}. It is read from the "
+            "environment and never accepted as a command-line argument.",
+        )
+    return value
