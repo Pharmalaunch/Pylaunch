@@ -42,6 +42,7 @@ __all__ = [
     "VendorModel",
     "build_vendor_list",
     "cache_key",
+    "cache_template",
     "missing_contexts",
     "units_required",
 ]
@@ -110,9 +111,17 @@ def cache_key(category: str, operation: str, function: str, dosage_form: str, op
     One string rather than a tuple because the cache is a JSON file a person is
     expected to open and correct -- a tuple key would have to be encoded, and an
     encoding is a thing that can be got wrong on the way back in.
+
+    Each part is taken up to its first ``;``. A combined row's dosage form names
+    every form its machine serves, so keying on the whole cell would give a
+    shared machine a different key from the same machine unshared, and adding a
+    third drug would invalidate a cached answer for equipment that had not
+    changed -- which is the opposite of what a cache is for. The first member is
+    the one the group was keyed from, the same convention §5b uses everywhere
+    else.
     """
     parts = (category, operation, function, dosage_form, option)
-    return "|".join(part.strip().casefold() for part in parts)
+    return "|".join(part.split(DELIMITER)[0].strip().casefold() for part in parts)
 
 
 @dataclass(frozen=True, slots=True)
@@ -398,3 +407,29 @@ def write_vendor_list(rows: list[dict[str, object]], path: Path) -> Path:
     )
     path.write_bytes(serialize_workbook(workbook_of((sheet,))))
     return path
+
+
+def cache_template(contexts: list[Context]) -> str:
+    """A fillable skeleton naming every context, in §7.3's shape.
+
+    Emitted rather than an empty file so whoever fills it -- a person, a
+    session, an API -- answers exactly the questions the run asks, in the key
+    the run will look them up by. The alternative is a filler inventing keys
+    and a generator finding none of them, with nothing to say why.
+    """
+    skeleton: dict[str, dict[str, Any]] = {
+        context.key: {
+            "source": "unfilled",
+            "fetched": None,
+            "asked": {
+                "equipment_category": context.category,
+                "manufacturing_operation": context.operation,
+                "equipment_function": context.function,
+                "dosage_form": context.dosage_form,
+                "option_tier": context.option,
+            },
+            "models": [],
+        }
+        for context in contexts
+    }
+    return json.dumps(skeleton, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
