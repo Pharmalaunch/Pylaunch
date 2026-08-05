@@ -32,10 +32,12 @@ from __future__ import annotations
 
 import json
 import subprocess
+import threading
 import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -62,6 +64,10 @@ Transport = Callable[[str], str]
 #: §7.5 -- how many times a malformed or failed call is retried before the
 #: context is recorded as unanswered.
 MAX_ATTEMPTS: Final = 3
+#: How many contexts to ask at once. Each call waits on a remote model rather
+#: than working, so concurrency is nearly free; the ceiling is politeness to
+#: whatever is answering, not any limit here.
+DEFAULT_WORKERS: Final = 6
 #: Seconds between attempts, doubling. Short: this is a slow batch job already
 #: and a stuck context should surface rather than stall the run.
 BACKOFF_SECONDS: Final = 2.0
@@ -283,6 +289,8 @@ def fill_cache(
     model_name: str = "unknown",
     stages: dict[str, str] | None = None,
     refresh: bool = False,
+    workers: int = DEFAULT_WORKERS,
+    progress: Callable[[int, int], None] | None = None,
 ) -> FillReport:
     """Answer every context the cache does not already hold.
 
@@ -290,40 +298,63 @@ def fill_cache(
     prices, which changes machine counts, which changes room sizes, which
     changes every coordinate on the drawing. That should be something a person
     decided, not something a rerun did.
+
+    **Asked concurrently.** The contexts are independent questions -- nothing
+    one answer says changes another -- and each call spends its twenty seconds
+    waiting on a remote model rather than working. Asking them one at a time
+    made a ninety-four context fill a half-hour job for no reason. Threads
+    rather than processes because the work is entirely I/O.
     """
     existing = json.loads(cache_path.read_text("utf-8")) if cache_path.is_file() else {}
     report = FillReport()
     stages = stages or {}
+    lock = threading.Lock()
 
+    pending = []
     for context in contexts:
         entry = existing.get(context.key)
         if entry and entry.get("models") and not refresh:
             report.reused += 1
-            continue
-        report.asked += 1
+        else:
+            pending.append(context)
+
+    def answer(context: Context) -> tuple[Context, list[dict[str, Any]], str]:
         models, problem = _ask(context, transport, stages.get(context.key, ""))
-        if not models:
-            report.failed.append((context.key, problem))
-            continue
-        existing[context.key] = {
-            "source": model_name,
-            "fetched": datetime.now(UTC).date().isoformat(),
-            "asked": {
-                "equipment_category": context.category,
-                "manufacturing_operation": context.operation,
-                "equipment_function": context.function,
-                "dosage_form": context.dosage_form,
-                "option_tier": context.option,
-            },
-            "models": models,
-        }
-        report.filled += 1
-        # Written after every answer, not at the end: a batch of ninety-four
-        # calls that dies on the ninetieth should not throw away eighty-nine.
-        _write(cache_path, existing)
+        return context, models, problem
+
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        for context, models, problem in pool.map(answer, pending):
+            with lock:
+                report.asked += 1
+                if not models:
+                    report.failed.append((context.key, problem))
+                else:
+                    existing[context.key] = _entry(context, models, model_name)
+                    report.filled += 1
+                # Written after every answer, not at the end: a batch of
+                # ninety-four calls that dies on the ninetieth should not
+                # throw away eighty-nine.
+                _write(cache_path, existing)
+                if progress:
+                    progress(report.asked, len(pending))
 
     _write(cache_path, existing)
     return report
+
+
+def _entry(context: Context, models: list[dict[str, Any]], model_name: str) -> dict[str, Any]:
+    return {
+        "source": model_name,
+        "fetched": datetime.now(UTC).date().isoformat(),
+        "asked": {
+            "equipment_category": context.category,
+            "manufacturing_operation": context.operation,
+            "equipment_function": context.function,
+            "dosage_form": context.dosage_form,
+            "option_tier": context.option,
+        },
+        "models": models,
+    }
 
 
 def _write(path: Path, entries: dict[str, Any]) -> None:
