@@ -18,15 +18,20 @@ later run reads the answer rather than re-asking. The cache file is the record:
 plain sorted JSON, one entry per context, each stamped with where it came from
 and when, so a reviewer can see what was quoted and correct it by hand.
 
-**The transport is injected.** The default speaks the Anthropic Messages API
-over the standard library, but nothing here depends on that -- a test passes a
-function that returns a fixed string, and a future filler can pass one that
-reads a vendor's price list.
+**The transport is injected**, and there are two of them. One speaks the
+Anthropic Messages API over the standard library and needs an API key; the other
+shells out to the Claude Code CLI, which is already authenticated by whatever
+subscription installed it and needs no key at all. They answer the same prompt
+and produce the same cache, so which one a site can afford is not a question the
+rest of the package has to know about. A test passes a function that returns a
+fixed string, and a future filler could pass one that reads a vendor's price
+list.
 """
 
 from __future__ import annotations
 
 import json
+import subprocess
 import time
 import urllib.error
 import urllib.request
@@ -40,9 +45,11 @@ from pharma_layout.errors import MatrixError
 from pharma_layout.matrix.vendors import CHOICES, Context, VendorCache
 
 __all__ = [
+    "TRANSPORTS",
     "FillReport",
     "Transport",
     "anthropic_transport",
+    "claude_cli_transport",
     "fill_cache",
     "prompt_for",
     "require_key",
@@ -172,6 +179,44 @@ def anthropic_transport(model: str, api_key: str, *, timeout: float = 120.0) -> 
     return send
 
 
+def claude_cli_transport(
+    model: str | None = None, *, timeout: float = 300.0, executable: str = "claude"
+) -> Transport:
+    """A transport that shells out to the Claude Code CLI.
+
+    The CLI carries its own credentials, so a site with a subscription and no
+    API budget can still fill a cache. Headless mode (`-p`) prints the reply and
+    exits; nothing interactive, nothing left running.
+
+    No temperature knob is exposed here, so this route cannot promise the
+    bit-for-bit repeatability the API route does. It does not need to: the cache
+    is what makes a run repeatable, and a context is asked exactly once.
+    """
+
+    def send(prompt: str) -> str:
+        command = [executable, "-p", prompt]
+        if model:
+            command[1:1] = ["--model", model]
+        finished = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+        if finished.returncode != 0:
+            msg = f"claude exited {finished.returncode}: {finished.stderr.strip()[:200]}"
+            raise OSError(msg)
+        return finished.stdout
+
+    return send
+
+
+#: The two ways to answer a context, by name. The CLI route is first because it
+#: needs no key, which is the more common situation.
+TRANSPORTS: Final = ("cli", "api")
+
+
 def _parse(reply: str) -> list[dict[str, Any]]:
     """§7.3 -- read the reply as two ranked records, or refuse it.
 
@@ -216,7 +261,14 @@ def _ask(context: Context, transport: Transport, stage: str) -> tuple[list[dict[
     for attempt in range(MAX_ATTEMPTS):
         try:
             return _parse(transport(prompt)), ""
-        except (ValueError, KeyError, TypeError, urllib.error.URLError, OSError) as exc:
+        except (
+            ValueError,
+            KeyError,
+            TypeError,
+            urllib.error.URLError,
+            OSError,
+            subprocess.SubprocessError,
+        ) as exc:
             problem = f"{type(exc).__name__}: {exc}"
             if attempt + 1 < MAX_ATTEMPTS:
                 time.sleep(BACKOFF_SECONDS * (attempt + 1))

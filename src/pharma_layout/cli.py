@@ -41,7 +41,13 @@ from pharma_layout.errors import (
     PharmaLayoutError,
 )
 from pharma_layout.matrix.combine import combine
-from pharma_layout.matrix.filler import anthropic_transport, fill_cache, require_key
+from pharma_layout.matrix.filler import (
+    TRANSPORTS,
+    anthropic_transport,
+    claude_cli_transport,
+    fill_cache,
+    require_key,
+)
 from pharma_layout.matrix.vendors import (
     DEFAULT_OEE,
     DEFAULT_OPERATING_HOURS,
@@ -115,12 +121,21 @@ def _add_vendor_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser])
     vendors.add_argument(
         "--refresh", action="store_true", help="re-ask every context, replacing cached answers"
     )
-    vendors.add_argument("--model", default="claude-sonnet-4-5", metavar="NAME")
+    vendors.add_argument(
+        "--via",
+        choices=TRANSPORTS,
+        default="cli",
+        help="how to answer a context: 'cli' shells out to Claude Code and needs no "
+        "key, 'api' calls the Anthropic API and needs one",
+    )
+    vendors.add_argument(
+        "--model", metavar="NAME", help="model to ask; the route default otherwise"
+    )
     vendors.add_argument(
         "--api-key-env",
         default="ANTHROPIC_API_KEY",
         metavar="VAR",
-        help="environment variable holding the API key; the key is never a flag",
+        help="environment variable holding the API key, for --via api; the key is never a flag",
     )
     vendors.add_argument("--oee", type=Decimal, metavar="FRACTION")
     vendors.add_argument("--working-days", type=int, metavar="N")
@@ -480,6 +495,8 @@ def _cmd_app(args: argparse.Namespace) -> int:
 #: How many per-row flags the vendor command prints before summarising. A
 #: hundred identical 'no cached model' lines bury the one that differs.
 _FLAGS_SHOWN = 10
+#: The model the API route asks when none is named.
+_DEFAULT_MODEL = "claude-sonnet-4-5"
 
 
 def _cmd_vendors(args: argparse.Namespace) -> int:
@@ -495,13 +512,16 @@ def _cmd_vendors(args: argparse.Namespace) -> int:
     print(f"{len(contexts)} distinct lookup context(s) across {result.groups} combined row(s).")
 
     if args.fill or args.refresh:
-        key = require_key(os.environ.get(args.api_key_env), args.api_key_env)
+        if args.via == "api":
+            key = require_key(os.environ.get(args.api_key_env), args.api_key_env)
+            transport = anthropic_transport(args.model or _DEFAULT_MODEL, key)
+            named = args.model or _DEFAULT_MODEL
+        else:
+            transport = claude_cli_transport(args.model)
+            named = f"claude-code-cli{f' ({args.model})' if args.model else ''}"
+        print(f"answering {len(contexts)} context(s) via {args.via}...")
         report = fill_cache(
-            contexts,
-            args.cache,
-            anthropic_transport(args.model, key),
-            model_name=args.model,
-            refresh=args.refresh,
+            contexts, args.cache, transport, model_name=named, refresh=args.refresh
         )
         print(
             f"cache: {report.reused} reused, {report.asked} asked, {report.filled} filled, "
