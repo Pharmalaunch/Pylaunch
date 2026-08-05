@@ -1,0 +1,231 @@
+"""Reading a record from three sources in priority order (Step 5 §5).
+
+Every failure this module can have is silent. A priority order applied the
+wrong way round reads a stale value and still produces a facility; a matching
+key that misses returns the master's own value and still produces a facility;
+a combined ``a ; b`` cell taken whole hands a quantity of "10 ; 15" to a stage
+expecting a number. None of it raises, so all of it is tested.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from openpyxl import Workbook, load_workbook
+
+from pharma_layout.config.loader import load_config
+from pharma_layout.errors import IngestError
+from pharma_layout.ingest.sources import has_source_tabs, read_sources
+from pharma_layout.ingest.workbook import read_matrix
+from pharma_layout.matrix.build import build, read_drugs
+from pharma_layout.matrix.combine import DELIMITER, combine, write_combined
+from pharma_layout.matrix.workbook import write_matrix
+from pharma_layout.pipeline import RunContext, generate
+
+_OPTION = "1 - Premium"
+
+
+@pytest.fixture
+def config():
+    return load_config()
+
+
+@pytest.fixture
+def flat(drugs_list: Path, tmp_path: Path) -> Path:
+    """A flat Equipment Matrix, straight out of Step 1."""
+    return write_matrix(build(read_drugs(drugs_list)), tmp_path / "em1.xlsx")
+
+
+@pytest.fixture
+def two_tab(flat: Path, tmp_path: Path) -> Path:
+    """The Step 2 workbook, carrying the master and combined tabs."""
+    return write_combined(combine(flat), tmp_path / "em2.xlsx")
+
+
+def _vendor_list(path: Path, rows: list[dict[str, str]]) -> Path:
+    """A minimal Vendor List in Step 3's column shape."""
+    book = Workbook()
+    sheet = book.active
+    columns = [
+        "Drug Name",
+        "Drug Ingredient Name",
+        "Option",
+        "Manufacturing Process Name",
+        "Equipment Model Name",
+        "Equipment Manufacturer",
+        "Choice",
+        "Number of Equipment Required",
+    ]
+    sheet.append(columns)
+    for row in rows:
+        sheet.append([row.get(column, "") for column in columns])
+    book.save(path)
+    return path
+
+
+class TestDetection:
+    def test_a_step_two_workbook_is_recognised(self, two_tab: Path) -> None:
+        assert has_source_tabs(two_tab)
+
+    def test_a_flat_matrix_is_not(self, flat: Path) -> None:
+        """The shape is read off the file rather than declared by a flag,
+        because the file already says which it is."""
+        assert not has_source_tabs(flat)
+
+    def test_a_workbook_without_the_master_tab_is_refused(self, tmp_path: Path) -> None:
+        book = Workbook()
+        book.active.title = "Equipment and process combined"
+        path = tmp_path / "half.xlsx"
+        book.save(path)
+        with pytest.raises(IngestError) as caught:
+            read_sources(path, load_config())
+        assert caught.value.code == "E-ING-020"
+
+
+class TestRecordsComeFromTheMaster:
+    def test_the_same_records_as_the_flat_matrix(
+        self, flat: Path, two_tab: Path, config
+    ) -> None:
+        """§5b enumerates from the master tab, which is a copy of the matrix, so
+        the two readings must name the same records."""
+        direct = read_matrix(flat, config, option=_OPTION)
+        merged = read_sources(two_tab, config, option=_OPTION)
+        assert len(merged.rows) == len(direct.rows)
+        assert [row.get("operation") for row in merged.rows] == [
+            row.get("operation") for row in direct.rows
+        ]
+
+    def test_a_vendor_row_for_an_unknown_record_adds_nothing(
+        self, two_tab: Path, tmp_path: Path, config
+    ) -> None:
+        """The other two sources enrich what the master names; they cannot
+        conjure a record, or a stray vendor row would become a room."""
+        vendor = _vendor_list(
+            tmp_path / "vendors.xlsx",
+            [{
+                "Drug Name": "A Drug That Does Not Exist",
+                "Option": _OPTION,
+                "Manufacturing Process Name": "Some Invented Operation",
+                "Choice": "1",
+            }],
+        )
+        plain = read_sources(two_tab, config, option=_OPTION)
+        with_vendor = read_sources(two_tab, config, vendor_list=vendor, option=_OPTION)
+        assert len(with_vendor.rows) == len(plain.rows)
+
+
+class TestThePriorityOrder:
+    def test_a_vendor_value_beats_the_master(
+        self, two_tab: Path, tmp_path: Path, config
+    ) -> None:
+        base = read_sources(two_tab, config, option=_OPTION)
+        first = base.rows[0]
+        vendor = _vendor_list(
+            tmp_path / "vendors.xlsx",
+            [{
+                "Drug Name": first.get("drug") or "",
+                "Drug Ingredient Name": first.get("ingredient") or "",
+                "Option": first.get("option") or "",
+                "Manufacturing Process Name": first.get("operation") or "",
+                "Equipment Model Name": "VENDOR-SUPPLIED-MODEL",
+                "Choice": "1",
+            }],
+        )
+        merged = read_sources(two_tab, config, vendor_list=vendor, option=_OPTION)
+        assert merged.rows[0].get("equipment_model") == "VENDOR-SUPPLIED-MODEL"
+
+    def test_a_blank_vendor_cell_does_not_erase_the_master(
+        self, two_tab: Path, tmp_path: Path, config
+    ) -> None:
+        """§5c takes the first *non-blank* value. A vendor list carrying six
+        columns must enrich six and leave the rest of the record alone."""
+        base = read_sources(two_tab, config, option=_OPTION)
+        first = base.rows[0]
+        vendor = _vendor_list(
+            tmp_path / "vendors.xlsx",
+            [{
+                "Drug Name": first.get("drug") or "",
+                "Drug Ingredient Name": first.get("ingredient") or "",
+                "Option": first.get("option") or "",
+                "Manufacturing Process Name": first.get("operation") or "",
+                "Equipment Model Name": "",
+                "Choice": "1",
+            }],
+        )
+        merged = read_sources(two_tab, config, vendor_list=vendor, option=_OPTION)
+        for field in ("equipment_category", "cleanroom_grade", "utilities"):
+            assert merged.rows[0].get(field) == first.get(field), field
+
+    def test_a_vendor_row_at_another_choice_is_not_read(
+        self, two_tab: Path, tmp_path: Path, config
+    ) -> None:
+        """Vendor Choice is a run parameter beside the option (§5a). Reading
+        choice 2's model while claiming choice 1 would misprice the facility."""
+        base = read_sources(two_tab, config, option=_OPTION)
+        first = base.rows[0]
+        vendor = _vendor_list(
+            tmp_path / "vendors.xlsx",
+            [{
+                "Drug Name": first.get("drug") or "",
+                "Drug Ingredient Name": first.get("ingredient") or "",
+                "Option": first.get("option") or "",
+                "Manufacturing Process Name": first.get("operation") or "",
+                "Equipment Model Name": "THE-SECOND-CHOICE",
+                "Choice": "2",
+            }],
+        )
+        merged = read_sources(
+            two_tab, config, vendor_list=vendor, option=_OPTION, vendor_choice="1"
+        )
+        assert merged.rows[0].get("equipment_model") != "THE-SECOND-CHOICE"
+
+
+class TestTheMatchingKey:
+    def test_a_combined_cell_matches_on_its_first_drug(
+        self, two_tab: Path, config
+    ) -> None:
+        """§5b compares drug and ingredient on the text before the first ';',
+        which is how a shared machine on the combined tab reaches the record it
+        was collapsed from."""
+        book = load_workbook(two_tab)
+        combined_rows = list(book["Equipment and process combined"].iter_rows(values_only=True))
+        shared = [row for row in combined_rows[1:] if row[0] and DELIMITER in str(row[0])]
+        assert shared, "the fixture must hold at least one shared machine"
+
+        merged = read_sources(two_tab, config, option=_OPTION)
+        first_drug = str(shared[0][0]).split(DELIMITER)[0].strip().casefold()
+        operation = str(shared[0][6]).strip().casefold()
+        assert any(
+            (row.get("drug") or "").strip().casefold() == first_drug
+            and (row.get("operation") or "").strip().casefold() == operation
+            for row in merged.rows
+        )
+
+    def test_no_field_arrives_carrying_the_delimiter(
+        self, two_tab: Path, config
+    ) -> None:
+        """A combined cell taken whole would hand "10 ; 15" to a stage that
+        parses a quantity, and the failure would be a number silently wrong."""
+        merged = read_sources(two_tab, config, option=_OPTION)
+        for row in merged.rows:
+            for field in ("qty", "process_seq", "equipment_category", "operation"):
+                value = row.get(field) or ""
+                assert " ; " not in value, f"{field} = {value!r}"
+
+
+class TestNothingDownstreamNotices:
+    def test_a_step_two_workbook_builds_the_same_facility(
+        self, flat: Path, two_tab: Path, config, tmp_path: Path
+    ) -> None:
+        """Both files describe one facility. The reader is plumbing, so the
+        model it produces must not depend on which of the two it read."""
+        one = generate(flat, RunContext.build(config, tmp_path / "a", option=_OPTION))
+        two = generate(two_tab, RunContext.build(config, tmp_path / "b", option=_OPTION))
+        assert len(one.model.rooms) == len(two.model.rooms)
+        assert [room.room_id for room in one.model.rooms] == [
+            room.room_id for room in two.model.rooms
+        ]
+        assert [str(room.dims) for room in one.model.rooms] == [
+            str(room.dims) for room in two.model.rooms
+        ]

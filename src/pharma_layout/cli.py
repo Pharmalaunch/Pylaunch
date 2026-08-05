@@ -108,6 +108,17 @@ def build_parser() -> argparse.ArgumentParser:
     generate.add_argument("--out", type=Path, required=True, metavar="DIR")
     generate.add_argument("--sheet", metavar="NAME")
     generate.add_argument("--option", metavar="VALUE")
+    generate.add_argument(
+        "--vendor-list",
+        type=Path,
+        metavar="FILE",
+        help="the Vendor List workbook, where stage 5 has produced one",
+    )
+    generate.add_argument(
+        "--vendor-choice",
+        metavar="VALUE",
+        help="which ranked vendor choice to read from the vendor list (default 1)",
+    )
     generate.add_argument("--decisions", type=Path, metavar="FILE", help="replay recorded answers")
     generate.add_argument(
         "--non-interactive",
@@ -320,6 +331,8 @@ def _cmd_generate(args: argparse.Namespace) -> int:
         args.out,
         sheet=args.sheet,
         option=args.option,
+        vendor_choice=getattr(args, "vendor_choice", None),
+        vendor_list=getattr(args, "vendor_list", None),
         strict=args.strict,
         allow_fail=args.allow_fail,
     )

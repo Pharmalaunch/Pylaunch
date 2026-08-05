@@ -31,6 +31,7 @@ from typing import Final
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.derive.facility import build_facility
 from pharma_layout.digest import canonical_json, digest_of
+from pharma_layout.ingest.sources import has_source_tabs, read_sources
 from pharma_layout.ingest.workbook import RawTable, read_matrix
 from pharma_layout.layout.plan import build_layout
 from pharma_layout.model.dim import DimFormatter
@@ -67,6 +68,13 @@ class RunContext:
     out_dir: Path
     sheet: str | None = None
     option: str | None = None
+    #: The second run parameter of the revised §5a, beside the option: which
+    #: ranked vendor choice a Vendor List row has to carry to be read.
+    vendor_choice: str | None = None
+    #: The companion Vendor List workbook, where the run has one. Absent is
+    #: ordinary rather than exceptional -- the two matrix tabs are enough to
+    #: build a facility, and stage 5 has not necessarily run yet.
+    vendor_list: Path | None = None
     strict: bool = False
     allow_fail: tuple[str, ...] = ()
 
@@ -78,6 +86,8 @@ class RunContext:
         *,
         sheet: str | None = None,
         option: str | None = None,
+        vendor_choice: str | None = None,
+        vendor_list: Path | None = None,
         strict: bool = False,
         allow_fail: Sequence[str] = (),
     ) -> RunContext:
@@ -88,6 +98,8 @@ class RunContext:
             out_dir=out_dir,
             sheet=sheet,
             option=option,
+            vendor_choice=vendor_choice,
+            vendor_list=vendor_list,
             strict=strict,
             allow_fail=tuple(sorted(allow_fail)),
         )
@@ -121,7 +133,21 @@ class RunResult:
 
 
 def extract(matrix: Path, ctx: RunContext) -> RawTable:
-    """Read the workbook: resolve the sheet, map headers, keep raw text."""
+    """Read the workbook: resolve the sheet, map headers, keep raw text.
+
+    A Step 2 workbook carries the two tabs the revised §5a names, and is read
+    through the three-source resolver; a flat Equipment Matrix is read the way
+    it always was. The shape is detected rather than flagged, because the file
+    already says which it is and a flag would be one more thing to get wrong.
+    """
+    if has_source_tabs(matrix):
+        return read_sources(
+            matrix,
+            ctx.config,
+            vendor_list=ctx.vendor_list,
+            option=ctx.option,
+            vendor_choice=ctx.vendor_choice,
+        )
     return read_matrix(matrix, ctx.config, sheet=ctx.sheet, option=ctx.option)
 
 
