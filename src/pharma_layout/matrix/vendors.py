@@ -215,6 +215,17 @@ def units_required(
     return Sizing(demand_per_day, capacity, units, rate_limited=True)
 
 
+def _cell(row: tuple[object, ...], index: dict[str, int], column: str) -> str:
+    """A row's column as trimmed text.
+
+    Not `str(value or "")`: that renders a pandas NaN as the string "nan",
+    which reads downstream as a value somebody supplied. A guard in
+    `tests/test_static_guards.py` refuses the idiom outright.
+    """
+    value = row[index[column]]
+    return "" if value is None else str(value).strip()
+
+
 def _members(cell: object) -> list[str]:
     """A combined cell split back into its members, in member order."""
     text = "" if cell is None else str(cell)
@@ -236,7 +247,7 @@ def _volumes(result: Combined) -> Volumes:
         return {}
     table: Volumes = {}
     for row in result.all_rows:
-        parts = [str(row[index[column]] or "").strip().casefold() for column in needed]
+        parts = [_cell(row, index, column).casefold() for column in needed]
         key = (parts[0], parts[1], parts[2], parts[3])
         raw = row[index["Annual Production"]]
         try:
@@ -262,8 +273,8 @@ def demand_for(
     """
     drugs = _members(row[index["Drug Name"]])
     ingredients = _members(row[index["Ingredient"]]) if "Ingredient" in index else [""]
-    option = str(row[index["Option (1/2/3)"]] or "").strip().casefold()
-    operation = str(row[index["Manufacturing Operation"]] or "").strip().casefold()
+    option = _cell(row, index, "Option (1/2/3)").casefold()
+    operation = _cell(row, index, "Manufacturing Operation").casefold()
 
     total = Decimal(0)
     unmatched: list[str] = []
@@ -292,11 +303,11 @@ def contexts_in(result: Combined) -> list[Context]:
     seen: dict[str, Context] = {}
     for row in result.combined_rows:
         context = Context(
-            category=str(row[index["Equipment Category"]] or "").strip(),
-            operation=str(row[index["Manufacturing Operation"]] or "").strip(),
-            function=str(row[index["Equipment Function"]] or "").strip(),
-            dosage_form=str(row[index["Dosage Form"]] or "").strip(),
-            option=str(row[index["Option (1/2/3)"]] or "").strip(),
+            category=_cell(row, index, "Equipment Category"),
+            operation=_cell(row, index, "Manufacturing Operation"),
+            function=_cell(row, index, "Equipment Function"),
+            dosage_form=_cell(row, index, "Dosage Form"),
+            option=_cell(row, index, "Option (1/2/3)"),
         )
         seen.setdefault(context.key, context)
     return list(seen.values())
@@ -334,11 +345,11 @@ def build_vendor_list(
 
     for row in result.combined_rows:
         context = Context(
-            category=str(row[index["Equipment Category"]] or "").strip(),
-            operation=str(row[index["Manufacturing Operation"]] or "").strip(),
-            function=str(row[index["Equipment Function"]] or "").strip(),
-            dosage_form=str(row[index["Dosage Form"]] or "").strip(),
-            option=str(row[index["Option (1/2/3)"]] or "").strip(),
+            category=_cell(row, index, "Equipment Category"),
+            operation=_cell(row, index, "Manufacturing Operation"),
+            function=_cell(row, index, "Equipment Function"),
+            dosage_form=_cell(row, index, "Dosage Form"),
+            option=_cell(row, index, "Option (1/2/3)"),
         )
         demand, unmatched = demand_for(row, index, volumes, working_days=working_days)
         flags.extend(
@@ -374,7 +385,7 @@ def _record(
     choice: int,
 ) -> dict[str, object]:
     """One output record: seven copied fields, five sourced, two calculated."""
-    copied = str(row[index["Option (1/2/3)"]] or "").strip()
+    copied = _cell(row, index, "Option (1/2/3)")
     return {
         "Drug Name": row[index["Drug Name"]],
         "Drug Ingredient Name": row[index["Ingredient"]] if "Ingredient" in index else "",

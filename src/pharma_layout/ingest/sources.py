@@ -86,7 +86,8 @@ def _head(text: str | None) -> str:
 
 
 def _exact(text: str | None) -> str:
-    return (text or "").strip().casefold()
+    """Trimmed and folded. `None` is empty, never the string "None"."""
+    return "" if text is None else text.strip().casefold()
 
 
 def _key(row: RawRow) -> Key:
