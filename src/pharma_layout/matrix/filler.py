@@ -104,6 +104,7 @@ They must be two genuinely different products (ideally different manufacturers).
   Equipment category:     {equipment_category}
   Equipment function:     {equipment_function}
   Cost/automation tier:   {option_tier}
+  Production scale:       {scale}
 
 Return STRICT JSON exactly matching this schema and nothing else -- no prose,
 no code fence:
@@ -127,6 +128,11 @@ Costs in INR. Give realistic current market estimates; if unknown, best
 professional estimate. If the equipment is not production-rate-limited
 (storage racks, QC/LIMS workflow, goods receipt, sampling/dispensing booths),
 set throughput_limited=false and rated_throughput_per_hour=null.
+
+Name equipment appropriate to the production scale stated above. A benchtop or
+laboratory instrument is the wrong answer for a commercial line: if meeting the
+stated daily volume would take more than two or three of a model, name the
+inline or automated system a plant of that size would actually install.
 """
 
 
@@ -140,8 +146,19 @@ class FillReport:
     failed: list[tuple[str, str]] = field(default_factory=list)
 
 
-def prompt_for(context: Context, stage: str = "") -> str:
-    """§7.4's prompt, filled from one context."""
+def prompt_for(context: Context, stage: str = "", scale: str = "") -> str:
+    """§7.4's prompt, filled from one context.
+
+    **The scale line is an addition to §7.4's template, and a deliberate one.**
+    As published, the prompt says what the operation is but never how much of it
+    there is, so a lookup cannot tell a 33,000-vial-a-day commercial line from a
+    pilot plant. Measured on the tracked chain, that produced benchtop QC
+    instruments for inline inspection steps -- correctly rated at twenty vials an
+    hour, and correctly sized by §8 at a hundred and thirty-one machines. The
+    arithmetic was right and the equipment was wrong. §7.4 introduces its
+    wording as "a suitable template" rather than a fixed string, so the scale is
+    stated and the deviation recorded here.
+    """
     return PROMPT.format(
         dosage_form=context.dosage_form or "not stated",
         manufacturing_stage=stage or "not stated",
@@ -149,6 +166,7 @@ def prompt_for(context: Context, stage: str = "") -> str:
         equipment_category=context.category,
         equipment_function=context.function or "not stated",
         option_tier=context.option,
+        scale=scale or "not stated",
     )
 
 
@@ -260,9 +278,11 @@ def _parse(reply: str) -> list[dict[str, Any]]:
     return sorted(models, key=lambda record: int(record["rank"]))
 
 
-def _ask(context: Context, transport: Transport, stage: str) -> tuple[list[dict[str, Any]], str]:
+def _ask(
+    context: Context, transport: Transport, stage: str, scale: str = ""
+) -> tuple[list[dict[str, Any]], str]:
     """One context, retried per §7.5. Returns the models, or the last error."""
-    prompt = prompt_for(context, stage)
+    prompt = prompt_for(context, stage, scale)
     problem = ""
     for attempt in range(MAX_ATTEMPTS):
         try:
@@ -288,6 +308,7 @@ def fill_cache(
     *,
     model_name: str = "unknown",
     stages: dict[str, str] | None = None,
+    scales: dict[str, str] | None = None,
     refresh: bool = False,
     workers: int = DEFAULT_WORKERS,
     progress: Callable[[int, int], None] | None = None,
@@ -308,6 +329,7 @@ def fill_cache(
     existing = json.loads(cache_path.read_text("utf-8")) if cache_path.is_file() else {}
     report = FillReport()
     stages = stages or {}
+    scales = scales or {}
     lock = threading.Lock()
 
     pending = []
@@ -319,7 +341,9 @@ def fill_cache(
             pending.append(context)
 
     def answer(context: Context) -> tuple[Context, list[dict[str, Any]], str]:
-        models, problem = _ask(context, transport, stages.get(context.key, ""))
+        models, problem = _ask(
+            context, transport, stages.get(context.key, ""), scales.get(context.key, "")
+        )
         return context, models, problem
 
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:

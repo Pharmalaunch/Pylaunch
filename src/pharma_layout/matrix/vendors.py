@@ -44,6 +44,7 @@ __all__ = [
     "cache_key",
     "cache_template",
     "missing_contexts",
+    "scales_for",
     "units_required",
 ]
 
@@ -444,3 +445,35 @@ def cache_template(contexts: list[Context]) -> str:
         for context in contexts
     }
     return json.dumps(skeleton, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+
+
+def scales_for(result: Combined, *, working_days: int = DEFAULT_WORKING_DAYS) -> dict[str, str]:
+    """One scale sentence per context, for the lookup prompt.
+
+    Derived from the same demand `build_vendor_list` sizes against, so the
+    question asked and the arithmetic applied to the answer cannot disagree
+    about how big the plant is. A context met by several rows takes the largest,
+    because equipment has to carry the busiest line it serves.
+    """
+    index = {name: position for position, name in enumerate(result.columns)}
+    volumes = _volumes(result)
+    largest: dict[str, Decimal] = {}
+    for row in result.combined_rows:
+        context = Context(
+            category=_cell(row, index, "Equipment Category"),
+            operation=_cell(row, index, "Manufacturing Operation"),
+            function=_cell(row, index, "Equipment Function"),
+            dosage_form=_cell(row, index, "Dosage Form"),
+            option=_cell(row, index, "Option (1/2/3)"),
+        )
+        demand, _ = demand_for(row, index, volumes, working_days=working_days)
+        largest[context.key] = max(largest.get(context.key, Decimal(0)), demand)
+    return {
+        key: (
+            f"commercial line, about {int(demand):,} units per day "
+            f"({int(demand * working_days):,} per year)"
+            if demand
+            else "not stated"
+        )
+        for key, demand in largest.items()
+    }

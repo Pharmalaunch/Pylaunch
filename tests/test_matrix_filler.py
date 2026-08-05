@@ -81,6 +81,20 @@ class TestThePrompt:
         ):
             assert value in text
 
+    def test_it_states_the_production_scale(self) -> None:
+        """An addition to §7.4's published template, and the reason for it: as
+        published the prompt says what the operation is but never how much of it
+        there is. On the tracked chain that returned benchtop QC instruments for
+        inline inspection -- correctly rated at twenty vials an hour, and
+        correctly sized by §8 at a hundred and thirty-one machines."""
+        text = prompt_for(_CONTEXT, "Primary Process Step", "commercial line, about 50,000/day")
+        assert "50,000/day" in text
+        assert "Production scale" in text
+        assert "benchtop" in text
+
+    def test_an_unstated_scale_says_so_rather_than_implying_a_small_one(self) -> None:
+        assert "not stated" in prompt_for(_CONTEXT)
+
     def test_it_asks_for_two_genuinely_different_products(self) -> None:
         text = prompt_for(_CONTEXT)
         assert "TWO" in text
