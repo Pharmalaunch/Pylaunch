@@ -128,6 +128,33 @@ def real() -> Path:
     return path
 
 
+@pytest.fixture(scope="session")
+def drugs_list() -> Path:
+    """The drugs list the SPEC-v4 chain starts from, tracked in the repository.
+
+    Committed for the same reason `real` is: a fixture that lives in somebody's
+    Downloads folder means the tests reading it quietly stop running everywhere
+    else, and nobody finds out.
+    """
+    path = Path(__file__).parent / "fixtures" / "drugs.xlsx"
+    assert path.is_file(), f"{path} is missing"
+    return path
+
+
+@pytest.fixture(scope="session")
+def tracked_matrix() -> Path:
+    """An Equipment Matrix produced by the Step 1 script itself.
+
+    The one independent reference this chain has. Its two drugs carry 23 and 26
+    operations -- exactly the powder-fill and lyophilise checksums -- so a test
+    comparing against it is checking our reading of the script against somebody
+    else's, which is how the Rule 1 contact-stage error was caught.
+    """
+    path = Path(__file__).parent / "fixtures" / "equipment_matrix_reference.xlsx"
+    assert path.is_file(), f"{path} is missing"
+    return path
+
+
 @pytest.fixture
 def matrix(tmp_path: Path) -> Path:
     """A three-row Equipment Matrix: reception, aseptic filling, FG storage."""

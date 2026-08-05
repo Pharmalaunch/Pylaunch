@@ -1,0 +1,258 @@
+"""Stage 4 -- the three-tab combined workbook (Step 2).
+
+One Equipment Matrix in, one workbook out with exactly three tabs: the matrix
+with shareable equipment collapsed onto single rows, a faithful full copy, and
+three counts that have to add up.
+
+**The combining rule is narrow on purpose.** Two records merge only when all
+five of Option, Manufacturing Stage, Manufacturing Operation, Equipment Category
+and Equipment Name are identical -- the question being asked is "is this the
+same physical machine", and anything looser would merge two drugs onto a machine
+that only sounds shared. Because the group is defined by those five columns
+alone, ten drugs sharing a step collapse as readily as two; nothing in here
+counts drugs.
+
+**Descriptors are joined positionally, and that alignment is load-bearing.**
+Drug Name, Ingredient, Strength and Dosage Form are written one entry per member
+in the same member order, so entry *i* of each names the same drug. Stage 5
+splits these cells back apart to work out whose volumes a shared machine must
+carry; a join that reordered one column would silently size a machine against
+the wrong drug's demand.
+
+Every cell is written as a static value. §3.3 requires it, and it is also what
+lets the next stage read the file without a spreadsheet application to evaluate
+formulas for it.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Final
+
+from openpyxl import load_workbook
+
+from pharma_layout.errors import MatrixError
+from pharma_layout.report.xlsx import Sheet, serialize_workbook, workbook_of
+
+__all__ = ["COMBINED_TAB", "FULL_TAB", "SUMMARY_TAB", "Combined", "combine", "write_combined"]
+
+#: The three tab names, exact. Excel refuses a workbook whose sheet name runs
+#: past 31 characters, so the second is the shortened form of "Equipment matrix
+#: -- all options and processes"; §3.2 fixes these spellings and the reader in
+#: Step 3 locates its sheets by them.
+COMBINED_TAB: Final = "Equipment and process combined"
+FULL_TAB: Final = "Matrix all options & processes"
+SUMMARY_TAB: Final = "Summary Tab"
+_MAX_SHEET_NAME: Final = 31
+
+#: §4 -- equality across these five, and only these, defines one machine.
+KEY_COLUMNS: Final = (
+    "Option (1/2/3)",
+    "Manufacturing Stage",
+    "Manufacturing Operation",
+    "Equipment Category",
+    "Equipment Name",
+)
+#: §6.3 -- the four drug-identifying columns, always joined per member so their
+#: entries stay aligned with one another.
+DESCRIPTOR_COLUMNS: Final = ("Drug Name", "Ingredient", "Strength", "Dosage Form")
+
+#: §6.1 -- Module 1 carries the first sixteen input columns and no others.
+_MODULE_ONE_COLUMNS: Final = 16
+
+#: §9 -- the one configurable constant, in one place.
+DELIMITER: Final = " ; "
+
+#: §8 -- the three summary labels, verbatim.
+_SUMMARY_LABELS: Final = (
+    "Total records processed in input file",
+    "Total rows combined:",
+    "Total rows not combined:",
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Combined:
+    """What Step 2 produced, and the three counts §8 has to print."""
+
+    columns: tuple[str, ...]
+    combined_rows: tuple[tuple[object, ...], ...]
+    all_rows: tuple[tuple[object, ...], ...]
+    processed: int
+    combined: int
+    not_combined: int
+
+    @property
+    def groups(self) -> int:
+        return len(self.combined_rows)
+
+
+def _read(path: Path) -> tuple[tuple[str, ...], list[tuple[object, ...]]]:
+    """§5 -- open the input once, find its sheet, read every non-blank row."""
+    workbook = load_workbook(path, data_only=True, read_only=True)
+    wanted = next(
+        (name for name in workbook.sheetnames if name.strip().lower() == "equipment matrix"),
+        None,
+    )
+    if wanted is None:
+        workbook.close()
+        raise MatrixError(
+            "E-MTX-020",
+            f"{path.name} has no 'Equipment Matrix' sheet.",
+            remediation="Step 2 reads that sheet by name; the file holds "
+            f"{', '.join(workbook.sheetnames)}.",
+            context={"path": str(path)},
+        )
+    sheet = workbook[wanted]
+    rows = list(sheet.iter_rows(values_only=True))
+    workbook.close()
+    if not rows:
+        raise MatrixError(
+            "E-MTX-021",
+            f"{path.name} sheet '{wanted}' is empty.",
+            remediation="The sheet needs a header row and at least one data row.",
+        )
+    columns = tuple(str(cell).strip() if cell is not None else "" for cell in rows[0])
+    body: list[tuple[object, ...]] = [
+        tuple(row) for row in rows[1:] if row and any(_text(cell) for cell in row)
+    ]
+    return columns, body
+
+
+def _text(cell: object) -> str:
+    """A cell as trimmed text. `None` is empty, never the string 'None'."""
+    return "" if cell is None else str(cell).strip()
+
+
+def _index(columns: tuple[str, ...], role: str, path: Path) -> int:
+    """§5 -- resolve a column by header text, never by position."""
+    for position, header in enumerate(columns):
+        if header.strip().lower() == role.strip().lower():
+            return position
+    raise MatrixError(
+        "E-MTX-022",
+        f"{path.name} has no '{role}' column.",
+        remediation="Step 2 resolves every column by header text; add the column or "
+        "correct its spelling.",
+        context={"headers": ", ".join(h for h in columns if h)},
+    )
+
+
+def combine(path: Path) -> Combined:
+    """§4 to §8 -- group the matrix, and count what grouping did."""
+    columns, rows = _read(path)
+    key_at = tuple(_index(columns, role, path) for role in KEY_COLUMNS)
+    module_one = columns[:_MODULE_ONE_COLUMNS]
+    descriptor_at = {
+        _index(columns, role, path) for role in DESCRIPTOR_COLUMNS if role in module_one
+    }
+
+    groups: dict[tuple[str, ...], list[tuple[object, ...]]] = {}
+    for row in rows:
+        key = tuple(_text(row[position]) if position < len(row) else "" for position in key_at)
+        groups.setdefault(key, []).append(row)
+
+    combined_rows = tuple(
+        _merge(members, module_one, descriptor_at) for members in groups.values()
+    )
+    in_groups = sum(len(members) for members in groups.values() if len(members) > 1)
+    singles = sum(1 for members in groups.values() if len(members) == 1)
+
+    result = Combined(
+        columns=columns,
+        combined_rows=combined_rows,
+        all_rows=tuple(rows),
+        processed=len(rows),
+        combined=in_groups,
+        not_combined=singles,
+    )
+    _check(result)
+    return result
+
+
+def _merge(
+    members: list[tuple[object, ...]],
+    module_one: tuple[str, ...],
+    descriptor_at: set[int],
+) -> tuple[object, ...]:
+    """§6.2 / §6.3 -- one output row for one group.
+
+    A group of one is copied through untouched. A larger group writes the shared
+    value where every member agrees, and joins per member where they do not --
+    except the descriptor columns, which always join, so their entries stay
+    positionally aligned with each other even when two members happen to share
+    a strength.
+    """
+    if len(members) == 1:
+        return tuple(_cell(members[0], position) for position in range(len(module_one)))
+
+    merged: list[object] = []
+    for position in range(len(module_one)):
+        values = [_text(_cell(member, position)) for member in members]
+        if position in descriptor_at or len(set(values)) > 1:
+            merged.append(DELIMITER.join(values))
+        else:
+            merged.append(_cell(members[0], position))
+    return tuple(merged)
+
+
+def _cell(row: tuple[object, ...], position: int) -> object:
+    return row[position] if position < len(row) else ""
+
+
+def _check(result: Combined) -> None:
+    """§8 -- the two counts must partition every record read."""
+    if result.combined + result.not_combined != result.processed:
+        raise MatrixError(
+            "E-MTX-023",
+            f"{result.combined} combined + {result.not_combined} not combined "
+            f"does not equal {result.processed} processed.",
+            remediation="Every record belongs to exactly one group; a record counted "
+            "twice or not at all means the grouping key was built inconsistently.",
+        )
+
+
+def sheets(result: Combined) -> tuple[Sheet, ...]:
+    """The three tabs, in §3.2's order."""
+    for title in (COMBINED_TAB, FULL_TAB, SUMMARY_TAB):
+        if len(title) > _MAX_SHEET_NAME:
+            raise MatrixError(
+                "E-MTX-024",
+                f"Sheet name {title!r} is {len(title)} characters.",
+                remediation=f"Excel refuses to open a workbook whose sheet name runs "
+                f"past {_MAX_SHEET_NAME} characters (§3.2).",
+            )
+    counts = (result.processed, result.combined, result.not_combined)
+    return (
+        Sheet(
+            title=COMBINED_TAB,
+            columns=result.columns[:_MODULE_ONE_COLUMNS],
+            rows=[list(row) for row in result.combined_rows],
+        ),
+        Sheet(
+            title=FULL_TAB,
+            columns=result.columns,
+            rows=[list(row) for row in result.all_rows],
+        ),
+        Sheet(
+            title=SUMMARY_TAB,
+            columns=("Metric", "Count"),
+            rows=[[label, count] for label, count in zip(_SUMMARY_LABELS, counts, strict=True)],
+        ),
+    )
+
+
+def write_combined(result: Combined, path: Path) -> Path:
+    """Write the three-tab workbook and return its path."""
+    path.write_bytes(serialize_workbook(workbook_of(sheets(result))))
+    return path
+
+
+def group_sizes(result: Combined) -> Counter[int]:
+    """How many groups held one member, two, and so on -- for the appendix."""
+    return Counter(
+        len(str(row[0]).split(DELIMITER)) if isinstance(row[0], str) else 1
+        for row in result.combined_rows
+    )
