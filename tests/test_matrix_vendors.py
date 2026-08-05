@@ -1,0 +1,258 @@
+"""Stage 5 -- the vendor list and the equipment-count formula (Step 3).
+
+The count is the output that matters: it decides how many machines a room holds,
+which decides the room's size, which decides the whole layout. §8.6 publishes a
+worked illustration, so the arithmetic is checked against numbers this
+implementation did not produce.
+
+The rest is about not fabricating. A context the cache cannot answer must leave
+the sourced fields empty and say so, because a plausible-looking model name
+nobody can trace is worse than a blank.
+"""
+
+from __future__ import annotations
+
+import json
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+from pharma_layout.matrix.build import build, read_drugs
+from pharma_layout.matrix.combine import combine
+from pharma_layout.matrix.vendors import (
+    CHOICES,
+    COLUMNS,
+    DEFAULT_OEE,
+    LOOKUP_FAILED,
+    Context,
+    VendorCache,
+    VendorModel,
+    build_vendor_list,
+    cache_key,
+    contexts_in,
+    missing_contexts,
+    units_required,
+    write_vendor_list,
+)
+from pharma_layout.matrix.workbook import write_matrix
+
+_HOURS = 16
+_DAYS = 300
+
+
+def _model(rank: int, rate: int | None, *, limited: bool = True) -> VendorModel:
+    return VendorModel(
+        rank=rank,
+        model=f"Model-{rank}",
+        manufacturer=f"Maker-{rank}",
+        cost_inr=1_000_000 * rank,
+        market_rating=Decimal("4.5"),
+        capacity_display=f"{rate} units/hr" if rate else "batch-sized",
+        throughput_per_hour=None if rate is None else Decimal(rate),
+        throughput_unit="vials",
+        throughput_limited=limited,
+    )
+
+
+@pytest.fixture
+def combined(drugs_list: Path, tmp_path: Path):
+    return combine(write_matrix(build(read_drugs(drugs_list)), tmp_path / "em1.xlsx"))
+
+
+@pytest.fixture
+def full_cache(combined) -> VendorCache:
+    """A cache answering every context, so the plumbing can be exercised."""
+    entries = {
+        context.key: [_model(1, 2500), _model(2, 1800)] for context in contexts_in(combined)
+    }
+    return VendorCache(entries=entries)
+
+
+class TestTheSizingFormula:
+    def test_it_reproduces_the_published_worked_illustration(self) -> None:
+        """§8.6: two drugs at 10,000,000 and 6,000,000 a year over 300 working
+        days give 53,333 a day. A 2,500/hr model at 16 hours and 80% OEE needs
+        two machines; an 1,800/hr model needs three."""
+        demand = Decimal(10_000_000) / _DAYS + Decimal(6_000_000) / _DAYS
+        assert round(demand) == 53333
+
+        faster = units_required(demand, _model(1, 2500), oee=DEFAULT_OEE, operating_hours=_HOURS)
+        slower = units_required(demand, _model(2, 1800), oee=DEFAULT_OEE, operating_hours=_HOURS)
+        assert faster.effective_capacity == Decimal(32000)
+        assert (faster.units, slower.units) == (2, 3)
+
+    def test_the_two_choices_may_legitimately_differ(self) -> None:
+        """§8: the counts are computed independently because the models run at
+        different rates, so a pair disagreeing is correct, not a bug."""
+        demand = Decimal(53333)
+        assert units_required(demand, _model(1, 2500)).units != units_required(
+            demand, _model(2, 1800)
+        ).units
+
+    def test_equipment_that_is_not_rate_limited_takes_one_unit(self) -> None:
+        """Storage, a QC workflow, a sampling booth. Dividing a daily demand by
+        a throughput it does not have would size it to nothing."""
+        for demand in (Decimal(1), Decimal(10_000_000)):
+            sizing = units_required(demand, _model(1, None, limited=False))
+            assert sizing.units == 1
+            assert not sizing.rate_limited
+
+    def test_a_step_that_exists_always_buys_at_least_one_machine(self) -> None:
+        assert units_required(Decimal("0.4"), _model(1, 2500)).units == 1
+
+    def test_a_rate_limited_model_with_no_rate_is_unresolved_not_one(self) -> None:
+        """§8.5 -- a missing throughput is a flag, not a default. Silently
+        writing 1 would understate the plant by however many machines it needs."""
+        sizing = units_required(Decimal(53333), _model(1, None, limited=True))
+        assert sizing.units == 0
+        assert sizing.rate_limited
+
+    def test_more_operating_hours_never_needs_more_machines(self) -> None:
+        demand = Decimal(53333)
+        counts = [
+            units_required(demand, _model(1, 2500), operating_hours=hours).units
+            for hours in (8, 16, 24)
+        ]
+        assert counts == sorted(counts, reverse=True)
+
+    def test_a_lower_oee_never_needs_fewer_machines(self) -> None:
+        """OEE derates nameplate to sustained output; derating harder can only
+        need the same number of machines or more."""
+        demand = Decimal(53333)
+        strict = units_required(demand, _model(1, 2500), oee=Decimal("0.50")).units
+        lenient = units_required(demand, _model(1, 2500), oee=Decimal("0.95")).units
+        assert strict >= lenient
+
+
+class TestTheCacheKey:
+    def test_it_folds_case_and_trims(self) -> None:
+        assert cache_key(" A ", "B", "c", "D", "E") == cache_key("a", " b", "C", "d", "e")
+
+    def test_two_option_tiers_are_different_contexts(self) -> None:
+        """§7.2 puts the option tier in the key: the same operation at a premium
+        and a budget tier is a different question with a different answer."""
+        assert cache_key("a", "b", "c", "d", "1 - Premium") != cache_key(
+            "a", "b", "c", "d", "2 - Budget"
+        )
+
+    def test_a_cache_round_trips_through_json(self, tmp_path: Path) -> None:
+        """The file is meant to be opened and corrected by hand, so it has to
+        survive being read back."""
+        context = Context("Cat", "Op", "Fn", "Form", "1 - Premium")
+        payload = {
+            context.key: {
+                "source": "test",
+                "models": [
+                    {
+                        "rank": 1,
+                        "equipment_model_name": "M",
+                        "manufacturer": "Mk",
+                        "approx_cost_inr": 500000,
+                        "market_rating": 4.2,
+                        "rated_capacity_display": "2,500 units/hr",
+                        "rated_throughput_per_hour": 2500,
+                        "throughput_unit": "vials",
+                        "throughput_limited": True,
+                    }
+                ],
+            }
+        }
+        path = tmp_path / "cache.json"
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        loaded = VendorCache.load(path).ranked(context, 1)
+        assert loaded is not None
+        assert (loaded.model, loaded.cost_inr) == ("M", 500000)
+        assert loaded.throughput_per_hour == Decimal(2500)
+
+    def test_an_absent_cache_file_is_empty_rather_than_an_error(self, tmp_path: Path) -> None:
+        """A first run has no cache. That is the ordinary case, not a failure."""
+        assert VendorCache.load(tmp_path / "nothing.json").entries == {}
+
+
+class TestTheOutputShape:
+    def test_two_records_per_combined_row(self, combined, full_cache) -> None:
+        rows, _ = build_vendor_list(combined, full_cache)
+        assert len(rows) == combined.groups * len(CHOICES)
+
+    def test_every_source_row_has_both_a_choice_one_and_a_choice_two(
+        self, combined, full_cache
+    ) -> None:
+        rows, _ = build_vendor_list(combined, full_cache)
+        pairs: dict[tuple[str, str], set[int]] = {}
+        for row in rows:
+            key = (str(row["Drug Name"]), str(row["Manufacturing Process Name"]))
+            pairs.setdefault(key, set()).add(int(row["Choice"]))
+        assert all(choices == set(CHOICES) for choices in pairs.values())
+
+    def test_the_copied_fields_are_identical_across_a_pair(
+        self, combined, full_cache
+    ) -> None:
+        """§5 -- the two records differ only in the sourced fields, the choice
+        and the count. A copied field drifting between them would mean the pair
+        no longer describes one decision."""
+        rows, _ = build_vendor_list(combined, full_cache)
+        copied = (
+            "Drug Name",
+            "Drug Ingredient Name",
+            "Option",
+            "Manufacturing Process Name",
+            "Equipment Category",
+            "Equipment Function",
+        )
+        for first, second in zip(rows[::2], rows[1::2], strict=True):
+            assert [first[c] for c in copied] == [second[c] for c in copied]
+
+    def test_the_columns_are_the_fourteen_the_script_names(self) -> None:
+        assert len(COLUMNS) == 14
+
+
+class TestNothingIsFabricated:
+    def test_an_empty_cache_flags_every_context_rather_than_inventing_one(
+        self, combined
+    ) -> None:
+        assert len(missing_contexts(combined, VendorCache())) == len(contexts_in(combined))
+
+    def test_an_unanswered_row_leaves_the_sourced_fields_blank_and_says_so(
+        self, combined
+    ) -> None:
+        """§7.5 -- write the calculated fields, leave the sourced ones empty,
+        put a marker in Notes. Nothing silently fabricated."""
+        rows, flags = build_vendor_list(combined, VendorCache())
+        assert rows
+        assert all(row["Equipment Model Name"] == "" for row in rows)
+        assert all(row["Notes"] == LOOKUP_FAILED for row in rows)
+        assert any(LOOKUP_FAILED in flag for flag in flags)
+
+    def test_a_half_filled_cache_answers_what_it_can(self, combined) -> None:
+        contexts = contexts_in(combined)
+        partial = VendorCache(entries={contexts[0].key: [_model(1, 2500), _model(2, 1800)]})
+        rows, flags = build_vendor_list(combined, partial)
+        answered = [row for row in rows if row["Equipment Model Name"]]
+        assert len(answered) == len(CHOICES)
+        assert len(flags) >= (len(contexts) - 1) * len(CHOICES)
+
+
+class TestDeterminism:
+    def test_two_builds_from_one_cache_agree(self, combined, full_cache) -> None:
+        first, _ = build_vendor_list(combined, full_cache)
+        second, _ = build_vendor_list(combined, full_cache)
+        assert first == second
+
+    def test_two_writes_are_byte_identical(
+        self, combined, full_cache, tmp_path: Path
+    ) -> None:
+        rows, _ = build_vendor_list(combined, full_cache)
+        a = write_vendor_list(rows, tmp_path / "a.xlsx")
+        b = write_vendor_list(rows, tmp_path / "b.xlsx")
+        assert a.read_bytes() == b.read_bytes()
+
+    def test_the_run_parameters_actually_move_the_answer(
+        self, combined, full_cache
+    ) -> None:
+        """If they did not, recording them in the output would be theatre."""
+        base, _ = build_vendor_list(combined, full_cache, operating_hours=8)
+        wide, _ = build_vendor_list(combined, full_cache, operating_hours=24)
+        assert [row["Number of Equipment Required"] for row in base] != [
+            row["Number of Equipment Required"] for row in wide
+        ]

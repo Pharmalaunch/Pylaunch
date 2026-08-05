@@ -1,0 +1,400 @@
+"""Stage 5 -- the vendor list and the equipment-count formula (Step 3).
+
+Two rows per combined-tab row, one per ranked choice, fourteen columns. Half of
+each row is copied, half is calculated, and a handful of fields come from a
+frozen cache of what the market said.
+
+**The count is the part that has to be right.** §8 sizes a machine against the
+summed daily demand of every drug that passes through it, derated for real
+output and scaled to a working day. Get the constituent list wrong and a shared
+filling line is sized for one drug instead of three; get the derating wrong and
+a plant is short a machine on paper it will discover on the floor. So the
+arithmetic runs in ``Decimal``, rounds once at the final ceiling, and is spelled
+out below rather than folded into a comprehension.
+
+**Nothing here reaches the network.** §7 sources model, manufacturer, cost,
+rating and capacity from a lookup; this module reads that lookup from a file on
+disk and never performs it. What fills the file is a separate concern -- today a
+person or a session, later an API -- and because the generator only ever reads,
+the same inputs give the same vendor list, the same machine counts, the same
+rooms and the same drawing, run after run. A context the cache does not hold is
+reported by name rather than guessed at.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from dataclasses import dataclass, field
+from decimal import Decimal
+from pathlib import Path
+from typing import Any, Final
+
+from pharma_layout.errors import MatrixError
+from pharma_layout.matrix.combine import DELIMITER, Combined
+from pharma_layout.report.xlsx import Sheet, serialize_workbook, workbook_of
+
+__all__ = [
+    "COLUMNS",
+    "Context",
+    "Sizing",
+    "VendorCache",
+    "VendorModel",
+    "build_vendor_list",
+    "cache_key",
+    "missing_contexts",
+    "units_required",
+]
+
+#: §6 -- the three planning parameters, with the defaults §6 states. Prompted or
+#: configured per run, and recorded in the output so any count can be re-derived.
+DEFAULT_OEE: Final = Decimal("0.80")
+DEFAULT_WORKING_DAYS: Final = 300
+DEFAULT_OPERATING_HOURS: Final = 16
+
+#: §5 -- every input row yields exactly this many output records.
+CHOICES: Final = (1, 2)
+
+#: §4.3 -- the output columns, a to n, in order.
+COLUMNS: Final[tuple[str, ...]] = (
+    "Drug Name",
+    "Drug Ingredient Name",
+    "Option",
+    "Option ",
+    "Manufacturing Process Name",
+    "Equipment Model Name",
+    "Equipment Manufacturer",
+    "Equipment Cost (INR)",
+    "Market Rating",
+    "Choice",
+    "Equipment Capacity",
+    "Number of Equipment Required",
+    "Equipment Category",
+    "Equipment Function",
+)
+
+#: §7.5 -- what a row says when the lookup produced nothing, so an absence is
+#: visible in the file rather than inferred from a blank.
+LOOKUP_FAILED: Final = "AI_LOOKUP_FAILED"
+
+#: The columns §7.2's cache key is built from.
+_KEY_FIELDS: Final = (
+    "Equipment Category",
+    "Manufacturing Operation",
+    "Equipment Function",
+    "Dosage Form",
+    "Option (1/2/3)",
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Context:
+    """One distinct manufacturing context -- what a single lookup answers."""
+
+    category: str
+    operation: str
+    function: str
+    dosage_form: str
+    option: str
+
+    @property
+    def key(self) -> str:
+        return cache_key(
+            self.category, self.operation, self.function, self.dosage_form, self.option
+        )
+
+
+def cache_key(category: str, operation: str, function: str, dosage_form: str, option: str) -> str:
+    """§7.2's key: the five fields that determine the equipment, folded.
+
+    One string rather than a tuple because the cache is a JSON file a person is
+    expected to open and correct -- a tuple key would have to be encoded, and an
+    encoding is a thing that can be got wrong on the way back in.
+    """
+    parts = (category, operation, function, dosage_form, option)
+    return "|".join(part.strip().casefold() for part in parts)
+
+
+@dataclass(frozen=True, slots=True)
+class VendorModel:
+    """One ranked model, in §7.3's shape."""
+
+    rank: int
+    model: str
+    manufacturer: str
+    cost_inr: int
+    market_rating: Decimal
+    capacity_display: str
+    throughput_per_hour: Decimal | None
+    throughput_unit: str | None
+    throughput_limited: bool
+
+    @classmethod
+    def from_json(cls, raw: dict[str, Any]) -> VendorModel:
+        rate = raw.get("rated_throughput_per_hour")
+        return cls(
+            rank=int(raw["rank"]),
+            model=str(raw["equipment_model_name"]),
+            manufacturer=str(raw["manufacturer"]),
+            cost_inr=int(raw["approx_cost_inr"]),
+            market_rating=Decimal(str(raw["market_rating"])),
+            capacity_display=str(raw["rated_capacity_display"]),
+            throughput_per_hour=None if rate is None else Decimal(str(rate)),
+            throughput_unit=raw.get("throughput_unit"),
+            throughput_limited=bool(raw["throughput_limited"]),
+        )
+
+
+@dataclass(slots=True)
+class VendorCache:
+    """The frozen lookup, read from disk and never written to by a run."""
+
+    entries: dict[str, list[VendorModel]] = field(default_factory=dict)
+    source: Path | None = None
+
+    @classmethod
+    def load(cls, path: Path | None) -> VendorCache:
+        if path is None or not path.is_file():
+            return cls(source=path)
+        raw = json.loads(path.read_text("utf-8"))
+        entries: dict[str, list[VendorModel]] = {}
+        for key, record in raw.items():
+            models = record.get("models", record) if isinstance(record, dict) else record
+            entries[key] = [VendorModel.from_json(model) for model in models]
+        return cls(entries=entries, source=path)
+
+    def ranked(self, context: Context, choice: int) -> VendorModel | None:
+        models = self.entries.get(context.key, [])
+        return next((model for model in models if model.rank == choice), None)
+
+
+@dataclass(frozen=True, slots=True)
+class Sizing:
+    """How a count was arrived at, so the figure can be argued with."""
+
+    demand_per_day: Decimal
+    effective_capacity: Decimal | None
+    units: int
+    rate_limited: bool
+
+
+def units_required(
+    demand_per_day: Decimal,
+    model: VendorModel | None,
+    *,
+    oee: Decimal = DEFAULT_OEE,
+    operating_hours: int = DEFAULT_OPERATING_HOURS,
+) -> Sizing:
+    """§8 -- how many of this model meet this demand.
+
+    Rated throughput is nameplate; OEE derates it to what a line sustains, and
+    the operating hours turn an hourly rate into a day's output. The ceiling
+    buys whole machines and the floor of one buys the step at all.
+
+    Equipment that is not production-rate-limited -- storage, a QC workflow, a
+    sampling booth -- takes one unit whatever the volume, because dividing a
+    daily demand by a throughput it does not have would size it to nothing.
+    """
+    if model is None or not model.throughput_limited:
+        return Sizing(demand_per_day, None, 1, rate_limited=False)
+    rate = model.throughput_per_hour
+    if rate is None or rate <= 0:
+        # §8.5 -- rate-limited but no rate is unresolved, not "one machine".
+        return Sizing(demand_per_day, None, 0, rate_limited=True)
+    capacity = rate * Decimal(operating_hours) * oee
+    units = max(1, math.ceil(demand_per_day / capacity))
+    return Sizing(demand_per_day, capacity, units, rate_limited=True)
+
+
+def _members(cell: object) -> list[str]:
+    """A combined cell split back into its members, in member order."""
+    text = "" if cell is None else str(cell)
+    return [part.strip() for part in text.split(DELIMITER)] if DELIMITER in text else [text.strip()]
+
+
+Volumes = dict[tuple[str, str, str, str], Decimal]
+
+
+def _volumes(result: Combined) -> Volumes:
+    """§8.2 -- annual production per drug, indexed once from the master tab.
+
+    Built in a single pass and reused for every row, because §11 forbids
+    re-scanning per record and a hundred drugs would notice.
+    """
+    index = {name: position for position, name in enumerate(result.columns)}
+    needed = ("Drug Name", "Ingredient", "Option (1/2/3)", "Manufacturing Operation")
+    if any(column not in index for column in (*needed, "Annual Production")):
+        return {}
+    table: Volumes = {}
+    for row in result.all_rows:
+        parts = [str(row[index[column]] or "").strip().casefold() for column in needed]
+        key = (parts[0], parts[1], parts[2], parts[3])
+        raw = row[index["Annual Production"]]
+        try:
+            table.setdefault(key, Decimal(str(raw)))
+        except (TypeError, ValueError, ArithmeticError):
+            continue
+    return table
+
+
+def demand_for(
+    row: tuple[object, ...],
+    index: dict[str, int],
+    volumes: Volumes,
+    *,
+    working_days: int,
+) -> tuple[Decimal, list[str]]:
+    """§8.1 to §8.3 -- the daily volume a shared machine has to carry.
+
+    The constituent list is the combined cells split apart and aligned, so a row
+    serving three drugs sums three volumes. Daily volume is derived from annual
+    production rather than read from the stored daily column, so the operator's
+    chosen working-days figure governs the answer (§8.3).
+    """
+    drugs = _members(row[index["Drug Name"]])
+    ingredients = _members(row[index["Ingredient"]]) if "Ingredient" in index else [""]
+    option = str(row[index["Option (1/2/3)"]] or "").strip().casefold()
+    operation = str(row[index["Manufacturing Operation"]] or "").strip().casefold()
+
+    total = Decimal(0)
+    unmatched: list[str] = []
+    for position, drug in enumerate(drugs):
+        ingredient = ingredients[position] if position < len(ingredients) else ""
+        key = (drug.casefold(), ingredient.casefold(), option, operation)
+        annual = volumes.get(key)
+        if annual is None:
+            unmatched.append(drug)
+            continue
+        total += annual / Decimal(working_days)
+    return total, unmatched
+
+
+def contexts_in(result: Combined) -> list[Context]:
+    """Every distinct lookup context the combined tab asks for, in order."""
+    index = {name: position for position, name in enumerate(result.columns)}
+    if any(column not in index for column in _KEY_FIELDS):
+        missing = [column for column in _KEY_FIELDS if column not in index]
+        raise MatrixError(
+            "E-MTX-030",
+            f"The combined tab has no {', '.join(missing)} column.",
+            remediation="§7.2's cache key is built from these five columns; without "
+            "them a lookup cannot be keyed or reused.",
+        )
+    seen: dict[str, Context] = {}
+    for row in result.combined_rows:
+        context = Context(
+            category=str(row[index["Equipment Category"]] or "").strip(),
+            operation=str(row[index["Manufacturing Operation"]] or "").strip(),
+            function=str(row[index["Equipment Function"]] or "").strip(),
+            dosage_form=str(row[index["Dosage Form"]] or "").strip(),
+            option=str(row[index["Option (1/2/3)"]] or "").strip(),
+        )
+        seen.setdefault(context.key, context)
+    return list(seen.values())
+
+
+def missing_contexts(result: Combined, cache: VendorCache) -> list[Context]:
+    """Contexts the cache cannot answer -- named, never quietly defaulted."""
+    return [
+        context
+        for context in contexts_in(result)
+        if not all(cache.ranked(context, choice) for choice in CHOICES)
+    ]
+
+
+def build_vendor_list(
+    result: Combined,
+    cache: VendorCache,
+    *,
+    oee: Decimal = DEFAULT_OEE,
+    working_days: int = DEFAULT_WORKING_DAYS,
+    operating_hours: int = DEFAULT_OPERATING_HOURS,
+) -> tuple[list[dict[str, object]], list[str]]:
+    """§5 to §9 -- two records per combined row, and every flag they raised.
+
+    Both records of a pair copy the same seven fields and differ only in the
+    sourced model, the choice number, and the count -- which differs precisely
+    because the two models run at different rates. Nothing is silently
+    fabricated: a context the cache cannot answer writes the calculated fields,
+    leaves the sourced ones blank and says so in Notes (§7.5).
+    """
+    index = {name: position for position, name in enumerate(result.columns)}
+    volumes = _volumes(result)
+    rows: list[dict[str, object]] = []
+    flags: list[str] = []
+
+    for row in result.combined_rows:
+        context = Context(
+            category=str(row[index["Equipment Category"]] or "").strip(),
+            operation=str(row[index["Manufacturing Operation"]] or "").strip(),
+            function=str(row[index["Equipment Function"]] or "").strip(),
+            dosage_form=str(row[index["Dosage Form"]] or "").strip(),
+            option=str(row[index["Option (1/2/3)"]] or "").strip(),
+        )
+        demand, unmatched = demand_for(row, index, volumes, working_days=working_days)
+        flags.extend(
+            f"No annual production found for {drug!r} at {context.operation!r}; "
+            "it contributed nothing to the demand this machine is sized against."
+            for drug in unmatched
+        )
+        for choice in CHOICES:
+            model = cache.ranked(context, choice)
+            sizing = units_required(
+                demand, model, oee=oee, operating_hours=operating_hours
+            )
+            if model is None:
+                flags.append(f"{LOOKUP_FAILED}: no cached model for {context.key}.")
+            elif sizing.units == 0:
+                flags.append(
+                    f"{context.operation!r} choice {choice} is rate-limited but states no "
+                    "throughput, so its count is unresolved rather than guessed at."
+                )
+            rows.append(
+                _record(row, index, context, model=model, sizing=sizing, choice=choice)
+            )
+    return rows, flags
+
+
+def _record(
+    row: tuple[object, ...],
+    index: dict[str, int],
+    context: Context,
+    *,
+    model: VendorModel | None,
+    sizing: Sizing,
+    choice: int,
+) -> dict[str, object]:
+    """One output record: seven copied fields, five sourced, two calculated."""
+    copied = str(row[index["Option (1/2/3)"]] or "").strip()
+    return {
+        "Drug Name": row[index["Drug Name"]],
+        "Drug Ingredient Name": row[index["Ingredient"]] if "Ingredient" in index else "",
+        # §11.1 -- the field list names Option twice. Both carry the option, as
+        # specified; the duplicate is flagged there for confirmation, not
+        # silently repurposed here.
+        "Option": copied,
+        "Option ": copied,
+        "Manufacturing Process Name": context.operation,
+        "Equipment Model Name": model.model if model else "",
+        "Equipment Manufacturer": model.manufacturer if model else "",
+        "Equipment Cost (INR)": model.cost_inr if model else "",
+        "Market Rating": float(model.market_rating) if model else "",
+        "Choice": choice,
+        "Equipment Capacity": model.capacity_display if model else "",
+        "Number of Equipment Required": sizing.units if sizing.units else "",
+        "Equipment Category": context.category,
+        "Equipment Function": context.function,
+        "Notes": "" if model else LOOKUP_FAILED,
+    }
+
+
+def write_vendor_list(rows: list[dict[str, object]], path: Path) -> Path:
+    """Write the vendor list, one worksheet, §4.3's columns in order."""
+    columns = (*COLUMNS, "Notes")
+    sheet = Sheet(
+        title="Vendor List",
+        columns=columns,
+        rows=[[row.get(column, "") for column in columns] for row in rows],
+    )
+    path.write_bytes(serialize_workbook(workbook_of((sheet,))))
+    return path
