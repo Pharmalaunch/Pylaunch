@@ -114,9 +114,19 @@ class Plan:
     archetype_mix: Counter[str] = field(default_factory=Counter)
 
 
+def _cell_text(value: object) -> str:
+    """A cell as trimmed text.
+
+    Not `str(value or "")`: that idiom renders a pandas NaN as the string
+    "nan", which reads downstream as a real value nobody supplied. A guard in
+    `tests/test_static_guards.py` refuses it outright.
+    """
+    return "" if value is None else str(value).strip()
+
+
 def _volume(raw: object) -> Decimal:
     """A volume that may be written '10 million' or '10,000,000'."""
-    text = str(raw or "").strip().lower()
+    text = _cell_text(raw).lower()
     match = _NUMBER.search(text)
     if match is None:
         return Decimal(0)
@@ -138,7 +148,7 @@ def read_drugs(path: Path) -> tuple[Drug, ...]:
             "E-MTX-001", f"{path.name} holds no rows.", "Supply a drugs list with a header row."
         )
 
-    header = {str(cell or "").strip().lower(): index for index, cell in enumerate(rows[0])}
+    header = {_cell_text(cell).lower(): index for index, cell in enumerate(rows[0])}
     columns = {
         role: next((header[a] for a in aliases if a in header), None)
         for role, aliases in _HEADERS.items()
@@ -153,7 +163,7 @@ def read_drugs(path: Path) -> tuple[Drug, ...]:
 
     def cell(row: tuple[Any, ...], role: str) -> str:
         index = columns[role]
-        return "" if index is None or index >= len(row) else str(row[index] or "").strip()
+        return "" if index is None or index >= len(row) else _cell_text(row[index])
 
     drugs: list[Drug] = []
     for row in rows[1:]:
