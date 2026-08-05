@@ -16,11 +16,11 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from decimal import Decimal
 from importlib import metadata
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from pharma_layout import __version__
 from pharma_layout.config.assumptions import as_appendix_rows, load_ledger, summary
@@ -40,7 +40,8 @@ from pharma_layout.errors import (
     IngestError,
     PharmaLayoutError,
 )
-from pharma_layout.matrix.combine import combine
+from pharma_layout.matrix.build import build, read_drugs
+from pharma_layout.matrix.combine import combine, group_sizes, write_combined
 from pharma_layout.matrix.filler import (
     TRANSPORTS,
     anthropic_transport,
@@ -48,6 +49,7 @@ from pharma_layout.matrix.filler import (
     fill_cache,
     require_key,
 )
+from pharma_layout.matrix.tiers import TIERS
 from pharma_layout.matrix.vendors import (
     DEFAULT_OEE,
     DEFAULT_OPERATING_HOURS,
@@ -59,6 +61,7 @@ from pharma_layout.matrix.vendors import (
     missing_contexts,
     write_vendor_list,
 )
+from pharma_layout.matrix.workbook import write_matrix
 from pharma_layout.model.enums import GateStatus
 from pharma_layout.selfcheck import check, required
 
@@ -103,6 +106,59 @@ def _resolve(args: argparse.Namespace, project_dir: Path | None = None) -> Resol
         conformance=args.conformance,
         set_overrides=args.set_overrides,
     )
+
+
+def _add_stage_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """The two stages that had library code but no way to reach it.
+
+    Every other stage of the chain was already a subcommand, so building an
+    Equipment Matrix meant writing a throwaway script that imported the package
+    -- which is exactly the ad-hoc step the determinism contract exists to
+    remove: a script nobody keeps is a run nobody can reproduce.
+    """
+    matrix = sub.add_parser("matrix", help="Step 1: expand a drugs list into an Equipment Matrix")
+    matrix.add_argument("drugs", type=Path, help="the drugs list workbook")
+    matrix.add_argument(
+        "--out", type=Path, required=True, metavar="FILE", help="write the matrix here"
+    )
+    matrix.add_argument(
+        "--operating-hours",
+        type=int,
+        default=DEFAULT_OPERATING_HOURS,
+        metavar="N",
+        help=f"hours worked per day, which sets daily demand (default: {DEFAULT_OPERATING_HOURS})",
+    )
+
+    combined = sub.add_parser(
+        "combine", help="Step 2: collapse an Equipment Matrix into the three-tab workbook"
+    )
+    combined.add_argument("matrix", type=Path, help="an Equipment Matrix from `matrix`")
+    combined.add_argument(
+        "--out", type=Path, required=True, metavar="FILE", help="write the workbook here"
+    )
+
+
+def _cmd_matrix(args: argparse.Namespace) -> int:
+    plan = build(read_drugs(args.drugs), operating_hours=args.operating_hours)
+    write_matrix(plan, args.out, operating_hours=args.operating_hours)
+    print(
+        f"wrote {args.out} -- {len(plan.rows)} row(s) from {len(plan.drugs)} drug(s), "
+        f"{len(plan.rows) // len(TIERS)} operation(s) at each of {len(TIERS)} option tier(s)."
+    )
+    return EXIT_CLEAN
+
+
+def _cmd_combine(args: argparse.Namespace) -> int:
+    result = combine(args.matrix)
+    write_combined(result, args.out)
+    sizes = group_sizes(result)
+    shared = sum(count for size, count in sizes.items() if size > 1)
+    print(
+        f"wrote {args.out} -- {result.processed} record(s) collapsed to {result.groups} group(s); "
+        f"{result.combined} combined, {result.not_combined} standalone, "
+        f"{shared} shared machine(s)."
+    )
+    return EXIT_CLEAN
 
 
 def _add_vendor_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -162,6 +218,7 @@ def build_parser() -> argparse.ArgumentParser:
     inspect.add_argument("--option", metavar="VALUE", help="which equipment option to use")
     _add_config_flags(inspect)
 
+    _add_stage_parsers(sub)
     _add_vendor_parser(sub)
 
     generate = sub.add_parser("generate", help="produce the layout package")
@@ -495,8 +552,10 @@ def _cmd_app(args: argparse.Namespace) -> int:
 #: How many per-row flags the vendor command prints before summarising. A
 #: hundred identical 'no cached model' lines bury the one that differs.
 _FLAGS_SHOWN = 10
-#: The model the API route asks when none is named.
-_DEFAULT_MODEL = "claude-sonnet-4-5"
+#: The model the API route asks when none is named. The CLI route names none by
+#: default and lets Claude Code resolve its own alias, so this is the API's
+#: business only.
+_DEFAULT_MODEL = "claude-sonnet-5"
 
 
 def _cmd_vendors(args: argparse.Namespace) -> int:
@@ -560,17 +619,26 @@ def _cmd_vendors(args: argparse.Namespace) -> int:
     return EXIT_CLEAN
 
 
+#: Every built command, in chain order. A table rather than an if-chain because
+#: the chain is what grows: each stage that lands adds one entry, and a stage
+#: with a parser but no entry here would parse cleanly and then report itself
+#: unimplemented.
+_COMMANDS: Final[dict[str, Callable[[argparse.Namespace], int]]] = {
+    "matrix": _cmd_matrix,
+    "combine": _cmd_combine,
+    "vendors": _cmd_vendors,
+    "generate": _cmd_generate,
+    "app": _cmd_app,
+    "selfcheck": lambda _args: _cmd_selfcheck(),
+}
+
+
 def _dispatch(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     if args.command == "config":
         return _cmd_config(args, parser)
-    if args.command == "generate":
-        return _cmd_generate(args)
-    if args.command == "app":
-        return _cmd_app(args)
-    if args.command == "vendors":
-        return _cmd_vendors(args)
-    if args.command == "selfcheck":
-        return _cmd_selfcheck()
+    handler = _COMMANDS.get(args.command)
+    if handler is not None:
+        return handler(args)
     print(
         f"`pharmalayout {args.command}` is not implemented yet ({_PENDING[args.command]}).",
         file=sys.stderr,

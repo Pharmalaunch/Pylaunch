@@ -13,6 +13,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from openpyxl import load_workbook
 
 from pharma_layout.cli import build_parser, main
 from pharma_layout.config.loader import load_config
@@ -22,6 +23,7 @@ from pharma_layout.errors import (
     EXIT_INGEST,
     EXIT_USAGE,
 )
+from pharma_layout.matrix.combine import COMBINED_TAB, FULL_TAB, SUMMARY_TAB
 from pharma_layout.validate.gate import Evidence, registry
 from tests.conftest import write_matrix
 
@@ -213,6 +215,73 @@ class TestSelfCheck:
     def test_a_working_installation_reports_clean(self, capsys) -> None:
         assert main(["selfcheck"]) == EXIT_CLEAN
         assert "required libraries are present" in capsys.readouterr().out
+
+
+class TestTheChainIsReachableFromTheCommandLine:
+    """Steps 1 and 2 had library code and no subcommand, so the only way to
+    build an Equipment Matrix was a throwaway script -- and a run nobody keeps
+    the script for is a run nobody can reproduce. The determinism contract is
+    about the whole chain, not the half of it that happened to have a flag.
+    """
+
+    def test_step_one_writes_a_matrix_from_a_drugs_list(
+        self, drugs_list: Path, tmp_path: Path, capsys
+    ) -> None:
+        out = tmp_path / "em1.xlsx"
+        assert main(["matrix", str(drugs_list), "--out", str(out)]) == EXIT_CLEAN
+        assert out.is_file()
+        assert "147 row(s)" in capsys.readouterr().out
+
+    def test_step_two_writes_the_three_tab_workbook(
+        self, drugs_list: Path, tmp_path: Path, capsys
+    ) -> None:
+        first, second = tmp_path / "em1.xlsx", tmp_path / "em2.xlsx"
+        main(["matrix", str(drugs_list), "--out", str(first)])
+        capsys.readouterr()
+        assert main(["combine", str(first), "--out", str(second)]) == EXIT_CLEAN
+        assert load_workbook(second).sheetnames == [COMBINED_TAB, FULL_TAB, SUMMARY_TAB]
+        assert "group(s)" in capsys.readouterr().out
+
+    def test_the_whole_chain_runs_without_leaving_the_command_line(
+        self, drugs_list: Path, tmp_path: Path
+    ) -> None:
+        """drugs -> matrix -> combine -> vendors -> generate, no Python in between."""
+        em1, em2 = tmp_path / "em1.xlsx", tmp_path / "em2.xlsx"
+        vendors, cache = tmp_path / "vendors.xlsx", tmp_path / "cache.json"
+        assert main(["matrix", str(drugs_list), "--out", str(em1)]) == EXIT_CLEAN
+        assert main(["combine", str(em1), "--out", str(em2)]) == EXIT_CLEAN
+        assert main(["vendors", str(em2), "--cache", str(cache), "--out", str(vendors)]) == (
+            EXIT_CLEAN
+        )
+        code = main([
+            "generate",
+            str(em2),
+            "--out",
+            str(tmp_path / "out"),
+            "--option",
+            "1 - Premium",
+            "--vendor-list",
+            str(vendors),
+            "--vendor-choice",
+            "1",
+        ])
+        assert code == EXIT_CLEAN
+        assert (tmp_path / "out" / "MODEL_LAYOUT_GENERATOR_AUTOMATED(A).json").is_file()
+
+    @pytest.mark.parametrize(
+        ("command", "code"), [("matrix", "E-MTX-005"), ("combine", "E-MTX-025")]
+    )
+    def test_a_missing_input_is_a_typed_error_not_a_traceback(
+        self, command: str, code: str, tmp_path: Path, capsys
+    ) -> None:
+        """`generate` has always named a missing file by code; putting these two
+        stages on the command line without the same guard would have handed a
+        non-technical reader an openpyxl traceback instead."""
+        exit_code = main([command, str(tmp_path / "absent.xlsx"), "--out", str(tmp_path / "o")])
+        assert exit_code == EXIT_INGEST
+        captured = capsys.readouterr().err
+        assert code in captured
+        assert "Check the path" in captured
 
 
 class TestPendingCommands:

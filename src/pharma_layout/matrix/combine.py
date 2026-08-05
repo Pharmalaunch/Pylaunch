@@ -89,20 +89,33 @@ class Combined:
         return len(self.combined_rows)
 
 
+#: The sheets that hold a flat Equipment Matrix, in the order they are tried.
+#: Step 1 writes ``Equipment Matrix``; this module's own output carries the same
+#: records on :data:`FULL_TAB`, so combining a Step 2 workbook reproduces the
+#: result rather than refusing -- stage 5 is handed one of the two shapes
+#: depending on where in the chain it is called, and must not care which.
+_SOURCE_TABS: Final = ("equipment matrix", FULL_TAB.casefold())
+
+
 def _read(path: Path) -> tuple[tuple[str, ...], list[tuple[object, ...]]]:
     """§5 -- open the input once, find its sheet, read every non-blank row."""
+    if not path.is_file():
+        raise MatrixError(
+            "E-MTX-025",
+            f"No such input file: {path}",
+            remediation="Check the path to the Equipment Matrix workbook.",
+            context={"path": str(path)},
+        )
     workbook = load_workbook(path, data_only=True, read_only=True)
-    wanted = next(
-        (name for name in workbook.sheetnames if name.strip().lower() == "equipment matrix"),
-        None,
-    )
+    by_name = {name.strip().casefold(): name for name in workbook.sheetnames}
+    wanted = next((by_name[tab] for tab in _SOURCE_TABS if tab in by_name), None)
     if wanted is None:
         workbook.close()
         raise MatrixError(
             "E-MTX-020",
             f"{path.name} has no 'Equipment Matrix' sheet.",
-            remediation="Step 2 reads that sheet by name; the file holds "
-            f"{', '.join(workbook.sheetnames)}.",
+            remediation="Step 2 reads a sheet named 'Equipment Matrix' or "
+            f"'{FULL_TAB}'; the file holds {', '.join(workbook.sheetnames)}.",
             context={"path": str(path)},
         )
     sheet = workbook[wanted]

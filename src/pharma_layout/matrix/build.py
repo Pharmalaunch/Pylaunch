@@ -139,6 +139,12 @@ def _volume(raw: object) -> Decimal:
 
 def read_drugs(path: Path) -> tuple[Drug, ...]:
     """§3 -- read the workbook once and normalise every surviving row."""
+    if not path.is_file():
+        _refuse(
+            "E-MTX-005",
+            f"No such drugs list: {path}",
+            "Check the path to the drugs workbook.",
+        )
     workbook = load_workbook(path, data_only=True, read_only=True)
     sheet = workbook.worksheets[0]
     rows = [row for row in sheet.iter_rows(values_only=True) if row and any(row)]

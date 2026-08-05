@@ -164,6 +164,40 @@ class TestTheWorkbook:
         assert first.read_bytes() == second.read_bytes()
 
 
+class TestEitherShapeOfTheMatrix:
+    """Stage 5 is handed a flat matrix or this stage's own workbook depending on
+    where in the chain it is called, and must not care which. The three-tab file
+    carries a faithful copy of every record on :data:`FULL_TAB`, so re-reading it
+    is not a second interpretation of the input -- it is the same records.
+    """
+
+    def test_a_step_two_workbook_is_accepted(self, matrix_path: Path, tmp_path: Path) -> None:
+        second = write_combined(combine(matrix_path), tmp_path / "em2.xlsx")
+        assert combine(second).groups == combine(matrix_path).groups
+
+    def test_it_reproduces_the_grouping_rather_than_regrouping(
+        self, matrix_path: Path, tmp_path: Path
+    ) -> None:
+        """A re-read that grouped differently would mean the chain's answer
+        depended on how many times it had been round-tripped."""
+        first = combine(matrix_path)
+        again = combine(write_combined(first, tmp_path / "em2.xlsx"))
+        assert again.columns == first.columns
+        assert again.combined_rows == first.combined_rows
+        assert again.all_rows == first.all_rows
+        assert (again.processed, again.combined, again.not_combined) == (
+            first.processed,
+            first.combined,
+            first.not_combined,
+        )
+
+    def test_the_round_trip_is_byte_identical(self, matrix_path: Path, tmp_path: Path) -> None:
+        first = combine(matrix_path)
+        once = write_combined(first, tmp_path / "once.xlsx")
+        twice = write_combined(combine(once), tmp_path / "twice.xlsx")
+        assert once.read_bytes() == twice.read_bytes()
+
+
 class TestRefusals:
     def test_a_workbook_without_the_matrix_sheet_is_refused(self, tmp_path: Path) -> None:
         book = Workbook()
