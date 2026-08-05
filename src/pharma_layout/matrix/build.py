@@ -31,7 +31,7 @@ from openpyxl import load_workbook
 
 from pharma_layout.errors import MatrixError
 from pharma_layout.matrix.archetype import classify
-from pharma_layout.matrix.attributes import derive
+from pharma_layout.matrix.attributes import derive, validation_requirement
 from pharma_layout.matrix.operations import checksum, operations_for, sequence_numbers
 from pharma_layout.matrix.tiers import inversion_note, rank
 
@@ -322,6 +322,11 @@ def _row(
         "In-process Controls": f"In-process checks appropriate to {operation.name}.",
         "Sampling Requirement": "In-process sampling per batch record.",
         "Calibration Requirement": _calibration(category),
+        "Validation Requirement": validation_requirement(
+            operation,
+            contact=attributes["Contact Product? (Yes/No)"] == "Yes",
+            plc=entry.tier.plc == "Yes",
+        ),
         "Engineering Notes": " ".join(notes),
         **attributes,
     }
@@ -347,9 +352,9 @@ def _calibration(category: str) -> str:
     """Rule 7 -- 6-monthly by default; balances and testers run to their own cycle."""
     lowered = category.lower()
     if "weighing" in lowered or "balance" in lowered:
-        return "Per-use verification with annual calibration"
+        return "6-monthly calibration (balance/weighing element)"
     if "tester" in lowered or "integrity" in lowered:
-        return "Per-use verification with 6-monthly calibration"
+        return "Per-use verification + annual full calibration"
     return "6-monthly calibration (temperature/pressure/flow/weight sensors as applicable)"
 
 

@@ -24,7 +24,7 @@ from typing import Final
 
 from pharma_layout.matrix.operations import Archetype, Operation
 
-__all__ = ["Attributes", "derive"]
+__all__ = ["Attributes", "derive", "validation_requirement"]
 
 #: Rule 1 -- stages whose equipment is in the product path.
 #:
@@ -62,8 +62,16 @@ _UNCLASSIFIED_STAGES: Final = frozenset({
 })
 #: Grade wording, matched to the workbooks this build already reads so the
 #: downstream grade resolver meets a string it has parsed before.
-_UNCLASSIFIED: Final = "Unclassified / Controlled-Not-Classified"
+_UNCLASSIFIED: Final = "Unclassified / Controlled-Not-Classified (CNC)"
+_UNCLASSIFIED_HVAC: Final = "CNC - Ventilated, no particulate classification"
 _SUPPORT: Final = "Grade C/D (support area)"
+
+#: Rule 3 -- equipment that is open to the room rather than a closed product
+#: path. A booth or a weighing station handles product in free air, so it is
+#: cleaned rather than steamed: Rule 3's "both Yes" applies to *closed*
+#: contact equipment, and reading past that word put steam-in-place on a
+#: balance.
+_OPEN_EQUIPMENT: Final = ("booth", "station")
 
 #: Rule 7 -- stages that carry critical process parameters, and so need process
 #: validation on top of cleaning validation.
@@ -183,11 +191,11 @@ def _contact(operation: Operation) -> bool:
 def _grade(operation: Operation, archetype: str, contact: bool) -> tuple[str, str]:
     """Rule 2 -- cleanroom grade and its HVAC classification."""
     if operation.stage in _UNCLASSIFIED_STAGES:
-        return _UNCLASSIFIED, _UNCLASSIFIED
+        return _UNCLASSIFIED, _UNCLASSIFIED_HVAC
     if operation.stage == _COMPONENT_STAGE and archetype in _ASEPTIC:
         return (
             "Grade C/D (infeed) cascading to Grade A (discharge)",
-            "ISO 8 (Grade C) infeed to ISO 5 (Grade A) discharge",
+            "ISO 8/7 (infeed) cascading to ISO 5 (discharge)",
         )
     if contact and archetype in _ASEPTIC:
         return (
@@ -210,12 +218,9 @@ def derive(operation: Operation, archetype: str, *, sterile: bool) -> tuple[Attr
     grade, hvac = _grade(operation, archetype, contact)
     classified = not grade.startswith("Unclassified")
 
+    closed = not category.lower().endswith(_OPEN_EQUIPMENT)
     cip = "Yes" if contact else "No"
-    sip = "Yes" if contact and sterile else "No"
-
-    validation = ["Cleaning Validation"] if contact else ["Equipment Qualification"]
-    if operation.stage in _CPP_STAGES:
-        validation.append("Process Validation (PPQ)")
+    sip = "Yes" if contact and sterile and closed else "No"
 
     attributes = Attributes({
         "Equipment Category": category,
@@ -235,17 +240,40 @@ def derive(operation: Operation, archetype: str, *, sterile: bool) -> tuple[Attr
             else "Not required (unclassified area)"
         ),
         "Material of Construction": (
-            "SS316L (product-contact surfaces)" if contact else "SS304 / painted mild steel"
+            "SS316L (product-contact surfaces)"
+            if contact
+            else "SS304 / GMP-coated MS (non-contact)"
         ),
-        "Validation Requirement": "; ".join(validation),
         "IQ/OQ/PQ Required": "Required",
         "Cleaning Method": (
             "CIP followed by SIP (steam-in-place) per validated cycle"
             if sip == "Yes"
             else "CIP per validated cycle"
             if contact
-            else "Manual wipe-down per SOP"
+            else "Manual/COP wipe-down per SOP (no product contact)"
         ),
         "Regulatory References": REGULATORY,
     })
     return attributes, notes
+
+
+def validation_requirement(operation: Operation, *, contact: bool, plc: bool) -> str:
+    """Rule 7 -- what has to be validated, for one operation at one tier.
+
+    Three clauses, each additive: cleaning validation wherever product touches
+    the equipment, process validation on top of that where the stage carries
+    critical process parameters, and computer-system validation wherever the
+    *tier* runs a PLC or SCADA. That last one is why this is not part of
+    :func:`derive`: the same operation validates differently depending on which
+    of §7's three tiers is fitted, so it can only be answered per row.
+    """
+    clauses: list[str] = []
+    if contact:
+        clauses.append("Cleaning Validation")
+        if operation.stage in _CPP_STAGES:
+            clauses.append("Process Validation (PPQ)")
+    if plc:
+        clauses.append("Computer System Validation (GAMP 5)")
+    if not clauses:
+        return "Qualification only (no product/process validation applicable)"
+    return "; ".join(clauses)

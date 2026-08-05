@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Final
 
 __all__ = ["TIERS", "Priced", "Tier", "inversion_note", "rank"]
@@ -110,7 +110,11 @@ def _rate(category: str, tier: Tier) -> int | None:
     multiple = _RATE_MULTIPLE.get(category.lower())
     if multiple is None:
         return None
-    return int(Decimal(_BASE * multiple) * tier.factor)
+    # Rounded, not truncated: 13200 x 5/11 is 6000 exactly in rational
+    # arithmetic but 5999.999... in Decimal, and int() would publish a
+    # machine rated 5,999 units an hour.
+    exact = Decimal(_BASE * multiple) * tier.factor
+    return int(exact.quantize(Decimal(1), rounding=ROUND_HALF_UP))
 
 
 def rank(category: str, daily_volume: Decimal, operating_hours: int) -> tuple[Priced, ...]:
