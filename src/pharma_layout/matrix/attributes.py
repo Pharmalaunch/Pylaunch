@@ -27,13 +27,21 @@ from pharma_layout.matrix.operations import Archetype, Operation
 __all__ = ["Attributes", "derive"]
 
 #: Rule 1 -- stages whose equipment is in the product path.
+#:
+#: Sampling and Dispensing are here although Rule 1's own two lists name
+#: neither: its Yes-list stops at Closure and its No-list jumps from Quarantine
+#: to Inspection. The gap has to be filled one way or the other, and both
+#: operations plainly handle open API -- dispensing weighs it out, sampling
+#: opens the container to take it. Reading them as non-contact put them in a
+#: Grade D corridor instead of an aseptic booth, which the reference workbook
+#: caught.
 _CONTACT_STAGES: Final = frozenset({
     "Preparation", "Filtration", "Intermediate Holding", "Transfer",
-    "Primary Process Step", "Closure",
+    "Primary Process Step", "Closure", "Sampling", "Dispensing",
 })
 #: Rule 1 -- stages that never contact product, whatever the archetype.
 _NON_CONTACT_STAGES: Final = frozenset({
-    "Raw Material Receipt", "Quarantine", "Sampling", "Dispensing",
+    "Raw Material Receipt", "Quarantine",
     "Inspection/Testing", "Primary Packaging", "Secondary Packaging",
     "Finished Goods Quarantine/Release/Storage",
 })
@@ -45,9 +53,17 @@ _ASEPTIC: Final = frozenset({
     Archetype.POWDER_FILL, Archetype.LYOPHILISE, Archetype.OPHTHALMIC, Archetype.BIOLOGIC,
 })
 #: Rule 2 -- packaging and release run unclassified whatever the archetype.
+#: Receipt and quarantine join them: they are warehouse operations on sealed
+#: incoming material, and Rule 2 assigns a grade only to contact operations,
+#: component preparation and packaging, so it is silent on these two.
 _UNCLASSIFIED_STAGES: Final = frozenset({
+    "Raw Material Receipt", "Quarantine",
     "Primary Packaging", "Secondary Packaging", "Finished Goods Quarantine/Release/Storage",
 })
+#: Grade wording, matched to the workbooks this build already reads so the
+#: downstream grade resolver meets a string it has parsed before.
+_UNCLASSIFIED: Final = "Unclassified / Controlled-Not-Classified"
+_SUPPORT: Final = "Grade C/D (support area)"
 
 #: Rule 7 -- stages that carry critical process parameters, and so need process
 #: validation on top of cleaning validation.
@@ -167,10 +183,10 @@ def _contact(operation: Operation) -> bool:
 def _grade(operation: Operation, archetype: str, contact: bool) -> tuple[str, str]:
     """Rule 2 -- cleanroom grade and its HVAC classification."""
     if operation.stage in _UNCLASSIFIED_STAGES:
-        return "Unclassified / CNC", "Unclassified / Controlled Not Classified"
+        return _UNCLASSIFIED, _UNCLASSIFIED
     if operation.stage == _COMPONENT_STAGE and archetype in _ASEPTIC:
         return (
-            "Grade C (infeed) cascading to Grade A (discharge)",
+            "Grade C/D (infeed) cascading to Grade A (discharge)",
             "ISO 8 (Grade C) infeed to ISO 5 (Grade A) discharge",
         )
     if contact and archetype in _ASEPTIC:
@@ -180,7 +196,7 @@ def _grade(operation: Operation, archetype: str, contact: bool) -> tuple[str, st
         )
     if contact:
         return "Grade C", "ISO 8 (Grade C) at rest"
-    return "Grade D", "ISO 9 (Grade D) support area"
+    return _SUPPORT, "ISO 8 (Grade D) support area"
 
 
 def derive(operation: Operation, archetype: str, *, sterile: bool) -> tuple[Attributes, list[str]]:

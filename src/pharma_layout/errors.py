@@ -41,6 +41,7 @@ __all__ = [
     "InvariantError",
     "LayoutError",
     "LimitExceeded",
+    "MatrixError",
     "NormalizeError",
     "PharmaLayoutError",
     "RenderError",
@@ -114,6 +115,19 @@ class ConfigError(PharmaLayoutError):
     """
 
     exit_code = EXIT_USAGE
+
+
+class MatrixError(PharmaLayoutError):
+    """E-MTX-*: an Equipment Matrix cannot be generated from the drugs list.
+
+    Raised by the Step 1 reconciliation gate, which counts what was built and
+    compares it against what the floor-size checksum said there should be. The
+    gate halts rather than writing a short workbook, because an operation
+    missing here is a room missing from the facility and every later stage
+    would accept the shorter list without complaint.
+    """
+
+    exit_code = EXIT_INGEST
 
 
 class IngestError(PharmaLayoutError):

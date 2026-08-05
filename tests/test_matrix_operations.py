@@ -202,7 +202,7 @@ class TestAttributeDerivation:
             for operation in operations_for(archetype):
                 if operation.stage.startswith(("Primary Packaging", "Secondary Packaging")):
                     attrs = derive(operation, archetype, sterile=True)[0]
-                    assert attrs["Cleanroom Grade"] == "Unclassified / CNC"
+                    assert attrs["Cleanroom Grade"].startswith("Unclassified")
                     assert attrs["Environmental Monitoring Requirement"].startswith("Not required")
 
     def test_sip_follows_contact_and_sterility_together(self) -> None:
