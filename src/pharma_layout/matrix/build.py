@@ -42,6 +42,33 @@ DEFAULT_WORKING_DAYS: Final = 300
 DEFAULT_MONTHS: Final = 12
 #: §7/§9 -- the working day the unit count is sized against.
 DEFAULT_OPERATING_HOURS: Final = 16
+#: What Step 1 writes in ``Number of Equipment Required``, and it is one.
+#:
+#: **Step 1 has no rate to size a line from.** §7's rate table exists to rank
+#: the three tiers against one another -- a tier needing four machines costs
+#: more than one needing two -- and its figures are a pricing device, deliberately
+#: below what a real machine does. Publishing a division by them as a machine
+#: count states an engineering quantity this stage has no basis for.
+#:
+#: It also produced a matrix this tool's own next stage refused. Room sizing
+#: honours the column (SPEC-v2 §7e) and caps it at
+#: ``limits.max_equipment_qty_per_row`` precisely because the column is
+#: sometimes a throughput calculation wearing a machine count's name. Step 1
+#: was writing exactly that, so an ordinary high-volume product -- fifty
+#: million tablets a year -- generated a matrix that could not be drawn, and
+#: died on a limit rather than producing a layout.
+#:
+#: One is not a placeholder here; it is §8's own answer. §8 sizes a line as
+#: ``ceil(demand / (rated x hours x OEE))`` **where a rated throughput is
+#: known**, and one machine otherwise. Step 1 knows no rated throughput --
+#: that is a fact about a real machine, which Step 3's vendor lookup supplies
+#: and freezes. So one is what the formula says, and Step 3 supersedes it with
+#: the sized count once there is something to size against.
+#:
+#: The tier's own figure is not lost: it is recorded in Engineering Notes,
+#: named as a pricing assumption, where nothing reads it as a count.
+_STEP_ONE_QTY: Final = 1
+
 #: §9 -- the recommended batch size, as a fraction of annual volume. An
 #: engineering estimate set once per drug on the Basis sheet, never per row.
 _BATCH_DIVISOR: Final = 100
@@ -305,6 +332,17 @@ def _row(
     notes = [*gaps]
     if inversion:
         notes.append(inversion)
+    if entry.units > 1:
+        # Recorded, not published as a count. See `_STEP_ONE_QTY` for why the
+        # column beside it says one.
+        notes.append(
+            f"Tier ranking assumed {entry.units} unit(s) of this machine to carry the "
+            f"daily volume at {entry.capacity}. That figure prices the three tiers "
+            f"against each other; it is not a machine count, because the rate behind "
+            f"it is this generator's own pricing rate and not a real machine's. "
+            f"Step 3 sizes the line from the rated throughput the vendor lookup "
+            f"records (§8)."
+        )
     return {
         "Drug Name": drug.name,
         "Ingredient": drug.ingredient,
@@ -324,7 +362,7 @@ def _row(
         "Equipment Manufacturer": "",
         "Equipment Function": f"{operation.name} within the {operation.stage} stage.",
         "Equipment Capacity": entry.capacity,
-        "Number of Equipment Required": entry.units,
+        "Number of Equipment Required": _STEP_ONE_QTY,
         "Recommended Batch Size": drug.batch_size,
         "Annual Production": drug.annual_volume,
         "Monthly Production": drug.monthly,
