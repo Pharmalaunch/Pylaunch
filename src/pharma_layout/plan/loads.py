@@ -5,7 +5,9 @@ Nine utilities, and two quite different ways of arriving at a number.
 **Six come from the machine.** §21g tabulates electrical, compressed air,
 purified water, WFI, clean steam and nitrogen per equipment-category class. A
 row's load is the factor times its quantity, scaled by the capacity band the
-Vendor List's rated throughput puts it in.
+Vendor List's rated throughput puts it in -- read from the rate and unit columns
+the lookup recorded, never recovered from the prose of the capacity display,
+which three separate readings got wrong in three different ways.
 
 One row per *machine*, not per Equipment Register row. The register lists a
 shared machine once per drug, and powering it twice would put a filling line's
@@ -31,8 +33,16 @@ from decimal import Decimal
 from typing import Final
 
 from pharma_layout.model.enums import ZoneClass
+from pharma_layout.model.throughput import is_comparable
 from pharma_layout.plan.constants import Band, UtilityColumn
-from pharma_layout.plan.model import GAP, Machine, Note, PlanningModel, RoomPlan, parse_quantity
+from pharma_layout.plan.model import (
+    GAP,
+    Machine,
+    Note,
+    PlanningModel,
+    RoomPlan,
+    parse_quantity,
+)
 
 __all__ = [
     "EquipmentLoad",
@@ -231,11 +241,15 @@ def _utilisation(machine: Machine, plan: PlanningModel) -> Decimal | None:
     Demand over capacity, both per day, on the same basis Stage 5 sized the
     count from -- the operating day and the OEE the run was given, and the
     demand of *every* drug the machine serves, which is what a shared machine
-    actually carries. Either half missing returns ``None``, which takes §21g's
-    nominal band: a machine with no stated rating is a machine there is no
-    evidence to scale.
+    actually carries. The rate has to be stated in a unit that counts what the
+    demand counts, which is Step 3 §8.5 and is a lookup over the recorded unit
+    rather than a reading of the capacity prose. Anything missing returns
+    ``None``, which takes §21g's nominal band: a machine with no comparable
+    rating is a machine there is no evidence to scale.
     """
-    rated = parse_quantity(machine.detail.equipment_capacity)
+    if not is_comparable(machine.detail.throughput_unit, plan.config):
+        return None
+    rated = parse_quantity(machine.detail.rated_throughput)
     demand = sum(
         (value for record in machine.records
          if (value := parse_quantity(record.detail.daily_production)) is not None),

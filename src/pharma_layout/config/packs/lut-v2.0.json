@@ -2506,6 +2506,22 @@
           "Calibration Requirement"
         ]
       },
+      "rated_throughput": {
+        "required": false,
+        "type": "string",
+        "aliases": [
+          "Rated Throughput (per hour)"
+        ],
+        "note": "Absent, so no line's utilisation can be computed and none is reported. Never recovered from the capacity display, which is prose."
+      },
+      "throughput_unit": {
+        "required": false,
+        "type": "string",
+        "aliases": [
+          "Throughput Unit"
+        ],
+        "note": "Absent, so a stated rate cannot be shown to count what the demand counts, and is not divided into it."
+      },
       "regulatory_references": {
         "required": false,
         "type": "string",
@@ -3798,52 +3814,63 @@
       "Qualification status of every system named in the Validation Master Plan.",
       "Training records against the current version of this manual."
     ],
-    "rate_units": {
-      "countable": [
-        "vial",
-        "unit",
-        "container",
-        "bottle",
-        "tablet",
-        "capsule",
-        "ampoule",
-        "ampule",
-        "syringe",
-        "piece",
-        "dose",
-        "tube",
-        "jar",
-        "canister",
-        "cartridge"
-      ],
-      "aggregate": [
-        "carton",
-        "case",
-        "pack",
-        "pallet",
-        "tray",
-        "shipper",
-        "bundle",
-        "bag"
-      ],
-      "per_hour": [
-        "/hr",
-        "/ hr",
-        "/hour",
-        "/ hour",
-        "per hour",
-        "an hour",
-        "hourly"
-      ],
-      "per_minute": [
-        "/min",
-        "/ min",
-        "/minute",
-        "/ minute",
-        "per minute"
-      ],
-      "minutes_per_hour": 60
-    },
     "review_cycle_years": 2
+  },
+  "throughput": {
+    "production": [
+      "vial",
+      "vials",
+      "unit",
+      "units",
+      "container",
+      "containers",
+      "bottle",
+      "bottles",
+      "tablet",
+      "tablets",
+      "capsule",
+      "capsules",
+      "ampoule",
+      "ampoules",
+      "ampule",
+      "ampules",
+      "syringe",
+      "syringes",
+      "dose",
+      "doses",
+      "piece",
+      "pieces"
+    ],
+    "bulk": [
+      "l",
+      "liter",
+      "liters",
+      "litre",
+      "litres",
+      "ml",
+      "kg",
+      "g",
+      "gram",
+      "grams",
+      "m3"
+    ],
+    "aggregate": [
+      "case",
+      "cases",
+      "carton",
+      "cartons",
+      "pack",
+      "packs",
+      "pallet",
+      "pallets",
+      "tray",
+      "trays",
+      "shipper",
+      "shippers",
+      "bundle",
+      "bundles",
+      "bag",
+      "bags"
+    ]
   }
 }

@@ -23,7 +23,9 @@ from pathlib import Path
 
 from docx.document import Document
 
+from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.model.enums import RoomKind
+from pharma_layout.model.throughput import is_comparable
 from pharma_layout.naming import artifact_name
 from pharma_layout.plan.model import PlanningModel, ProductPlan, parse_quantity
 from pharma_layout.plan.writers import (
@@ -109,13 +111,13 @@ def _reconciliation(plan: PlanningModel, product: ProductPlan) -> tuple[str, str
         return ("not stated", "not derivable", "not derivable", "the input states no volume")
 
     per_day = product.annual / Decimal(parameters.working_days)
-    rated = _best_rate(product)
+    rated = _best_rate(product, plan.config)
     if rated is None:
         return (
             str(product.annual),
             _round(per_day),
             "not derivable",
-            "no operation of this product states a rated capacity",
+            "no operation states a rate in a unit the demand is also counted in",
         )
     available = rated * Decimal(parameters.operating_hours) * parameters.oee
     verdict = "within the line rate" if available >= per_day else "EXCEEDS the line rate"
@@ -127,17 +129,24 @@ def _reconciliation(plan: PlanningModel, product: ProductPlan) -> tuple[str, str
     )
 
 
-def _best_rate(product: ProductPlan) -> Decimal | None:
+def _best_rate(product: ProductPlan, config: ResolvedConfig) -> Decimal | None:
     """The lowest rated capacity among the product's operations.
 
-    The slowest machine on a line is the line's rate, so the check has to be
-    against the minimum and not the maximum: sizing against the fastest step
-    would report a line as adequate when its bottleneck is not.
+    The slowest machine on a line is the line's rate, so the check is against
+    the minimum and not the maximum: sizing against the fastest step would
+    report a line as adequate when its bottleneck is not.
+
+    Only rates the demand can be compared against count. The rate and its unit
+    are read from the columns the vendor lookup recorded; the capacity display
+    beside them is prose for a human, and three separate attempts to recover a
+    throughput from it each produced a number that looked like an answer.
     """
     rates = [
         rate
         for record in product.records
-        if (rate := parse_quantity(record.detail.equipment_capacity)) is not None and rate > 0
+        if is_comparable(record.detail.throughput_unit, config)
+        and (rate := parse_quantity(record.detail.rated_throughput)) is not None
+        and rate > 0
     ]
     return min(rates) if rates else None
 

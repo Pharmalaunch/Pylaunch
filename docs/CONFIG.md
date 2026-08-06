@@ -44,6 +44,7 @@ reports which layer set each value.
 - [`sop`](#sop) — Step 4: the Consolidated Options Report's comparison criteria and the SOP set's fixed boilerplate, glossary and citation rules.
 - [`support_rooms`](#support_rooms) — Rooms generated at facility level rather than derived from matrix rows
 - [`thresholds`](#thresholds) — Cross-cutting limits that are not layout geometry
+- [`throughput`](#throughput) — How a machine's stated throughput unit compares to the demand the plant is sized against
 - [`vocab`](#vocab) — Free-text to canonical-value resolution
 - [`zone_runs`](#zone_runs) — The header over each contiguous run of same-zone rooms in a Room Row
 - [`zones`](#zones) — The fixed functional-zone sequence
@@ -563,7 +564,6 @@ Step 4: the Consolidated Options Report's comparison criteria and the SOP set's 
 | `sop.operators_default` | any | yes |  | The operator factor for an automation tier the table does not name. |
 | `sop.operators_per_machine` | any | yes |  | Operators a machine of each automation tier depends on, for the headcount-dependency row of the comparison table. |
 | `sop.provenance_note` | any | yes |  | Step 4: the source-data provenance note the report's first page carries, stating that models, costs, ratings and capacities are best-available estimates. |
-| `sop.rate_units` | any | yes |  | Which capacity strings state a throughput the daily demand can be divided by. A rate is read only where the text names a period and the unit is a countable output; a litre-per-hour or kilogram-per-hour figure against a demand counted in vials is the unit mismatch Step 3 §8.5 requires be flagged rather than divided. |
 | `sop.regulatory_rules` | any | yes |  | Step 4 §0.4: the rules table that produces a step's citations from its stage and equipment category. First match wins; the last entry has no keywords and is the fallback. |
 | `sop.review_cycle_years` | any | yes |  | Step 4 §2.4: the periodic review interval in years, or sooner on any Matrix, product-mix, shared-equipment or regulatory change. |
 | `sop.scope_statement` | any | yes |  | Step 4: what the Consolidated Options Report covers, stated once. |
@@ -591,6 +591,16 @@ Cross-cutting limits that are not layout geometry. The sheet-splitting room coun
 | Key | Type | Required | Constraints | Description |
 | --- | --- | :-: | --- | --- |
 | `thresholds.contrast_min` | number | yes | > 0 | Minimum contrast ratio between a foreground element and everything beneath it. |
+
+## throughput
+
+How a machine's stated throughput unit compares to the demand the plant is sized against. The vendor cache records the unit as a typed field with a small controlled vocabulary, so this classifies those values rather than parsing prose. A production unit counts the same thing the daily demand counts and may be divided into it; a bulk unit is a real rate on a volume or mass basis the demand does not share; an aggregate unit counts packs, with no stated units per pack to convert by. Both of the latter are Step 3 §8.5's unit mismatch: flag it, never divide by it. A unit in none of the three lists is not assumed comparable -- it is reported, so a new unit appearing in the cache surfaces instead of silently being divided by.
+
+| Key | Type | Required | Constraints | Description |
+| --- | --- | :-: | --- | --- |
+| `throughput.aggregate` | any | yes |  | Pack counts. A real rate, with no stated units per pack to convert by. |
+| `throughput.bulk` | any | yes |  | Volume and mass units. A real rate on a basis the demand does not share. |
+| `throughput.production` | any | yes |  | Units that count what the daily demand counts. A rate stated in one of these may be divided into it. |
 
 ## vocab
 

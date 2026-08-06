@@ -54,6 +54,8 @@ _VENDOR_COLUMNS: Final[dict[str, str]] = {
     "equipment category": "category",
     "equipment function": "function",
     "rate limited": "rate_limited",
+    "rated throughput (per hour)": "rated_throughput",
+    "throughput unit": "throughput_unit",
     "notes": "notes",
 }
 
@@ -155,6 +157,11 @@ class VendorRow:
     #: Stage 5 decided it from the frozen lookup; blank means no model was
     #: cached and the question was never answered, which is not the same as no.
     rate_limited: str
+    #: The rated hour and its unit, as the lookup recorded them -- a number and
+    #: a controlled-vocabulary string, not the prose of ``capacity``. Nothing
+    #: downstream parses the display text to recover these.
+    rated_throughput: Decimal | None
+    throughput_unit: str
     notes: str
 
     @property
@@ -361,6 +368,8 @@ def _vendor_row(values: Sequence[object], fields: Mapping[int, str]) -> VendorRo
         cost=parse_quantity(taken.get("cost", "")),
         rating=taken.get("rating", ""),
         rate_limited=taken.get("rate_limited", ""),
+        rated_throughput=parse_quantity(taken.get("rated_throughput", "")),
+        throughput_unit=taken.get("throughput_unit", ""),
         notes=taken.get("notes", ""),
     )
 

@@ -20,9 +20,17 @@ from pharma_layout.matrix.build import build, read_drugs
 from pharma_layout.matrix.combine import combine, write_combined
 from pharma_layout.matrix.vendors import VendorCache, build_vendor_list, write_vendor_list
 from pharma_layout.matrix.workbook import write_matrix
+from pharma_layout.model.throughput import (
+    AGGREGATE,
+    BULK,
+    PRODUCTION,
+    UNKNOWN,
+    classify_unit,
+    is_comparable,
+)
 from pharma_layout.plan.model import parse_quantity
 from pharma_layout.sop.maco import BATCH, PDE, build_maco
-from pharma_layout.sop.model import build_sop_model, hourly_rate, section_letter
+from pharma_layout.sop.model import build_sop_model, section_letter
 from pharma_layout.sop.sharing import build_clusters, shared_only
 from pharma_layout.sop.source import read_source
 
@@ -92,42 +100,70 @@ class TestReadingBothInputs:
         assert not any(row.equipment_capacity == "None" for row in source.rows)
 
 
-class TestACapacityIsOnlyARateWhenItSaysSo:
-    @pytest.mark.parametrize(
-        ("capacity", "expected"),
-        [
-            ("10,000 vials/hour", "10000"),
-            ("12,000 vials/hour (~96,000/8hr shift)", "12000"),
-            ("150 vials/min rotary line", "9000"),
-        ],
-    )
-    def test_a_stated_rate_in_a_comparable_unit_is_read(
-        self, config, capacity: str, expected: str
-    ) -> None:
-        assert hourly_rate(capacity, config) == Decimal(expected)
+class TestTheUnitComparisonIsDataNotParsing:
+    """The vendor cache records the rate as a number and the unit as a string.
+    Three attempts to recover them from the capacity prose each produced a
+    number that looked like an answer, so nothing recovers them any more: the
+    columns carry them and this classifies the unit's own value.
+    """
 
     @pytest.mark.parametrize(
-        ("capacity", "why"),
+        ("unit", "expected"),
         [
-            ("1,000 L batch", "a batch volume, not a rate"),
-            ("11,500 pallet positions", "a storage count, not a rate"),
-            ("0.01 mg readability", "an instrument resolution"),
-            ("1,000 L batch (~600 kg/hr equivalent)", "a mass rate, not a count"),
-            (
-                "up to 500 L/hr sterile filtration flow (supports ~16,600 vials/day)",
-                "litres per hour; the vials belong to a different clause",
-            ),
-            ("up to ~2,190 cases/hour (~45,000-50,000 cases/day)", "cases, with no units per case"),
-            ("1 operator station, ~40-60 containers/shift", "a shift, not an hour"),
+            ("vials", PRODUCTION),
+            ("units", PRODUCTION),
+            ("Vials", PRODUCTION),
+            ("liters", BULK),
+            ("L", BULK),
+            ("kg", BULK),
+            ("cases", AGGREGATE),
+            ("cartons", AGGREGATE),
         ],
     )
-    def test_anything_else_is_refused(self, config, capacity: str, why: str) -> None:
-        """Each of these was read as an hourly throughput at some point, and each
-        produced a number that looked like an answer. The weighing station's
-        resolution reported 39,062,500% utilisation; the filtration skid
-        qualified on a word from the far end of its own sentence; the palletizer
-        compared cases against a demand counted in vials."""
-        assert hourly_rate(capacity, config) is None, why
+    def test_the_caches_own_vocabulary_classifies(
+        self, config, unit: str, expected: str
+    ) -> None:
+        """Every value throughput_unit actually takes across the tracked 188
+        records, and the class each falls into."""
+        assert classify_unit(unit, config) == expected
+
+    @pytest.mark.parametrize("unit", ["vials", "units"])
+    def test_only_a_production_unit_may_be_divided_into_the_demand(
+        self, config, unit: str
+    ) -> None:
+        assert is_comparable(unit, config)
+
+    @pytest.mark.parametrize("unit", ["liters", "L", "kg", "cases", "cartons"])
+    def test_a_bulk_or_aggregate_rate_is_flagged_not_divided(
+        self, config, unit: str
+    ) -> None:
+        """Step 3 §8.5. A litres-per-hour skid and a palletizer's cases per hour
+        are both real rates on a basis the demand does not share; one of them
+        reported 260% and the other 178% before this was a data comparison."""
+        assert not is_comparable(unit, config)
+
+    @pytest.mark.parametrize("unit", [None, "", "   "])
+    def test_an_absent_unit_is_never_comparable(self, config, unit: str | None) -> None:
+        """The weighing station case: no unit, so nothing to compare. Reading a
+        number out of "0.01 mg readability" reported 39,062,500%."""
+        assert classify_unit(unit, config) == UNKNOWN
+        assert not is_comparable(unit, config)
+
+    def test_an_unrecognised_unit_is_reported_rather_than_assumed(self, config) -> None:
+        """A unit the lookup starts producing tomorrow is a question. Answering
+        it by dividing is how the first three of these got in."""
+        assert classify_unit("furlongs", config) == UNKNOWN
+        assert not is_comparable("furlongs", config)
+
+    def test_nothing_reads_the_capacity_prose_for_a_number(self) -> None:
+        """The structural half of the fix. A consumer that parses the display
+        text has recovered a value that was already known one stage upstream,
+        and can recover it wrongly."""
+        import re  # noqa: PLC0415
+
+        pattern = re.compile(r"parse_quantity\([^)]*capacity")
+        for path in Path("src/pharma_layout").rglob("*.py"):
+            assert not pattern.search(path.read_text(encoding="utf-8")), path
 
 
 class TestTheQuantityComesFromTheSizing:
@@ -328,6 +364,9 @@ def _vendor_rows(rows) -> list[dict[str, object]]:
     Choice 2: the same stated rate, two units, four hundred thousand each, and
     explicitly *not* rate-limited -- a sampling instrument whose hour is
     measured against a sample rather than against output.
+
+    The rate and unit are written as their own columns, which is the whole
+    point: the capacity display beside them is prose, and nothing reads it.
     """
     built: list[dict[str, object]] = []
     for row in rows:
@@ -345,6 +384,8 @@ def _vendor_rows(rows) -> list[dict[str, object]]:
                     "Market Rating": 4.5,
                     "Choice": choice,
                     "Equipment Capacity": "500 vials/hour",
+                    "Rated Throughput (per hour)": 500,
+                    "Throughput Unit": "vials",
                     "Number of Equipment Required": qty,
                     "Equipment Category": row.equipment_category,
                     "Equipment Function": row.equipment_function,

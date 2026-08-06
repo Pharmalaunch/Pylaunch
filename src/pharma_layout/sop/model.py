@@ -10,14 +10,14 @@ a single pass. The Options Report's "Products Served" column and Part III's
 changeover table are two views of the same graph, which is why they cannot
 disagree about who shares what.
 
-**A capacity is only a rate when it says so.** The Vendor List's capacity column
-is free text -- "10,000 vials/hour", "1,000 L batch", "11,500 pallet positions",
-"1 operator station, ~40-60 containers/shift". Reading its leading number as a
-throughput put a weighing station's 0.01 mg readability into the denominator of
-a utilisation and reported the line at 39,062,500% of capacity. So a rate is
-read only where the text names a period and the unit is a countable output the
-demand is also counted in; a litre-per-hour figure against a demand counted in
-vials is Step 3 §8.5's unit mismatch, and is flagged rather than divided by.
+**The rate is read, not parsed.** The vendor cache records a throughput as three
+typed fields -- rate-limited or not, a number, and a unit -- and they now travel
+in the Vendor List as columns. Nothing here reads the capacity display, which is
+prose for a human. Three attempts to recover the rate from that prose each
+produced a number that looked like an answer, and none of them was a parsing bug
+that better parsing would have fixed: the value was known one stage upstream and
+was being discarded. A unit that does not count what the demand counts is Step 3
+§8.5's mismatch, flagged rather than divided by.
 
 **Quantity comes from the Vendor List, and it is per choice.** The matrix's own
 "Number of Equipment Required" is Step 1's placeholder, written before any model
@@ -39,13 +39,13 @@ total contradicted it.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Final
 
 from pharma_layout.config.resolved import ResolvedConfig
+from pharma_layout.model.throughput import is_comparable
 from pharma_layout.plan.model import parse_quantity
 from pharma_layout.sop.maco import MacoResult, build_maco
 from pharma_layout.sop.sharing import Cluster, build_clusters
@@ -57,16 +57,12 @@ __all__ = [
     "Product",
     "SopModel",
     "build_sop_model",
-    "hourly_rate",
 ]
 
 _ZERO: Final = Decimal(0)
 _HUNDRED: Final = Decimal(100)
 #: Section letters run A, B, C... and then AA, AB for a matrix past 26 drugs.
 _ALPHABET: Final = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-#: A number with thousands separators and an optional fraction, for reading
-#: the figure that sits immediately before a per-hour or per-minute marker.
-_RATE_NUMBER: Final = re.compile(r"\d[\d,]*(?:\.\d+)?")
 
 
 def section_letter(index: int) -> str:
@@ -456,62 +452,6 @@ def _footprint(category: str, config: ResolvedConfig) -> Decimal:
     return length * width
 
 
-def hourly_rate(capacity: str, config: ResolvedConfig) -> Decimal | None:
-    """The throughput a capacity string states, in countable units per hour.
-
-    Three conditions, and each of them caught a real error. The text has to name
-    a period, or "1,000 L batch" reads as a thousand an hour. The unit has to
-    sit *between* the number and that period, or "500 L/hr ... (supports ~16,600
-    vials/day)" qualifies on a word from the other end of the sentence. And the
-    unit has to count what the demand counts: a palletizer's cases per hour is a
-    real rate against a demand in vials only if somebody stated units per case,
-    and nobody did. All three are Step 3 §8.5 -- flag a mismatched basis, never
-    divide by it.
-    """
-    text = capacity.casefold()
-    units = [str(u).casefold() for u in config.seq("sop.rate_units.countable")]
-    aggregates = [str(u).casefold() for u in config.seq("sop.rate_units.aggregate")]
-    per_hour = [str(p).casefold() for p in config.seq("sop.rate_units.per_hour")]
-    per_minute = [str(p).casefold() for p in config.seq("sop.rate_units.per_minute")]
-    minutes = config.decimal("sop.rate_units.minutes_per_hour")
-
-    for markers, factor in ((per_hour, Decimal(1)), (per_minute, minutes)):
-        for marker in markers:
-            found = text.find(marker)
-            if found < 0:
-                continue
-            match = _last_number(text[:found])
-            if match is None:
-                continue
-            # The unit has to sit between the number and the period, not merely
-            # somewhere in the string. "up to 500 L/hr sterile filtration flow
-            # (supports ~16,600 vials/day)" names vials, and the rate is in
-            # litres; reading the sentence as a whole made a filtration skid the
-            # bottleneck of the plant at 260% of a capacity it does not have.
-            span = text[match.end():found]
-            if not any(unit in span for unit in units):
-                continue
-            if any(unit in span for unit in aggregates):
-                continue
-            value = parse_quantity(match.group())
-            if value is not None and value > 0:
-                return value * factor
-    return None
-
-
-def _last_number(text: str) -> re.Match[str] | None:
-    """The final number in a fragment -- the one a following unit belongs to.
-
-    Read backwards from the marker rather than forwards from the start:
-    "1,000 L batch (~600 kg/hr equivalent)" states two numbers and only the
-    second one is anywhere near the rate.
-    """
-    match = None
-    for candidate in _RATE_NUMBER.finditer(text):
-        match = candidate
-    return match
-
-
 def _utilisation(
     rows: Sequence[Row],
     choices: Sequence[tuple[str, VendorRow | None]],
@@ -525,16 +465,19 @@ def _utilisation(
     """How hard the line is driven, as a percentage of what it can make.
 
     Combined daily demand across every drug on the machine, over the output of
-    ``qty`` units across the operating day at the run's OEE. Three things have
-    to hold: the Vendor List has to say the machine is production-rate-limited,
-    its capacity has to state a rate in a unit the demand shares, and the demand
-    has to be stated. Any of them missing returns ``None``, and the comparison
-    table says "not derivable" rather than printing a percentage of an unknown.
+    ``qty`` units across the operating day at the run's OEE. Three things have to
+    hold, and all three are read rather than inferred: the lookup has to say the
+    machine is production-rate-limited, its stated unit has to count what the
+    demand counts, and the demand has to be stated. Any of them missing returns
+    ``None``, and the comparison table says "not derivable" rather than printing
+    a percentage of an unknown.
     """
     vendor = next((v for c, v in choices if c == choice), None)
     rated = (
-        hourly_rate(vendor.capacity, config)
-        if vendor is not None and vendor.is_rate_limited
+        vendor.rated_throughput
+        if vendor is not None
+        and vendor.is_rate_limited
+        and is_comparable(vendor.throughput_unit, config)
         else None
     )
     demand = sum(

@@ -58,6 +58,12 @@ class EngineeringDetail:
     #: vendor list simply has neither and the concept CAPEX says so.
     equipment_cost: str | None = None
     market_rating: str | None = None
+    #: The rated hour and its unit as the vendor lookup recorded them -- typed
+    #: fields, not the prose of ``equipment_capacity``. Carried so no consumer
+    #: has to recover a throughput by reading a sentence, which three of them
+    #: tried and none of them got right.
+    rated_throughput: str | None = None
+    throughput_unit: str | None = None
 
     # --- §14: what the machine is, and what touches product ----------------
     material_of_construction: str | None = None

@@ -7,6 +7,7 @@
   "required": [
     "planning",
     "sop",
+    "throughput",
     "meta",
     "project",
     "format",
@@ -475,7 +476,6 @@
         "operators_default",
         "operators_per_machine",
         "provenance_note",
-        "rate_units",
         "regulatory_rules",
         "review_cycle_years",
         "scope_statement",
@@ -539,11 +539,29 @@
         "audit_focus": {
           "description": "Step 4 Part IV: what an inspection of this facility will look at first."
         },
-        "rate_units": {
-          "description": "Which capacity strings state a throughput the daily demand can be divided by. A rate is read only where the text names a period and the unit is a countable output; a litre-per-hour or kilogram-per-hour figure against a demand counted in vials is the unit mismatch Step 3 §8.5 requires be flagged rather than divided."
-        },
         "review_cycle_years": {
           "description": "Step 4 §2.4: the periodic review interval in years, or sooner on any Matrix, product-mix, shared-equipment or regulatory change."
+        }
+      }
+    },
+    "throughput": {
+      "type": "object",
+      "description": "How a machine's stated throughput unit compares to the demand the plant is sized against. The vendor cache records the unit as a typed field with a small controlled vocabulary, so this classifies those values rather than parsing prose. A production unit counts the same thing the daily demand counts and may be divided into it; a bulk unit is a real rate on a volume or mass basis the demand does not share; an aggregate unit counts packs, with no stated units per pack to convert by. Both of the latter are Step 3 §8.5's unit mismatch: flag it, never divide by it. A unit in none of the three lists is not assumed comparable -- it is reported, so a new unit appearing in the cache surfaces instead of silently being divided by.",
+      "required": [
+        "aggregate",
+        "bulk",
+        "production"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "production": {
+          "description": "Units that count what the daily demand counts. A rate stated in one of these may be divided into it."
+        },
+        "bulk": {
+          "description": "Volume and mass units. A real rate on a basis the demand does not share."
+        },
+        "aggregate": {
+          "description": "Pack counts. A real rate, with no stated units per pack to convert by."
         }
       }
     },

@@ -203,18 +203,25 @@ class TestTheOutputShape:
         for first, second in zip(rows[::2], rows[1::2], strict=True):
             assert [first[c] for c in copied] == [second[c] for c in copied]
 
-    def test_the_columns_are_the_fourteen_the_script_names_plus_one(self) -> None:
-        """§11.1 lists fourteen. The fifteenth is `Rate Limited`, and it is here
-        because §8 already decides it and the workbook was throwing it away.
+    def test_the_columns_are_the_fourteen_the_script_names_plus_three(self) -> None:
+        """§11.1 lists fourteen. Three more carry what the lookup already knows.
 
-        Whether a machine's rated hour is a production rate or a sampling rate
-        is the difference between sizing a line at eight units and at
-        eighty-two. A consumer that cannot read the decision has to make it
-        again from the capacity text, and two stages did -- both wrongly. The
-        column carries the answer instead of the question.
+        The cache answers the throughput question as typed fields -- a boolean,
+        a number and a unit -- and the workbook was writing only the prose of
+        `Equipment Capacity` and discarding all three. Consumers then recovered
+        them from that prose, and every attempt was wrong in a different way: a
+        weighing station's "0.01 mg readability" became a throughput, a skid
+        rated in litres qualified on the word "vials" from the far end of its
+        own sentence, and a palletizer's cases per hour was divided into a
+        demand counted in vials. Carrying the fields is the fix; better parsing
+        is not.
         """
-        assert len(COLUMNS) == 15
-        assert COLUMNS[-1] == "Rate Limited"
+        assert len(COLUMNS) == 17
+        assert COLUMNS[-3:] == (
+            "Rate Limited",
+            "Rated Throughput (per hour)",
+            "Throughput Unit",
+        )
 
     def test_rate_limited_says_yes_no_or_nothing_at_all(self, combined) -> None:
         """Three states, not two. A blank read as "No" would silently exempt an
@@ -222,6 +229,16 @@ class TestTheOutputShape:
         unanswered context should do."""
         rows, _ = build_vendor_list(combined, VendorCache())
         assert {row["Rate Limited"] for row in rows} == {""}
+
+    def test_an_unlooked_up_context_states_no_rate_rather_than_zero(
+        self, combined
+    ) -> None:
+        """A machine with no cached model is not a machine that makes nothing an
+        hour, and a consumer dividing a day's demand by zero finds that out the
+        hard way."""
+        rows, _ = build_vendor_list(combined, VendorCache())
+        assert {row["Rated Throughput (per hour)"] for row in rows} == {""}
+        assert {row["Throughput Unit"] for row in rows} == {""}
 
 
 class TestNothingIsFabricated:

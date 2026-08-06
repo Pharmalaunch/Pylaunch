@@ -73,12 +73,19 @@ COLUMNS: Final[tuple[str, ...]] = (
     "Number of Equipment Required",
     "Equipment Category",
     "Equipment Function",
-    # Not in §11.1's published field list. Added because §8 already decides it
-    # and the workbook was dropping it: whether a machine's rated hour is a
-    # production rate or a sampling rate is the difference between sizing a
-    # line at 8 units and at 82, and a consumer that cannot read the decision
-    # has to guess it again. It guessed wrong -- twice, in two stages.
+    # Not in §11.1's published field list. The cache answers all three of these
+    # as typed fields -- a boolean, a number and a unit -- and the workbook was
+    # writing only the prose of `Equipment Capacity` and throwing them away. A
+    # consumer that cannot read them has to recover them from that prose, and
+    # two stages did: a weighing station's "0.01 mg readability" became a
+    # throughput and reported 39,062,500% utilisation, a skid rated in litres
+    # qualified on the word "vials" from the far end of its own sentence, and a
+    # palletizer's cases per hour was divided into a demand counted in vials.
+    # None of that is a parsing problem. It is a data-loss problem, and this is
+    # where the data was being lost.
     "Rate Limited",
+    "Rated Throughput (per hour)",
+    "Throughput Unit",
 )
 
 #: §7.5 -- what a row says when the lookup produced nothing, so an absence is
@@ -412,6 +419,8 @@ def _record(
         "Equipment Category": context.category,
         "Equipment Function": context.function,
         "Rate Limited": _rate_limited(model),
+        "Rated Throughput (per hour)": _throughput(model),
+        "Throughput Unit": model.throughput_unit if model and model.throughput_unit else "",
         "Notes": "" if model else LOOKUP_FAILED,
     }
 
@@ -427,6 +436,18 @@ def _rate_limited(model: VendorModel | None) -> str:
     if model is None:
         return ""
     return "Yes" if model.throughput_limited else "No"
+
+
+def _throughput(model: VendorModel | None) -> object:
+    """The rated hour as a number, or blank where the lookup states none.
+
+    Blank rather than zero: a machine with no stated rate is not a machine that
+    makes nothing an hour, and a consumer dividing a day's demand by zero would
+    find that out the hard way.
+    """
+    if model is None or model.throughput_per_hour is None:
+        return ""
+    return model.throughput_per_hour
 
 
 def write_vendor_list(rows: list[dict[str, object]], path: Path) -> Path:
