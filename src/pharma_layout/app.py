@@ -38,15 +38,18 @@ from __future__ import annotations
 import json
 import threading
 import webbrowser
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
 from pathlib import Path
 from typing import Any, Final
+from urllib.parse import parse_qs
 
 from pharma_layout import __version__
+from pharma_layout.background import JobRunner
+from pharma_layout.chain import ChainResult, Entry, entry_of, run_chain
 from pharma_layout.cli import run_summary
 from pharma_layout.config.coherence import RULES
 from pharma_layout.config.controls import (
@@ -61,6 +64,20 @@ from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.digest import digest_of
 from pharma_layout.errors import PharmaLayoutError
 from pharma_layout.ingest.workbook import options_in, sheets_in
+from pharma_layout.matrix.build import build as build_matrix
+from pharma_layout.matrix.build import read_drugs
+from pharma_layout.matrix.combine import combine, write_combined
+from pharma_layout.matrix.filler import (
+    FillReport,
+    Transport,
+    anthropic_transport,
+    claude_cli_transport,
+    fill_cache,
+    require_key,
+)
+from pharma_layout.matrix.probe import KEY_ENV, Availability, probe_api, probe_cli
+from pharma_layout.matrix.vendors import VendorCache, contexts_in, missing_contexts
+from pharma_layout.matrix.workbook import write_matrix
 from pharma_layout.model.entities import ProvenanceNote
 from pharma_layout.naming import artifact_name
 from pharma_layout.pipeline import RunContext, derive, extract, generate, normalize
@@ -124,7 +141,30 @@ class Session:
     #: readable table. Held beside the option for the same reason: what the page
     #: hands back is a name for something this server already resolved.
     sheets: dict[str, str] = field(default_factory=dict)
+    #: Where each upload's Step 2 workbook was written. Every input is
+    #: normalised to one at prepare time -- a drugs list has no rooms to review
+    #: until Steps 1 and 4 have run, and running them once here means the rest
+    #: of the flow reads one shape rather than three.
+    reviewable: dict[str, Path] = field(default_factory=dict)
+    #: Which of the three shapes the person actually uploaded. Kept so the run
+    #: can be given the original and report honestly what it had to do, rather
+    #: than being handed the normalised file and claiming two stages were
+    #: unnecessary when they were merely already done.
+    entries: dict[str, str] = field(default_factory=dict)
+    #: Whether the whole chain can run on this upload, or only Stage 7. A flat
+    #: thirteen-column matrix draws a floor plan and cannot be combined, which
+    #: is a real input rather than a broken one -- so the difference is recorded
+    #: and shown, not turned into a refusal.
+    chainable: dict[str, bool] = field(default_factory=dict)
+    #: The vendor lookup cache each upload reads. Beside the workbook, so a
+    #: second run over the same input finds the answers the first one bought.
+    caches: dict[str, Path] = field(default_factory=dict)
+    #: What the last completed run produced, by token, for the results panel.
+    runs: dict[str, dict[str, Any]] = field(default_factory=dict)
     lock: threading.Lock = field(default_factory=threading.Lock)
+    #: The one slow thing this server does. Off the request thread, because a
+    #: browser gives up long before ninety-four lookups finish.
+    jobs: JobRunner = field(default_factory=JobRunner)
 
 
 def _safe_stem(name: str) -> str:
@@ -163,22 +203,19 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(HTTPStatus.OK, "text/html; charset=utf-8", PAGE.encode("utf-8"))
         elif path == "/artifact":
             self._artifact(query)
+        elif path == "/fill-status":
+            self._fill_status(query)
         elif path.startswith("/font/"):
             self._font(path.removeprefix("/font/"))
         else:
             self._send(HTTPStatus.NOT_FOUND, "text/plain; charset=utf-8", b"not found")
 
     def do_POST(self) -> None:
-        if self.path == "/prepare":
-            self._prepare()
-        elif self.path == "/review":
-            self._choose()
-        elif self.path == "/save-config":
-            self._save_config()
-        elif self.path == "/run":
-            self._generate()
-        else:
+        handler = _POST_ROUTES.get(self.path)
+        if handler is None:
             self._send(HTTPStatus.NOT_FOUND, "text/plain; charset=utf-8", b"not found")
+            return
+        handler(self)
 
     # --------------------------------------------------------------- step two
 
@@ -200,7 +237,7 @@ class _Handler(BaseHTTPRequestHandler):
         source.write_bytes(data)
 
         token = _safe_stem(name)
-        # Under the lock: three dicts have to move together. `ThreadingHTTPServer`
+        # Under the lock: several dicts have to move together. `ThreadingHTTPServer`
         # serves concurrently, and a second upload interleaving here would leave
         # the new workbook registered against the previous one's sheet and
         # option -- a choice nobody made, applied to a file nobody picked it for.
@@ -208,13 +245,24 @@ class _Handler(BaseHTTPRequestHandler):
             self.session.uploads[token] = source
             self.session.options.pop(token, None)
             self.session.sheets.pop(token, None)
+            self.session.reviewable.pop(token, None)
+            self.session.runs.pop(token, None)
+            self.session.caches[token] = out / "vendor_cache.json"
 
         try:
+            entry = entry_of(source)
+            reviewable, chainable = _normalised(source, entry, out)
             config = load_config(project_dir=source.parent)
-            stacked = options_in(source, config)
+            stacked = options_in(reviewable, config)
         except PharmaLayoutError as exc:
             self._json(HTTPStatus.OK, {"ok": False, "error": exc.render()})
             return
+
+        with self.session.lock:
+            self.session.reviewable[token] = reviewable
+            self.session.entries[token] = entry.value
+            self.session.chainable[token] = chainable
+        source = reviewable
 
         # A workbook that stacks options is asked about rather than refused.
         # `read_matrix` will not guess between them -- the choice changes the
@@ -255,7 +303,7 @@ class _Handler(BaseHTTPRequestHandler):
         if payload is None:
             return
         token = str(payload.get("token", ""))
-        source = self.session.uploads.get(token)
+        source = self.session.reviewable.get(token)
         if source is None or not source.is_file():
             self._json(
                 HTTPStatus.BAD_REQUEST,
@@ -393,6 +441,11 @@ class _Handler(BaseHTTPRequestHandler):
             answer["groups"] = _settings(config)
             answer["presets"] = _presets()
             answer["coherence"] = _coherence()
+            answer["entry"] = self.session.entries.get(token, Entry.COMBINED.value)
+            cache = self.session.caches.get(token)
+            answer["lookup"] = (
+                _lookup_state(source, cache) if cache is not None else {"readable": False}
+            )
         self._json(HTTPStatus.OK, answer)
 
     # ------------------------------------------------------- remembering them
@@ -453,7 +506,12 @@ class _Handler(BaseHTTPRequestHandler):
             return
 
         token = str(payload.get("token", ""))
-        source = self.session.uploads.get(token)
+        # The Step 2 workbook, not the upload. Everything this handler and
+        # `_run` do with it -- resolving the output directory, reading the tier,
+        # and Stage 7's own ingest -- needs a workbook a matrix reader can open,
+        # and a drugs list is not one. The chain is separately handed the
+        # original, so it still reports which stages it genuinely ran.
+        source = self.session.reviewable.get(token)
         if source is None or not source.is_file():
             self._json(
                 HTTPStatus.BAD_REQUEST,
@@ -529,13 +587,100 @@ class _Handler(BaseHTTPRequestHandler):
         token: str,
         allow_fail: tuple[str, ...] = (),
     ) -> dict[str, Any]:
-        """One generation, reported exactly as the terminal reports it.
+        """One whole chain, reported exactly as the terminal reports it.
 
         The reviewer's answers arrive as ``--set``-shaped overrides and go
         through the same loader the command line uses, so an out-of-range value
         is refused by the schema here exactly as it would be there -- and the
         choice lands in the config digest, which is what puts it in Appendix A
         instead of in somebody's memory.
+
+        The run is given the file the person uploaded, not the Step 2 workbook
+        prepared from it, so :func:`~pharma_layout.chain.run_chain` reports
+        which stages it genuinely had to run. Redoing Steps 1 and 4 costs
+        little and is deterministic, so the workbook it rebuilds is the same
+        one the review was read from, byte for byte.
+
+        ``allow_fail`` is accepted and forwarded only on the Stage 7 path.
+        Downgrading a gate is a Stage 7 affordance, and the chain runs three
+        sweeps -- silently applying a Stage 7 downgrade to the planning and SOP
+        gates would be a decision nobody made.
+        """
+        out = source.parent
+        if not self.session.chainable.get(token, True):
+            return self._run_facility(source, settings, token, allow_fail)
+
+        original = self.session.uploads.get(token, source)
+        try:
+            config = _configured(out, settings)
+            result = run_chain(
+                original,
+                config,
+                out,
+                option=self.session.options.get(token) or _sole_option(source, config),
+                cache=self.session.caches.get(token),
+            )
+        except PharmaLayoutError as exc:
+            # The error classes already carry a remediation written for a
+            # person. Rendering it whole is more use than a status code.
+            return {"ok": False, "error": exc.render()}
+
+        self.session.artifacts = {p.name: p for p in result.artifacts if p.suffix in _MEDIA}
+        drawing = next((p.name for p in result.artifacts if p.suffix == ".svg"), None)
+        answer = {
+            "ok": result.passed,
+            # What produced these documents, so a folder in a review can be
+            # traced back to the settings behind it. The digest covers every
+            # resolved key; the override list is the short answer to "what was
+            # changed?", which the digest alone cannot give.
+            "digest": config.digest(),
+            "overrides": [
+                {"key": path, "source": source_name, "value": _display(config, path)}
+                for path, source_name in sorted(config.provenance.items())
+                if source_name != "builtin" and not path.endswith(".$comment")
+            ],
+            "not_downgraded": sorted(allow_fail),
+            "entry": result.entry.value,
+            "option": result.option,
+            "stages": [
+                {
+                    "stage": report.stage.value,
+                    "skipped": report.skipped,
+                    "headline": report.headline,
+                    "files": [p.name for p in report.artifacts],
+                }
+                for report in result.reports
+            ],
+            "drawing": drawing,
+            "files": [
+                {"name": name, "label": _label_for(name, config)}
+                for name in sorted(self.session.artifacts)
+            ],
+            "folder": str(out),
+            "headline": _headline(result),
+            "blocking": sorted(set(result.blocking)),
+            "unanswered": len(result.unanswered),
+        }
+        # No lock here: `_generate` already holds it across this whole call, and
+        # `threading.Lock` is not reentrant -- taking it again deadlocks the
+        # thread against itself, which is exactly what the first draft did.
+        self.session.runs[token] = answer
+        return answer
+
+    def _run_facility(
+        self,
+        source: Path,
+        settings: Mapping[str, Any],
+        token: str,
+        allow_fail: tuple[str, ...],
+    ) -> dict[str, Any]:
+        """Stage 7 alone, for an input the chain's earlier stages cannot read.
+
+        A flat matrix draws a floor plan and always has. Stage 4 refuses it for
+        a reason that is about grouping rather than about drawing -- no Option
+        column means no tiers to group within -- so the answer here is the four
+        facility files and an honest statement that the rest was not attempted.
+        Taking away a drawing somebody could have had would be the worse trade.
         """
         out = source.parent
         try:
@@ -551,20 +696,15 @@ class _Handler(BaseHTTPRequestHandler):
                 ),
             )
         except PharmaLayoutError as exc:
-            # The error classes already carry a remediation written for a
-            # person. Rendering it whole is more use than a status code.
             return {"ok": False, "error": exc.render()}
 
         self.session.artifacts = {p.name: p for p in result.artifacts if p.suffix in _MEDIA}
-        drawing = next((p.name for p in result.artifacts if p.suffix == ".svg"), None)
         counts = result.model.counts
         blocking = [r.gate_id for r in result.validation.blocking]
+        # Held by `_generate`, as above.
+        self.session.runs[token] = {"facility_only": True}
         return {
             "ok": not blocking,
-            # What produced this drawing, so a sheet in a review folder can be
-            # traced back to the settings behind it. The digest covers every
-            # resolved key; the override list is the short answer to "what was
-            # changed?", which the digest alone cannot give.
             "digest": config.digest(),
             "overrides": [
                 {"key": path, "source": source_name, "value": _display(config, path)}
@@ -577,12 +717,13 @@ class _Handler(BaseHTTPRequestHandler):
                 for r in result.validation.blocking
             ],
             "log": run_summary(result, config),
-            "drawing": drawing,
+            "drawing": next((p.name for p in result.artifacts if p.suffix == ".svg"), None),
             "files": [
                 {"name": name, "label": _label_for(name, config)}
                 for name in sorted(self.session.artifacts)
             ],
             "folder": str(out),
+            "facility_only": True,
             "headline": (
                 f"{counts.rooms} rooms across {counts.room_rows} rows, "
                 f"{counts.corridors} corridors, {counts.sheets} sheet"
@@ -591,6 +732,112 @@ class _Handler(BaseHTTPRequestHandler):
             "blocking": blocking,
             "review": len(result.model.open_items),
         }
+
+    # ------------------------------------------------------- the vendor lookup
+
+    def _routes(self) -> None:
+        """Which lookup routes this machine has, and what to do about the rest.
+
+        Answered before anything is filled. The two ways a route fails have two
+        different remedies, and finding that out on the ninety-fourth context
+        has already wasted the afternoon.
+        """
+        payload = self._payload()
+        if payload is None:
+            return
+        statuses = (
+            probe_cli(verify=bool(payload.get("verify"))),
+            probe_api(key_env=KEY_ENV),
+        )
+        self._json(
+            HTTPStatus.OK,
+            {
+                "ok": True,
+                "routes": [
+                    {
+                        "route": status.route,
+                        "availability": status.availability.value,
+                        "usable": status.usable,
+                        "detail": status.detail,
+                        "remedy": status.remedy,
+                        "version": status.version,
+                    }
+                    for status in statuses
+                ],
+            },
+        )
+
+    def _fill(self) -> None:
+        """Start answering the contexts the cache does not hold.
+
+        Off the request thread: a browser gives up long before ninety-four
+        lookups finish. The page polls ``/fill-status`` and shows the count.
+
+        Re-quoting is not offered here. ``--refresh`` replaces answers that are
+        already in the cache, which changes prices, machine counts, room sizes
+        and every coordinate on the drawing; that belongs to somebody who typed
+        it deliberately, not to a button beside a progress bar.
+        """
+        payload = self._payload()
+        if payload is None:
+            return
+        token = str(payload.get("token", ""))
+        source = self.session.reviewable.get(token)
+        cache = self.session.caches.get(token)
+        if source is None or cache is None or not source.is_file():
+            self._json(
+                HTTPStatus.BAD_REQUEST,
+                {"error": "That upload is no longer available. Choose the workbook again."},
+            )
+            return
+
+        route = str(payload.get("route", "cli"))
+        status = probe_cli() if route == "cli" else probe_api(key_env=KEY_ENV)
+        if status.availability is Availability.ABSENT:
+            self._json(HTTPStatus.OK, {"ok": False, "error": f"{status.detail} {status.remedy}"})
+            return
+
+        try:
+            contexts = missing_contexts(combine(source), _cache_of(cache))
+        except PharmaLayoutError as exc:
+            self._json(HTTPStatus.OK, {"ok": False, "error": exc.render()})
+            return
+        if not contexts:
+            self._json(HTTPStatus.OK, {"ok": True, "started": False, "pending": 0})
+            return
+
+        transport, named = _transport_for(route)
+        started, why = self.session.jobs.start(
+            token,
+            f"answering {len(contexts)} vendor context(s)",
+            lambda report: fill_cache(
+                contexts, cache, transport, model_name=named, progress=report
+            ),
+            total=len(contexts),
+        )
+        self._json(
+            HTTPStatus.OK,
+            {"ok": started, "started": started, "pending": len(contexts), "error": why},
+        )
+
+    def _fill_status(self, query: str) -> None:
+        """The latest snapshot of one token's fill. Polled, never pushed."""
+        token = parse_qs(query).get("token", [""])[0]
+        progress = self.session.jobs.progress(token)
+        outcome = progress.outcome
+        self._json(
+            HTTPStatus.OK,
+            {
+                "ok": True,
+                "running": progress.running,
+                "finished": progress.finished,
+                "done": progress.done,
+                "total": progress.total,
+                "label": progress.label,
+                "error": progress.error,
+                "failed": len(outcome.failed) if isinstance(outcome, FillReport) else 0,
+            },
+        )
 
     def _font(self, name: str) -> None:
         """One of the two packaged weights, by exact name."""
@@ -634,6 +881,131 @@ class _Handler(BaseHTTPRequestHandler):
 
     def log_message(self, format: str, *args: Any) -> None:
         """Silence the per-request access log; the page is the interface."""
+
+
+#: The POST routes, by path. A table rather than an if-chain for the reason the
+#: command registry is one: the set grows, and a route with a handler but no
+#: entry here would be dead code nobody notices.
+_POST_ROUTES: Final[dict[str, Callable[[_Handler], None]]] = {
+    "/prepare": _Handler._prepare,
+    "/review": _Handler._choose,
+    "/save-config": _Handler._save_config,
+    "/routes": _Handler._routes,
+    "/fill": _Handler._fill,
+    "/run": _Handler._generate,
+}
+
+
+def _normalised(source: Path, entry: Entry, out: Path) -> tuple[Path, bool]:
+    """The workbook the review reads, and whether the whole chain can run on it.
+
+    A drugs list has no rooms to review until Steps 1 and 4 have run, so they
+    run here -- both are pure transforms, cost a moment, and write nothing
+    anybody has to look at. Everything downstream then reads one shape.
+
+    **Not every matrix can feed the chain, and that is not an error.** Stage 7
+    reads a flat sheet with thirteen columns; Stage 4 needs the forty-two Step 1
+    writes, because grouping is defined by Option, Stage, Operation, Category
+    and Name and a sheet without an Option column has no tiers to group within.
+    Stage 5 then needs five more for its cache key. So both are *tried*, and a
+    refusal from either means this input produces the facility files and not the
+    planning or SOP sets. Refusing the upload outright would take away a drawing
+    somebody could have had; running the chain anyway would fail two stages in
+    with a column error, having already written half a package.
+
+    Asking Stage 5 as well as Stage 4 is the difference between "can be
+    combined" and "can be run", and the first draft only asked the first --
+    which passed a workbook with an Option column and no Equipment Function
+    straight into a stage that could not key it.
+
+    The run itself is still given the original file. What is written here is
+    what it will rebuild, byte for byte, both stages being deterministic; these
+    exist so the review has something to read, not so the run can skip work it
+    should be reporting.
+    """
+    matrix = source
+    if entry is Entry.DRUGS:
+        matrix = write_matrix(build_matrix(read_drugs(source)), out / "Equipment_Matrix_1.xlsx")
+    try:
+        combined = combine(matrix)
+        contexts_in(combined)
+    except PharmaLayoutError:
+        return matrix, False
+    if entry is Entry.COMBINED:
+        return source, True
+    return write_combined(combined, out / "Equipment_Matrix_2.xlsx"), True
+
+
+def _cache_of(path: Path) -> VendorCache:
+    """The cache at ``path``, or an empty one where nothing has been written."""
+    return VendorCache.load(path) if path.is_file() else VendorCache()
+
+
+def _lookup_state(source: Path, cache_path: Path) -> dict[str, Any]:
+    """How many vendor contexts this input asks, and how many are answered.
+
+    Shown on the review screen so the fill is a known quantity before anybody
+    starts it. A page that said only "filling..." would leave somebody unable to
+    tell a long job from a stuck one.
+    """
+    try:
+        result = combine(source)
+        total = len(contexts_in(result))
+        pending = len(missing_contexts(result, _cache_of(cache_path)))
+    except PharmaLayoutError:
+        # A workbook the combiner refuses is a workbook the review is about to
+        # refuse too, with a better message. Reporting nothing here lets that
+        # happen rather than pre-empting it with a worse one.
+        return {"total": 0, "answered": 0, "pending": 0, "readable": False}
+    return {
+        "total": total,
+        "answered": total - pending,
+        "pending": pending,
+        "readable": True,
+        "cache": str(cache_path),
+    }
+
+
+def _transport_for(route: str) -> tuple[Transport, str]:
+    """The route a fill answers over, and the stamp its entries carry.
+
+    The stamp is what lets a reviewer tell a model estimate from a hand-entered
+    quote months later, so it names the route and the model rather than saying
+    only that something answered.
+    """
+    if route == "api":
+        import os  # noqa: PLC0415 - only the API route reads the environment
+
+        return anthropic_transport(
+            _API_MODEL, require_key(os.environ.get(KEY_ENV), KEY_ENV)
+        ), _API_MODEL
+    return claude_cli_transport(), "claude-code-cli"
+
+
+def _sole_option(source: Path, config: ResolvedConfig) -> str:
+    """The tier, where the workbook stacks exactly one.
+
+    The chain requires an option because a package written against the wrong
+    tier describes equipment the plant does not have. A single-option workbook
+    has no choice to make, so none is asked for -- and a stacked one has already
+    been asked about two screens earlier.
+    """
+    stacked = options_in(source, config)
+    return stacked[0].value if len(stacked) == 1 else ""
+
+
+def _headline(result: ChainResult) -> str:
+    """One line for the top of the results panel, off the stage reports."""
+    ran = [r for r in result.reports if not r.skipped]
+    return (
+        f"{len(result.artifacts)} file(s) from {len(ran)} stage(s), "
+        f"on option {result.option}."
+    )
+
+
+#: The model the API route asks. The Claude Code route names none and lets that
+#: tool resolve its own alias, which is why only one of the two appears here.
+_API_MODEL: Final = "claude-sonnet-5"
 
 
 def _configured(out: Path, settings: Mapping[str, Any]) -> ResolvedConfig:
@@ -692,7 +1064,14 @@ def _label_for(name: str, config: ResolvedConfig) -> str:
     Derived from configuration rather than matched against a literal, because
     `output.file2_name` is a setting: a project that renames the drawing would
     otherwise get the label on whatever file happened to keep the old name.
+
+    The twelve planning names come off Step 6's own module table rather than
+    being retyped here. Retyping them would be a second list of what the twelve
+    documents are, and the two would disagree the first time one was renamed --
+    leaving a chip labelled after a document nobody wrote.
     """
+    from pharma_layout.plan.orchestrator import MODULES  # noqa: PLC0415 - avoids a cycle
+
     known = {
         artifact_name(config, "file1", ".xlsx"): "Room register",
         artifact_name(config, "equipment", ".xlsx"): "Equipment register",
@@ -701,8 +1080,36 @@ def _label_for(name: str, config: ResolvedConfig) -> str:
         artifact_name(config, "file2", ".svg"): "Floor plan",
         artifact_name(config, "model", ".json"): "Model",
         artifact_name(config, "validation", ".json"): "Validation",
+        artifact_name(config, "options", ".docx"): "Equipment options report",
+        artifact_name(config, "volume0", ".docx"): "SOP Volume 0 -- master manual",
+        "Equipment_Matrix_1.xlsx": "Equipment Matrix 1",
+        "Equipment_Matrix_2.xlsx": "Equipment Matrix 2",
+        "Vendor_List.xlsx": "Vendor list",
+        "vendor_cache.json": "Vendor lookup cache",
     }
-    return known.get(name, name)
+    for index, (title, _build) in enumerate(MODULES, start=1):
+        known[artifact_name(config, f"plan{index:02d}", ".docx")] = title
+        known[artifact_name(config, f"plan{index:02d}", ".xlsx")] = title
+    return known.get(name, _section_label(name, config))
+
+
+def _section_label(name: str, config: ResolvedConfig) -> str:
+    """A per-drug SOP booklet, named after its drug rather than its file.
+
+    There is one Section per product and the product set is the input's, so
+    there is no fixed table to look these up in. The label inverts exactly what
+    :func:`~pharma_layout.sop.files.booklet_name` composed -- ``SECTION_``, the
+    letter, the drug, then the same project tail every artifact carries -- so
+    the two stay in step through a project rename rather than only until one.
+    """
+    tail = artifact_name(config, "booklet", ".docx").removeprefix("SECTION_")
+    if not name.startswith("SECTION_") or not name.endswith(f"_{tail}"):
+        return name
+    middle = name[len("SECTION_") : -(len(tail) + 1)]
+    letter, _, drug = middle.partition("_")
+    if not drug:
+        return name
+    return f"SOP Section {letter} -- {drug.replace('_', ' ').title()}"
 
 
 def _chosen(payload: Mapping[str, Any], field_name: str) -> str:

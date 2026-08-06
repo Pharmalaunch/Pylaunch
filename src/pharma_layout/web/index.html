@@ -413,30 +413,52 @@
   details.report summary { cursor:pointer; font-weight:700; font-size:12.5px; }
   footer { margin-top:30px; padding-top:16px; border-top:1px solid var(--line);
            color:var(--muted); font-size:11px; }
+  /* The vendor lookup: the one step that reaches outside this machine, and
+     the only one that takes minutes. It gets its own card so that is legible
+     rather than buried in a spinner. */
+  .lookup { border:1px solid var(--line); border-radius:var(--r); background:var(--card);
+            padding:16px 18px; margin:0 0 18px; }
+  .lookup.ready { border-color:var(--ok); }
+  .lookup header { display:flex; align-items:baseline; gap:12px; margin:0 0 6px; }
+  .lookup h2 { font-size:15px; margin:0; }
+  .lookup .tally { margin-left:auto; font-size:12px; color:var(--dim); }
+  .lookup .routes { margin:10px 0 0; font-size:12px; color:var(--dim); }
+  .lookup .routes div { margin:2px 0; }
+  .track { height:6px; border-radius:3px; background:var(--line); overflow:hidden;
+           margin:12px 0 6px; }
+  .track i { display:block; height:100%; background:var(--accent); width:0;
+             transition:width .3s ease; }
+  .stages { border-collapse:collapse; width:100%; font-size:13px; margin:0 0 18px; }
+  .stages td { padding:5px 10px 5px 0; border-bottom:1px solid var(--line);
+               vertical-align:top; }
+  .stages td:first-child { width:88px; color:var(--dim); }
+  .stages td:nth-child(2) { width:96px; }
+  .stages tr.skip td { color:var(--dim); }
 </style>
 </head>
 <body>
 <div id="app">
   <div class="top">
     <h1>PharmaLayout</h1>
-    <p class="lede">Equipment Matrix &rarr; conceptual facility floor plan. Nothing leaves this computer.</p>
+    <p class="lede">Drugs list &rarr; the facility, the planning set and the SOPs.
+      Only the equipment lookup ever leaves this computer, and only when you ask it to.</p>
   </div>
 
   <nav class="steps" aria-label="Progress">
-    <div class="step on" id="s1"><span class="n">1</span>Choose the matrix</div>
+    <div class="step on" id="s1"><span class="n">1</span>Choose a file</div>
     <span class="sep"></span>
     <div class="step" id="s2"><span class="n">2</span>Review &amp; settings</div>
     <span class="sep"></span>
-    <div class="step" id="s3"><span class="n">3</span>Floor plan</div>
+    <div class="step" id="s3"><span class="n">3</span>Documents</div>
   </nav>
 
   <div id="status" role="status" aria-live="polite"></div>
 
   <!-- 1 ------------------------------------------------------------------ -->
   <section class="pane on" id="pane1">
-    <div id="drop" tabindex="0" role="button" aria-label="Choose an Equipment Matrix spreadsheet">
+    <div id="drop" tabindex="0" role="button" aria-label="Choose a drugs list or Equipment Matrix spreadsheet">
       <span class="ico" aria-hidden="true">&#9645;</span>
-      <strong>Drop your Equipment Matrix here</strong>
+      <strong>Drop your drugs list or Equipment Matrix here</strong>
       <span>or click to choose a file &nbsp;&middot;&nbsp; .xlsx or .xlsm</span>
     </div>
     <input type="file" id="file" accept=".xlsx,.xlsm">
@@ -480,6 +502,20 @@
         <p class="fix" id="refusalFix"></p>
         <button type="button" class="link" id="refusalShow"></button>
       </div>
+      <section class="lookup" id="lookupBox" hidden>
+        <header>
+          <h2>Equipment models &amp; prices</h2>
+          <span class="tally" id="lookupTally"></span>
+        </header>
+        <p class="lede" id="lookupWhat"></p>
+        <div class="track" id="lookupTrack" hidden><i id="lookupBar"></i></div>
+        <div class="bar">
+          <button id="fillNow" hidden>Look up the missing ones</button>
+          <span class="hint" id="lookupHint"></span>
+        </div>
+        <div class="routes" id="lookupRoutes"></div>
+      </section>
+
       <section class="prompt" id="promptBox">
         <header>
           <h2>Before you generate</h2>
@@ -534,6 +570,7 @@
         <span class="hint">Nothing is silenced: the gate still runs and still reports.</span>
       </div>
     </div>
+    <table class="stages" id="stages" hidden><tbody id="stageRows"></tbody></table>
     <div class="files" id="files"></div>
     <p class="where">Saved in <span class="exact" id="where"></span></p>
     <p class="where">Config digest <span class="exact" id="digest"></span>
@@ -559,6 +596,11 @@
 const $ = id => document.getElementById(id);
 const drop = $('drop'), file = $('file'), status = $('status');
 let prepared = null, edits = {}, busy = false;
+/* Whether this input can feed the whole chain or only Stage 7. A flat matrix
+   draws a floor plan and cannot be combined, which is a real input rather than
+   a broken one -- so the difference changes what the page offers, not whether
+   it offers anything. */
+let chainable = false;
 
 const say = (kind, head, body) => {
   status.className = 'show ' + kind;
@@ -851,12 +893,168 @@ function render(d) {
   // After the rail exists: the assumptions block reports its count into it.
   jumps(rest);
   assumptions(d.assumptions);
+  lookup(d);
 
   $('find').value = '';
   $('onlyChanged').checked = false;
   $('saveHint').textContent = '';
   sift();
   mark();
+}
+
+/* ---- the vendor lookup ----------------------------------------------------
+
+   The one step that reaches outside this machine, and the only one that takes
+   minutes. It gets a card of its own so both facts are legible: how many real
+   equipment models this input needs, and how many are already answered.
+
+   A cache is a file. Somebody handed one a filled cache runs entirely offline
+   and never sees a button here, which is the point of the cache being the
+   interface rather than an implementation detail. */
+function lookup(d) {
+  const box = $('lookupBox'), state = d.lookup || {};
+  chainable = d.entry !== undefined && state.readable === true;
+  if (!chainable) {
+    // A flat matrix draws a floor plan and cannot be combined, so there is no
+    // vendor list to source and nothing to look up. Saying so beats an empty
+    // card, and beats implying the rest of the package was withheld.
+    box.hidden = false;
+    box.classList.remove('ready');
+    $('lookupTally').textContent = 'not applicable';
+    $('lookupWhat').textContent =
+      'This workbook produces the facility files. The planning and SOP sets need '
+      + 'the full Step 1 column set -- an Option column to group tiers within, and '
+      + 'the five the vendor lookup keys on.';
+    $('lookupTrack').hidden = true;
+    $('fillNow').hidden = true;
+    $('lookupHint').textContent = '';
+    $('lookupRoutes').textContent = '';
+    $('generate').textContent = goLabel();
+    return;
+  }
+
+  box.hidden = false;
+  const pending = state.pending || 0, total = state.total || 0;
+  box.classList.toggle('ready', pending === 0);
+  $('lookupTally').textContent = (total - pending) + ' of ' + total + ' answered';
+  $('lookupWhat').textContent = pending === 0
+    ? 'Every equipment context has a cached model, maker, price and rating. '
+      + 'This run is entirely offline.'
+    : pending + ' context' + (pending === 1 ? '' : 's') + ' need a real equipment '
+      + 'model, maker, price and rated throughput. No formula produces those, so '
+      + 'they are asked once and frozen -- every later run reads the answers.';
+  $('generate').textContent = goLabel();
+  $('lookupTrack').hidden = true;
+  $('fillNow').hidden = pending === 0;
+  $('lookupHint').textContent = pending === 0
+    ? 'Nothing will be asked.'
+    : '';
+  if (pending) routes();
+  else $('lookupRoutes').textContent = '';
+}
+
+/* Which lookup routes this machine has. Asked before anything is filled: the
+   two ways a route fails have different remedies, and finding that out on the
+   ninety-fourth context has already wasted the afternoon. */
+async function routes() {
+  const where = $('lookupRoutes');
+  where.textContent = 'Checking what this machine can ask...';
+  try {
+    const res = await fetch('/routes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ verify: false }),
+    });
+    const data = await res.json();
+    where.textContent = '';
+    let any = false;
+    for (const r of data.routes || []) {
+      const line = el('div', null,
+        r.route + ': ' + r.detail + (r.remedy ? '  ' + r.remedy : ''));
+      where.append(line);
+      if (r.availability !== 'absent') any = true;
+    }
+    $('fillNow').disabled = !any;
+    $('lookupHint').textContent = any
+      ? 'Answers are written as they arrive, so this can be interrupted and resumed.'
+      : 'No route available. Supply an already-filled vendor_cache.json beside the '
+        + 'workbook, or generate the facility files without the vendor data.';
+  } catch (err) {
+    where.textContent = 'Could not check the lookup routes: ' + err;
+  }
+}
+
+/* Read the workbook again and repaint the review. Used after a fill, because
+   the answered count the card shows has to come from the cache on disk rather
+   than from what the job said about itself. */
+async function review() {
+  if (!prepared) return;
+  try {
+    const res = await fetch('/review', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: prepared.token, settings: edits }),
+    });
+    const d = await res.json();
+    if (d.ok) accept(d);
+  } catch (err) {
+    $('lookupHint').textContent = 'Could not re-read the workbook: ' + err;
+  }
+}
+
+async function fill() {
+  const btn = $('fillNow');
+  btn.disabled = true;
+  $('lookupTrack').hidden = false;
+  $('lookupHint').textContent = 'Starting...';
+  try {
+    const res = await fetch('/fill', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: prepared.token, route: 'cli' }),
+    });
+    const data = await res.json();
+    if (!data.ok) {
+      $('lookupHint').textContent = data.error || 'The lookup could not be started.';
+      btn.disabled = false;
+      return;
+    }
+    poll();
+  } catch (err) {
+    $('lookupHint').textContent = 'Could not start the lookup: ' + err;
+    btn.disabled = false;
+  }
+}
+
+/* Polled rather than pushed. The server holds a snapshot the worker replaces
+   whole, so a reader never sees a half-updated count. */
+async function poll() {
+  try {
+    const res = await fetch('/fill-status?token=' + encodeURIComponent(prepared.token));
+    const p = await res.json();
+    const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
+    $('lookupBar').style.width = pct + '%';
+    $('lookupTally').textContent = p.done + ' of ' + p.total + ' answered';
+    $('lookupHint').textContent = p.running
+      ? 'Asking for real equipment models, makers and prices. ' + pct + '%.'
+      : '';
+    if (p.running) { setTimeout(poll, 1200); return; }
+    if (p.error) {
+      $('lookupHint').textContent = 'The lookup stopped: ' + p.error
+        + ' Answers already received are kept; starting again asks only for the rest.';
+      $('fillNow').disabled = false;
+      return;
+    }
+    // Re-review rather than patching the card: the count the page shows must
+    // come from the cache on disk, not from what the job said about itself.
+    say('good', 'Lookup finished.',
+        ' ' + p.done + ' context(s) answered'
+        + (p.failed ? ', ' + p.failed + ' unanswered and flagged' : '') + '.');
+    review();
+  } catch (err) {
+    $('lookupHint').textContent = 'Lost contact with the lookup: ' + err;
+    $('fillNow').disabled = false;
+  }
 }
 
 function worksheet(d) {
@@ -1292,8 +1490,15 @@ function mark() {
   go.classList.toggle('arm', armed);
   go.textContent = armed
     ? 'Generate anyway — ' + due.length + ' on the default'
-    : 'Generate the floor plan';
+    : goLabel();
   $('standDown').hidden = !armed;
+}
+
+/* What the button offers, in one place. It was in four, and `mark()` ran last
+   and overwrote the other three -- so a workbook that produced twenty-seven
+   files still offered a floor plan. */
+function goLabel() {
+  return chainable ? 'Generate the full document set' : 'Generate the floor plan';
 }
 
 $('find').addEventListener('input', sift);
@@ -1425,6 +1630,7 @@ $('generate').addEventListener('click', () => {
 });
 
 $('standDown').addEventListener('click', () => { armed = false; mark(); });
+$('fillNow').addEventListener('click', () => fill());
 
 // `allow` names the gates this run may ship past. Empty on the first attempt
 // always: a downgrade is a decision about one drawing, so it is never carried
@@ -1449,6 +1655,25 @@ async function run(allow) {
 }
 
 /* ---- step 3 ---- */
+
+/* What each stage did, and what it wrote. A stage the input stood past is
+   listed as skipped rather than left out: six boxes with one greyed is a
+   question answered, six boxes where one silently became five is not. */
+function stages(list) {
+  const table = $('stages'), body = $('stageRows');
+  table.hidden = !list.length;
+  body.textContent = '';
+  for (const s of list) {
+    const row = el('tr');
+    if (s.skipped) row.className = 'skip';
+    row.append(
+      el('td', null, s.stage),
+      el('td', null, s.skipped ? 'skipped' : s.files.length + ' file(s)'),
+      el('td', null, s.headline));
+    body.append(row);
+  }
+}
+
 function show(data) {
   const review = data.review
     ? ' ' + data.review + ' item' + (data.review === 1 ? '' : 's') +
@@ -1468,7 +1693,12 @@ function show(data) {
     say('bad', 'Generated, but ' + data.blocking.length + ' check(s) failed.',
         ' ' + data.blocking.join(', ') + '. The drawing is below.' + review);
   }
-  $('log').textContent = data.log.join('\n');
+  // A chain run reports per stage; a Stage 7 run reports one narrative. Both
+  // are shown where they belong rather than one being squeezed into the other's
+  // shape -- six stages listed as a log would lose which files came from where.
+  stages(data.stages || []);
+  $('log').textContent = (data.log || []).join('\n');
+  $('log').closest('details').hidden = !(data.log || []).length;
   $('where').textContent = data.folder;
 
   // What produced this drawing. The digest covers every resolved key, so two

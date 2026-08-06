@@ -50,7 +50,7 @@ from pharma_layout.matrix.filler import (
     fill_cache,
     require_key,
 )
-from pharma_layout.matrix.probe import probe_api, probe_cli
+from pharma_layout.matrix.probe import KEY_ENV, probe_api, probe_cli
 from pharma_layout.matrix.tiers import TIERS
 from pharma_layout.matrix.vendors import (
     DEFAULT_OEE,
@@ -191,7 +191,7 @@ def _add_vendor_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser])
     )
     vendors.add_argument(
         "--api-key-env",
-        default=_KEY_ENV,
+        default=KEY_ENV,
         metavar="VAR",
         help="environment variable holding the API key, for --via api; the key is never a flag",
     )
@@ -361,7 +361,7 @@ def _add_run_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     )
     run.add_argument("--via", choices=TRANSPORTS, default="cli", help="how to answer a context")
     run.add_argument("--model", metavar="NAME")
-    run.add_argument("--api-key-env", default=_KEY_ENV, metavar="VAR")
+    run.add_argument("--api-key-env", default=KEY_ENV, metavar="VAR")
     run.add_argument("--oee", type=Decimal, default=DEFAULT_OEE, metavar="FRACTION")
     run.add_argument("--working-days", type=int, default=DEFAULT_WORKING_DAYS, metavar="N")
     run.add_argument(
@@ -515,7 +515,7 @@ def _report_routes(*, verify: bool) -> None:
     the whole package from a cache somebody else filled.
     """
     print("\n    Vendor lookup routes (only `--fill` uses these):")
-    for status in (probe_cli(verify=verify), probe_api(key_env=_KEY_ENV)):
+    for status in (probe_cli(verify=verify), probe_api(key_env=KEY_ENV)):
         mark = "ready" if status.usable else status.availability.value
         print(f"      {status.route:<4} {mark:<8} {status.detail}")
         if status.remedy:
@@ -722,10 +722,6 @@ _FLAGS_SHOWN = 10
 #: default and lets Claude Code resolve its own alias, so this is the API's
 #: business only.
 _DEFAULT_MODEL = "claude-sonnet-5"
-#: Where the API route looks for its key. Named once and shared by both parsers
-#: that offer the route, because a second spelling here would be a flag that
-#: reads a variable nobody sets.
-_KEY_ENV: Final = "ANTHROPIC_API_KEY"
 
 
 def _transport(args: argparse.Namespace) -> tuple[Transport, str]:

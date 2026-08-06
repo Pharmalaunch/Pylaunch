@@ -147,6 +147,13 @@ BROAD_EXCEPT_ALLOWED = {
     # function exists to prevent, and it re-raises nothing by design: the
     # failure is the answer, not an error.
     ("selfcheck.py", "check"),
+    # `JobRunner.start` runs work on a thread with nothing above it. An
+    # exception that escaped would end the thread silently, leaving the page
+    # that started it showing a progress bar that never moves and a person with
+    # no way to learn why. The catch does not swallow: it puts the failure in
+    # the snapshot the page is already polling, which is the only channel a
+    # worker thread has to reach a reader at all.
+    ("background.py", "JobRunner.start"),
 }
 
 

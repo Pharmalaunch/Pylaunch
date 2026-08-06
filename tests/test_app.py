@@ -25,6 +25,8 @@ import pytest
 from pharma_layout.app import PAGE, Session, _Handler, _safe_stem
 from pharma_layout.config.loader import load_config
 from pharma_layout.launch import output_dir
+from pharma_layout.matrix.combine import combine
+from pharma_layout.matrix.vendors import contexts_in
 from pharma_layout.model.enums import Confidence, GateStatus, Severity
 from pharma_layout.pipeline import RunContext, _downgrades, generate
 from pharma_layout.validate.gate import Evidence, GateResult, ValidationReport
@@ -338,7 +340,7 @@ class TestPage:
         status, body, content_type = get(server, "/")
         assert status == 200
         assert content_type.startswith("text/html")
-        assert b"Drop your Equipment Matrix" in body
+        assert b"Drop your drugs list or Equipment Matrix" in body
 
     def test_an_unknown_route_is_not_found(self, server: int) -> None:
         assert get(server, "/../etc/passwd")[0] == 404
@@ -373,12 +375,19 @@ class TestRunning:
         assert "artifacts      :" in log
 
     def test_a_failure_arrives_as_the_error_a_person_can_act_on(self, server: int) -> None:
-        """The error classes carry remediation; the page shows it rather than a code."""
+        """The error classes carry remediation; the page shows it rather than a code.
+
+        Refused at the entry probe rather than at ingest, because deciding which
+        of the three shapes a file is now happens first -- and a file that is
+        not a workbook has no shape. Which stage catches it matters less than
+        that the answer names the file and says what to supply instead.
+        """
         status, payload = post(server, b"this is not a workbook", "notes.xlsx")
         assert status == 200
         assert payload["ok"] is False
-        assert "E-ING" in payload["error"]
+        assert "notes.xlsx" in payload["error"]
         assert "->" in payload["error"], "the remediation line is what makes it actionable"
+        assert ".xlsx" in payload["error"].split("->")[1], "it says what would work"
 
 
 class TestRefusals:
@@ -1114,3 +1123,160 @@ class TestArtifactLabels:
             "Model",
             "Validation",
         }
+
+
+class TestTheWholeChain:
+    """A drugs list in, the finished set out, without a terminal.
+
+    The page's reason to exist is somebody who cannot run six commands. That
+    person drops one file, so the run has to start from wherever that file
+    stands and produce everything the command line would.
+    """
+
+    def test_a_drugs_list_is_accepted_and_normalised(
+        self, server: int, drugs_list: Path
+    ) -> None:
+        """Step 1 has no rooms to review until Steps 1 and 4 have run, so they
+        run at prepare -- and the option list that comes back is the matrix's,
+        which is proof they did."""
+        status, prepared = upload(server, drugs_list.read_bytes(), drugs_list.name)
+        assert status == 200 and prepared["ok"]
+        assert prepared["needs_option"] is True
+        assert {o["value"] for o in prepared["options"]} == {
+            "1 - Premium", "2 - Budget", "3 - Lowest-cost",
+        }
+
+    def test_the_review_reports_what_the_lookup_still_needs(
+        self, server: int, drugs_list: Path
+    ) -> None:
+        """A known quantity before anybody starts it. A page that said only
+        'filling...' would leave somebody unable to tell a long job from a
+        stuck one."""
+        _, prepared = upload(server, drugs_list.read_bytes(), drugs_list.name)
+        _, review = send(server, "/review",
+                         {"token": prepared["token"], "option": "1 - Premium"})
+        assert review["ok"]
+        assert review["entry"] == "drugs"
+        lookup = review["lookup"]
+        assert lookup["readable"] is True
+        assert lookup["total"] > 0
+        assert lookup["pending"] == lookup["total"], "nothing is cached yet"
+
+    def test_a_flat_matrix_is_still_drawn_rather_than_refused(
+        self, server: int, matrix: Path
+    ) -> None:
+        """Stage 4 cannot combine a thirteen-column sheet -- no Option column
+        means no tiers to group within -- and that is a fact about grouping, not
+        about drawing. Taking the floor plan away would be the worse trade."""
+        _, prepared = upload(server, matrix.read_bytes(), matrix.name)
+        _, review = send(server, "/review", {"token": prepared["token"]})
+        assert review["lookup"]["readable"] is False
+        _, result = run(server, prepared["token"])
+        assert result["ok"]
+        assert result["facility_only"] is True
+        assert "stages" not in result
+
+    def test_every_artifact_the_chain_writes_is_labelled(
+        self, server: int, drugs_list: Path
+    ) -> None:
+        """A chip reading `11_VALIDATION_MASTER_PLAN_LAYOUT_GENERATOR_...docx`
+        is a filename, not a name, and twenty-seven of them is a wall of text
+        rather than a set of documents."""
+        _, prepared = upload(server, drugs_list.read_bytes(), drugs_list.name)
+        send(server, "/review", {"token": prepared["token"], "option": "1 - Premium"})
+        _, result = run(server, prepared["token"])
+        unlabelled = [f["name"] for f in result["files"] if f["label"] == f["name"]]
+        assert unlabelled == [], unlabelled
+        assert len(result["files"]) > 20, "the whole set, not just the facility"
+
+    def test_the_stages_are_reported_including_the_ones_skipped(
+        self, server: int, drugs_list: Path
+    ) -> None:
+        """Six boxes with one greyed is a question answered; six boxes that
+        silently became five is not."""
+        _, prepared = upload(server, drugs_list.read_bytes(), drugs_list.name)
+        send(server, "/review", {"token": prepared["token"], "option": "1 - Premium"})
+        _, result = run(server, prepared["token"])
+        assert [s["stage"] for s in result["stages"]] == [
+            "matrix", "combine", "vendors", "generate", "plan", "sop",
+        ]
+        assert not any(s["skipped"] for s in result["stages"])
+        assert result["entry"] == "drugs"
+
+
+class TestTheVendorLookup:
+    def test_the_routes_are_reported_with_a_remedy_each(self, server: int) -> None:
+        """Asked before anything is filled. The two ways a route fails have two
+        different remedies, and finding that out on the ninety-fourth context
+        has already wasted the afternoon."""
+        status, answer = send(server, "/routes", {"verify": False})
+        assert status == 200 and answer["ok"]
+        assert {r["route"] for r in answer["routes"]} == {"cli", "api"}
+        for route in answer["routes"]:
+            assert route["detail"]
+            if not route["usable"]:
+                assert route["remedy"], route["route"]
+
+    def test_a_filled_cache_means_nothing_is_asked(
+        self, server: int, drugs_list: Path, tmp_path: Path
+    ) -> None:
+        """The cache is the interface, not an implementation detail. Somebody
+        handed a filled one runs entirely offline and is never offered a
+        button -- which is how this is given to a site that must not call out.
+        """
+        _, prepared = upload(server, drugs_list.read_bytes(), drugs_list.name)
+        token = prepared["token"]
+        _, before = send(server, "/review", {"token": token, "option": "1 - Premium"})
+        assert before["lookup"]["pending"] > 0
+
+        # Written where the run looks for it, exactly as a person would drop it
+        # beside the workbook. Answers for every context, in the filler's shape.
+        combined = tmp_path / "out" / token / "Equipment_Matrix_2.xlsx"
+        contexts = contexts_in(combine(combined))
+        (combined.parent / "vendor_cache.json").write_text(
+            json.dumps({
+                c.key: {
+                    "source": "hand-entered quote",
+                    "fetched": "2026-01-01",
+                    "asked": {},
+                    "models": [
+                        {
+                            "rank": rank,
+                            "equipment_model_name": f"Model {rank}",
+                            "manufacturer": "Fixture Instruments",
+                            "approx_cost_inr": 1_000_000 * rank,
+                            "market_rating": 4.2,
+                            "rated_capacity_display": "2,500 vials/hr",
+                            "rated_throughput_per_hour": 2500,
+                            "throughput_unit": "vials",
+                            "throughput_limited": True,
+                        }
+                        for rank in (1, 2)
+                    ],
+                }
+                for c in contexts
+            }),
+            encoding="utf-8",
+        )
+
+        _, after = send(server, "/review", {"token": token, "option": "1 - Premium"})
+        assert after["lookup"]["pending"] == 0
+        assert after["lookup"]["answered"] == after["lookup"]["total"]
+
+        # Nothing to ask, so nothing is started -- and it is not an error.
+        status, answer = send(server, "/fill", {"token": token})
+        assert status == 200
+        assert answer["ok"] is True and answer["started"] is False
+        assert answer["pending"] == 0
+
+    def test_a_fill_against_an_unknown_upload_is_refused(self, server: int) -> None:
+        status, answer = send(server, "/fill", {"token": "no-such-token"})
+        assert status == 400
+        assert "no longer available" in answer["error"]
+
+    def test_a_status_for_a_token_that_never_filled_is_idle(self, server: int) -> None:
+        status, body, _ = get(server, "/fill-status?token=nothing")
+        assert status == 200
+        state = json.loads(body)
+        assert state["running"] is False and state["finished"] is False
+        assert state["done"] == 0 and state["total"] == 0

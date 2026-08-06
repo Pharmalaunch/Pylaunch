@@ -31,11 +31,18 @@ from enum import Enum
 from typing import Final
 
 __all__ = [
+    "KEY_ENV",
     "Availability",
     "RouteStatus",
     "probe_api",
     "probe_cli",
 ]
+
+#: Where the API route looks for its key. Here rather than in either caller,
+#: because a second spelling would be a flag that reads a variable nobody sets
+#: -- and the two front ends must agree about which one to tell somebody to
+#: export.
+KEY_ENV: Final = "ANTHROPIC_API_KEY"
 
 #: What the probe says to Claude when it is checking authentication rather than
 #: asking a real question. Short on purpose: the answer is discarded, only the
