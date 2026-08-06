@@ -129,6 +129,14 @@ professional estimate. If the equipment is not production-rate-limited
 (storage racks, QC/LIMS workflow, goods receipt, sampling/dispensing booths),
 set throughput_limited=false and rated_throughput_per_hour=null.
 
+throughput_limited asks one question: does daily production volume decide how
+many of these the plant buys? Set it false whenever the equipment tests or
+handles a statistical sample rather than the full output -- AQL sampling,
+batch-release or at-line QC testing, container-closure integrity testing on a
+sample plan. Such an instrument has a real hourly rate, but that rate is
+measured against the sample, not against production, so dividing the day's
+output by it would size the plant against a unit it does not share.
+
 Name equipment appropriate to the production scale stated above. A benchtop or
 laboratory instrument is the wrong answer for a commercial line: if meeting the
 stated daily volume would take more than two or three of a model, name the

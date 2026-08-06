@@ -92,6 +92,18 @@ class TestThePrompt:
         assert "Production scale" in text
         assert "benchtop" in text
 
+    def test_it_says_a_sampled_instrument_is_not_rate_limited(self) -> None:
+        """§8 divides a day's output by the rated hour, so `throughput_limited`
+        decides whether production volume sizes the row at all. As published the
+        prompt exempts booths and racks but says nothing about instruments that
+        test a sample -- and a CCIT tester has a real hourly rate, so the lookup
+        read it as rate-limited and §8 correctly divided 33,000 vials a day by
+        eighteen an hour. The arithmetic was right; the basis was not shared."""
+        text = prompt_for(_CONTEXT)
+        assert "statistical sample" in text
+        assert "AQL" in text
+        assert "throughput_limited" in text
+
     def test_an_unstated_scale_says_so_rather_than_implying_a_small_one(self) -> None:
         assert "not stated" in prompt_for(_CONTEXT)
 
