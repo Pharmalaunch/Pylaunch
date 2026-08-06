@@ -33,12 +33,26 @@ from typing import Any, Final
 
 from docx.shared import Length
 
-__all__ = ["EPOCH_DT", "normalize_zip", "page_setup", "pin_properties"]
+__all__ = [
+    "EPOCH_DT",
+    "EPOCH_ZIP",
+    "MEMBER_ATTR",
+    "normalize_zip",
+    "page_setup",
+    "pin_properties",
+]
 
 #: The one instant every timestamp in an archive is pinned to. 1980-01-01 is the
 #: earliest a ZIP date field can express, so it reads unmistakably as "not a real
 #: build time" rather than as a plausible-but-wrong one a reader might act on.
-_EPOCH_ZIP: Final = (1980, 1, 1, 0, 0, 0)
+EPOCH_ZIP: Final = (1980, 1, 1, 0, 0, 0)
+
+#: The mode every archive member is written with. Stated rather than left at
+#: zero, because `ZipFile.writestr` substitutes its own default for a member
+#: whose attributes are zero -- so the value that reaches the bytes would be a
+#: library internal, deterministic today and free to move in a Python upgrade.
+#: This is that same value, pinned here where it can be seen.
+MEMBER_ATTR: Final = 0o600 << 16
 _EPOCH_W3C: Final = "1980-01-01T00:00:00Z"
 
 #: A serialiser that sets document properties uses this so ``created`` carries no
@@ -69,10 +83,10 @@ def normalize_zip(data: bytes) -> bytes:
             payload = src.read(name)
             if name == _CORE:
                 payload = _fix_core_time(payload)
-            info = zipfile.ZipInfo(name, date_time=_EPOCH_ZIP)
+            info = zipfile.ZipInfo(name, date_time=EPOCH_ZIP)
             info.compress_type = zipfile.ZIP_DEFLATED
             info.create_system = 0
-            info.external_attr = 0
+            info.external_attr = MEMBER_ATTR
             dst.writestr(info, payload, compresslevel=_LEVEL)
     return out.getvalue()
 

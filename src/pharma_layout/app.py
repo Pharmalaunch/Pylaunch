@@ -79,8 +79,9 @@ from pharma_layout.matrix.probe import KEY_ENV, Availability, probe_api, probe_c
 from pharma_layout.matrix.vendors import VendorCache, contexts_in, missing_contexts
 from pharma_layout.matrix.workbook import write_matrix
 from pharma_layout.model.entities import ProvenanceNote
-from pharma_layout.naming import artifact_name
+from pharma_layout.naming import artifact_name, name_token
 from pharma_layout.pipeline import RunContext, derive, extract, generate, normalize
+from pharma_layout.report.bundle import bundle
 from pharma_layout.validate.gate import registry
 
 __all__ = ["serve"]
@@ -161,6 +162,11 @@ class Session:
     caches: dict[str, Path] = field(default_factory=dict)
     #: What the last completed run produced, by token, for the results panel.
     runs: dict[str, dict[str, Any]] = field(default_factory=dict)
+    #: The last run's artifacts grouped by the stage that wrote them, so a
+    #: download can ask for a set rather than a name. An allow-list as much as a
+    #: record, exactly as :attr:`artifacts` is: the page names a group, never a
+    #: path, so nothing it sends can reach a file this run did not write.
+    groups: dict[str, tuple[Path, ...]] = field(default_factory=dict)
     #: Guards the dictionaries above, and nothing else. Every critical section
     #: it covers is a few assignments long.
     #:
@@ -218,6 +224,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(HTTPStatus.OK, "text/html; charset=utf-8", PAGE.encode("utf-8"))
         elif path == "/artifact":
             self._artifact(query)
+        elif path == "/bundle":
+            self._bundle(query)
         elif path == "/fill-status":
             self._fill_status(query)
         elif path.startswith("/font/"):
@@ -645,6 +653,9 @@ class _Handler(BaseHTTPRequestHandler):
 
         self.session.artifacts = {p.name: p for p in result.artifacts if p.suffix in _MEDIA}
         drawing = next((p.name for p in result.artifacts if p.suffix == ".svg"), None)
+        groups = _grouped(result)
+        with self.session.lock:
+            self.session.groups = groups
         answer = {
             "ok": result.passed,
             # What produced these documents, so a folder in a review can be
@@ -668,6 +679,13 @@ class _Handler(BaseHTTPRequestHandler):
                     "files": [p.name for p in report.artifacts],
                 }
                 for report in result.reports
+            ],
+            "groups": [
+                dict(panel, files=[
+                    {"name": name, "label": _label_for(name, config)}
+                    for name in panel["files"]
+                ])
+                for panel in _group_panel(result, groups)
             ],
             "drawing": drawing,
             "files": [
@@ -882,13 +900,53 @@ class _Handler(BaseHTTPRequestHandler):
             return
         self._send(HTTPStatus.OK, _MEDIA[path.suffix], path.read_bytes())
 
+    def _bundle(self, query: str) -> None:
+        """One group as a single archive.
+
+        Twelve planning documents fetched one chip at a time is twelve clicks
+        and a Downloads folder nobody can tell apart afterwards. They are one
+        deliverable and arrive as one file.
+
+        The page names a *group*, never a path. Groups are recorded by the run
+        that wrote them, so nothing the page can send reaches a file this run
+        did not produce -- the same allow-list the single-artifact route uses,
+        for the same reason.
+        """
+        key = parse_qs(query).get("group", [""])[0]
+        with self.session.lock:
+            files = self.session.groups.get(key)
+        if not files:
+            self._send(HTTPStatus.NOT_FOUND, "text/plain; charset=utf-8", b"no such group")
+            return
+        try:
+            payload = bundle(files)
+            config = load_config(project_dir=files[0].parent)
+        except PharmaLayoutError as exc:
+            self._send(HTTPStatus.CONFLICT, "text/plain; charset=utf-8", exc.render().encode())
+            return
+        self._send(
+            HTTPStatus.OK, "application/zip", payload, filename=_bundle_name(key, config)
+        )
+
     # ------------------------------------------------------------------ output
 
-    def _send(self, status: HTTPStatus, content_type: str, body: bytes) -> None:
+    def _send(
+        self,
+        status: HTTPStatus,
+        content_type: str,
+        body: bytes,
+        *,
+        filename: str = "",
+    ) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        if filename:
+            # Named on the way out, so the browser saves it as the deliverable
+            # rather than as the query string that fetched it. Quoted because
+            # the project stem may carry a space or a bracket.
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
         self.end_headers()
         self.wfile.write(body)
 
@@ -1001,6 +1059,80 @@ def _sole_option(source: Path, config: ResolvedConfig) -> str:
     """
     stacked = options_in(source, config)
     return stacked[0].value if len(stacked) == 1 else ""
+
+
+#: How the six stages read as deliverables. Twenty-seven chips in one list is a
+#: wall; these are the five things a person came for, and each is downloadable
+#: whole. Keyed by :class:`~pharma_layout.chain.Stage` value so the grouping
+#: follows the chain's own report rather than a second opinion about which file
+#: came from where -- the order is the chain's, which is also the order they are
+#: read in.
+_GROUPS: Final[tuple[tuple[str, str, tuple[str, ...]], ...]] = (
+    ("inputs", "Equipment matrix", ("matrix", "combine")),
+    ("vendors", "Vendor data", ("vendors",)),
+    ("facility", "The facility", ("generate",)),
+    ("planning", "Planning documents", ("plan",)),
+    ("sop", "SOP set", ("sop",)),
+)
+
+
+def _grouped(result: ChainResult) -> dict[str, tuple[Path, ...]]:
+    """The run's artifacts by deliverable, in the order they are read.
+
+    One pass and one answer: the panel and the download allow-list are both
+    derived from this, so a group the page can see is exactly a group the
+    server will serve, and neither can grow an entry the other lacks.
+
+    A group with nothing in it is left out rather than kept empty: a heading
+    over no files reads as something that failed, and a stage the input stood
+    past did not fail. ``all`` is every artifact, for the one-click case.
+    """
+    by_stage = {report.stage.value: report for report in result.reports}
+    groups = {
+        key: tuple(
+            path for stage in stages if stage in by_stage for path in by_stage[stage].artifacts
+        )
+        for key, _title, stages in _GROUPS
+    }
+    kept = {key: files for key, files in groups.items() if files}
+    if kept:
+        kept["all"] = tuple(result.artifacts)
+    return kept
+
+
+def _group_panel(
+    result: ChainResult, groups: Mapping[str, tuple[Path, ...]]
+) -> list[dict[str, Any]]:
+    """The same groups, as the page needs to render them."""
+    by_stage = {report.stage.value: report for report in result.reports}
+    return [
+        {
+            "key": key,
+            "title": title,
+            "count": len(groups[key]),
+            "files": [p.name for p in groups[key]],
+            # What each stage had to say, joined -- so "12 documents, 66
+            # assumptions" sits under the heading rather than being lost.
+            "note": "; ".join(by_stage[s].headline for s in stages if s in by_stage),
+        }
+        for key, title, stages in _GROUPS
+        if key in groups
+    ]
+
+
+def _bundle_name(key: str, config: ResolvedConfig) -> str:
+    """What the archive is saved as.
+
+    Built from :func:`~pharma_layout.naming.artifact_name`'s stem with the group
+    spliced in, exactly as :func:`~pharma_layout.sop.files.booklet_name` splices
+    a Section letter -- so the archive carries the same project tokens and
+    revision as every file inside it, and sorts beside them in a folder rather
+    than away from them.
+    """
+    title = next((t for k, t, _s in _GROUPS if k == key), "Everything")
+    stem = name_token(title)
+    tail = artifact_name(config, "bundle", ".zip")
+    return f"{stem}_{tail.removeprefix('PACKAGE_')}"
 
 
 def _headline(result: ChainResult) -> str:

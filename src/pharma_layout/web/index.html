@@ -434,6 +434,20 @@
   .stages td:first-child { width:88px; color:var(--dim); }
   .stages td:nth-child(2) { width:96px; }
   .stages tr.skip td { color:var(--dim); }
+
+  /* Twenty-seven chips in one list is a wall. These are the five things a
+     person came for, each downloadable whole. */
+  .group { border:1px solid var(--line); border-radius:var(--r); background:var(--card);
+           padding:14px 16px; margin:0 0 12px; }
+  .group > header { display:flex; align-items:baseline; gap:12px; flex-wrap:wrap;
+                    margin:0 0 4px; }
+  .group h3 { font-size:14px; margin:0; }
+  .group .n { font-size:12px; color:var(--dim); }
+  .group .zip { margin-left:auto; }
+  .group .note { font-size:12px; color:var(--dim); margin:0 0 10px; }
+  .group .files { margin:0; }
+  .everything { display:flex; align-items:baseline; gap:12px; margin:0 0 16px; }
+  .everything .hint { margin-left:auto; }
 </style>
 </head>
 <body>
@@ -571,6 +585,11 @@
       </div>
     </div>
     <table class="stages" id="stages" hidden><tbody id="stageRows"></tbody></table>
+    <div class="everything" id="everything" hidden>
+      <button class="go" id="zipAll">Download everything (.zip)</button>
+      <span class="hint" id="zipHint"></span>
+    </div>
+    <div id="groups3"></div>
     <div class="files" id="files"></div>
     <p class="where">Saved in <span class="exact" id="where"></span></p>
     <p class="where">Config digest <span class="exact" id="digest"></span>
@@ -1631,6 +1650,7 @@ $('generate').addEventListener('click', () => {
 
 $('standDown').addEventListener('click', () => { armed = false; mark(); });
 $('fillNow').addEventListener('click', () => fill());
+$('zipAll').addEventListener('click', () => { window.location.href = '/bundle?group=all'; });
 
 // `allow` names the gates this run may ship past. Empty on the first attempt
 // always: a downgrade is a decision about one drawing, so it is never carried
@@ -1672,6 +1692,38 @@ function stages(list) {
       el('td', null, s.headline));
     body.append(row);
   }
+}
+
+/* One download chip. The label follows the page into capitals; `download` and
+   `title` carry the filename exactly, because that is a value somebody retypes
+   and `FILE2_FLOOR_PLAN.SVG` is not the name of the file. */
+function chip(file) {
+  const a = document.createElement('a');
+  a.href = '/artifact?name=' + encodeURIComponent(file.name);
+  a.download = file.name;
+  a.title = file.name;
+  a.textContent = file.label;
+  return a;
+}
+
+/* One deliverable: what it is, how many files, and the whole thing as one
+   archive. The zip is the primary action -- twelve documents fetched one at a
+   time is twelve clicks and a Downloads folder nobody can tell apart -- and
+   the individual files stay reachable beneath it. */
+function section(group) {
+  const box = el('section', 'group');
+  const head = el('header');
+  const zip = el('button', 'zip', 'Download all ' + group.count + ' (.zip)');
+  zip.addEventListener('click', () => {
+    window.location.href = '/bundle?group=' + encodeURIComponent(group.key);
+  });
+  head.append(el('h3', null, group.title), el('span', 'n', group.count + ' files'), zip);
+  box.append(head);
+  if (group.note) box.append(el('p', 'note', group.note));
+  const files = el('div', 'files');
+  for (const file of group.files) files.append(chip(file));
+  box.append(files);
+  return box;
 }
 
 function show(data) {
@@ -1743,18 +1795,21 @@ function show(data) {
     };
   }
 
-  const files = $('files');
-  files.textContent = '';
-  for (const file of data.files) {
-    const a = document.createElement('a');
-    a.href = '/artifact?name=' + encodeURIComponent(file.name);
-    // The chip is a label and follows the page into capitals; `download` and
-    // `title` carry the filename exactly, because that is a value somebody
-    // retypes and `FILE2_FLOOR_PLAN.SVG` is not the name of the file.
-    a.download = file.name;
-    a.title = file.name;
-    a.textContent = file.label;
-    files.append(a);
+  // Grouped where the run reports groups, flat where it does not. A Stage 7
+  // run produces seven files and needs no sections; a chain run produces
+  // twenty-seven and a single list of them is a wall rather than a set of
+  // deliverables.
+  const groups = data.groups || [];
+  $('groups3').textContent = '';
+  $('everything').hidden = !groups.length;
+  $('files').hidden = groups.length > 0;
+  if (groups.length) {
+    $('zipHint').textContent = data.files.length + ' files in one archive.';
+    for (const g of groups) $('groups3').append(section(g));
+  } else {
+    const files = $('files');
+    files.textContent = '';
+    for (const file of data.files) files.append(chip(file));
   }
   const figure = $('figure');
   if (data.drawing) {

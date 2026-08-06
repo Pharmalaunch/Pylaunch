@@ -2001,7 +2001,8 @@
       "plan12": "12_COST_SCHEDULE_RISK",
       "options": "CONSOLIDATED_EQUIPMENT_OPTIONS",
       "volume0": "VOLUME_0_MASTER_MANUAL",
-      "booklet": "SECTION"
+      "booklet": "SECTION",
+      "bundle": "PACKAGE"
     },
     "artifact_name_fields": [
       "project.client",

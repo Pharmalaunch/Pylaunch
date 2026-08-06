@@ -12,9 +12,11 @@ a body larger than the ceiling.
 
 from __future__ import annotations
 
+import io
 import json
 import re
 import threading
+import zipfile
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -1325,3 +1327,94 @@ class TestTheLabelHasOneAuthor:
         _, prepared = upload(server, matrix.read_bytes(), matrix.name)
         _, review = send(server, "/review", {"token": prepared["token"]})
         assert review["lookup"]["readable"] is False
+
+
+class TestDownloadingASet:
+    """Twelve documents are one deliverable, so they arrive as one file.
+
+    Fetching them a chip at a time is twelve clicks and a Downloads folder
+    nobody can tell apart afterwards.
+    """
+
+    def test_the_planning_set_comes_down_as_one_archive(
+        self, server: int, drugs_list: Path
+    ) -> None:
+        _, prepared = upload(server, drugs_list.read_bytes(), drugs_list.name)
+        send(server, "/review", {"token": prepared["token"], "option": "1 - Premium"})
+        _, result = run(server, prepared["token"])
+        planning = next(g for g in result["groups"] if g["key"] == "planning")
+        assert planning["count"] == 12
+
+        status, body, kind = get(server, "/bundle?group=planning")
+        assert status == 200
+        assert kind == "application/zip"
+        with zipfile.ZipFile(io.BytesIO(body)) as archive:
+            assert len(archive.namelist()) == 12
+            assert archive.namelist() == sorted(archive.namelist())
+            assert set(archive.namelist()) == set(planning["files"] and [
+                f["name"] for f in planning["files"]
+            ])
+
+    def test_every_group_the_page_is_shown_can_be_downloaded(
+        self, server: int, drugs_list: Path
+    ) -> None:
+        """The panel and the allow-list come from one pass, so a heading the
+        page renders is always a group the server will serve."""
+        _, prepared = upload(server, drugs_list.read_bytes(), drugs_list.name)
+        send(server, "/review", {"token": prepared["token"], "option": "1 - Premium"})
+        _, result = run(server, prepared["token"])
+        for group in result["groups"]:
+            status, body, _ = get(server, f"/bundle?group={group['key']}")
+            assert status == 200, group["key"]
+            with zipfile.ZipFile(io.BytesIO(body)) as archive:
+                assert len(archive.namelist()) == group["count"], group["key"]
+
+    def test_everything_is_one_archive_too(self, server: int, drugs_list: Path) -> None:
+        _, prepared = upload(server, drugs_list.read_bytes(), drugs_list.name)
+        send(server, "/review", {"token": prepared["token"], "option": "1 - Premium"})
+        _, result = run(server, prepared["token"])
+        _, body, _ = get(server, "/bundle?group=all")
+        with zipfile.ZipFile(io.BytesIO(body)) as archive:
+            assert len(archive.namelist()) == len(result["files"])
+
+    def test_the_archive_is_named_after_what_it_holds(
+        self, server: int, drugs_list: Path
+    ) -> None:
+        """It carries the same project tokens and revision as every file inside
+        it, so it sorts beside them in a folder rather than away from them."""
+        _, prepared = upload(server, drugs_list.read_bytes(), drugs_list.name)
+        send(server, "/review", {"token": prepared["token"], "option": "1 - Premium"})
+        run(server, prepared["token"])
+        conn = HTTPConnection("127.0.0.1", server, timeout=60)
+        try:
+            conn.request("GET", "/bundle?group=planning")
+            response = conn.getresponse()
+            disposition = response.headers.get("Content-Disposition", "")
+            # Read it. A browser does, and closing on an unread four-megabyte
+            # body leaves the server writing into a socket nobody is holding --
+            # which surfaces as a traceback from a test that then passes.
+            response.read()
+        finally:
+            conn.close()
+        assert "PLANNING_DOCUMENTS" in disposition
+        assert disposition.endswith('.zip"')
+
+    def test_a_group_this_run_did_not_write_is_refused(
+        self, server: int, drugs_list: Path
+    ) -> None:
+        """The page names a group, never a path. Nothing it can send reaches a
+        file this run did not produce."""
+        _, prepared = upload(server, drugs_list.read_bytes(), drugs_list.name)
+        send(server, "/review", {"token": prepared["token"], "option": "1 - Premium"})
+        run(server, prepared["token"])
+        for attempt in ("../../etc/passwd", "", "nonsense", "/etc/passwd"):
+            status, _, _ = get(server, f"/bundle?group={attempt}")
+            assert status == 404, attempt
+
+    def test_a_facility_only_run_offers_no_groups(self, server: int, matrix: Path) -> None:
+        """A flat matrix produces seven files and needs no sections. The page
+        falls back to the flat list rather than rendering one empty heading."""
+        _, prepared = upload(server, matrix.read_bytes(), matrix.name)
+        _, result = run(server, prepared["token"])
+        assert result.get("groups") is None
+        assert get(server, "/bundle?group=planning")[0] == 404
