@@ -141,6 +141,54 @@ class TestSegregationStems:
         assert not decision.shared
         assert decision.deciding_criterion == "c5_regulatory_segregation"
 
+    @pytest.mark.parametrize(
+        ("drug", "ingredient", "why"),
+        [
+            ("Amoxicillin for Injection", "Amoxicillin Sodium", "penicillin"),
+            ("Ceftriaxone for Injection", "Ceftriaxone Sodium", "cephalosporin"),
+            ("Meropenem for Injection", "Meropenem Trihydrate", "carbapenem"),
+            ("Imipenem-Cilastatin", "Imipenem Monohydrate", "carbapenem"),
+            ("Ertapenem for Injection", "Ertapenem Sodium", "carbapenem"),
+            ("Aztreonam for Injection", "Aztreonam", "monobactam"),
+            ("Piperacillin-Tazobactam", "Tazobactam Sodium", "beta-lactamase inhibitor"),
+        ],
+    )
+    def test_every_beta_lactam_class_is_segregated(
+        self, policy, drug: str, ingredient: str, why: str
+    ) -> None:
+        """All four classes, not just the two the first list named.
+
+        Penicillins and cephalosporins were caught by stem; carbapenems and
+        monobactams were not, so a meropenem line was reported as shareable --
+        the one answer this criterion exists to prevent. Beta-lactam
+        cross-contamination is an anaphylaxis risk, and segregation is a legal
+        requirement rather than an engineering preference, so the cost of a
+        false positive here is a wasted room and the cost of a false negative
+        is a recall.
+        """
+        decision = policy.decide((facts(drug, ingredient=ingredient), PAIR[1]),
+                                 ZoneClass.UNCLASSIFIED_CNC)
+        assert not decision.shared, f"{why} not segregated"
+        assert decision.deciding_criterion == "c5_regulatory_segregation"
+
+    @pytest.mark.parametrize(
+        ("drug", "ingredient"),
+        [
+            ("Pantoprazole Sodium for Injection", "Pantoprazole Sodium"),
+            ("Metformin Hydrochloride Tablets", "Metformin Hydrochloride"),
+            ("Sodium Chloride Injection", "Sodium Chloride"),
+        ],
+    )
+    def test_an_ordinary_product_is_not_caught_by_a_widened_stem(
+        self, policy, drug: str, ingredient: str
+    ) -> None:
+        """Widening the list must not start segregating everything. A stem that
+        matched ordinary products would double the plant for no reason and
+        teach whoever read it to ignore the register."""
+        decision = policy.decide((facts(drug, ingredient=ingredient), PAIR[1]),
+                                 ZoneClass.UNCLASSIFIED_CNC)
+        assert decision.shared, f"{drug} should not need segregation"
+
     def test_the_matching_stem_is_named_in_the_rationale(self, policy) -> None:
         pair = (facts("Paclitaxel (cytotoxic)", ingredient="Paclitaxel"), PAIR[1])
         deciding = next(

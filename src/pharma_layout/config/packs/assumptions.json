@@ -447,8 +447,8 @@
       "key": "vocab.segregation_stems",
       "tag": "CONFIRMED",
       "spec_ref": "12c",
-      "rationale": "The fallback never-shared keyword stems: beta-lactam, penicillin and cephalosporin forms; hormonal and steroid forms; cytotoxic, oncology and chemotherapy forms; biological, monoclonal, vaccine and live-organism forms.",
-      "evidence": null,
+      "rationale": "The fallback never-shared keyword stems: beta-lactam forms in all four classes -- penicillins ('cillin', 'penicillin'), cephalosporins ('cef', 'cephalosporin'), carbapenems ('penem', 'carbapenem') and monobactams ('monobactam', 'aztreonam'), plus the beta-lactamase inhibitors ('bactam') that are only ever co-formulated with one; hormonal and steroid forms; cytotoxic, oncology and chemotherapy forms; biological, monoclonal, vaccine and live-organism forms. The first list named only penicillins and cephalosporins by stem, so a carbapenem such as meropenem or a monobactam such as aztreonam was reported as shareable -- which is the one answer this criterion exists to prevent, since beta-lactam cross-contamination is an anaphylaxis risk and segregation is a legal requirement rather than an engineering preference.",
+      "evidence": "Checked against one drug per class: ceftriaxone, cefazolin, amoxicillin and piperacillin-tazobactam were already caught; meropenem, imipenem-cilastatin, ertapenem and aztreonam were not, and now are. Pantoprazole and metformin remain uncaught, as they should be.",
       "review_status": "spec_stated"
     },
     {
