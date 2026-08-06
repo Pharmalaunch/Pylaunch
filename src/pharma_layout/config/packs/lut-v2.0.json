@@ -1969,7 +1969,8 @@
     "C5_stale_gate_names": "remap",
     "C6_corridor_role": "mixed",
     "C7_corridor_count": "insertion_rule",
-    "C8_zone_label_placement": "run_header"
+    "C8_zone_label_placement": "run_header",
+    "C9_toc_pagination": "section_index_and_field"
   },
   "gates": {
     "G13_SCALE_PERFORMANCE": {
