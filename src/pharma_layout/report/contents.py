@@ -153,6 +153,11 @@ def insert_contents(
     body. The anchor is a paragraph the caller left near the front for it, and
     everything produced here is inserted after that paragraph in reverse order
     so it lands in the order it was built.
+
+    An empty ``title`` emits no heading of its own, for a caller that already
+    wrote one -- a manual numbering its sections owns where section 3 starts,
+    and a heading inserted here after the index was computed would not carry a
+    number while every heading around it did.
     """
     resolution = config.text(_SETTING)
     if resolution != _RESOLUTION:
@@ -166,7 +171,7 @@ def insert_contents(
         )
     entries = headings_of(doc, depth=depth)
     built: list[object] = [
-        _heading_element(doc, title),
+        *([_heading_element(doc, title)] if title else []),
         _note_element(doc, _EXPLANATION),
         _index_table(doc, entries),
         _note_element(doc, _FIELD_NOTE),

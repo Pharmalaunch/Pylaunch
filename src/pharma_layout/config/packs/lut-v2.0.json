@@ -1999,7 +1999,9 @@
       "plan10": "10_CONTAMINATION_CONTROL_STRATEGY",
       "plan11": "11_VALIDATION_MASTER_PLAN",
       "plan12": "12_COST_SCHEDULE_RISK",
-      "options": "CONSOLIDATED_EQUIPMENT_OPTIONS"
+      "options": "CONSOLIDATED_EQUIPMENT_OPTIONS",
+      "volume0": "VOLUME_0_MASTER_MANUAL",
+      "booklet": "SECTION"
     },
     "artifact_name_fields": [
       "project.client",
