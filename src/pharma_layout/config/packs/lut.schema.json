@@ -646,6 +646,10 @@
             "null"
           ],
           "description": "Title-block approver. Left blank until a reviewer signs off."
+        },
+        "effective_date": {
+          "type": ["string", "null"],
+          "description": "The date the document takes effect, as text, in whatever form the site's document control uses. Null where the project has not set one, and the cover then says the document is effective on approval rather than printing a date. Never taken from the clock: a generated date would change the bytes on every run and make two identical packages look like two different revisions."
         }
       }
     },

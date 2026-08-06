@@ -19,7 +19,8 @@
     "status": "NOT FOR CONSTRUCTION",
     "drawn_by": "Layout Generator (automated)",
     "checked_by": null,
-    "approved_by": null
+    "approved_by": null,
+    "effective_date": null
   },
   "format": {
     "locale": "invariant",
@@ -1997,7 +1998,8 @@
       "plan09": "09_UTILITY_LOAD_MATRIX",
       "plan10": "10_CONTAMINATION_CONTROL_STRATEGY",
       "plan11": "11_VALIDATION_MASTER_PLAN",
-      "plan12": "12_COST_SCHEDULE_RISK"
+      "plan12": "12_COST_SCHEDULE_RISK",
+      "options": "CONSOLIDATED_EQUIPMENT_OPTIONS"
     },
     "artifact_name_fields": [
       "project.client",

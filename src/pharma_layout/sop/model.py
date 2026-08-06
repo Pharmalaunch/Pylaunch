@@ -179,11 +179,22 @@ class OptionPlan:
 
     @property
     def automation_levels(self) -> tuple[str, ...]:
-        seen: list[str] = []
+        """Every automation tier present, most-used first.
+
+        Tiers are labelled by *cost*, not by automation -- Step 1 §7 ranks the
+        three options cheapest-first and lets a mix land in more than one -- so
+        two options can hold the same set of tiers and differ entirely in how
+        much of each. A bare set said "Manual; Semi-Automated" for both the
+        Budget and the Lowest-cost option and distinguished nothing.
+        """
+        counts: dict[str, int] = {}
         for line in self.lines:
-            if line.automation and line.automation not in seen:
-                seen.append(line.automation)
-        return tuple(seen)
+            if line.automation:
+                counts[line.automation] = counts.get(line.automation, 0) + 1
+        return tuple(
+            f"{level} ({counts[level]} line(s))"
+            for level in sorted(counts, key=lambda name: (-counts[name], name))
+        )
 
     @property
     def units(self) -> int:

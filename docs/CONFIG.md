@@ -455,6 +455,7 @@ Per-project identity. These were literals in the prototype ('PL-FAC-BD-001', 'Re
 | `project.drawing_number_file1` | string | yes |  | Drawing number for the governing document. |
 | `project.drawing_number_file2` | string | yes |  | Drawing number for the floor plan. |
 | `project.drawn_by` | string | yes |  | Title-block author field. |
+| `project.effective_date` | string or null |  |  | The date the document takes effect, as text, in whatever form the site's document control uses. Null where the project has not set one, and the cover then says the document is effective on approval rather than printing a date. Never taken from the clock: a generated date would change the bytes on every run and make two identical packages look like two different revisions. |
 | `project.name` | string | yes |  | Project title shown on both title blocks. |
 | `project.revision` | string | yes |  | Revision letter. |
 | `project.site` | string or null |  |  | Site or plot identifier. |

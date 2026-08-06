@@ -75,6 +75,7 @@ _NOT_ASSUMPTIONS = (
     "project.drawn_by",
     "project.checked_by",
     "project.approved_by",
+    "project.effective_date",
     "project.drawing_number_file2",
 )
 
