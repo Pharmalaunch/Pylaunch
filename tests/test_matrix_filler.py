@@ -47,6 +47,7 @@ def _record(rank: int, **over: object) -> dict[str, object]:
         "rated_capacity_display": "6,600 units/hr",
         "rated_throughput_per_hour": 6600,
         "throughput_unit": "vials",
+        "production_units_per_hour": 6600,
         "throughput_limited": True,
     }
     return base | over

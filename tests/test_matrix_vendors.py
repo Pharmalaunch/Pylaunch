@@ -44,7 +44,12 @@ _DAYS = 300
 
 
 def _model(
-    rank: int, rate: int | None, *, limited: bool = True, unit: str = "vials"
+    rank: int,
+    rate: int | None,
+    *,
+    limited: bool = True,
+    unit: str = "vials",
+    converted: int | None = None,
 ) -> VendorModel:
     return VendorModel(
         rank=rank,
@@ -55,6 +60,7 @@ def _model(
         capacity_display=f"{rate} units/hr" if rate else "batch-sized",
         throughput_per_hour=None if rate is None else Decimal(rate),
         throughput_unit=unit,
+        production_per_hour=None if converted is None else Decimal(converted),
         throughput_limited=limited,
     )
 
@@ -112,6 +118,46 @@ class TestTheUnitsMustMatch:
         assert math.ceil(naive) == 261, "the arithmetic that produced the report"
         sizing = units_required(Decimal(166_667), _model(1, 50, unit="kg"), config=CONFIG)
         assert sizing.units == 0
+
+    @pytest.mark.parametrize("unit", ["kg", "liters", "cases", "cartons"])
+    def test_a_supplied_conversion_makes_the_machine_sizeable(self, unit: str) -> None:
+        """The point of asking for it. A dryer really is sold by the kilogram,
+        and refusing to size it is honest but useless -- so the lookup is asked
+        for the same machine's rate in the unit the demand is counted in, and
+        where it answers, that is what the division uses."""
+        sizing = units_required(
+            Decimal(166_667), _model(1, 50, unit=unit, converted=3000), config=CONFIG
+        )
+        assert sizing.units == 5, "166,667 / (3000 x 16 x 0.80) = 4.34 -> 5"
+        assert not sizing.unit_mismatch
+
+    def test_the_nameplate_is_kept_beside_the_conversion(self) -> None:
+        """Both, not one. A reader checking why a dryer was sized at five needs
+        the 50 kg/hr it is sold as and the 3,000 units an hour that produced the
+        five, or the figure cannot be argued with."""
+        model = _model(1, 50, unit="kg", converted=3000)
+        assert model.throughput_per_hour == Decimal(50)
+        assert model.throughput_unit == "kg"
+        assert model.production_per_hour == Decimal(3000)
+
+    def test_a_conversion_of_zero_is_not_a_conversion(self) -> None:
+        """Zero would divide to an infinite machine count if it reached the
+        arithmetic. It means the same as absent: unresolved."""
+        sizing = units_required(
+            Decimal(166_667), _model(1, 50, unit="kg", converted=0), config=CONFIG
+        )
+        assert sizing.units == 0
+        assert sizing.unit_mismatch == "kg"
+
+    def test_a_conversion_is_ignored_where_the_nameplate_already_fits(self) -> None:
+        """A machine rated in vials is sized on its vials. The conversion is a
+        fallback for a mismatch, not a second opinion about a rate that was
+        already comparable."""
+        native = units_required(Decimal(166_667), _model(1, 2500), config=CONFIG)
+        both = units_required(
+            Decimal(166_667), _model(1, 2500, converted=99), config=CONFIG
+        )
+        assert native.units == both.units
 
     def test_a_mismatch_is_distinct_from_a_missing_rate(self) -> None:
         """Both are unresolved and the remedies differ: one needs the lookup
@@ -261,8 +307,8 @@ class TestTheOutputShape:
         for first, second in zip(rows[::2], rows[1::2], strict=True):
             assert [first[c] for c in copied] == [second[c] for c in copied]
 
-    def test_the_columns_are_the_fourteen_the_script_names_plus_three(self) -> None:
-        """§11.1 lists fourteen. Three more carry what the lookup already knows.
+    def test_the_columns_are_the_fourteen_the_script_names_plus_four(self) -> None:
+        """§11.1 lists fourteen. Four more carry what the lookup already knows.
 
         The cache answers the throughput question as typed fields -- a boolean,
         a number and a unit -- and the workbook was writing only the prose of
@@ -273,12 +319,19 @@ class TestTheOutputShape:
         own sentence, and a palletizer's cases per hour was divided into a
         demand counted in vials. Carrying the fields is the fix; better parsing
         is not.
+
+        The fourth is the rate converted into the unit the demand is counted in.
+        A nameplate in kilograms an hour cannot be divided into a demand in
+        vials, so the lookup is asked for both -- and a reader checking why a
+        dryer was sized at five needs the 50 kg/hr it is sold as *and* the
+        3,000 units an hour that produced the five.
         """
-        assert len(COLUMNS) == 17
-        assert COLUMNS[-3:] == (
+        assert len(COLUMNS) == 18
+        assert COLUMNS[-4:] == (
             "Rate Limited",
             "Rated Throughput (per hour)",
             "Throughput Unit",
+            "Production Units (per hour)",
         )
 
     def test_rate_limited_says_yes_no_or_nothing_at_all(self, combined) -> None:

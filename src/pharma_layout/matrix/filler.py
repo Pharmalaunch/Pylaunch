@@ -83,6 +83,13 @@ REQUIRED_FIELDS: Final = (
     "rated_capacity_display",
     "rated_throughput_per_hour",
     "throughput_unit",
+    # The rate in the unit the demand is counted in, which is the only one §8
+    # can divide by. Required rather than optional: a reply that omits it is a
+    # reply that leaves the sizing unresolved, and finding that out at fill time
+    # -- when the answer can be asked for again -- beats finding it out in a
+    # room register three stages later. `null` is a legitimate value and means
+    # "no honest conversion exists"; absent means the schema was not followed.
+    "production_units_per_hour",
     "throughput_limited",
 )
 
@@ -119,6 +126,7 @@ no code fence:
     "rated_capacity_display": "<human-readable capacity, e.g. '30,000 vials/day'>",
     "rated_throughput_per_hour": <number or null>,
     "throughput_unit": "<e.g. vials, units, or null>",
+    "production_units_per_hour": <number or null>,
     "throughput_limited": <true|false>
   }},
   {{ "rank": 2, ... same fields ... }}
@@ -141,6 +149,23 @@ Name equipment appropriate to the production scale stated above. A benchtop or
 laboratory instrument is the wrong answer for a commercial line: if meeting the
 stated daily volume would take more than two or three of a model, name the
 inline or automated system a plant of that size would actually install.
+
+production_units_per_hour is how many FINISHED PRODUCT UNITS -- the same thing
+the production scale above is counted in -- this machine yields per hour. Give
+it whenever the machine is production-rate-limited, including when its natural
+rating is in something else: a dryer rated 50 kg/hr, a pump rated 500 L/hr and a
+palletizer rated 120 cases/hour all yield some number of units an hour, and that
+number is what decides how many the plant buys. Convert using the batch size,
+fill volume or units-per-case implied by the operation and say the converted
+figure here; leave rated_throughput_per_hour and throughput_unit as the
+machine's own nameplate.
+
+This matters more than any other field. The plant is sized by dividing the daily
+production volume by this rate, and a rate in kilograms divided into a demand in
+vials produces a number that looks like a machine count and is not one. Set it
+null only if the machine is genuinely not production-rate-limited, or if no
+honest conversion exists -- a null is read as "unresolved" and reported, which
+is the correct outcome; a guess is not.
 """
 
 

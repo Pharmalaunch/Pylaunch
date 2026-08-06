@@ -88,6 +88,11 @@ COLUMNS: Final[tuple[str, ...]] = (
     "Rate Limited",
     "Rated Throughput (per hour)",
     "Throughput Unit",
+    # The same rate in the unit the demand is counted in. Written beside the
+    # nameplate rather than instead of it: a reader checking why a dryer was
+    # sized at five needs both the 50 kg/hr it is sold as and the 3,000 units an
+    # hour that was divided into the demand, or the figure cannot be argued with.
+    "Production Units (per hour)",
 )
 
 #: §7.5 -- what a row says when the lookup produced nothing, so an absence is
@@ -152,6 +157,17 @@ class VendorModel:
     capacity_display: str
     throughput_per_hour: Decimal | None
     throughput_unit: str | None
+    #: The same machine's rate expressed in the unit the *demand* is counted in.
+    #: A dryer's nameplate is kilograms an hour and a pump's is litres an hour;
+    #: neither can be divided into a demand in vials, and §8.5 says flag rather
+    #: than divide. This is the conversion, asked of the lookup because the
+    #: batch size, fill volume or units-per-case it needs is a fact about the
+    #: operation rather than something this package can derive.
+    #:
+    #: ``None`` where the lookup could not convert honestly, which leaves the
+    #: count unresolved and reported -- the correct outcome, and better than the
+    #: number a guess would produce.
+    production_per_hour: Decimal | None
     throughput_limited: bool
 
     @classmethod
@@ -166,6 +182,11 @@ class VendorModel:
             capacity_display=str(raw["rated_capacity_display"]),
             throughput_per_hour=None if rate is None else Decimal(str(rate)),
             throughput_unit=raw.get("throughput_unit"),
+            production_per_hour=(
+                None
+                if (native := raw.get("production_units_per_hour")) is None
+                else Decimal(str(native))
+            ),
             throughput_limited=bool(raw["throughput_limited"]),
         )
 
@@ -246,16 +267,21 @@ def units_required(
         # §8.5 -- rate-limited but no rate is unresolved, not "one machine".
         return Sizing(demand_per_day, None, 0, rate_limited=True)
     if not is_comparable(model.throughput_unit, config):
-        # Flagged, never divided. The count is unresolved for a reason a reader
-        # can act on: supply a conversion, or a rate in the unit the demand is
-        # counted in.
-        return Sizing(
-            demand_per_day,
-            None,
-            0,
-            rate_limited=True,
-            unit_mismatch=model.throughput_unit or "not stated",
-        )
+        # The nameplate is in something else. The lookup is asked for the same
+        # machine's rate in the unit the demand *is* counted in, precisely so a
+        # dryer in kilograms an hour is still sizeable; where it supplied one,
+        # that is what the division uses.
+        if model.production_per_hour is not None and model.production_per_hour > 0:
+            rate = model.production_per_hour
+        else:
+            # No honest conversion. Flagged, never divided.
+            return Sizing(
+                demand_per_day,
+                None,
+                0,
+                rate_limited=True,
+                unit_mismatch=model.throughput_unit or "not stated",
+            )
     capacity = rate * Decimal(operating_hours) * oee
     units = max(1, math.ceil(demand_per_day / capacity))
     return Sizing(demand_per_day, capacity, units, rate_limited=True)
@@ -461,6 +487,7 @@ def _record(
         "Rate Limited": _rate_limited(model),
         "Rated Throughput (per hour)": _throughput(model),
         "Throughput Unit": model.throughput_unit if model and model.throughput_unit else "",
+        "Production Units (per hour)": _converted(model),
         "Notes": "" if model else LOOKUP_FAILED,
     }
 
@@ -476,6 +503,17 @@ def _rate_limited(model: VendorModel | None) -> str:
     if model is None:
         return ""
     return "Yes" if model.throughput_limited else "No"
+
+
+def _converted(model: VendorModel | None) -> object:
+    """The rate in the demand's own unit, or blank where none was supplied.
+
+    Blank, not zero, for the reason the nameplate rate is: a machine with no
+    stated conversion is not a machine that yields nothing an hour.
+    """
+    if model is None or model.production_per_hour is None:
+        return ""
+    return model.production_per_hour
 
 
 def _throughput(model: VendorModel | None) -> object:
