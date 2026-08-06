@@ -825,10 +825,14 @@ class _Handler(BaseHTTPRequestHandler):
         Off the request thread: a browser gives up long before ninety-four
         lookups finish. The page polls ``/fill-status`` and shows the count.
 
-        Re-quoting is not offered here. ``--refresh`` replaces answers that are
-        already in the cache, which changes prices, machine counts, room sizes
-        and every coordinate on the drawing; that belongs to somebody who typed
-        it deliberately, not to a button beside a progress bar.
+        **Re-quoting is offered, and it is not the default.** ``refresh``
+        replaces answers already held, which changes prices, machine counts,
+        room sizes and every coordinate on the drawing -- a package built after
+        one is not the package built before it. That is a real thing to want: a
+        cache filled months ago holds months-old prices, and nothing else can
+        move them. So it is available and it is deliberate. The page arms the
+        button before it fires, the same way Generate does, and what comes back
+        says how many answers were replaced rather than how many were added.
         """
         payload = self._payload()
         if payload is None:
@@ -849,8 +853,16 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(HTTPStatus.OK, {"ok": False, "error": f"{status.detail} {status.remedy}"})
             return
 
+        refresh = bool(payload.get("refresh"))
         try:
-            contexts = missing_contexts(combine(source), _cache_of(cache))
+            result = combine(source)
+            # A refresh asks every context, not only the unanswered ones: that
+            # is the whole difference between topping a cache up and re-quoting
+            # it, and asking a subset would leave the cache half old and half
+            # new with nothing recording which was which.
+            contexts = contexts_in(result) if refresh else missing_contexts(
+                result, _cache_of(cache)
+            )
         except PharmaLayoutError as exc:
             self._json(HTTPStatus.OK, {"ok": False, "error": exc.render()})
             return
@@ -859,17 +871,29 @@ class _Handler(BaseHTTPRequestHandler):
             return
 
         transport, named = _transport_for(route)
+        verb = "re-quoting" if refresh else "answering"
         started, why = self.session.jobs.start(
             token,
-            f"answering {len(contexts)} vendor context(s)",
+            f"{verb} {len(contexts)} vendor context(s)",
             lambda report: fill_cache(
-                contexts, cache, transport, model_name=named, progress=report
+                contexts,
+                cache,
+                transport,
+                model_name=named,
+                refresh=refresh,
+                progress=report,
             ),
             total=len(contexts),
         )
         self._json(
             HTTPStatus.OK,
-            {"ok": started, "started": started, "pending": len(contexts), "error": why},
+            {
+                "ok": started,
+                "started": started,
+                "pending": len(contexts),
+                "refresh": refresh,
+                "error": why,
+            },
         )
 
     def _fill_status(self, query: str) -> None:

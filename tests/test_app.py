@@ -1418,3 +1418,82 @@ class TestDownloadingASet:
         _, result = run(server, prepared["token"])
         assert result.get("groups") is None
         assert get(server, "/bundle?group=planning")[0] == 404
+
+
+class TestReQuoting:
+    """Asking again for answers the cache already holds.
+
+    Everything downstream moves: a price changes a machine count, which changes
+    a room, which changes every coordinate on the drawing. So it is deliberate
+    -- and it exists, because a cache filled months ago holds months-old prices
+    and nothing else can move them.
+    """
+
+    def test_a_full_cache_starts_nothing_without_refresh(
+        self, server: int, drugs_list: Path, tmp_path: Path
+    ) -> None:
+        token = _with_full_cache(server, drugs_list, tmp_path)
+        status, answer = send(server, "/fill", {"token": token})
+        assert status == 200
+        assert answer["ok"] is True
+        assert answer["started"] is False, "topping up an already-full cache asks nothing"
+        assert answer["pending"] == 0
+
+    def test_refresh_asks_every_context_not_only_the_missing_ones(
+        self, server: int, drugs_list: Path, tmp_path: Path
+    ) -> None:
+        """The whole difference between topping a cache up and re-quoting it.
+        Asking a subset would leave the cache half old and half new, with
+        nothing recording which was which.
+
+        Driven through the API route, which has no key here: the refusal comes
+        after the contexts are counted and before anything is asked, so the
+        count is observable without spending a lookup.
+        """
+        token = _with_full_cache(server, drugs_list, tmp_path)
+        status, answer = send(
+            server, "/fill", {"token": token, "route": "api", "refresh": True}
+        )
+        assert status == 200
+        assert answer["ok"] is False
+        assert "ANTHROPIC_API_KEY" in answer["error"], "refused for want of a key, not a count"
+
+    def test_the_page_is_told_it_asked_for_a_re_quote(self) -> None:
+        """The answer distinguishes the two, so a page cannot report a refresh
+        as a top-up or the other way round."""
+        script = PAGE.split("<script>")[-1]
+        assert "refresh: refresh" in script, "the flag must reach the request"
+        assert "refillArmed" in script, "a re-quote is armed before it fires"
+
+    def test_the_button_exists_whatever_the_cache_holds(self) -> None:
+        """The complaint that produced this: with a full cache there was no way
+        to ask again at all."""
+        script = PAGE.split("<script>")[-1]
+        assert "$('refillNow').hidden = total === 0" in script, (
+            "the re-fetch button must key off the total, not off what is missing"
+        )
+
+
+def _with_full_cache(server: int, drugs_list: Path, tmp_path: Path) -> str:
+    """Prepare a run whose every vendor context is already answered."""
+    _, prepared = upload(server, drugs_list.read_bytes(), drugs_list.name)
+    token = prepared["token"]
+    send(server, "/review", {"token": token, "option": "1 - Premium"})
+    combined = tmp_path / "out" / token / "Equipment_Matrix_2.xlsx"
+    (combined.parent / "vendor_cache.json").write_text(
+        json.dumps({
+            c.key: {
+                "source": "hand-entered quote", "fetched": "2026-01-01", "asked": {},
+                "models": [{
+                    "rank": r, "equipment_model_name": f"Model {r}",
+                    "manufacturer": "Fixture Ltd", "approx_cost_inr": 1_000_000 * r,
+                    "market_rating": 4.2, "rated_capacity_display": "2,500 vials/hr",
+                    "rated_throughput_per_hour": 2500, "throughput_unit": "vials",
+                    "throughput_limited": True,
+                } for r in (1, 2)],
+            }
+            for c in contexts_in(combine(combined))
+        }),
+        encoding="utf-8",
+    )
+    return str(token)

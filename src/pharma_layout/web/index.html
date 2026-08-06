@@ -523,6 +523,8 @@
         <div class="track" id="lookupTrack" hidden><i id="lookupBar"></i></div>
         <div class="bar">
           <button id="fillNow" hidden>Look up the missing ones</button>
+          <button id="refillNow" hidden>Re-fetch every price</button>
+          <button id="refillCancel" hidden>Keep the cached answers</button>
           <span class="hint" id="lookupHint"></span>
         </div>
         <div class="routes" id="lookupRoutes"></div>
@@ -618,6 +620,14 @@ let prepared = null, edits = {}, busy = false;
    a broken one -- so the difference changes what the page offers, not whether
    it offers anything. */
 let chainable = false;
+/* The re-fetch button has given its one warning. Same shape as `armed` on
+   Generate: a first press says what it will do, a second does it. A re-quote
+   replaces the answers every price, machine count and room dimension in the
+   package was derived from, so it should not be reachable by one stray click
+   -- and it should still be reachable. */
+let refillArmed = false;
+/* How many answers a re-fetch would replace, so the confirmation can say it. */
+let lookupTotal = 0;
 
 const say = (kind, head, body) => {
   status.className = 'show ' + kind;
@@ -977,6 +987,7 @@ function lookup(d) {
 
   box.hidden = false;
   const pending = state.pending || 0, total = state.total || 0;
+  lookupTotal = total;
   box.classList.toggle('ready', pending === 0);
   $('lookupTally').textContent = (total - pending) + ' of ' + total + ' answered';
   $('lookupWhat').textContent = pending === 0
@@ -988,10 +999,18 @@ function lookup(d) {
   $('generate').textContent = goLabel();
   $('lookupTrack').hidden = true;
   $('fillNow').hidden = pending === 0;
+  // Offered whatever the cache holds. A cache filled months ago holds
+  // months-old prices, and nothing but a re-quote moves them -- so the way to
+  // do it must exist. It is armed rather than immediate, because the answers
+  // it replaces are the ones every downstream figure was derived from.
+  $('refillNow').hidden = total === 0;
+  $('refillCancel').hidden = true;
+  refillArmed = false;
+  $('refillNow').textContent = 'Re-fetch every price';
   $('lookupHint').textContent = pending === 0
-    ? 'Nothing will be asked.'
+    ? 'Nothing will be asked unless you re-fetch.'
     : '';
-  if (pending) routes();
+  if (total) routes();
   else $('lookupRoutes').textContent = '';
 }
 
@@ -1044,8 +1063,35 @@ async function review() {
   }
 }
 
-async function fill() {
-  const btn = $('fillNow');
+/* Ask again for answers the cache already holds. Everything downstream moves:
+   a price changes a machine count, which changes a room, which changes every
+   coordinate on the drawing. So the first press arms and says so, and the
+   second one goes. */
+function armRefill() {
+  if (!refillArmed) {
+    refillArmed = true;
+    $('refillNow').textContent = 'Yes — re-fetch and replace ' + lookupTotal + ' answer(s)';
+    $('refillCancel').hidden = false;
+    $('lookupHint').textContent =
+      'This replaces answers already held. Prices move, machine counts follow, '
+      + 'and room sizes follow those -- the package after will not match the '
+      + 'package before. The cache is a plain file: copy it first if you want '
+      + 'to keep what it says now.';
+    return;
+  }
+  fill({ refresh: true });
+}
+
+function standDownRefill() {
+  refillArmed = false;
+  $('refillNow').textContent = 'Re-fetch every price';
+  $('refillCancel').hidden = true;
+  $('lookupHint').textContent = 'Kept. Nothing was asked.';
+}
+
+async function fill(opts) {
+  const refresh = !!(opts && opts.refresh);
+  const btn = refresh ? $('refillNow') : $('fillNow');
   btn.disabled = true;
   $('lookupTrack').hidden = false;
   $('lookupHint').textContent = 'Starting...';
@@ -1053,7 +1099,7 @@ async function fill() {
     const res = await fetch('/fill', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: prepared.token, route: 'cli' }),
+      body: JSON.stringify({ token: prepared.token, route: 'cli', refresh: refresh }),
     });
     const data = await res.json();
     if (!data.ok) {
@@ -1089,6 +1135,7 @@ async function poll() {
     }
     // Re-review rather than patching the card: the count the page shows must
     // come from the cache on disk, not from what the job said about itself.
+    refillArmed = false;
     say('good', 'Lookup finished.',
         ' ' + p.done + ' context(s) answered'
         + (p.failed ? ', ' + p.failed + ' unanswered and flagged' : '') + '.');
@@ -1673,6 +1720,8 @@ $('generate').addEventListener('click', () => {
 
 $('standDown').addEventListener('click', () => { armed = false; mark(); });
 $('fillNow').addEventListener('click', () => fill());
+$('refillNow').addEventListener('click', armRefill);
+$('refillCancel').addEventListener('click', standDownRefill);
 $('zipAll').addEventListener('click', () => { window.location.href = '/bundle?group=all'; });
 
 // `allow` names the gates this run may ship past. Empty on the first attempt
