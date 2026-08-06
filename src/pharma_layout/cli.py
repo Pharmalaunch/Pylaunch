@@ -243,6 +243,43 @@ def _add_plan_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -
 
 
 
+def _add_sop_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """The `sop` command: Step 4's options report and multi-volume SOP set."""
+    sop = sub.add_parser(
+        "sop",
+        help="Step 4: the consolidated options report and the SOP set",
+    )
+    sop.add_argument("matrix", type=Path, help="an Equipment Matrix or a Step 2 workbook")
+    sop.add_argument("--out", type=Path, required=True, metavar="DIR")
+    sop.add_argument(
+        "--vendor-list",
+        type=Path,
+        metavar="FILE",
+        help="the Vendor List; without it no model, rating or cost is stated",
+    )
+    sop.add_argument(
+        "--option",
+        metavar="VALUE",
+        help="which tier the SOP set is written against; the options report covers all three",
+    )
+    sop.add_argument("--oee", type=Decimal, default=DEFAULT_OEE, metavar="FRACTION")
+    sop.add_argument("--working-days", type=int, default=DEFAULT_WORKING_DAYS, metavar="N")
+    sop.add_argument(
+        "--operating-hours", type=int, default=DEFAULT_OPERATING_HOURS, metavar="N"
+    )
+    sop.add_argument(
+        "--no-options-report",
+        action="store_true",
+        help="build only the SOP set, without the three-option comparison",
+    )
+    sop.add_argument(
+        "--no-gates",
+        action="store_true",
+        help="skip the sweep, whose determinism check rebuilds the whole set",
+    )
+    _add_config_flags(sop)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="pharmalayout",
@@ -302,6 +339,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_config_flags(generate)
 
     _add_plan_parser(sub)
+    _add_sop_parser(sub)
 
     for name, help_text in (
         ("render", "re-render from a saved model and geometry, without re-reading the input"),
@@ -747,6 +785,74 @@ def _cmd_plan(args: argparse.Namespace) -> int:
     return EXIT_CLEAN
 
 
+def _cmd_sop(args: argparse.Namespace) -> int:
+    """Build the SOP set and the options report, and report the sweep."""
+    from pharma_layout.sop.orchestrator import build_sop_package  # noqa: PLC0415
+
+    matrix: Path = args.matrix
+    if not matrix.is_file():
+        raise IngestError(
+            "E-ING-001",
+            f"No such input file: {matrix}",
+            remediation="Check the path to the Equipment Matrix workbook.",
+            context={"path": str(matrix)},
+        )
+
+    cfg = _resolve(args, project_dir=matrix.parent)
+    package = build_sop_package(
+        matrix,
+        cfg,
+        args.out,
+        vendor_list=args.vendor_list,
+        option=args.option,
+        working_days=args.working_days,
+        operating_hours=args.operating_hours,
+        oee=args.oee,
+        with_options_report=not args.no_options_report,
+        gate=not args.no_gates,
+    )
+
+    print(f"{len(package.artifacts)} file(s) in {args.out}, on option {package.option}:")
+    for path in package.artifacts:
+        print(f"  {path.name}")
+
+    checks = package.reconciliation
+    failed = [c for c in checks.checks if not c.passed and c.result != "Not testable"]
+    print(
+        f"\nsource data     : {len(checks.checks) - len(failed)} of {len(checks.checks)} "
+        f"check(s) passed, {len(checks.open_items)} open item(s) "
+        f"({len(checks.blocking)} blocking)"
+    )
+    for item in checks.open_items:
+        print(f"  [{item.severity}] {item.finding}", file=sys.stderr)
+    if not checks.may_be_effective:
+        print(
+            "  the manual states that it may NOT be made effective until these are closed",
+            file=sys.stderr,
+        )
+
+    if not package.validation.results:
+        print("quality gates   : not run (--no-gates)")
+        return EXIT_CLEAN
+
+    print("")
+    for result in package.validation.results:
+        print(f"  {result.render()}")
+        if result.status is GateStatus.FAIL:
+            for evidence in result.evidence:
+                if not evidence.holds:
+                    print(f"        {evidence.render()}")
+    tally = ", ".join(f"{n} {k}" for k, n in package.validation.counts().items() if n)
+    print(f"\nquality gates   : {tally}")
+
+    if package.validation.blocking:
+        names = ", ".join(r.gate_id for r in package.validation.blocking)
+        print(f"\n{len(package.validation.blocking)} blocking gate(s) failed: {names}",
+              file=sys.stderr)
+        return EXIT_GATE_FAILURE
+    return EXIT_CLEAN
+
+
 #: Every built command, in chain order. A table rather than an if-chain because
 #: the chain is what grows: each stage that lands adds one entry, and a stage
 #: with a parser but no entry here would parse cleanly and then report itself
@@ -757,6 +863,7 @@ _COMMANDS: Final[dict[str, Callable[[argparse.Namespace], int]]] = {
     "vendors": _cmd_vendors,
     "generate": _cmd_generate,
     "plan": _cmd_plan,
+    "sop": _cmd_sop,
     "app": _cmd_app,
     "selfcheck": lambda _args: _cmd_selfcheck(),
 }
