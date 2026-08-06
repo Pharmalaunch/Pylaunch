@@ -44,6 +44,7 @@ from pharma_layout.matrix.build import build, read_drugs
 from pharma_layout.matrix.combine import combine, group_sizes, write_combined
 from pharma_layout.matrix.filler import (
     TRANSPORTS,
+    Transport,
     anthropic_transport,
     claude_cli_transport,
     fill_cache,
@@ -189,7 +190,7 @@ def _add_vendor_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser])
     )
     vendors.add_argument(
         "--api-key-env",
-        default="ANTHROPIC_API_KEY",
+        default=_KEY_ENV,
         metavar="VAR",
         help="environment variable holding the API key, for --via api; the key is never a flag",
     )
@@ -280,28 +281,8 @@ def _add_sop_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     _add_config_flags(sop)
 
 
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        prog="pharmalayout",
-        description="Deterministic conceptual pharmaceutical facility layout generator.",
-    )
-    parser.add_argument("--version", action="version", version=f"pharmalayout {__version__}")
-    sub = parser.add_subparsers(dest="command", metavar="COMMAND")
-
-    inspect = sub.add_parser(
-        "inspect",
-        help="report what would be read from an Equipment Matrix; writes nothing",
-    )
-    inspect.add_argument("matrix", type=Path)
-    inspect.add_argument(
-        "--sheet", metavar="NAME", help="worksheet to read, if auto-detection is wrong"
-    )
-    inspect.add_argument("--option", metavar="VALUE", help="which equipment option to use")
-    _add_config_flags(inspect)
-
-    _add_stage_parsers(sub)
-    _add_vendor_parser(sub)
-
+def _add_generate_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """The `generate` command: Stage 7's four facility files."""
     generate = sub.add_parser("generate", help="produce the layout package")
     generate.add_argument("matrix", type=Path)
     generate.add_argument("--out", type=Path, required=True, metavar="DIR")
@@ -338,8 +319,83 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_config_flags(generate)
 
+
+def _add_run_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """The `run` command: every stage, from whichever one the input needs.
+
+    The six commands were always meant to be run in sequence, and a sequence
+    typed by hand is a sequence somebody eventually types wrong -- a stale
+    Vendor List against a fresh matrix produces a package that is internally
+    consistent and wrong. This runs them from one definition.
+    """
+    run = sub.add_parser(
+        "run",
+        help="the whole chain: drugs list or matrix in, the finished set out",
+    )
+    run.add_argument("source", type=Path, help="a drugs list, an Equipment Matrix, or a Step 2 "
+                     "workbook; which one is read from the file")
+    run.add_argument("--out", type=Path, required=True, metavar="DIR")
+    run.add_argument(
+        "--option",
+        required=True,
+        metavar="VALUE",
+        help="the equipment tier every document is written against",
+    )
+    run.add_argument("--vendor-choice", default="1", metavar="VALUE")
+    run.add_argument(
+        "--cache",
+        type=Path,
+        metavar="FILE",
+        help="the vendor lookup cache (default: vendor_cache.json under --out)",
+    )
+    run.add_argument(
+        "--fill",
+        action="store_true",
+        help="answer any context the cache does not hold; without it the run is offline",
+    )
+    run.add_argument(
+        "--refresh",
+        action="store_true",
+        help="re-ask every context, replacing cached answers and every figure downstream",
+    )
+    run.add_argument("--via", choices=TRANSPORTS, default="cli", help="how to answer a context")
+    run.add_argument("--model", metavar="NAME")
+    run.add_argument("--api-key-env", default=_KEY_ENV, metavar="VAR")
+    run.add_argument("--oee", type=Decimal, default=DEFAULT_OEE, metavar="FRACTION")
+    run.add_argument("--working-days", type=int, default=DEFAULT_WORKING_DAYS, metavar="N")
+    run.add_argument(
+        "--operating-hours", type=int, default=DEFAULT_OPERATING_HOURS, metavar="N"
+    )
+    run.add_argument("--no-gates", action="store_true", help="skip every gate sweep")
+    _add_config_flags(run)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="pharmalayout",
+        description="Deterministic conceptual pharmaceutical facility layout generator.",
+    )
+    parser.add_argument("--version", action="version", version=f"pharmalayout {__version__}")
+    sub = parser.add_subparsers(dest="command", metavar="COMMAND")
+
+    inspect = sub.add_parser(
+        "inspect",
+        help="report what would be read from an Equipment Matrix; writes nothing",
+    )
+    inspect.add_argument("matrix", type=Path)
+    inspect.add_argument(
+        "--sheet", metavar="NAME", help="worksheet to read, if auto-detection is wrong"
+    )
+    inspect.add_argument("--option", metavar="VALUE", help="which equipment option to use")
+    _add_config_flags(inspect)
+
+    _add_stage_parsers(sub)
+    _add_vendor_parser(sub)
+
+    _add_generate_parser(sub)
     _add_plan_parser(sub)
     _add_sop_parser(sub)
+    _add_run_parser(sub)
 
     for name, help_text in (
         ("render", "re-render from a saved model and geometry, without re-reading the input"),
@@ -640,6 +696,28 @@ _FLAGS_SHOWN = 10
 #: default and lets Claude Code resolve its own alias, so this is the API's
 #: business only.
 _DEFAULT_MODEL = "claude-sonnet-5"
+#: Where the API route looks for its key. Named once and shared by both parsers
+#: that offer the route, because a second spelling here would be a flag that
+#: reads a variable nobody sets.
+_KEY_ENV: Final = "ANTHROPIC_API_KEY"
+
+
+def _transport(args: argparse.Namespace) -> tuple[Transport, str]:
+    """The route this run answers contexts over, and what to stamp it with.
+
+    Both commands that can fill a cache choose the same way, so they choose in
+    one place: a second copy would be a second default, and the stamp a
+    reviewer reads to tell a model estimate from a quote would depend on which
+    command happened to write the entry.
+    """
+    if args.via == "api":
+        named = args.model or _DEFAULT_MODEL
+        key = require_key(os.environ.get(args.api_key_env), args.api_key_env)
+        return anthropic_transport(named, key), named
+    return (
+        claude_cli_transport(args.model),
+        f"claude-code-cli{f' ({args.model})' if args.model else ''}",
+    )
 
 
 def _cmd_vendors(args: argparse.Namespace) -> int:
@@ -655,13 +733,7 @@ def _cmd_vendors(args: argparse.Namespace) -> int:
     print(f"{len(contexts)} distinct lookup context(s) across {result.groups} combined row(s).")
 
     if args.fill or args.refresh:
-        if args.via == "api":
-            key = require_key(os.environ.get(args.api_key_env), args.api_key_env)
-            transport = anthropic_transport(args.model or _DEFAULT_MODEL, key)
-            named = args.model or _DEFAULT_MODEL
-        else:
-            transport = claude_cli_transport(args.model)
-            named = f"claude-code-cli{f' ({args.model})' if args.model else ''}"
+        transport, named = _transport(args)
         print(f"answering {len(contexts)} context(s) via {args.via}...")
         report = fill_cache(
             contexts, args.cache, transport, model_name=named, refresh=args.refresh
@@ -853,6 +925,82 @@ def _cmd_sop(args: argparse.Namespace) -> int:
     return EXIT_CLEAN
 
 
+def _cmd_run(args: argparse.Namespace) -> int:
+    """Run the whole chain, reporting each stage as it lands.
+
+    Every figure printed here comes off the :class:`ChainResult`; nothing is
+    recomputed for the report. A summary that derived its own numbers would be
+    a second arithmetic over the same run, and the two would disagree exactly
+    when it mattered.
+    """
+    from pharma_layout.chain import Stage, entry_of, run_chain  # noqa: PLC0415
+
+    source: Path = args.source
+    entry = entry_of(source)
+    cfg = _resolve(args, project_dir=source.parent)
+    transport, named = _transport(args) if args.fill or args.refresh else (None, "unfilled")
+
+    print(f"{source.name} is {entry.label}; running from there.")
+    if transport is None:
+        print("vendor lookup   : offline (no --fill); unanswered contexts will be flagged.")
+
+    def announce(stage: Stage) -> None:
+        print(f"  {stage.value} ...")
+
+    def counted(done: int, total: int) -> None:
+        if done == total or done % _LOOKUP_TICK == 0:
+            print(f"      {done}/{total} context(s) answered")
+
+    result = run_chain(
+        source,
+        cfg,
+        args.out,
+        option=args.option,
+        vendor_choice=args.vendor_choice,
+        cache=args.cache,
+        transport=transport,
+        transport_name=named,
+        refresh=args.refresh,
+        oee=args.oee,
+        working_days=args.working_days,
+        operating_hours=args.operating_hours,
+        gate=not args.no_gates,
+        on_stage=announce,
+        on_lookup=counted if transport is not None else None,
+    )
+
+    print(f"\n{len(result.artifacts)} artifact(s) in {args.out}, on option {result.option}:")
+    for report in result.reports:
+        state = "skipped" if report.skipped else f"{len(report.artifacts)} file(s)"
+        print(f"  {report.stage.value:<9} {state:<13} {report.headline}")
+
+    if result.fill is not None:
+        fill = result.fill
+        print(
+            f"\ncache           : {fill.reused} reused, {fill.asked} asked, "
+            f"{fill.filled} filled, {len(fill.failed)} failed"
+        )
+        for context_key, problem in fill.failed:
+            print(f"  unanswered  {context_key}\n              {problem}", file=sys.stderr)
+    if result.unanswered:
+        print(
+            f"{len(result.unanswered)} context(s) unanswered; their rows carry the marker.",
+            file=sys.stderr,
+        )
+
+    if result.blocking:
+        names = ", ".join(sorted(set(result.blocking)))
+        print(f"\n{len(result.blocking)} blocking gate(s) failed: {names}", file=sys.stderr)
+        return EXIT_GATE_FAILURE
+    print("\nevery gate passed.")
+    return EXIT_CLEAN
+
+
+#: How often the chain's lookup progress prints a line. Ninety-four one-per-line
+#: updates is a wall of text; one in ten is a pulse.
+_LOOKUP_TICK: Final = 10
+
+
 #: Every built command, in chain order. A table rather than an if-chain because
 #: the chain is what grows: each stage that lands adds one entry, and a stage
 #: with a parser but no entry here would parse cleanly and then report itself
@@ -864,6 +1012,7 @@ _COMMANDS: Final[dict[str, Callable[[argparse.Namespace], int]]] = {
     "generate": _cmd_generate,
     "plan": _cmd_plan,
     "sop": _cmd_sop,
+    "run": _cmd_run,
     "app": _cmd_app,
     "selfcheck": lambda _args: _cmd_selfcheck(),
 }

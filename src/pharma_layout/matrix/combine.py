@@ -36,7 +36,15 @@ from openpyxl import load_workbook
 from pharma_layout.errors import MatrixError
 from pharma_layout.report.xlsx import Sheet, serialize_workbook, workbook_of
 
-__all__ = ["COMBINED_TAB", "FULL_TAB", "SUMMARY_TAB", "Combined", "combine", "write_combined"]
+__all__ = [
+    "COMBINED_TAB",
+    "FULL_TAB",
+    "SOURCE_TABS",
+    "SUMMARY_TAB",
+    "Combined",
+    "combine",
+    "write_combined",
+]
 
 #: The three tab names, exact. Excel refuses a workbook whose sheet name runs
 #: past 31 characters, so the second is the shortened form of "Equipment matrix
@@ -94,7 +102,7 @@ class Combined:
 #: records on :data:`FULL_TAB`, so combining a Step 2 workbook reproduces the
 #: result rather than refusing -- stage 5 is handed one of the two shapes
 #: depending on where in the chain it is called, and must not care which.
-_SOURCE_TABS: Final = ("equipment matrix", FULL_TAB.casefold())
+SOURCE_TABS: Final = ("equipment matrix", FULL_TAB.casefold())
 
 
 def _read(path: Path) -> tuple[tuple[str, ...], list[tuple[object, ...]]]:
@@ -108,7 +116,7 @@ def _read(path: Path) -> tuple[tuple[str, ...], list[tuple[object, ...]]]:
         )
     workbook = load_workbook(path, data_only=True, read_only=True)
     by_name = {name.strip().casefold(): name for name in workbook.sheetnames}
-    wanted = next((by_name[tab] for tab in _SOURCE_TABS if tab in by_name), None)
+    wanted = next((by_name[tab] for tab in SOURCE_TABS if tab in by_name), None)
     if wanted is None:
         workbook.close()
         raise MatrixError(
