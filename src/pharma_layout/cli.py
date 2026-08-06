@@ -50,6 +50,7 @@ from pharma_layout.matrix.filler import (
     fill_cache,
     require_key,
 )
+from pharma_layout.matrix.probe import probe_api, probe_cli
 from pharma_layout.matrix.tiers import TIERS
 from pharma_layout.matrix.vendors import (
     DEFAULT_OEE,
@@ -406,9 +407,14 @@ def build_parser() -> argparse.ArgumentParser:
         cmd.add_argument("directory", type=Path, metavar="DIR")
         _add_config_flags(cmd)
 
-    sub.add_parser(
+    selfcheck = sub.add_parser(
         "selfcheck",
         help="report whether every required library is present and importable",
+    )
+    selfcheck.add_argument(
+        "--verify-lookup",
+        action="store_true",
+        help="ask Claude Code whether it is signed in; costs one small round trip",
     )
 
     app = sub.add_parser("app", help="open the local page, for running without a terminal")
@@ -467,7 +473,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _cmd_selfcheck() -> int:
+def _cmd_selfcheck(args: argparse.Namespace) -> int:
     """Say whether this installation can run, one library at a time.
 
     Here rather than in :mod:`~pharma_layout.selfcheck` because the library
@@ -487,15 +493,35 @@ def _cmd_selfcheck() -> int:
         return EXIT_USAGE
 
     missing = list(check())
-    if not missing:
-        print(f"    All {len(expected)} required libraries are present.")
-        return EXIT_CLEAN
+    if missing:
+        print(f"    {len(missing)} of {len(expected)} required libraries are missing or broken:")
+        for item in missing:
+            print(f"      - {item.distribution} ({item.reason})")
+        print("    Delete the .venv folder beside the launcher and run it again.")
+        return EXIT_USAGE
 
-    print(f"    {len(missing)} of {len(expected)} required libraries are missing or broken:")
-    for item in missing:
-        print(f"      - {item.distribution} ({item.reason})")
-    print("    Delete the .venv folder beside the launcher and run it again.")
-    return EXIT_USAGE
+    print(f"    All {len(expected)} required libraries are present.")
+    _report_routes(verify=args.verify_lookup)
+    return EXIT_CLEAN
+
+
+def _report_routes(*, verify: bool) -> None:
+    """What the vendor lookup could use, if it were asked to fill a cache.
+
+    Reported here rather than only when a fill fails, because the two failures
+    have two different remedies and finding that out on the ninety-fourth
+    context has already wasted the afternoon. Advisory throughout: every stage
+    but the fill runs offline, so a machine with neither route still generates
+    the whole package from a cache somebody else filled.
+    """
+    print("\n    Vendor lookup routes (only `--fill` uses these):")
+    for status in (probe_cli(verify=verify), probe_api(key_env=_KEY_ENV)):
+        mark = "ready" if status.usable else status.availability.value
+        print(f"      {status.route:<4} {mark:<8} {status.detail}")
+        if status.remedy:
+            print(f"               {status.remedy}")
+    if not verify:
+        print("      (pass --verify-lookup to ask Claude Code whether it is signed in)")
 
 
 def _cmd_config_show(args: argparse.Namespace) -> int:
@@ -1014,7 +1040,7 @@ _COMMANDS: Final[dict[str, Callable[[argparse.Namespace], int]]] = {
     "sop": _cmd_sop,
     "run": _cmd_run,
     "app": _cmd_app,
-    "selfcheck": lambda _args: _cmd_selfcheck(),
+    "selfcheck": _cmd_selfcheck,
 }
 
 
