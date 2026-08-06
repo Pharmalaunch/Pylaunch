@@ -478,10 +478,8 @@
     <input type="file" id="file" accept=".xlsx,.xlsm">
 
     <div id="optionBox" hidden>
-      <h2>Which equipment option?</h2>
-      <p class="lede">This workbook stacks more than one equipment set as rows.
-        The choice changes the equipment, every room dimension derived from it and
-        every coordinate on the drawing, so it is never guessed.</p>
+      <h2 id="optionTitle">Which equipment option?</h2>
+      <p class="lede" id="optionWhy"></p>
       <div class="radios" id="optionList"></div>
       <div class="bar">
         <button class="go" id="useOption" disabled>Use this option</button>
@@ -724,6 +722,26 @@ function showOptions(on) {
 function askOption(data) {
   let chosen = null;
   optionList.textContent = '';
+
+  // Worded for what actually happened. Somebody who supplied a drugs list did
+  // not stack anything -- Step 1 expanded their list into a matrix, and every
+  // operation in it is offered at three equipment tiers. Telling them their
+  // "workbook stacks more than one equipment set" describes a file they never
+  // made, and reads as though the tool ignored what they gave it.
+  const fromDrugs = data.entry === 'drugs';
+  $('optionTitle').textContent = fromDrugs
+    ? 'Your Equipment Matrix is ready — which tier?'
+    : 'Which equipment option?';
+  $('optionWhy').textContent = (fromDrugs
+    ? 'Your drugs list was expanded into an Equipment Matrix. Every operation in '
+      + 'it is offered at three equipment tiers, and the plant is built from one '
+      + 'of them. '
+    : 'This workbook stacks more than one equipment set as rows. ')
+    + 'The choice changes the machine at every operation, every room dimension '
+    + 'derived from it and every coordinate on the drawing, so it is never '
+    + 'guessed. All three are compared side by side in the Consolidated '
+    + 'Equipment Options Report, which is written whichever one you pick.';
+
   // Nothing is pre-selected and the button starts disabled. The generator
   // refuses to pick between these; a page that pre-ticked the first would be
   // making exactly the choice the refusal exists to prevent, and a reviewer
@@ -739,7 +757,12 @@ function askOption(data) {
     });
     const t = el('span');
     t.append(el('span', null, opt.value));
-    t.append(el('span', 'rows', opt.rows + ' rows'));
+    // What tells the tiers apart. Every option carries the same operations, so
+    // three identical row counts describe a decision that changes every machine
+    // in the plant without saying anything about it.
+    t.append(el('span', 'rows', opt.character
+      ? opt.character + '  ·  ' + opt.rows + ' rows'
+      : opt.rows + ' rows'));
     l.append(r, t);
     optionList.append(l);
   }

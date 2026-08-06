@@ -209,6 +209,45 @@ class TestOptions:
         found = options_in(one_sheet(tmp_path / "m.xlsx", rows), cfg)
         assert [(o.value, o.rows) for o in found] == [("1 - Premium", 1), ("2 - Budget", 2)]
 
+    def test_each_option_reports_what_tells_it_apart(self, tmp_path: Path, cfg) -> None:
+        """The row count alone does not.
+
+        Every tier carries the same operations, so a chooser offering three of
+        them reads "49 rows, 49 rows, 49 rows" -- three identical labels against
+        a decision that changes every machine in the plant and its capital cost.
+        The automation level is the thing that differs, so it travels beside the
+        count and the person choosing has something to choose on.
+        """
+        rows = [
+            {**ROW, "Option (1/2/3)": "1 - Premium", "Automation Level": "Fully Automated"},
+            {**ROW, "Option (1/2/3)": "2 - Budget", "Automation Level": "Manual",
+             "Process Sequence Number": "20"},
+        ]
+        offered = options_in(one_sheet(tmp_path / "m.xlsx", rows), cfg)
+        found = {o.value: o.character for o in offered}
+        assert found == {"1 - Premium": "Fully Automated", "2 - Budget": "Manual"}
+
+    def test_the_character_is_the_rule_not_the_outlier(self, tmp_path: Path, cfg) -> None:
+        """A tier can hold one operation nobody builds a machine for at that
+        grade. Naming the exception would describe the option by its outlier."""
+        rows = [
+            {**ROW, "Option (1/2/3)": "2 - Budget", "Automation Level": "Semi-Automated"},
+            {**ROW, "Option (1/2/3)": "2 - Budget", "Automation Level": "Semi-Automated",
+             "Process Sequence Number": "20"},
+            {**ROW, "Option (1/2/3)": "2 - Budget", "Automation Level": "Manual",
+             "Process Sequence Number": "30"},
+        ]
+        found = options_in(one_sheet(tmp_path / "m.xlsx", rows), cfg)
+        assert [o.character for o in found] == ["Semi-Automated"]
+
+    def test_an_input_stating_no_automation_level_says_nothing(
+        self, tmp_path: Path, cfg
+    ) -> None:
+        """Empty rather than invented. A hand-supplied matrix need not carry the
+        column, and a made-up tier name would be worse than a bare row count."""
+        rows = [{**ROW, "Option (1/2/3)": "1 - Premium"}]
+        assert options_in(one_sheet(tmp_path / "m.xlsx", rows), cfg)[0].character == ""
+
     def test_listing_options_agrees_with_reading_them(self, tmp_path: Path, cfg) -> None:
         """Both go through one scan, so neither can name a sheet the other does not."""
         rows = [

@@ -300,7 +300,16 @@ class _Handler(BaseHTTPRequestHandler):
                     "token": token,
                     "filename": Path(name.replace("\\", "/")).name,
                     "needs_option": True,
-                    "options": [{"value": o.value, "rows": o.rows} for o in stacked],
+                    # Which of the three shapes was dropped, so the chooser can
+                    # word itself for what actually happened. A drugs list has
+                    # been expanded into a matrix by the time this is asked, and
+                    # a screen that talked about "this workbook" to somebody who
+                    # supplied a drugs list was describing a file they never made.
+                    "entry": self.session.entries.get(token, Entry.COMBINED.value),
+                    "options": [
+                        {"value": o.value, "rows": o.rows, "character": o.character}
+                        for o in stacked
+                    ],
                     "sheets": self._sheet_list(source, config, None),
                 },
             )
@@ -385,7 +394,16 @@ class _Handler(BaseHTTPRequestHandler):
                     "token": token,
                     "filename": source.name,
                     "needs_option": True,
-                    "options": [{"value": o.value, "rows": o.rows} for o in stacked],
+                    # Which of the three shapes was dropped, so the chooser can
+                    # word itself for what actually happened. A drugs list has
+                    # been expanded into a matrix by the time this is asked, and
+                    # a screen that talked about "this workbook" to somebody who
+                    # supplied a drugs list was describing a file they never made.
+                    "entry": self.session.entries.get(token, Entry.COMBINED.value),
+                    "options": [
+                        {"value": o.value, "rows": o.rows, "character": o.character}
+                        for o in stacked
+                    ],
                     "sheets": self._sheet_list(source, config, self.session.sheets.get(token)),
                 },
             )

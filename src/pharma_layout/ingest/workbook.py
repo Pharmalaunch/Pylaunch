@@ -69,10 +69,22 @@ class SheetChoice:
 
 @dataclass(frozen=True, slots=True)
 class OptionCount:
-    """One stacked equipment option, and how many rows carry it."""
+    """One stacked equipment option, and what tells it apart from the others.
+
+    The row count alone does not. Every option carries the same operations, so
+    a chooser offering three tiers reads "177 rows, 177 rows, 177 rows" -- three
+    identical labels against a decision that changes every machine, every room
+    dimension and the capital cost. What differs is the automation level, so
+    that is reported beside the count.
+    """
 
     value: str
     rows: int
+    #: The automation level most of this option's rows carry, or empty where the
+    #: input states none. Most rather than all: a tier can hold one operation
+    #: nobody builds a machine for at that grade, and naming the exception
+    #: rather than the rule would describe the option by its outlier.
+    character: str = ""
 
 
 #: The one sheet-pick strategy with an implementation. Named so an unknown
@@ -179,7 +191,27 @@ def options_in(
     """
     _, rows, _, _ = _scan(path, config, sheet=sheet)
     counts = Counter(value for row in rows if (value := row.get("option")))
-    return tuple(OptionCount(value=value, rows=counts[value]) for value in sorted(counts))
+    levels: dict[str, Counter[str]] = {value: Counter() for value in counts}
+    for row in rows:
+        value = row.get("option")
+        if value and (level := row.get("automation_level")):
+            levels[value][level] += 1
+    return tuple(
+        OptionCount(value=value, rows=counts[value], character=_dominant(levels[value]))
+        for value in sorted(counts)
+    )
+
+
+def _dominant(levels: Counter[str]) -> str:
+    """The automation level most rows of an option carry.
+
+    Ties break on the level's own text so the answer is a function of the
+    workbook rather than of the order its rows happened to be read in.
+    """
+    if not levels:
+        return ""
+    top = max(levels.values())
+    return sorted(level for level, n in levels.items() if n == top)[0]
 
 
 def sheets_in(path: Path, config: ResolvedConfig) -> tuple[SheetChoice, ...]:
