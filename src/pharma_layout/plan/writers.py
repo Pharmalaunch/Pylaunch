@@ -1,50 +1,43 @@
-"""Shared assembly for the twelve planning documents.
+"""What the twelve planning documents share beyond the generic Word assembly.
 
-Every module writes one file and stops, but all twelve share a cover, a
-disclaimer, a table style and the pagination rule -- so those live here once.
-Twelve copies of a cover is twelve covers that can disagree about what the
-package is, and §22 gates the disclaimer on every output, which is a check worth
-being unable to fail by construction.
+The headings, tables and pagination live in :mod:`pharma_layout.report.docx`,
+which the SOP set uses too. What is here is what is specific to *this* package:
+the cover that states the §0 scope and disclaimer, the §23 Assumptions & Gaps
+register, and the workbook wrapper that puts the disclaimer on a scope worksheet
+because a workbook has no cover page.
 
-**§7.1, and why every diagram starts a page.** The rule is that a diagram sits on
-the same page as its own section title, scaled down to fit the space remaining
-beneath that title, and moved to the top of the next page if it cannot. Measuring
-the space remaining part-way down a page needs a layout engine, and python-docx
-is not one -- Word decides where the text breaks, and it decides after this
-program has exited.
-
-So the space is not measured; it is *made*. Each diagram section begins on a
-fresh page, which makes the remaining space a known quantity -- page height, less
-the margins, less the declared reserve for the title and its note -- and the
-scale falls out of that and the drawing's own aspect ratio. §7.1's closing
-sentence asks for exactly that: a scale derived from fixed page geometry and the
-diagram's intrinsic dimensions. The title also carries ``keep-with-next``, so a
-reader who edits the document afterwards does not break the binding the rule is
-about.
-
-**The xlsx outputs carry the disclaimer too.** Three of the twelve are workbooks,
-and a workbook has no cover page. Each gets a first worksheet holding the §0
-statement, so the gate that looks for it on every output finds it on all twelve
-rather than on nine.
+Three of the twelve are workbooks, and §22 gates the disclaimer on every output.
+Putting it in the shared wrapper rather than in each of the three is what makes
+that gate unable to fail by construction rather than by remembering.
 """
 
 from __future__ import annotations
 
-import io
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from decimal import Decimal
 from pathlib import Path
 
-import docx
 from docx.document import Document
-from docx.enum.text import WD_BREAK
-from docx.shared import Cm, Length, Pt
-from docx.table import Table
+from docx.shared import Cm, Length
 
-from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.plan.model import PlanningModel
-from pharma_layout.report.file3 import Diagram, aspect_ratio, embed_svg, fit_to_page
-from pharma_layout.report.ooxml import normalize_zip, page_setup, pin_properties
+from pharma_layout.report.docx import (
+    NOTE_PT,
+    bullets,
+    diagram_of,
+    heading,
+    note,
+    paragraph,
+    row,
+    sheet_table,
+    table,
+    write_document,
+)
+from pharma_layout.report.docx import (
+    new_document as _new_document,
+)
+from pharma_layout.report.docx import place_diagram as _place_diagram
+from pharma_layout.report.file3 import Diagram
 from pharma_layout.report.xlsx import Sheet, workbook_of, write_workbook
 
 __all__ = [
@@ -57,6 +50,7 @@ __all__ = [
     "note",
     "paragraph",
     "place_diagram",
+    "quantise",
     "row",
     "scope_sheet",
     "sheet_table",
@@ -65,13 +59,6 @@ __all__ = [
     "write_planning_workbook",
 ]
 
-#: A4 portrait, with File 4's margins: these are running text and tables, which
-#: a diagram page's 1 cm margin sets uncomfortably close to the edge.
-_PAGE_W, _PAGE_H = Cm(21.0), Cm(29.7)
-_MARGIN = Cm(2.0)
-_TABLE_STYLE = "Table Grid"
-_NOTE_PT = Pt(9)
-
 #: The first worksheet of every planning workbook.
 SCOPE_SHEET_TITLE = "Scope & Responsibility"
 
@@ -79,16 +66,8 @@ SCOPE_SHEET_TITLE = "Scope & Responsibility"
 def new_document(
     plan: PlanningModel, title: str, subtitle: str
 ) -> tuple[Document, tuple[Length, Length]]:
-    """A document with its cover, the §0 statement, and its page set.
-
-    Returns the area content may occupy, because the caller sizing a drawing is
-    the only one that knows what page it is being drawn on.
-    """
-    doc = docx.Document()
-    pin_properties(doc)
-    available = page_setup(doc, width=_PAGE_W, height=_PAGE_H, margin=_MARGIN)
-
-    doc.add_heading(plan.config.text("project.name"), level=0)
+    """A document with its cover, the §0 statement, and its page set."""
+    doc, available = _new_document(plan.config.text("project.name"))
     doc.add_heading(title, level=1)
     note(doc, subtitle)
     note(doc, plan.tables.scope_statement)
@@ -100,65 +79,8 @@ def _disclaimer(doc: Document, plan: PlanningModel) -> None:
     """§0 -- verbatim, never softened, on the opening section of every output."""
     block = doc.add_paragraph(plan.tables.disclaimer)
     for run in block.runs:
-        run.font.size = _NOTE_PT
+        run.font.size = NOTE_PT
         run.bold = True
-
-
-def heading(doc: Document, text: str, level: int = 1) -> None:
-    doc.add_heading(text, level=level)
-
-
-def paragraph(doc: Document, text: str) -> None:
-    doc.add_paragraph(text)
-
-
-def note(doc: Document, text: str) -> None:
-    """A smaller line: a caption, a basis statement, a qualification."""
-    block = doc.add_paragraph(text)
-    for run in block.runs:
-        run.font.size = _NOTE_PT
-
-
-def bullets(doc: Document, items: Iterable[str]) -> None:
-    for item in items:
-        doc.add_paragraph(item, style="List Bullet")
-
-
-def table(doc: Document, headers: Sequence[str]) -> Table:
-    built: Table = doc.add_table(rows=1, cols=len(headers))
-    built.style = _TABLE_STYLE
-    for cell, text in zip(built.rows[0].cells, headers, strict=True):
-        cell.text = text
-        for block in cell.paragraphs:
-            for run in block.runs:
-                run.bold = True
-    return built
-
-
-def row(built: Table, values: Iterable[object], *, bold: bool = False) -> None:
-    cells = built.add_row().cells  # type: ignore[no-untyped-call]
-    for cell, value in zip(cells, values, strict=True):
-        cell.text = "" if value is None else str(value)
-        if bold:
-            for block in cell.paragraphs:
-                for run in block.runs:
-                    run.bold = True
-
-
-def sheet_table(doc: Document, sheet: Sheet, *, level: int = 2) -> None:
-    """One worksheet's worth of rows, as a table under its own heading."""
-    doc.add_heading(sheet.title, level=level)
-    built = table(doc, sheet.columns)
-    for values in sheet.rows:
-        row(built, ["" if value is None else value for value in values])
-
-
-# ------------------------------------------------------------------ diagrams
-
-
-def diagram_of(label: str, svg: bytes) -> Diagram:
-    """Wrap rendered SVG bytes with the aspect ratio the fit is computed from."""
-    return Diagram(label=label, svg=svg, ratio=aspect_ratio(svg))
 
 
 def place_diagram(
@@ -172,25 +94,25 @@ def place_diagram(
     level: int = 1,
     page_break: bool = True,
 ) -> None:
-    """§7.1 -- one diagram, on the same page as the title that introduces it."""
-    if page_break:
-        doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
+    """§7.1 -- one diagram, on the same page as the title that introduces it.
 
-    title_block = doc.add_heading(title, level=level)
-    title_block.paragraph_format.keep_with_next = True
-
+    The reserve is this package's own: the §21 tables declare how much vertical
+    space a title and its caption take, so a change to either is a config edit
+    rather than a number moved in code.
+    """
     reserve: Length = Cm(float(plan.tables.diagram_number("title_reserve_cm")))
     if caption:
-        caption_block = doc.add_paragraph(caption)
-        caption_block.paragraph_format.keep_with_next = True
-        for run in caption_block.runs:
-            run.font.size = _NOTE_PT
         reserve = Length(reserve + Cm(float(plan.tables.diagram_number("note_reserve_cm"))))
-
-    width, height = fit_to_page(diagram.ratio, (available[0], Length(available[1] - reserve)))
-    block = doc.add_paragraph()
-    block.paragraph_format.space_before = Cm(0)
-    embed_svg(doc, block.add_run(), diagram, width=width, height=height)
+    _place_diagram(
+        doc,
+        title,
+        diagram,
+        available=available,
+        reserve=reserve,
+        caption=caption,
+        level=level,
+        break_page=page_break,
+    )
 
 
 # ------------------------------------------------------------------ §23
@@ -222,17 +144,6 @@ def gaps_section(doc: Document, plan: PlanningModel, subjects: Sequence[str] | N
 
 
 # ------------------------------------------------------------------- writing
-
-
-def write_document(doc: Document, config: ResolvedConfig, path: Path) -> Path:
-    """Serialise deterministically and write, returning the path."""
-    raw = io.BytesIO()
-    doc.save(raw)
-    data = raw.getvalue()
-    if config.flag("output.docx_normalize_zip_timestamps"):
-        data = normalize_zip(data)
-    path.write_bytes(data)
-    return path
 
 
 def scope_sheet(plan: PlanningModel) -> Sheet:

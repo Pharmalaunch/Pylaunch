@@ -6,6 +6,7 @@
   "type": "object",
   "required": [
     "planning",
+    "sop",
     "meta",
     "project",
     "format",
@@ -454,6 +455,95 @@
         },
         "diagram": {
           "description": "Geometry and palette for the planning diagrams. Fixed so the drawings are a function of their content alone."
+        }
+      }
+    },
+    "sop": {
+      "type": "object",
+      "description": "Step 4: the Consolidated Options Report's comparison criteria and the SOP set's fixed boilerplate, glossary and citation rules.",
+      "required": [
+        "audit_focus",
+        "bottleneck_note",
+        "changeover_checklist",
+        "comparison_criteria",
+        "compliance_floor",
+        "cost_basis",
+        "glossary",
+        "inline_drug_list_limit",
+        "line_clearance",
+        "lyophilizer_keywords",
+        "operators_default",
+        "operators_per_machine",
+        "provenance_note",
+        "rate_units",
+        "regulatory_rules",
+        "review_cycle_years",
+        "scope_statement",
+        "step_blocks",
+        "swab_recovery",
+        "verdicts"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "provenance_note": {
+          "description": "Step 4: the source-data provenance note the report's first page carries, stating that models, costs, ratings and capacities are best-available estimates."
+        },
+        "scope_statement": {
+          "description": "Step 4: what the Consolidated Options Report covers, stated once."
+        },
+        "comparison_criteria": {
+          "description": "Step 4 §1.3: the eleven comparison criteria, in the order the section tabulates them. Declaration order is the table's row order."
+        },
+        "operators_per_machine": {
+          "description": "Operators a machine of each automation tier depends on, for the headcount-dependency row of the comparison table."
+        },
+        "operators_default": {
+          "description": "The operator factor for an automation tier the table does not name."
+        },
+        "lyophilizer_keywords": {
+          "description": "Which equipment names count towards the lyophilizer-bays row of the comparison table."
+        },
+        "bottleneck_note": {
+          "description": "The footnote the asterisked bottleneck-utilization criterion carries."
+        },
+        "verdicts": {
+          "description": "The overall-verdict sentence for the highest-cost, middle and lowest-cost tier, selected by the option's rank on computed CAPEX rather than by its name."
+        },
+        "compliance_floor": {
+          "description": "The regulatory-compliance-floor statement per automation level."
+        },
+        "cost_basis": {
+          "description": "Step 4 §4: the INR cost basis and what the equipment CAPEX excludes."
+        },
+        "inline_drug_list_limit": {
+          "description": "Step 4 §0.10: above this many drugs on one equipment line, the table states the count and points at the Drug Utilization Index rather than listing every name."
+        },
+        "step_blocks": {
+          "description": "Step 4 §0.4: the step-level content blocks one template produces for every (drug, step) pair, in order."
+        },
+        "regulatory_rules": {
+          "description": "Step 4 §0.4: the rules table that produces a step's citations from its stage and equipment category. First match wins; the last entry has no keywords and is the fallback."
+        },
+        "glossary": {
+          "description": "Step 4 §2.1: the abbreviations dictionary. Which of these a run prints is scanned from the content actually produced; a term used with no entry here is a gate failure."
+        },
+        "changeover_checklist": {
+          "description": "Step 4 Part III: the changeover checklist steps, defined once and referenced rather than repeated per Section."
+        },
+        "line_clearance": {
+          "description": "Step 4 Part III: the line-clearance requirements."
+        },
+        "swab_recovery": {
+          "description": "Step 4 Part III: the swab recovery validation method, defined once."
+        },
+        "audit_focus": {
+          "description": "Step 4 Part IV: what an inspection of this facility will look at first."
+        },
+        "rate_units": {
+          "description": "Which capacity strings state a throughput the daily demand can be divided by. A rate is read only where the text names a period and the unit is a countable output; a litre-per-hour or kilogram-per-hour figure against a demand counted in vials is the unit mismatch Step 3 §8.5 requires be flagged rather than divided."
+        },
+        "review_cycle_years": {
+          "description": "Step 4 §2.4: the periodic review interval in years, or sooner on any Matrix, product-mix, shared-equipment or regulatory change."
         }
       }
     },

@@ -203,8 +203,25 @@ class TestTheOutputShape:
         for first, second in zip(rows[::2], rows[1::2], strict=True):
             assert [first[c] for c in copied] == [second[c] for c in copied]
 
-    def test_the_columns_are_the_fourteen_the_script_names(self) -> None:
-        assert len(COLUMNS) == 14
+    def test_the_columns_are_the_fourteen_the_script_names_plus_one(self) -> None:
+        """§11.1 lists fourteen. The fifteenth is `Rate Limited`, and it is here
+        because §8 already decides it and the workbook was throwing it away.
+
+        Whether a machine's rated hour is a production rate or a sampling rate
+        is the difference between sizing a line at eight units and at
+        eighty-two. A consumer that cannot read the decision has to make it
+        again from the capacity text, and two stages did -- both wrongly. The
+        column carries the answer instead of the question.
+        """
+        assert len(COLUMNS) == 15
+        assert COLUMNS[-1] == "Rate Limited"
+
+    def test_rate_limited_says_yes_no_or_nothing_at_all(self, combined) -> None:
+        """Three states, not two. A blank read as "No" would silently exempt an
+        unanswered context from the sizing formula -- the opposite of what an
+        unanswered context should do."""
+        rows, _ = build_vendor_list(combined, VendorCache())
+        assert {row["Rate Limited"] for row in rows} == {""}
 
 
 class TestNothingIsFabricated:

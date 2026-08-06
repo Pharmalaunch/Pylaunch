@@ -1,0 +1,355 @@
+"""Reading Step 4's two inputs, and the two things it computes from them.
+
+Every failure this module can have is a number that looks reasonable. A capacity
+string read as an hourly rate reports a filtration skid at 260% of a capacity it
+never had; a line quantity taken from the wrong column understates the CAPEX,
+the footprint and the headcount together; a worst-case product picked without
+its comparison data is a cleaning limit nobody can challenge. None of it raises,
+so all of it is tested.
+"""
+
+from __future__ import annotations
+
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+from pharma_layout.config.loader import load_config
+from pharma_layout.matrix.build import build, read_drugs
+from pharma_layout.matrix.combine import combine, write_combined
+from pharma_layout.matrix.vendors import VendorCache, build_vendor_list, write_vendor_list
+from pharma_layout.matrix.workbook import write_matrix
+from pharma_layout.plan.model import parse_quantity
+from pharma_layout.sop.maco import BATCH, PDE, build_maco
+from pharma_layout.sop.model import build_sop_model, hourly_rate, section_letter
+from pharma_layout.sop.sharing import build_clusters, shared_only
+from pharma_layout.sop.source import read_source
+
+
+@pytest.fixture(scope="module")
+def config():
+    return load_config()
+
+
+@pytest.fixture(scope="module")
+def inputs(drugs_list: Path, tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Path]:
+    """The Step 2 workbook and a Vendor List built from an empty cache.
+
+    An empty cache is deliberate here: it exercises the path where no model was
+    ever looked up, which is the one that must not silently invent a rate.
+    """
+    tmp = tmp_path_factory.mktemp("sop")
+    flat = write_matrix(build(read_drugs(drugs_list)), tmp / "em1.xlsx")
+    two_tab = write_combined(combine(flat), tmp / "em2.xlsx")
+    rows, _ = build_vendor_list(combine(two_tab), VendorCache())
+    vendor = write_vendor_list(rows, tmp / "vendors.xlsx")
+    return two_tab, vendor
+
+
+@pytest.fixture(scope="module")
+def source(inputs: tuple[Path, Path]):
+    return read_source(*inputs)
+
+
+@pytest.fixture(scope="module")
+def model(source, config):
+    return build_sop_model(
+        source, config, working_days=300, operating_hours=16, oee=Decimal("0.80")
+    )
+
+
+class TestReadingBothInputs:
+    def test_all_three_option_tiers_are_read(self, source) -> None:
+        """Every earlier stage refused a stacked matrix without --option. The
+        Options Report exists to compare the three, so here reading all of them
+        is the requirement rather than the oversight."""
+        assert len(source.options) == 3
+        assert source.options == tuple(sorted(source.options))
+
+    def test_sections_are_lettered_by_first_appearance_not_alphabetically(
+        self, source
+    ) -> None:
+        """§0.1 letters Sections by order of first appearance, so Section A is
+        whichever drug the matrix names first. Sorting would silently renumber
+        every Section the day a drug is renamed."""
+        assert source.drugs == tuple(
+            dict.fromkeys(row.drug for row in source.rows if row.drug)
+        )
+
+    def test_the_section_letters_survive_past_the_alphabet(self) -> None:
+        """A 200-drug matrix is the stated scale. Section 27 must be a letter
+        pair, not a crash or a repeat of Section A."""
+        assert section_letter(0) == "A"
+        assert section_letter(25) == "Z"
+        assert section_letter(26) == "AA"
+        assert len({section_letter(n) for n in range(200)}) == 200
+
+    def test_a_blank_cell_is_absent_and_never_the_word_none(self, source) -> None:
+        """openpyxl hands back None for an empty cell and str() turns it into a
+        four-letter word that reads as a value somebody supplied."""
+        assert not any(row.notes == "None" for row in source.rows)
+        assert not any(row.equipment_capacity == "None" for row in source.rows)
+
+
+class TestACapacityIsOnlyARateWhenItSaysSo:
+    @pytest.mark.parametrize(
+        ("capacity", "expected"),
+        [
+            ("10,000 vials/hour", "10000"),
+            ("12,000 vials/hour (~96,000/8hr shift)", "12000"),
+            ("150 vials/min rotary line", "9000"),
+        ],
+    )
+    def test_a_stated_rate_in_a_comparable_unit_is_read(
+        self, config, capacity: str, expected: str
+    ) -> None:
+        assert hourly_rate(capacity, config) == Decimal(expected)
+
+    @pytest.mark.parametrize(
+        ("capacity", "why"),
+        [
+            ("1,000 L batch", "a batch volume, not a rate"),
+            ("11,500 pallet positions", "a storage count, not a rate"),
+            ("0.01 mg readability", "an instrument resolution"),
+            ("1,000 L batch (~600 kg/hr equivalent)", "a mass rate, not a count"),
+            (
+                "up to 500 L/hr sterile filtration flow (supports ~16,600 vials/day)",
+                "litres per hour; the vials belong to a different clause",
+            ),
+            ("up to ~2,190 cases/hour (~45,000-50,000 cases/day)", "cases, with no units per case"),
+            ("1 operator station, ~40-60 containers/shift", "a shift, not an hour"),
+        ],
+    )
+    def test_anything_else_is_refused(self, config, capacity: str, why: str) -> None:
+        """Each of these was read as an hourly throughput at some point, and each
+        produced a number that looked like an answer. The weighing station's
+        resolution reported 39,062,500% utilisation; the filtration skid
+        qualified on a word from the far end of its own sentence; the palletizer
+        compared cases against a demand counted in vials."""
+        assert hourly_rate(capacity, config) is None, why
+
+
+class TestTheQuantityComesFromTheSizing:
+    def test_a_line_prefers_the_vendor_lists_count_over_the_matrix_placeholder(
+        self, model
+    ) -> None:
+        """The matrix's "Number of Equipment Required" is Step 1's placeholder,
+        written before any model was known; Stage 5's §8 formula supersedes it.
+        Reading the placeholder understated a stoppering line at one unit where
+        the sizing had bought two, which understates cost, floor space and
+        headcount together."""
+        for plan in model.plans:
+            for line in plan.lines:
+                vendor = line.vendor(line.primary_choice)
+                if vendor is not None and vendor.qty > 0:
+                    assert line.qty == vendor.qty
+
+    def test_the_count_can_differ_between_the_two_ranked_choices(self, model) -> None:
+        """Two models with different rated hours need different counts to meet
+        one demand, so a quantity that was not per choice would price one of
+        them against the other's machine count."""
+        for plan in model.plans:
+            for line in plan.lines:
+                for choice, _ in line.choices:
+                    assert line.qty_for(choice) >= 1
+
+    def test_cost_multiplies_that_choices_own_count(self, model) -> None:
+        for plan in model.plans:
+            for line in plan.lines:
+                for choice, vendor in line.choices:
+                    if vendor is not None and vendor.cost is not None:
+                        assert line.cost(choice) == vendor.cost * Decimal(line.qty_for(choice))
+
+
+class TestSharingIsGroupedNotPaired:
+    def test_a_cluster_needs_two_distinct_drugs_not_two_rows(self, source, model) -> None:
+        """One drug using the same machine at three steps is one drug's machine.
+        Putting it in the changeover table asks an operator to clear a line
+        between a batch and itself."""
+        clusters = build_clusters(source, source.options[0], dict(model.sections))
+        for cluster in shared_only(clusters):
+            assert len(cluster.drugs) > 1
+
+    def test_every_step_of_the_option_lands_in_exactly_one_cluster(
+        self, source, model
+    ) -> None:
+        option = source.options[0]
+        clusters = build_clusters(source, option, dict(model.sections))
+        placed = sum(len(cluster.usages) for cluster in clusters)
+        named = sum(1 for row in source.for_option(option) if row.equipment_name.strip())
+        assert placed == named
+
+    def test_a_usage_cites_its_section_and_step(self, source, model) -> None:
+        clusters = build_clusters(source, source.options[0], dict(model.sections))
+        letters = set(model.sections.values())
+        for cluster in clusters:
+            for usage in cluster.usages:
+                assert usage.section in letters
+                assert usage.reference.startswith(usage.section)
+
+
+class TestMacoShowsItsWorking:
+    def test_every_shared_cluster_gets_one_governing_result(self, source, model) -> None:
+        option = source.options[0]
+        clusters = build_clusters(source, option, dict(model.sections))
+        results = build_maco(source, option, clusters)
+        assert len(results) == len(shared_only(clusters))
+
+    def test_no_pde_in_the_inputs_means_no_pde_is_invented(self, source, model) -> None:
+        """A milligram figure printed as a PDE would be handed to somebody
+        entitled to assume it came from toxicological data. None of the three
+        inputs carries one, so the ladder falls through and says so."""
+        option = source.options[0]
+        results = build_maco(source, option, build_clusters(source, option, dict(model.sections)))
+        assert results
+        assert all(result.selection.criterion != PDE for result in results)
+        assert all(not result.is_derivable for result in results)
+        assert all(result.governing_limit == "To be confirmed" for result in results)
+
+    def test_the_pick_carries_the_comparison_that_made_it(self, source, model) -> None:
+        """§0.3 -- never present a worst-case pick without the comparison data
+        behind it, so QA can challenge the criterion rather than the verdict."""
+        option = source.options[0]
+        results = build_maco(source, option, build_clusters(source, option, dict(model.sections)))
+        for result in results:
+            assert result.selection.candidates
+            assert len(result.selection.candidates) == len(result.cluster.drugs)
+            for candidate in result.selection.candidates:
+                assert candidate.value_on(result.selection.criterion)
+
+    def test_the_smallest_batch_brackets_when_nothing_better_is_stated(
+        self, source, model
+    ) -> None:
+        option = source.options[0]
+        results = build_maco(source, option, build_clusters(source, option, dict(model.sections)))
+        for result in results:
+            if result.selection.criterion != BATCH:
+                continue
+            sized = [c for c in result.selection.candidates if c.batch_size is not None]
+            assert result.selection.worst_case is not None
+            assert result.selection.worst_case.batch_size == min(c.batch_size for c in sized)
+
+    def test_a_product_does_not_contaminate_itself(self, source, model) -> None:
+        option = source.options[0]
+        results = build_maco(source, option, build_clusters(source, option, dict(model.sections)))
+        for result in results:
+            if result.next_product is not None and result.selection.worst_case is not None:
+                assert result.next_product.drug != result.selection.worst_case.drug
+
+
+class TestTheComparisonCriteria:
+    def test_less_automation_needs_more_machines_and_more_people(self, model) -> None:
+        """Not a law of nature, but it is what these three tiers mean, and a
+        table that reported the opposite would be reporting a defect."""
+        premium = model.plans[0]
+        lowest = model.plans[-1]
+        assert lowest.units >= premium.units
+        assert lowest.headcount > premium.headcount
+
+    def test_the_verdict_follows_the_cost_this_run_produced(self, model) -> None:
+        """Step 1 §7 lets an option price out of order -- enough manual units
+        cost more than the automated line they undercut -- and says the label
+        stands. So the verdict follows the computed CAPEX, not the name."""
+        ranked = sorted(model.plans, key=lambda p: (p.capex("1"), p.option), reverse=True)
+        assert model.verdict_for(ranked[0], "1") == model.config.text("sop.verdicts.highest")
+        assert model.verdict_for(ranked[-1], "1") == model.config.text("sop.verdicts.lowest")
+
+    def test_an_unrated_line_is_not_derivable_rather_than_zero(self, model) -> None:
+        """A percentage of an unknown is worse than an absence: somebody sizes
+        plant against it."""
+        for plan in model.plans:
+            for line in plan.lines:
+                vendor = line.vendor(line.primary_choice)
+                if vendor is None or not vendor.is_rate_limited:
+                    assert line.utilisation_percent is None
+
+
+class TestAgainstAVendorListWithRealFigures:
+    """The empty-cache fixture above exercises the absent path; this one the
+    present path, with figures chosen so each of the three fixed defects would
+    show as a wrong number rather than as an exception.
+    """
+
+    @pytest.fixture
+    def sized(self, inputs: tuple[Path, Path], config, tmp_path: Path):
+        two_tab, _ = inputs
+        rows = _vendor_rows(read_source(two_tab).for_option("1 - Premium"))
+        path = write_vendor_list(rows, tmp_path / "priced.xlsx")
+        source = read_source(two_tab, path)
+        return build_sop_model(
+            source, config, working_days=300, operating_hours=16, oee=Decimal("0.80")
+        )
+
+    def test_the_line_takes_the_sized_count_not_the_placeholder(self, sized) -> None:
+        plan = sized.plan_for("1 - Premium")
+        assert all(line.matrix_qty == 1 for line in plan.lines)
+        assert plan.units > len(plan.lines), "every line was sized to three units"
+
+    def test_the_two_choices_carry_different_counts_and_different_costs(
+        self, sized
+    ) -> None:
+        plan = sized.plan_for("1 - Premium")
+        assert plan.capex("1") != plan.capex("2")
+        for line in plan.lines:
+            assert line.qty_for("1") == 3
+            assert line.qty_for("2") == 2
+            assert line.cost("1") == Decimal(1_000_000) * 3
+            assert line.cost("2") == Decimal(400_000) * 2
+
+    def test_a_sampling_instrument_is_not_sized_against_production(self, sized) -> None:
+        """Choice 2 states the same vials-per-hour rate as choice 1 but is
+        marked as not production-rate-limited. Its utilisation must be absent:
+        an AQL rate divided into a day's output is the arithmetic that once
+        asked for eighty-two machines."""
+        plan = sized.plan_for("1 - Premium")
+        for line in plan.lines:
+            assert line.utilisation_for("1") is not None
+            assert line.utilisation_for("2") is None
+
+    def test_the_utilisation_uses_that_choices_own_count(self, sized) -> None:
+        plan = sized.plan_for("1 - Premium")
+        for line in plan.lines:
+            demand = sum(
+                (value for row in line.rows if (value := _daily(row)) is not None), Decimal(0)
+            )
+            expected = demand / (Decimal(500) * 16 * Decimal("0.80") * 3) * 100
+            assert line.utilisation_for("1") == expected
+
+
+def _daily(row) -> Decimal | None:
+    return parse_quantity(row.daily)
+
+
+def _vendor_rows(rows) -> list[dict[str, object]]:
+    """Two ranked choices per record, with figures chosen to be unmistakable.
+
+    Choice 1: 500 vials/hour, three units, a million rupees each, rate-limited.
+    Choice 2: the same stated rate, two units, four hundred thousand each, and
+    explicitly *not* rate-limited -- a sampling instrument whose hour is
+    measured against a sample rather than against output.
+    """
+    built: list[dict[str, object]] = []
+    for row in rows:
+        for choice, qty, cost, limited in (("1", 3, 1_000_000, "Yes"), ("2", 2, 400_000, "No")):
+            built.append(
+                {
+                    "Drug Name": row.drug,
+                    "Drug Ingredient Name": row.ingredient,
+                    "Option": row.option,
+                    "Option ": row.option,
+                    "Manufacturing Process Name": row.operation,
+                    "Equipment Model Name": f"Model-{choice}",
+                    "Equipment Manufacturer": f"Maker-{choice}",
+                    "Equipment Cost (INR)": cost,
+                    "Market Rating": 4.5,
+                    "Choice": choice,
+                    "Equipment Capacity": "500 vials/hour",
+                    "Number of Equipment Required": qty,
+                    "Equipment Category": row.equipment_category,
+                    "Equipment Function": row.equipment_function,
+                    "Rate Limited": limited,
+                    "Notes": "",
+                }
+            )
+    return built

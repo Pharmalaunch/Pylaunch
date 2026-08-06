@@ -49,6 +49,7 @@ STAGE_ORDER = [
     "validate",
     "report",
     "plan",
+    "sop",
 ]
 
 

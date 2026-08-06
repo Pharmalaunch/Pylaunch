@@ -73,6 +73,12 @@ COLUMNS: Final[tuple[str, ...]] = (
     "Number of Equipment Required",
     "Equipment Category",
     "Equipment Function",
+    # Not in §11.1's published field list. Added because §8 already decides it
+    # and the workbook was dropping it: whether a machine's rated hour is a
+    # production rate or a sampling rate is the difference between sizing a
+    # line at 8 units and at 82, and a consumer that cannot read the decision
+    # has to guess it again. It guessed wrong -- twice, in two stages.
+    "Rate Limited",
 )
 
 #: §7.5 -- what a row says when the lookup produced nothing, so an absence is
@@ -405,8 +411,22 @@ def _record(
         "Number of Equipment Required": sizing.units if sizing.units else "",
         "Equipment Category": context.category,
         "Equipment Function": context.function,
+        "Rate Limited": _rate_limited(model),
         "Notes": "" if model else LOOKUP_FAILED,
     }
+
+
+def _rate_limited(model: VendorModel | None) -> str:
+    """Whether daily production volume decides how many of these a plant buys.
+
+    "Yes", "No", or blank where no model was cached at all -- three states, not
+    two. A blank read as "No" would silently exempt an unanswered context from
+    the sizing formula, which is the opposite of what an unanswered context
+    should do.
+    """
+    if model is None:
+        return ""
+    return "Yes" if model.throughput_limited else "No"
 
 
 def write_vendor_list(rows: list[dict[str, object]], path: Path) -> Path:

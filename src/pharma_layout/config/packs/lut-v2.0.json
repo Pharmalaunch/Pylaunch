@@ -3521,5 +3521,324 @@
       "bar_label_width": 300,
       "week_width": 9
     }
+  },
+  "sop": {
+    "provenance_note": "Equipment models, manufacturers, costs, market ratings and capacities in this report are best-available estimates produced by a lookup, not quotations. Every one of them must be reviewed and confirmed against a vendor quotation before any commercial, procurement or regulatory use.",
+    "scope_statement": "This report consolidates the equipment required to manufacture the products listed on the title page, at the volumes the Equipment Matrix declares, on a plant working the stated operating day. Equipment is combined across products only where regulation permits it.",
+    "comparison_criteria": [
+      {
+        "id": "vendor_tier",
+        "label": "Vendor tier"
+      },
+      {
+        "id": "automation",
+        "label": "Automation level"
+      },
+      {
+        "id": "compliance_floor",
+        "label": "Regulatory compliance floor"
+      },
+      {
+        "id": "units",
+        "label": "Physical equipment units required"
+      },
+      {
+        "id": "lyophilizer_bays",
+        "label": "Lyophilizer bays required"
+      },
+      {
+        "id": "bottleneck",
+        "label": "Bottleneck equipment utilization*"
+      },
+      {
+        "id": "footprint",
+        "label": "Floor-space footprint"
+      },
+      {
+        "id": "headcount",
+        "label": "Operator headcount dependency"
+      },
+      {
+        "id": "capex_1",
+        "label": "Indicative total equipment CAPEX (INR) – Choice 1"
+      },
+      {
+        "id": "capex_2",
+        "label": "Indicative total equipment CAPEX (INR) – Choice 2"
+      },
+      {
+        "id": "verdict",
+        "label": "Overall verdict"
+      }
+    ],
+    "operators_per_machine": {
+      "Fully Automated": 0.5,
+      "Semi-Automated (PLC-Assisted / RABS)": 1.0,
+      "Manual (Operator-Controlled)": 2.0
+    },
+    "operators_default": 1.0,
+    "lyophilizer_keywords": [
+      "lyophil",
+      "freeze dry",
+      "freeze-dry",
+      "freeze drier",
+      "freeze dryer"
+    ],
+    "bottleneck_note": "* Bottleneck utilization is the busiest rate-limited machine in the option, computed as the combined daily demand of every product it serves divided by what it can produce in the operating day at the stated overall equipment effectiveness. A figure above 100% means the line cannot meet the stated volumes in one shift pattern and needs another unit, a longer day, or a faster model.",
+    "verdicts": {
+      "highest": "Highest capital cost and the lowest operator dependency. The automation carries the data-integrity and reproducibility burden, which is the tier a site pursuing a stringent-market filing normally starts from.",
+      "middle": "A balance: PLC-assisted equipment with barrier protection where the grade demands it, at materially lower capital cost than full automation and materially lower operator dependency than manual working.",
+      "lowest": "Lowest capital cost and the highest operator dependency. Viable where labour is available and reliable, but every manual intervention is a contamination and data-integrity control the quality system has to carry instead of the equipment."
+    },
+    "compliance_floor": {
+      "automated": "Meets the classified-area, barrier and data-integrity expectations of 21 CFR 211 and Schedule M (2023) with the equipment carrying the controls.",
+      "assisted": "Meets 21 CFR 211 and Schedule M (2023) with barrier or RABS protection at the aseptic-critical steps; procedural controls carry the remainder.",
+      "manual": "Meets 21 CFR 211 and Schedule M (2023) only where procedural controls, gowning discipline and monitoring frequency are demonstrably sufficient; the burden of proof sits with the quality system rather than the equipment."
+    },
+    "cost_basis": "All monetary values are Indian Rupees (INR). Unit costs are the Vendor List's own INR figures for the ranked choice named by the sub-section; no currency conversion is applied and no exchange rate is involved. Line Total is unit cost multiplied by the consolidated quantity. Figures exclude freight, duty, installation, qualification, spares and taxes, and exclude every non-equipment cost -- building, HVAC, utilities and services are costed in the planning package, not here.",
+    "inline_drug_list_limit": 15,
+    "step_blocks": [
+      "Purpose",
+      "Scope",
+      "Schematic",
+      "Responsibilities",
+      "Materials & Equipment",
+      "Critical Process Parameters",
+      "Procedure",
+      "Cleaning & Sanitization",
+      "PUPSIT",
+      "Data Integrity",
+      "References"
+    ],
+    "regulatory_rules": [
+      {
+        "id": "aseptic",
+        "keywords": [
+          "aseptic",
+          "filling",
+          "sterile",
+          "stoppering",
+          "lyophil"
+        ],
+        "citations": [
+          "EU GMP Annex 1 (2022) §8 — aseptic process controls",
+          "21 CFR 211.42(c)(10) — aseptic processing areas",
+          "Schedule M (2023), Sterile Products Annex"
+        ]
+      },
+      {
+        "id": "sterilisation",
+        "keywords": [
+          "steriliz",
+          "steriliser",
+          "autoclave",
+          "depyrogenat",
+          "washing"
+        ],
+        "citations": [
+          "EU GMP Annex 1 (2022) §8.20 — sterilisation and depyrogenation",
+          "21 CFR 211.113 — control of microbiological contamination",
+          "WHO TRS 1019 Annex 3 — validation of sterilisation"
+        ]
+      },
+      {
+        "id": "dispensing",
+        "keywords": [
+          "dispens",
+          "weigh",
+          "sampling",
+          "receipt",
+          "goods"
+        ],
+        "citations": [
+          "21 CFR 211.80 / 211.84 — receipt, sampling and testing of components",
+          "EU GMP Ch.5 — production and starting materials",
+          "Schedule M (2023) Part I — warehousing and dispensing"
+        ]
+      },
+      {
+        "id": "inspection",
+        "keywords": [
+          "inspection",
+          "integrity",
+          "leak",
+          "ccit",
+          "tester"
+        ],
+        "citations": [
+          "EU GMP Annex 1 (2022) §10 — container closure integrity",
+          "21 CFR 211.134 — drug product inspection",
+          "USP <1207> — package integrity evaluation"
+        ]
+      },
+      {
+        "id": "packaging",
+        "keywords": [
+          "packag",
+          "labeling",
+          "labelling",
+          "cartoning",
+          "case pack",
+          "palletiz"
+        ],
+        "citations": [
+          "21 CFR 211.122 / 211.125 — labelling issuance and control",
+          "EU GMP Ch.5.40–5.49 — packaging operations",
+          "Schedule M (2023) Part I — packaging and labelling"
+        ]
+      },
+      {
+        "id": "storage",
+        "keywords": [
+          "storage",
+          "quarantine",
+          "warehouse",
+          "hold",
+          "dispatch"
+        ],
+        "citations": [
+          "21 CFR 211.142 / 211.150 — warehousing and distribution procedures",
+          "EU GMP Ch.3.18–3.22 — storage areas",
+          "WHO TRS 961 Annex 9 — storage and distribution"
+        ]
+      },
+      {
+        "id": "general",
+        "keywords": [],
+        "citations": [
+          "21 CFR 211.100 — written procedures and deviations",
+          "EU GMP Ch.4 — documentation",
+          "Schedule M (2023) Part I — general manufacturing provisions"
+        ]
+      }
+    ],
+    "glossary": {
+      "ALCOA+": "Attributable, Legible, Contemporaneous, Original, Accurate, plus Complete, Consistent, Enduring and Available — the data-integrity attributes.",
+      "AQL": "Acceptable Quality Limit — the sampling standard for attribute inspection.",
+      "APS": "Aseptic Process Simulation (media fill).",
+      "BMR": "Batch Manufacturing Record.",
+      "EBR": "Electronic Batch Record.",
+      "CAPA": "Corrective And Preventive Action.",
+      "CCI": "Container Closure Integrity.",
+      "CCS": "Contamination Control Strategy.",
+      "CEHT": "Clean Equipment Hold Time.",
+      "DEHT": "Dirty Equipment Hold Time.",
+      "CIP": "Clean-In-Place.",
+      "SIP": "Steam-In-Place (sterilise-in-place).",
+      "CPP": "Critical Process Parameter.",
+      "CQA": "Critical Quality Attribute.",
+      "DP": "Differential Pressure.",
+      "DQ": "Design Qualification.",
+      "IQ": "Installation Qualification.",
+      "OQ": "Operational Qualification.",
+      "PQ": "Performance Qualification.",
+      "EM": "Environmental Monitoring.",
+      "FG": "Finished Goods.",
+      "HEPA": "High-Efficiency Particulate Air (filter).",
+      "HVAC": "Heating, Ventilation and Air Conditioning.",
+      "IPC": "In-Process Control.",
+      "LDD": "Largest Daily Dose — an input to the MACO calculation.",
+      "MACO": "Maximum Allowable Carryover.",
+      "MBS": "Minimum Batch Size — an input to the MACO calculation.",
+      "MTD": "Maximum Tolerated Dose.",
+      "NOEL": "No-Observed-Effect Level.",
+      "PDE": "Permitted Daily Exposure — the health-based exposure limit.",
+      "PLC": "Programmable Logic Controller.",
+      "SCADA": "Supervisory Control And Data Acquisition.",
+      "PUPSIT": "Pre-Use Post-Sterilisation Integrity Test.",
+      "RABS": "Restricted Access Barrier System.",
+      "SOP": "Standard Operating Procedure.",
+      "UDAF": "Unidirectional Airflow.",
+      "USP": "United States Pharmacopeia.",
+      "VHP": "Vaporised Hydrogen Peroxide.",
+      "QA": "Quality Assurance.",
+      "QC": "Quality Control.",
+      "GMP": "Good Manufacturing Practice.",
+      "GxP": "The good-practice quality guidelines and regulations collectively.",
+      "CSV": "Computer System Validation.",
+      "WFI": "Water For Injection.",
+      "PW": "Purified Water.",
+      "MOC": "Material Of Construction.",
+      "ETP": "Effluent Treatment Plant.",
+      "TOC": "Table Of Contents; also Total Organic Carbon in a cleaning context."
+    },
+    "changeover_checklist": [
+      "Confirm the previous batch is fully reconciled and the batch record closed out.",
+      "Remove every material, component, label and printed item of the previous product from the room, and record the quantities removed.",
+      "Strip the equipment to the extent the validated cleaning procedure requires.",
+      "Execute the validated cleaning procedure for the equipment cluster, recording start and finish times against the dirty-equipment hold time.",
+      "Take swab and rinse samples at the defined worst-case locations and submit them against the governing acceptance limit for the cluster.",
+      "Verify visual cleanliness under the defined light level, by a second person.",
+      "Confirm the clean-equipment hold time has not been exceeded before the next batch starts.",
+      "Complete the line clearance record, signed by production and countersigned by quality.",
+      "Release the room and the equipment to the next product only on that signed record."
+    ],
+    "line_clearance": [
+      "Line clearance is performed and independently verified before any product is introduced, at every changeover and at every batch start, including batch-to-batch of the same product.",
+      "The verifier is a second trained person who did not perform the clearance.",
+      "The record names the outgoing product and batch, the incoming product and batch, the equipment cluster cleared, and the acceptance limit applied.",
+      "Any discrepancy stops the line and is raised as a deviation before production continues."
+    ],
+    "swab_recovery": [
+      "Recovery is established on each material of construction present in the cluster, at the swab locations the cleaning procedure names.",
+      "Percentage recovery = (recovered amount / spiked amount) x 100, at a spike level bracketing the acceptance limit.",
+      "A recovery below the laboratory's justified floor invalidates the swab method for that surface; a rinse method or an alternative swab material is qualified in its place.",
+      "The acceptance limit is corrected for recovery before it is applied to a result."
+    ],
+    "audit_focus": [
+      "Cleaning validation: the worst-case selection, the acceptance limits, and the data supporting both.",
+      "Shared-equipment changeover: line clearance records, hold times, and the deviation history against them.",
+      "Data integrity: audit trails on every computerised system, their review cycle, and access control.",
+      "Environmental monitoring: trends, excursions, and the actions taken on them.",
+      "Qualification status of every system named in the Validation Master Plan.",
+      "Training records against the current version of this manual."
+    ],
+    "rate_units": {
+      "countable": [
+        "vial",
+        "unit",
+        "container",
+        "bottle",
+        "tablet",
+        "capsule",
+        "ampoule",
+        "ampule",
+        "syringe",
+        "piece",
+        "dose",
+        "tube",
+        "jar",
+        "canister",
+        "cartridge"
+      ],
+      "aggregate": [
+        "carton",
+        "case",
+        "pack",
+        "pallet",
+        "tray",
+        "shipper",
+        "bundle",
+        "bag"
+      ],
+      "per_hour": [
+        "/hr",
+        "/ hr",
+        "/hour",
+        "/ hour",
+        "per hour",
+        "an hour",
+        "hourly"
+      ],
+      "per_minute": [
+        "/min",
+        "/ min",
+        "/minute",
+        "/ minute",
+        "per minute"
+      ],
+      "minutes_per_hour": 60
+    },
+    "review_cycle_years": 2
   }
 }

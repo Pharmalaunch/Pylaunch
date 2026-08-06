@@ -1818,6 +1818,186 @@
       "rationale": "Geometry and palette for the process-flow, cascade and schedule drawings. §12 and §16 ask for deterministic diagrams and a grade-keyed colour palette but give no dimensions, so these are fixed once here; the palette repeats the card's own zone-class fills, so a room is the same colour on the floor plan and in the process flow.",
       "evidence": null,
       "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-203",
+      "key": "sop.provenance_note",
+      "tag": "CONFIRMED",
+      "spec_ref": "Step 4 Output Requirements",
+      "rationale": "The report's first page must carry a note stating that equipment models, manufacturers, costs, market ratings and capacities are best-available estimates requiring review before commercial or regulatory use. Quoted as the section requires it, because the whole Vendor List is a lookup and a reader who missed that would treat a modelled price as a quotation.",
+      "evidence": "Step 4, Output Requirements, final bullet.",
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-204",
+      "key": "sop.scope_statement",
+      "tag": "CONFIRMED",
+      "spec_ref": "Step 4 Task",
+      "rationale": "What the report consolidates and on what basis, from the section's own framing: the equipment required for a plant working the stated operating day, combined across products only where regulation permits.",
+      "evidence": "Step 4, Task paragraph.",
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-205",
+      "key": "sop.comparison_criteria",
+      "tag": "CONFIRMED",
+      "spec_ref": "Step 4 §1.3",
+      "rationale": "The eleven rows of the comparison table, in the published order. Declared rather than written into the writer so the table's shape is visible beside the values that fill it.",
+      "evidence": "Step 4 §1.3, the criterion column of the published table.",
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-206",
+      "key": "sop.operators_per_machine",
+      "tag": "ASSUMED",
+      "spec_ref": "Step 4 §1.3",
+      "rationale": "§1.3 asks for an operator-headcount-dependency row and supplies no figures. Half an operator per fully automated machine, one per PLC-assisted machine and two per manual machine are the concept ratios adopted; they are a dependency comparison between the tiers, not a staffing plan, and the report says so.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-207",
+      "key": "sop.operators_default",
+      "tag": "ASSUMED",
+      "spec_ref": "Step 4 §1.3",
+      "rationale": "An automation tier the table does not name takes one operator per machine rather than none, so a tier added later is visible in the headcount row instead of silently free.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-208",
+      "key": "sop.lyophilizer_keywords",
+      "tag": "ASSUMED",
+      "spec_ref": "Step 4 §1.3",
+      "rationale": "§1.3 asks for a lyophilizer-bays row. The matrix names equipment, not bays, so these keywords are how an equipment name is recognised as a lyophilizer. A pattern rule keyed to text, which the scalability section requires, rather than a machine named per project, which it forbids.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-209",
+      "key": "sop.bottleneck_note",
+      "tag": "DERIVED",
+      "spec_ref": "Step 4 §1.3",
+      "rationale": "§1.3 marks the bottleneck-utilization criterion with an asterisk and defines no footnote. This states the formula actually used -- combined daily demand over what the machine makes in the operating day at the run's OEE -- so a reader can check the figure rather than trust it.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-210",
+      "key": "sop.verdicts",
+      "tag": "DERIVED",
+      "spec_ref": "Step 4 §1.3",
+      "rationale": "The overall-verdict row. Selected by the option's rank on its own computed CAPEX rather than by its label, so an option that prices out of order -- which Step 1 §7 explicitly allows -- gets the verdict its cost earns rather than the one its name implies.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-211",
+      "key": "sop.compliance_floor",
+      "tag": "DERIVED",
+      "spec_ref": "Step 4 §3",
+      "rationale": "§3 requires the layout and equipment selection be compatible with US FDA expectations and Schedule M, and asks the comparison table for a regulatory-compliance-floor row. These are the three floors, keyed to automation level, stating what each tier meets and what carries the burden.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-212",
+      "key": "sop.cost_basis",
+      "tag": "CONFIRMED",
+      "spec_ref": "Step 4 §4",
+      "rationale": "§4 requires the INR cost basis be stated, with any exchange rate, its source and its date. No conversion arises: the Vendor List's costs are already INR, so the basis states that and names what the equipment CAPEX excludes.",
+      "evidence": "Step 4 §4.1 and §4.2, cost-assumption bullets.",
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-213",
+      "key": "sop.inline_drug_list_limit",
+      "tag": "CONFIRMED",
+      "spec_ref": "Step 4 §0.10",
+      "rationale": "§0.10 sets the threshold at 'roughly 10-15 names' before a table row states a count and points at the Drug Utilization Index instead. Fifteen is the top of that range.",
+      "evidence": "Step 4 §0.10 and §2 of the Equipment Selection column list.",
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-214",
+      "key": "sop.step_blocks",
+      "tag": "CONFIRMED",
+      "spec_ref": "Step 4 §0.4",
+      "rationale": "The step-level content blocks §0.4 lists, in its order. One template produces all of them for every (drug, step) pair, which is what the section requires instead of per-drug authoring.",
+      "evidence": "Step 4 §0.4.",
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-215",
+      "key": "sop.regulatory_rules",
+      "tag": "DERIVED",
+      "spec_ref": "Step 4 §0.4",
+      "rationale": "§0.4 requires per-step citations be produced by a rules table keyed on Manufacturing Stage and Equipment Category, never a static block repeated on every step. This is that table; the anchors are the standards' own clause numbers and the keyword sets are the mapping from a step to its anchor.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-216",
+      "key": "sop.glossary",
+      "tag": "CONFIRMED",
+      "spec_ref": "Step 4 §2.1",
+      "rationale": "The abbreviations §2.1 enumerates, each defined. The section requires the printed list be generated by scanning the content actually produced rather than fixed, and it is -- this is the dictionary that scan resolves against, so an acronym used with no entry fails a gate instead of reaching a reader undefined.",
+      "evidence": "Step 4 §2.1, which names every term in this list.",
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-217",
+      "key": "sop.changeover_checklist",
+      "tag": "DERIVED",
+      "spec_ref": "Step 4 §0.4",
+      "rationale": "§0.4 names the Changeover Checklist as a boilerplate block defined once and referenced. Its steps are the standard changeover sequence; the acceptance limit each clearance is checked against is the cluster's governing MACO, computed per run.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-218",
+      "key": "sop.line_clearance",
+      "tag": "DERIVED",
+      "spec_ref": "Step 4 Part III",
+      "rationale": "The line-clearance requirements Part III governs: independent verification, what the record names, and that a discrepancy stops the line.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-219",
+      "key": "sop.swab_recovery",
+      "tag": "DERIVED",
+      "spec_ref": "Step 4 §0.4",
+      "rationale": "§0.4 names Swab Recovery Validation formulas as a shared boilerplate fragment. The recovery formula is standard; the point of stating it here is that the acceptance limit is corrected for recovery before it is applied, which is the step most often left implicit.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-220",
+      "key": "sop.audit_focus",
+      "tag": "DERIVED",
+      "spec_ref": "Step 4 Part IV",
+      "rationale": "Part IV is the Regulatory Audit Focus. These are the six areas an inspection of a shared-equipment sterile facility opens with, each pointing at a part of this manual that has to answer for it.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-221",
+      "key": "sop.review_cycle_years",
+      "tag": "CONFIRMED",
+      "spec_ref": "Step 4 §2.4",
+      "rationale": "§2.4 gives the periodic review cycle as 'no less than every 2 years' or immediately on a Matrix, product-mix, shared-equipment or regulatory change, whichever comes first.",
+      "evidence": "Step 4 §2.4.",
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-222",
+      "key": "sop.rate_units",
+      "tag": "DERIVED",
+      "spec_ref": "Step 4 §1.3",
+      "rationale": "The Vendor List's capacity column is free text of many kinds: \"10,000 vials/hour\", \"1,000 L batch\", \"11,500 pallet positions\", \"up to 500 L/hr sterile filtration flow (supports ~16,600 vials/day)\". Three separate readings of it went wrong before this rule settled. Taking the leading number put a weighing station's 0.01 mg readability into a denominator and reported 39,062,500% utilisation. Looking for a countable unit anywhere in the string let a litres-per-hour skid qualify because the sentence also mentioned vials. And treating every countable noun as comparable compared a palletizer's cases per hour against a demand counted in vials, with no stated units per case to convert by. So a rate is read only where the text names a period, and only where the unit sits between the number and that period, and only where the unit counts the same thing the demand counts. An aggregate unit -- a case, a carton, a pallet -- is a real rate on a pack quantity nobody stated, which is Step 3 §8.5's unit mismatch: flag it, never divide by it.",
+      "evidence": "Measured on the tracked Vendor List: 82 of 168 distinct capacity strings state something per hour, and of those several are volume or mass rates.",
+      "review_status": "measured_pending_reviewer"
     }
   ]
 }

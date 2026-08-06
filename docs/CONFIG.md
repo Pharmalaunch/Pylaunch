@@ -41,6 +41,7 @@ reports which layer set each value.
 - [`sheets`](#sheets) — Multi-sheet planning for File 2
 - [`site`](#site) — Site context strip and bottom utility row: the elements framing the building envelope on File 2.
 - [`skin`](#skin) — Visual treatment: canvas, palette, typography, grid metrics, card slots, legend mode, markers
+- [`sop`](#sop) — Step 4: the Consolidated Options Report's comparison criteria and the SOP set's fixed boilerplate, glossary and citation rules.
 - [`support_rooms`](#support_rooms) — Rooms generated at facility level rather than derived from matrix rows
 - [`thresholds`](#thresholds) — Cross-cutting limits that are not layout geometry
 - [`vocab`](#vocab) — Free-text to canonical-value resolution
@@ -540,6 +541,33 @@ Visual treatment: canvas, palette, typography, grid metrics, card slots, legend 
 
 | Key | Type | Required | Constraints | Description |
 | --- | --- | :-: | --- | --- |
+
+## sop
+
+Step 4: the Consolidated Options Report's comparison criteria and the SOP set's fixed boilerplate, glossary and citation rules.
+
+| Key | Type | Required | Constraints | Description |
+| --- | --- | :-: | --- | --- |
+| `sop.audit_focus` | any | yes |  | Step 4 Part IV: what an inspection of this facility will look at first. |
+| `sop.bottleneck_note` | any | yes |  | The footnote the asterisked bottleneck-utilization criterion carries. |
+| `sop.changeover_checklist` | any | yes |  | Step 4 Part III: the changeover checklist steps, defined once and referenced rather than repeated per Section. |
+| `sop.comparison_criteria` | any | yes |  | Step 4 §1.3: the eleven comparison criteria, in the order the section tabulates them. Declaration order is the table's row order. |
+| `sop.compliance_floor` | any | yes |  | The regulatory-compliance-floor statement per automation level. |
+| `sop.cost_basis` | any | yes |  | Step 4 §4: the INR cost basis and what the equipment CAPEX excludes. |
+| `sop.glossary` | any | yes |  | Step 4 §2.1: the abbreviations dictionary. Which of these a run prints is scanned from the content actually produced; a term used with no entry here is a gate failure. |
+| `sop.inline_drug_list_limit` | any | yes |  | Step 4 §0.10: above this many drugs on one equipment line, the table states the count and points at the Drug Utilization Index rather than listing every name. |
+| `sop.line_clearance` | any | yes |  | Step 4 Part III: the line-clearance requirements. |
+| `sop.lyophilizer_keywords` | any | yes |  | Which equipment names count towards the lyophilizer-bays row of the comparison table. |
+| `sop.operators_default` | any | yes |  | The operator factor for an automation tier the table does not name. |
+| `sop.operators_per_machine` | any | yes |  | Operators a machine of each automation tier depends on, for the headcount-dependency row of the comparison table. |
+| `sop.provenance_note` | any | yes |  | Step 4: the source-data provenance note the report's first page carries, stating that models, costs, ratings and capacities are best-available estimates. |
+| `sop.rate_units` | any | yes |  | Which capacity strings state a throughput the daily demand can be divided by. A rate is read only where the text names a period and the unit is a countable output; a litre-per-hour or kilogram-per-hour figure against a demand counted in vials is the unit mismatch Step 3 §8.5 requires be flagged rather than divided. |
+| `sop.regulatory_rules` | any | yes |  | Step 4 §0.4: the rules table that produces a step's citations from its stage and equipment category. First match wins; the last entry has no keywords and is the fallback. |
+| `sop.review_cycle_years` | any | yes |  | Step 4 §2.4: the periodic review interval in years, or sooner on any Matrix, product-mix, shared-equipment or regulatory change. |
+| `sop.scope_statement` | any | yes |  | Step 4: what the Consolidated Options Report covers, stated once. |
+| `sop.step_blocks` | any | yes |  | Step 4 §0.4: the step-level content blocks one template produces for every (drug, step) pair, in order. |
+| `sop.swab_recovery` | any | yes |  | Step 4 Part III: the swab recovery validation method, defined once. |
+| `sop.verdicts` | any | yes |  | The overall-verdict sentence for the highest-cost, middle and lowest-cost tier, selected by the option's rank on computed CAPEX rather than by its name. |
 
 ## support_rooms
 
