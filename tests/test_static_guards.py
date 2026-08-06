@@ -48,6 +48,7 @@ STAGE_ORDER = [
     "render",
     "validate",
     "report",
+    "plan",
 ]
 
 

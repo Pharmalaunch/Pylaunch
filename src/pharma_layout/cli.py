@@ -199,6 +199,50 @@ def _add_vendor_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser])
     _add_config_flags(vendors)
 
 
+def _add_plan_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """The `plan` command: Step 6's twelve conceptual planning documents.
+
+    Its own function for the same reason the vendor parser is: `build_parser`
+    is a list of commands, and a command that spends thirty lines declaring
+    flags buries the eleven around it.
+    """
+    plan = sub.add_parser(
+        "plan",
+        help="Step 6: the twelve conceptual and basic-engineering planning documents",
+    )
+    plan.add_argument("matrix", type=Path, help="an Equipment Matrix or a Step 2 workbook")
+    plan.add_argument("--out", type=Path, required=True, metavar="DIR")
+    plan.add_argument("--sheet", metavar="NAME")
+    plan.add_argument("--option", metavar="VALUE")
+    plan.add_argument(
+        "--vendor-list",
+        type=Path,
+        metavar="FILE",
+        help="the Vendor List workbook; without it the concept CAPEX carries no equipment cost",
+    )
+    plan.add_argument("--vendor-choice", metavar="VALUE")
+    plan.add_argument(
+        "--oee",
+        type=Decimal,
+        default=DEFAULT_OEE,
+        metavar="FRACTION",
+        help=f"overall equipment effectiveness, for the capacity basis (default: {DEFAULT_OEE})",
+    )
+    plan.add_argument(
+        "--working-days", type=int, default=DEFAULT_WORKING_DAYS, metavar="N"
+    )
+    plan.add_argument(
+        "--operating-hours", type=int, default=DEFAULT_OPERATING_HOURS, metavar="N"
+    )
+    plan.add_argument(
+        "--no-gates",
+        action="store_true",
+        help="skip the §22 sweep, whose determinism check rebuilds the whole package",
+    )
+    _add_config_flags(plan)
+
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="pharmalayout",
@@ -256,6 +300,8 @@ def build_parser() -> argparse.ArgumentParser:
         help="downgrade a gate to advisory; the downgrade is recorded in Appendix A",
     )
     _add_config_flags(generate)
+
+    _add_plan_parser(sub)
 
     for name, help_text in (
         ("render", "re-render from a saved model and geometry, without re-reading the input"),
@@ -619,6 +665,88 @@ def _cmd_vendors(args: argparse.Namespace) -> int:
     return EXIT_CLEAN
 
 
+def _cmd_plan(args: argparse.Namespace) -> int:
+    """Build the twelve planning documents, and report the §22 sweep.
+
+    The facility is rebuilt from the same workbooks Step 5 read rather than
+    parsed back out of the registers it wrote. The two are the same facility --
+    the registers are a projection of the model, and the determinism suite
+    proves the projection is stable -- and a round trip through a spreadsheet
+    would add a lossy step and a second place the two could drift.
+    """
+    # Deferred deliberately; see the note beside the import block.
+    from pharma_layout.pipeline import RunContext, generate  # noqa: PLC0415
+    from pharma_layout.plan.model import RunParameters  # noqa: PLC0415
+    from pharma_layout.plan.orchestrator import build_package, build_plan  # noqa: PLC0415
+
+    matrix: Path = args.matrix
+    if not matrix.is_file():
+        raise IngestError(
+            "E-ING-001",
+            f"No such input file: {matrix}",
+            remediation="Check the path to the Equipment Matrix workbook.",
+            context={"path": str(matrix)},
+        )
+
+    cfg = _resolve(args, project_dir=matrix.parent)
+    # The Step-5 package lands in its own folder beneath the output directory.
+    # It is genuinely produced -- the twelve documents are built from the model
+    # it was written from -- but it is the *input* set, and a reader opening a
+    # planning package should find twelve documents there, not sixteen.
+    facility_dir = args.out / "facility"
+    ctx = RunContext.build(
+        cfg,
+        facility_dir,
+        sheet=args.sheet,
+        option=args.option,
+        vendor_choice=args.vendor_choice,
+        vendor_list=args.vendor_list,
+    )
+    facility = generate(matrix, ctx).model
+
+    plan = build_plan(
+        facility,
+        cfg,
+        ctx.formatter,
+        ctx.scale,
+        RunParameters(
+            option=args.option,
+            vendor_choice=args.vendor_choice,
+            oee=args.oee,
+            working_days=args.working_days,
+            operating_hours=args.operating_hours,
+        ),
+    )
+    package = build_package(plan, args.out, gate=not args.no_gates)
+
+    print(f"{len(package.artifacts)} planning document(s) in {args.out}:")
+    for path in package.artifacts:
+        print(f"  {path.name}")
+    print(f"\nthe Step 5 package they were built from is in {facility_dir}")
+    print(f"assumptions & gaps : {len(plan.notes)} entr(y/ies) across the package")
+
+    if not package.validation.results:
+        print("quality gates      : not run (--no-gates)")
+        return EXIT_CLEAN
+
+    print("")
+    for result in package.validation.results:
+        print(f"  {result.render()}")
+        if result.status is GateStatus.FAIL:
+            for item in result.evidence:
+                if not item.holds:
+                    print(f"        {item.render()}")
+    tally = ", ".join(f"{n} {k}" for k, n in package.validation.counts().items() if n)
+    print(f"\nquality gates      : {tally}")
+
+    if package.validation.blocking:
+        failed = ", ".join(r.gate_id for r in package.validation.blocking)
+        print(f"\n{len(package.validation.blocking)} blocking gate(s) failed: {failed}",
+              file=sys.stderr)
+        return EXIT_GATE_FAILURE
+    return EXIT_CLEAN
+
+
 #: Every built command, in chain order. A table rather than an if-chain because
 #: the chain is what grows: each stage that lands adds one entry, and a stage
 #: with a parser but no entry here would parse cleanly and then report itself
@@ -628,6 +756,7 @@ _COMMANDS: Final[dict[str, Callable[[argparse.Namespace], int]]] = {
     "combine": _cmd_combine,
     "vendors": _cmd_vendors,
     "generate": _cmd_generate,
+    "plan": _cmd_plan,
     "app": _cmd_app,
     "selfcheck": lambda _args: _cmd_selfcheck(),
 }
