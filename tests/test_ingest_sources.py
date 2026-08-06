@@ -202,6 +202,71 @@ class TestTheMatchingKey:
             for row in merged.rows
         )
 
+    def test_every_member_of_a_shared_machine_matches_not_just_the_first(
+        self, two_tab: Path, config
+    ) -> None:
+        """A combined cell names every drug its machine serves. Comparing only
+        the text before the first ';' reached the group from one member and
+        missed the rest, so a machine shared between two drugs enriched one
+        record and left the other bare -- same room, same machine, a vendor
+        model on one line and a blank on the next."""
+        book = load_workbook(two_tab)
+        combined_rows = list(book["Equipment and process combined"].iter_rows(values_only=True))
+        shared = [row for row in combined_rows[1:] if row[0] and DELIMITER in str(row[0])]
+        assert shared, "the fixture must hold at least one shared machine"
+
+        merged = read_sources(two_tab, config, option=_OPTION)
+        members = [part.strip().casefold() for part in str(shared[0][0]).split(DELIMITER)]
+        operation = str(shared[0][6]).strip().casefold()
+        assert len(members) > 1, "the fixture's shared row must name more than one drug"
+
+        reached = {
+            (row.get("drug") or "").strip().casefold()
+            for row in merged.rows
+            if (row.get("operation") or "").strip().casefold() == operation
+        }
+        assert set(members) <= reached, "a member of the group did not reach its own record"
+
+    def test_a_later_member_takes_its_own_token_not_the_first_drugs(
+        self, two_tab: Path, tmp_path: Path, config
+    ) -> None:
+        """Descriptor cells are joined in member order, so a record matching at
+        member 1 must read member 1's token. Taking position 0 regardless would
+        hand the second drug the first one's model."""
+        base = read_sources(two_tab, config, option=_OPTION)
+        book = load_workbook(two_tab)
+        combined_rows = list(book["Equipment and process combined"].iter_rows(values_only=True))
+        shared = next(row for row in combined_rows[1:] if row[0] and DELIMITER in str(row[0]))
+        members = [part.strip() for part in str(shared[0]).split(DELIMITER)]
+        ingredients = [part.strip() for part in str(shared[1]).split(DELIMITER)]
+        operation = str(shared[6]).strip()
+
+        vendor = _vendor_list(
+            tmp_path / "vendors.xlsx",
+            [{
+                "Drug Name": DELIMITER.join(members),
+                "Drug Ingredient Name": DELIMITER.join(ingredients),
+                "Option": _OPTION,
+                "Manufacturing Process Name": operation,
+                # One token per member, in member order.
+                "Equipment Model Name": DELIMITER.join(
+                    f"MODEL-FOR-{n}" for n in range(len(members))
+                ),
+                "Choice": "1",
+            }],
+        )
+        merged = read_sources(two_tab, config, vendor_list=vendor, option=_OPTION)
+        for position, member in enumerate(members):
+            row = next(
+                r
+                for r in merged.rows
+                if (r.get("drug") or "").strip().casefold() == member.casefold()
+                and (r.get("operation") or "").strip().casefold() == operation.casefold()
+            )
+            assert row.get("equipment_model") == f"MODEL-FOR-{position}", member
+
+        assert len(base.rows) == len(merged.rows), "matching more members must not add records"
+
     def test_no_field_arrives_carrying_the_delimiter(
         self, two_tab: Path, config
     ) -> None:

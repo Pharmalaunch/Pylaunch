@@ -75,14 +75,26 @@ class Key:
 
 
 def _head(text: str | None) -> str:
-    """The text before the first ``;``, trimmed and folded.
+    """The text before the first ``;``, trimmed and folded."""
+    return _members(text)[0]
 
-    A combined cell names every drug its machine serves; §5b matches on the
-    first, which is the member the group was keyed from.
+
+def _members(text: str | None) -> list[str]:
+    """Every member a combined cell names, in member order, trimmed and folded.
+
+    §5b compares on the text before the first ``;``, which reaches a shared
+    machine only from the member the group happened to be keyed from -- the
+    first. Every other member of the same group missed, so a machine shared
+    between two drugs enriched one record and left the other bare: same room,
+    same machine, a vendor model on one line and a blank on the next.
+
+    A combined cell names *every* drug its machine serves, so membership is the
+    comparison the rule was reaching for; matching on the first is the special
+    case where the group has one member.
     """
     if not text:
-        return ""
-    return text.split(DELIMITER)[0].strip().casefold()
+        return [""]
+    return [part.strip().casefold() for part in text.split(DELIMITER)]
 
 
 def _exact(text: str | None) -> str:
@@ -102,10 +114,10 @@ def _key(row: RawRow) -> Key:
 def _aligned(value: str, position: int) -> str:
     """§5b -- the token of a combined cell belonging to this record's drug.
 
-    A cell reading ``10 ; 15`` holds one figure per member in member order. The
-    record matched on the *first* member, so it takes the first token; taking
-    the whole cell instead would hand a quantity of "10 ; 15" to a stage that
-    expects a number.
+    A cell reading ``10 ; 15`` holds one figure per member in member order, so
+    the record takes the token at the position it matched on. Taking the whole
+    cell would hand a quantity of "10 ; 15" to a stage that expects a number;
+    taking position 0 regardless would hand the second drug the first one's.
     """
     if DELIMITER not in value:
         return value
@@ -197,17 +209,28 @@ def _vendor_rows(path: Path, config: ResolvedConfig, choice: str | None) -> list
     return rows
 
 
-def _index(rows: list[dict[str, str]]) -> dict[Key, dict[str, str]]:
-    """Rows by match key. First occurrence wins, so the file's order decides."""
-    table: dict[Key, dict[str, str]] = {}
+def _index(rows: list[dict[str, str]]) -> dict[Key, tuple[dict[str, str], int]]:
+    """Rows by match key, with the member position each key matched at.
+
+    A shared machine is registered once per member, so every record the group
+    was collapsed from reaches it -- not just the first. The position travels
+    with the row because the descriptor cells are joined in member order, and a
+    record that matched at member 1 must read member 1's tokens.
+
+    First occurrence wins, so the file's order decides.
+    """
+    table: dict[Key, tuple[dict[str, str], int]] = {}
     for values in rows:
-        key = Key(
-            drug=_head(values.get("drug")),
-            ingredient=_head(values.get("ingredient")),
-            option=_exact(values.get("option")),
-            operation=_exact(values.get("operation")),
-        )
-        table.setdefault(key, values)
+        drugs = _members(values.get("drug"))
+        ingredients = _members(values.get("ingredient"))
+        option = _exact(values.get("option"))
+        operation = _exact(values.get("operation"))
+        for position, drug in enumerate(drugs):
+            # Descriptors are joined positionally (Step 2 §5), but a hand-edited
+            # file may not be; fall back rather than index out of the list.
+            ingredient = ingredients[position] if position < len(ingredients) else ingredients[0]
+            key = Key(drug=drug, ingredient=ingredient, option=option, operation=operation)
+            table.setdefault(key, (values, position))
     return table
 
 
@@ -253,8 +276,8 @@ def read_sources(
 def _resolve(
     row: RawRow,
     *,
-    combined: dict[Key, dict[str, str]],
-    vendor: dict[Key, dict[str, str]],
+    combined: dict[Key, tuple[dict[str, str], int]],
+    vendor: dict[Key, tuple[dict[str, str], int]],
 ) -> RawRow:
     """§5c -- one record's fields, taken from the first source that has each.
 
@@ -264,11 +287,12 @@ def _resolve(
     """
     key = _key(row)
     values = dict(row.values)
-    for source in (combined.get(key), vendor.get(key)):
-        if not source:
+    for match in (combined.get(key), vendor.get(key)):
+        if not match:
             continue
+        source, position = match
         for field, raw in source.items():
-            text = _aligned(raw, 0).strip()
+            text = _aligned(raw, position).strip()
             if text:
                 values[field] = text
     return RawRow(index=row.index, values=tuple(values.items()))
