@@ -1280,3 +1280,48 @@ class TestTheVendorLookup:
         state = json.loads(body)
         assert state["running"] is False and state["finished"] is False
         assert state["done"] == 0 and state["total"] == 0
+
+
+class TestTheLabelHasOneAuthor:
+    """The Generate button says what it will produce, and says it once.
+
+    Four places assigned it, and `mark()` ran last and overwrote the other
+    three -- so a workbook that produces twenty-seven documents still offered a
+    floor plan. The page ran, the tests passed, and only a screenshot caught it.
+    """
+
+    def test_one_helper_decides_what_the_button_offers(self) -> None:
+        """Any other assignment is a fifth author waiting to win a race.
+
+        The HTML default is exempt: it is the label before any file exists, and
+        it is markup rather than a decision made at run time.
+        """
+        script = PAGE.split("<script>")[-1]
+        writers = re.findall(r"\$\('generate'\)\.textContent\s*=\s*([^;\n]+)", script)
+        assert writers, "the button label is no longer set anywhere; this guard has drifted"
+        strays = [w.strip() for w in writers if "goLabel()" not in w]
+        assert strays == [], f"a second author for the button label: {strays}"
+
+    def test_the_two_labels_name_what_is_actually_produced(self) -> None:
+        """A floor plan and the whole set are different promises. The words
+        matter here because they are the only thing telling somebody which of
+        the two they are about to get."""
+        body = PAGE.split("function goLabel()")[1].split("}")[0]
+        assert "full document set" in body
+        assert "floor plan" in body
+
+    def test_a_chainable_input_is_offered_the_whole_set(
+        self, server: int, drugs_list: Path
+    ) -> None:
+        """The server side of the same promise: a drugs list reports an entry
+        and a readable lookup, which is what the page reads to choose."""
+        _, prepared = upload(server, drugs_list.read_bytes(), drugs_list.name)
+        _, review = send(server, "/review",
+                         {"token": prepared["token"], "option": "1 - Premium"})
+        assert review["entry"] == "drugs"
+        assert review["lookup"]["readable"] is True
+
+    def test_a_facility_only_input_is_not(self, server: int, matrix: Path) -> None:
+        _, prepared = upload(server, matrix.read_bytes(), matrix.name)
+        _, review = send(server, "/review", {"token": prepared["token"]})
+        assert review["lookup"]["readable"] is False

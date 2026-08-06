@@ -49,7 +49,7 @@ from urllib.parse import parse_qs
 
 from pharma_layout import __version__
 from pharma_layout.background import JobRunner
-from pharma_layout.chain import ChainResult, Entry, entry_of, run_chain
+from pharma_layout.chain import ChainResult, Entry, chain_refusal, entry_of, run_chain
 from pharma_layout.cli import run_summary
 from pharma_layout.config.coherence import RULES
 from pharma_layout.config.controls import (
@@ -161,7 +161,22 @@ class Session:
     caches: dict[str, Path] = field(default_factory=dict)
     #: What the last completed run produced, by token, for the results panel.
     runs: dict[str, dict[str, Any]] = field(default_factory=dict)
+    #: Guards the dictionaries above, and nothing else. Every critical section
+    #: it covers is a few assignments long.
+    #:
+    #: **It is not the lock that serialises runs**, and the two used to be one.
+    #: That conflation is what made a deadlock possible: a generation ran for
+    #: minutes inside this lock, so the code recording its result could not take
+    #: the lock it legitimately needed, and taking it anyway hung the request
+    #: thread against itself -- ``threading.Lock`` is not reentrant. Splitting
+    #: them by what they protect makes that unrepresentable rather than
+    #: forbidden by a comment.
     lock: threading.Lock = field(default_factory=threading.Lock)
+    #: Held for the length of one generation, so two runs cannot write the same
+    #: output directory at once. Never held while :attr:`lock` is, which is the
+    #: whole of the ordering rule -- and easy to keep, because nothing under it
+    #: needs to hold both.
+    running: threading.Lock = field(default_factory=threading.Lock)
     #: The one slow thing this server does. Off the request thread, because a
     #: browser gives up long before ninety-four lookups finish.
     jobs: JobRunner = field(default_factory=JobRunner)
@@ -537,7 +552,10 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(HTTPStatus.BAD_REQUEST, {"error": f"No such gate: {', '.join(unknown)}."})
             return
 
-        with self.session.lock:
+        # `running`, not `lock`: this is held for the length of a generation so
+        # two of them cannot write one output directory, and `_run` records its
+        # result under `lock` while it is held.
+        with self.session.running:
             self._json(HTTPStatus.OK, self._run(source, settings, token, tuple(allow)))
 
     # ----------------------------------------------------------------- running
@@ -661,10 +679,8 @@ class _Handler(BaseHTTPRequestHandler):
             "blocking": sorted(set(result.blocking)),
             "unanswered": len(result.unanswered),
         }
-        # No lock here: `_generate` already holds it across this whole call, and
-        # `threading.Lock` is not reentrant -- taking it again deadlocks the
-        # thread against itself, which is exactly what the first draft did.
-        self.session.runs[token] = answer
+        with self.session.lock:
+            self.session.runs[token] = answer
         return answer
 
     def _run_facility(
@@ -701,8 +717,8 @@ class _Handler(BaseHTTPRequestHandler):
         self.session.artifacts = {p.name: p for p in result.artifacts if p.suffix in _MEDIA}
         counts = result.model.counts
         blocking = [r.gate_id for r in result.validation.blocking]
-        # Held by `_generate`, as above.
-        self.session.runs[token] = {"facility_only": True}
+        with self.session.lock:
+            self.session.runs[token] = {"facility_only": True}
         return {
             "ok": not blocking,
             "digest": config.digest(),
@@ -903,20 +919,16 @@ def _normalised(source: Path, entry: Entry, out: Path) -> tuple[Path, bool]:
     run here -- both are pure transforms, cost a moment, and write nothing
     anybody has to look at. Everything downstream then reads one shape.
 
-    **Not every matrix can feed the chain, and that is not an error.** Stage 7
-    reads a flat sheet with thirteen columns; Stage 4 needs the forty-two Step 1
-    writes, because grouping is defined by Option, Stage, Operation, Category
-    and Name and a sheet without an Option column has no tiers to group within.
-    Stage 5 then needs five more for its cache key. So both are *tried*, and a
-    refusal from either means this input produces the facility files and not the
-    planning or SOP sets. Refusing the upload outright would take away a drawing
-    somebody could have had; running the chain anyway would fail two stages in
-    with a column error, having already written half a package.
+    **Not every matrix can feed the chain, and that is not an error.** A flat
+    thirteen-column sheet draws a floor plan and cannot be combined. Whether the
+    rest is reachable is :func:`~pharma_layout.chain.chain_refusal`'s question,
+    not this module's: enumerating the stages that can refuse is how the first
+    version got it wrong, asking only Stage 4 and letting a workbook with no
+    Equipment Function through to a stage that could not key it.
 
-    Asking Stage 5 as well as Stage 4 is the difference between "can be
-    combined" and "can be run", and the first draft only asked the first --
-    which passed a workbook with an Option column and no Equipment Function
-    straight into a stage that could not key it.
+    Refusing the upload outright would take away a drawing somebody could have
+    had; running the chain anyway would fail two stages in, having already
+    written half a package. So the answer is both files and an honest label.
 
     The run itself is still given the original file. What is written here is
     what it will rebuild, byte for byte, both stages being deterministic; these
@@ -926,14 +938,11 @@ def _normalised(source: Path, entry: Entry, out: Path) -> tuple[Path, bool]:
     matrix = source
     if entry is Entry.DRUGS:
         matrix = write_matrix(build_matrix(read_drugs(source)), out / "Equipment_Matrix_1.xlsx")
-    try:
-        combined = combine(matrix)
-        contexts_in(combined)
-    except PharmaLayoutError:
+    if chain_refusal(matrix):
         return matrix, False
     if entry is Entry.COMBINED:
         return source, True
-    return write_combined(combined, out / "Equipment_Matrix_2.xlsx"), True
+    return write_combined(combine(matrix), out / "Equipment_Matrix_2.xlsx"), True
 
 
 def _cache_of(path: Path) -> VendorCache:

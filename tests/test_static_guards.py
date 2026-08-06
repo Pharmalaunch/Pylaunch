@@ -419,3 +419,125 @@ class TestSelfCheck:
             "cli imports the pipeline at module load, so selfcheck cannot run "
             "on the broken installation it is meant to describe"
         )
+
+
+class TestTheDefectsFoundByBuilding:
+    """Four mistakes the app made once, each now impossible or caught here.
+
+    Every one of them passed review and passed the type checker. Three were
+    found by running the thing and one by a test failing for an unrelated
+    reason, which is a poor way to find any of them -- so each gets a guard that
+    fails at the point the mistake is made rather than at the point it is felt.
+    """
+
+    def test_no_method_re_acquires_the_session_lock_it_runs_under(self) -> None:
+        """`threading.Lock` is not reentrant, so a nested acquire hangs the
+        request thread against itself -- silently, with the browser spinning.
+
+        The cause was one lock doing two jobs: guarding a few dictionary
+        assignments, and serialising a generation that runs for minutes. They
+        are now `lock` and `running`, and the rule is that nothing holds both.
+        A `with session.running` block containing a `with session.lock` would be
+        the same defect wearing the new names.
+        """
+        source = (SRC / "app.py").read_text(encoding="utf-8")
+        tree = ast.parse(source)
+
+        def held(node: ast.AST) -> list[str]:
+            names = []
+            for item in getattr(node, "items", []):
+                expression = item.context_expr
+                if isinstance(expression, ast.Attribute):
+                    names.append(expression.attr)
+            return names
+
+        offenders: list[str] = []
+        for outer in ast.walk(tree):
+            if not isinstance(outer, ast.With):
+                continue
+            outer_names = held(outer)
+            if not outer_names:
+                continue
+            for inner in ast.walk(outer):
+                if inner is outer or not isinstance(inner, ast.With):
+                    continue
+                both = set(outer_names) & set(held(inner))
+                if both:
+                    offenders.append(f"app.py:{inner.lineno} re-acquires {sorted(both)}")
+                if "running" in outer_names and "lock" in held(inner):
+                    offenders.append(
+                        f"app.py:{inner.lineno} takes `lock` inside `running`; "
+                        "nothing may hold both"
+                    )
+        assert offenders == [], "\n".join(offenders)
+
+    def test_the_app_does_not_decide_for_itself_what_the_chain_needs(self) -> None:
+        """Which stages can refuse a workbook for a missing column is one
+        question with one answer, and it lives beside the code that runs them.
+
+        The app once answered it alone and asked only Stage 4, so a workbook
+        with an Option column and no Equipment Function passed the check and
+        failed two stages later, having written half a package. A stage that
+        grows a requirement must have one place to be added to.
+
+        `combine` is not forbidden here -- `_normalised` legitimately calls it
+        to *write* the Step 2 workbook. What it may not do is re-derive the
+        question by probing a stage itself.
+        """
+        tree = ast.parse((SRC / "app.py").read_text(encoding="utf-8"))
+        decider = next(
+            (n for n in ast.walk(tree)
+             if isinstance(n, ast.FunctionDef) and n.name == "_normalised"),
+            None,
+        )
+        assert decider is not None, "_normalised has moved; this guard must follow it"
+        called = {
+            n.func.id
+            for n in ast.walk(decider)
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+        }
+        assert "chain_refusal" in called, "the app must ask, not enumerate"
+        assert "contexts_in" not in called, (
+            "_normalised probes Stage 5 itself; that belongs in chain_refusal"
+        )
+
+    def test_entry_detection_borrows_both_predicates(self) -> None:
+        """A file the chain calls a matrix must be exactly a file the combiner
+        can open, and one it calls combined exactly one the reader treats as
+        three sources. Restating either set produced a workbook the two halves
+        disagreed about: a Step 2 file read as a plain matrix.
+
+        Checked against string *literals in code*, not the file's text -- the
+        module docstring names the workbooks in prose, and it should.
+        """
+        tree = ast.parse((SRC / "chain.py").read_text(encoding="utf-8"))
+        docstrings = {
+            ast.get_docstring(n, clean=False)
+            for n in ast.walk(tree)
+            if isinstance(n, ast.Module | ast.FunctionDef | ast.ClassDef)
+        }
+        literals = [
+            n.value
+            for n in ast.walk(tree)
+            if isinstance(n, ast.Constant)
+            and isinstance(n.value, str)
+            and n.value not in docstrings
+        ]
+        imported = {
+            alias.name
+            for n in ast.walk(tree)
+            if isinstance(n, ast.ImportFrom)
+            for alias in n.names
+        }
+        assert {"has_source_tabs", "SOURCE_TABS"} <= imported, (
+            "chain.py must borrow both predicates rather than restate either"
+        )
+        # Exact matches, not substrings: `_ENTRY_LABELS` legitimately holds
+        # "an Equipment Matrix" as prose for a person. A restated tab is the
+        # sheet name itself, which is what the first draft wrote.
+        tabs = {"equipment matrix", "matrix all options & processes",
+                "equipment and process combined", "matrix all options"}
+        restated = [t for t in literals if t.strip().casefold() in tabs]
+        assert restated == [], (
+            f"chain.py restates tab names {restated} instead of importing them"
+        )

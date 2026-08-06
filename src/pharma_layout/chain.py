@@ -64,6 +64,7 @@ __all__ = [
     "Entry",
     "Stage",
     "StageReport",
+    "chain_refusal",
     "entry_of",
     "run_chain",
 ]
@@ -180,6 +181,33 @@ def entry_of(path: Path) -> Entry:
     if any(tab in names for tab in SOURCE_TABS):
         return Entry.MATRIX
     return Entry.DRUGS
+
+
+def chain_refusal(matrix: Path) -> str:
+    """Why the chain cannot run on this workbook, or empty where it can.
+
+    **Every stage that can refuse for a column is asked here, and nowhere
+    else.** Stage 7 draws from a flat thirteen-column sheet; Stage 4 needs the
+    forty-two Step 1 writes, because grouping is defined by Option, Stage,
+    Operation, Category and Name, and a sheet with no Option column has no
+    tiers to group within; Stage 5 then needs five more for its cache key.
+
+    A caller asking "can I offer the whole package?" must not answer it by
+    listing those stages itself. The first version of that question lived in
+    the app and asked only Stage 4, so a workbook with an Option column and no
+    Equipment Function passed the check and failed two stages later, having
+    already written half a package. A stage that grows a requirement now has one
+    place to be added to, next to the code that runs it.
+
+    Asked by *doing* the work rather than by inspecting headers: the stages own
+    what they need, and a list of required columns kept here would be a second
+    statement of it -- right until one of them changed.
+    """
+    try:
+        contexts_in(combine(matrix))
+    except MatrixError as exc:
+        return exc.message
+    return ""
 
 
 def run_chain(
