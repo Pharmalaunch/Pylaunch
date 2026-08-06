@@ -5,6 +5,7 @@
   "description": "The versioned lookup table. Every value the generator decides is a key here; nothing behavioural is a literal in code. Each key's `description` is the source for the generated config reference, so documentation cannot drift from validation.",
   "type": "object",
   "required": [
+    "planning",
     "meta",
     "project",
     "format",
@@ -300,6 +301,159 @@
         "spec_version": {
           "type": "string",
           "description": "Which revision of the governing spec this pack encodes."
+        }
+      }
+    },
+    "planning": {
+      "type": "object",
+      "description": "Step 6 §21: the determinism contract's fixed lookup tables. Engineering conventions keyed to grade, room role or equipment category -- never project values -- and what makes the twelve-document planning package standard and reproducible.",
+      "required": [
+        "adjacency_codes",
+        "adjacency_none_symbol",
+        "air",
+        "capacity_bands",
+        "cascade",
+        "ccs_elements",
+        "chilled_water_kw_per_cooling_kw",
+        "clause_map",
+        "cost",
+        "diagram",
+        "disclaimer",
+        "environment",
+        "environment_keywords",
+        "exhaust_fraction_of_supply",
+        "filtration",
+        "finishes",
+        "grade_a_velocity_mps",
+        "hbel",
+        "hvac_cooling_kw_per_sqm",
+        "lighting",
+        "lighting_keywords",
+        "occupancy",
+        "requirement_area_provisions",
+        "risks",
+        "room_height_m",
+        "schedule",
+        "scope_statement",
+        "standards",
+        "status_labels",
+        "utility_columns",
+        "utility_default_class",
+        "utility_diversity",
+        "utility_factor_keywords",
+        "utility_factor_labels",
+        "utility_factors",
+        "vmp_activities"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "disclaimer": {
+          "description": "Step 6 §0: the professional-responsibility statement every planning document carries verbatim on its cover. Never softened, never omitted; a gate checks each output for it."
+        },
+        "scope_statement": {
+          "description": "Step 6 §0: what the package is for, and what it is not."
+        },
+        "standards": {
+          "description": "Step 6 §1.1: the governing standards frame of reference, applied throughout and restated in the Design Basis Report."
+        },
+        "air": {
+          "description": "Step 6 §21a: airflow type, design air changes per hour and recovery time, keyed by zone class."
+        },
+        "grade_a_velocity_mps": {
+          "description": "Step 6 §21a: the unidirectional airflow velocity a Grade A zone is designed to, in metres per second."
+        },
+        "environment": {
+          "description": "Step 6 §21b: temperature and relative-humidity setpoints, keyed by the environment class a room resolves to."
+        },
+        "environment_keywords": {
+          "description": "Which room names resolve to a non-default §21b environment class. Matched on the case-folded room name; first table in declared order wins."
+        },
+        "lighting": {
+          "description": "Step 6 §21c: design illuminance, keyed by room-type class."
+        },
+        "lighting_keywords": {
+          "description": "Which room names resolve to a non-default §21c lighting class."
+        },
+        "finishes": {
+          "description": "Step 6 §21d: floor, wall and ceiling finishes, keyed by zone class."
+        },
+        "filtration": {
+          "description": "Step 6 §21e: terminal and pre-filtration, keyed by zone class."
+        },
+        "cascade": {
+          "description": "Step 6 §21f: the pressure-cascade differentials, the containment case and the airlock rule."
+        },
+        "utility_columns": {
+          "description": "Step 6 §17: the utility columns of the load matrix, in fixed order, each with its unit."
+        },
+        "utility_factors": {
+          "description": "Step 6 §21g: indicative per-machine utility loads, keyed by equipment-category class."
+        },
+        "utility_factor_labels": {
+          "description": "The reader-facing name of each §21g category class."
+        },
+        "utility_factor_keywords": {
+          "description": "Which equipment categories resolve to which §21g class. Matched on the case-folded category and equipment name."
+        },
+        "utility_default_class": {
+          "description": "The §21g class applied to an equipment category no keyword matched."
+        },
+        "utility_diversity": {
+          "description": "Step 6 §21g: the fixed facility diversity factor applied to every utility roll-up."
+        },
+        "hvac_cooling_kw_per_sqm": {
+          "description": "Step 6 §21g: HVAC cooling is derived from the HVAC concept per room rather than per machine; this is the concept load per square metre of conditioned floor."
+        },
+        "chilled_water_kw_per_cooling_kw": {
+          "description": "Chilled-water load per kilowatt of HVAC cooling, covering coil and distribution losses."
+        },
+        "exhaust_fraction_of_supply": {
+          "description": "Exhaust as a fraction of the room's supply air volume."
+        },
+        "room_height_m": {
+          "description": "The concept floor-to-ceiling height every room volume is computed at, for air-change and exhaust volumes."
+        },
+        "capacity_bands": {
+          "description": "Step 6 §21g: the fixed bands that scale a utility factor where the Vendor List states a rated throughput."
+        },
+        "cost": {
+          "description": "Step 6 §21h: concept construction rates and the CAPEX build-up percentages."
+        },
+        "schedule": {
+          "description": "Step 6 §21i: the phased schedule template, each phase with its duration and start week."
+        },
+        "risks": {
+          "description": "Step 6 §21j: the standard risk register, with fixed likelihood/impact scoring and mitigation themes."
+        },
+        "hbel": {
+          "description": "Step 6 §21k: the HBEL/PDE method, the default categories where no toxicological data exist, and the worst-case bracketing criteria."
+        },
+        "clause_map": {
+          "description": "Step 6 §21l: each requirement area of the Compliance Matrix mapped to its clause anchors, one column per standard. Declaration order is the row order of the matrix."
+        },
+        "requirement_area_provisions": {
+          "description": "Which model provision decides each requirement area's concept status. The status is computed from whether the model carries the provision, never authored per run."
+        },
+        "status_labels": {
+          "description": "The three concept statuses the Compliance Matrix reports."
+        },
+        "occupancy": {
+          "description": "Step 6 §14: concept occupancy by room kind, for the Room Data Sheet."
+        },
+        "adjacency_codes": {
+          "description": "Step 6 §15: the relationship codes of the Room Adjacency Matrix, and what each means."
+        },
+        "adjacency_none_symbol": {
+          "description": "Step 6 §15: the cell contents where two rooms have no direct relationship."
+        },
+        "ccs_elements": {
+          "description": "Step 6 §18: the recognised Contamination Control Strategy elements, in fixed order."
+        },
+        "vmp_activities": {
+          "description": "Step 6 §19: the qualification activities the matrix has a column for."
+        },
+        "diagram": {
+          "description": "Geometry and palette for the planning diagrams. Fixed so the drawings are a function of their content alone."
         }
       }
     },

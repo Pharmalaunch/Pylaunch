@@ -1984,7 +1984,19 @@
       "equipment": "EQUIPMENT_REGISTER",
       "file3": "SCHEMATIC_DIAGRAMS",
       "file2": "FLOOR_PLAN",
-      "file4": "AREA_PROGRAMME"
+      "file4": "AREA_PROGRAMME",
+      "plan01": "01_PROJECT_REQUIREMENTS",
+      "plan02": "02_DESIGN_BASIS_REPORT",
+      "plan03": "03_REGULATORY_COMPLIANCE_MATRIX",
+      "plan04": "04_PROCESS_FLOW_DIAGRAMS",
+      "plan05": "05_FLOW_DIAGRAMS",
+      "plan06": "06_ROOM_DATA_SHEETS",
+      "plan07": "07_ROOM_ADJACENCY_MATRIX",
+      "plan08": "08_HVAC_PRESSURE_CASCADE",
+      "plan09": "09_UTILITY_LOAD_MATRIX",
+      "plan10": "10_CONTAMINATION_CONTROL_STRATEGY",
+      "plan11": "11_VALIDATION_MASTER_PLAN",
+      "plan12": "12_COST_SCHEDULE_RISK"
     },
     "artifact_name_fields": [
       "project.client",
@@ -2331,6 +2343,179 @@
           "Cleaning Method"
         ]
       },
+      "batch_size": {
+        "required": false,
+        "type": "string",
+        "aliases": [
+          "Recommended Batch Size",
+          "Batch Size"
+        ],
+        "note": "Absent, so the Design Basis states no batch basis and records the gap; nothing is inferred from annual volume."
+      },
+      "annual_production": {
+        "required": false,
+        "type": "string",
+        "aliases": [
+          "Annual Production",
+          "Annual Volume (units)",
+          "Annual Volume"
+        ],
+        "note": "Absent, so the Design Basis cannot reconcile throughput against demand and records the gap."
+      },
+      "monthly_production": {
+        "required": false,
+        "type": "string",
+        "aliases": [
+          "Monthly Production"
+        ]
+      },
+      "daily_production": {
+        "required": false,
+        "type": "string",
+        "aliases": [
+          "Daily Production"
+        ]
+      },
+      "market_rating": {
+        "required": false,
+        "type": "string",
+        "aliases": [
+          "Market Rating"
+        ],
+        "note": "The Vendor List's own rating of the selected model. Absent, so the Cost, Schedule and Risk report states no vendor-standing signal beside a price."
+      },
+      "material_of_construction": {
+        "required": false,
+        "type": "string",
+        "aliases": [
+          "Material of Construction",
+          "MOC"
+        ]
+      },
+      "contact_product": {
+        "required": false,
+        "type": "string",
+        "aliases": [
+          "Contact Product? (Yes/No)",
+          "Contact Product",
+          "Product Contact"
+        ],
+        "note": "Absent means no record reads as product-contact, which understates the cleaning-validation scope of the Validation Master Plan."
+      },
+      "cip_required": {
+        "required": false,
+        "type": "string",
+        "aliases": [
+          "CIP Required",
+          "CIP Requirement"
+        ]
+      },
+      "sip_required": {
+        "required": false,
+        "type": "string",
+        "aliases": [
+          "SIP Required",
+          "SIP Requirement"
+        ]
+      },
+      "automation_level": {
+        "required": false,
+        "type": "string",
+        "aliases": [
+          "Automation Level"
+        ]
+      },
+      "plc_required": {
+        "required": false,
+        "type": "string",
+        "aliases": [
+          "PLC Required"
+        ]
+      },
+      "scada_compatible": {
+        "required": false,
+        "type": "string",
+        "aliases": [
+          "SCADA Compatible"
+        ]
+      },
+      "environmental_monitoring": {
+        "required": false,
+        "type": "string",
+        "aliases": [
+          "Environmental Monitoring Requirement",
+          "Environmental Monitoring",
+          "EM Requirement"
+        ]
+      },
+      "critical_process_parameters": {
+        "required": false,
+        "type": "string",
+        "aliases": [
+          "Critical Process Parameters",
+          "CPP"
+        ]
+      },
+      "critical_quality_attributes": {
+        "required": false,
+        "type": "string",
+        "aliases": [
+          "Critical Quality Attributes",
+          "CQA"
+        ]
+      },
+      "in_process_controls": {
+        "required": false,
+        "type": "string",
+        "aliases": [
+          "In-process Controls",
+          "In Process Controls"
+        ]
+      },
+      "sampling_requirement": {
+        "required": false,
+        "type": "string",
+        "aliases": [
+          "Sampling Requirement"
+        ]
+      },
+      "validation_requirement": {
+        "required": false,
+        "type": "string",
+        "aliases": [
+          "Validation Requirement"
+        ]
+      },
+      "iq_oq_pq": {
+        "required": false,
+        "type": "string",
+        "aliases": [
+          "IQ/OQ/PQ Required",
+          "IQ/OQ/PQ"
+        ]
+      },
+      "calibration_requirement": {
+        "required": false,
+        "type": "string",
+        "aliases": [
+          "Calibration Requirement"
+        ]
+      },
+      "regulatory_references": {
+        "required": false,
+        "type": "string",
+        "aliases": [
+          "Regulatory References",
+          "Regulatory Reference"
+        ]
+      },
+      "engineering_notes": {
+        "required": false,
+        "type": "string",
+        "aliases": [
+          "Engineering Notes"
+        ]
+      },
       "room_ref": {
         "required": false,
         "type": "string",
@@ -2440,5 +2625,901 @@
     "ordinal_template": "STAGE {n} OF {total}",
     "tint_opacity": 0.22,
     "row_tab_template": "ROW {n}"
+  },
+  "planning": {
+    "disclaimer": "This document is a concept / basic-engineering deliverable. It does not constitute construction-ready or qualification-ready output. Licensed architects, structural engineers, MEP (mechanical/electrical/plumbing) engineers, process engineers, fire- and life-safety specialists, and GMP validation professionals must review, stamp and convert this concept into construction-ready and qualification-ready documents in accordance with the applicable national building code, fire code, electrical code, pressure-vessel code and current GMP expectations before any procurement, construction or qualification decision is taken. All quantities, loads, dimensions, classifications and costs are indicative concept-level figures and must be independently verified.",
+    "scope_statement": "This package is a conceptual and basic-engineering planning aid. It is intended to help a customer form a strong conceptual and basic-engineering planning basis, evaluate feasibility, scope, sequence and budget, and brief a professional design team. It is NOT a construction, tender, or qualification document set.",
+    "standards": [
+      "India Revised Schedule M (2023) — premises, classified areas, flows, warehouse, water and HVAC provisions.",
+      "US FDA cGMP, 21 CFR Parts 210 & 211 — Subpart C buildings and facilities (§211.42 flow/design, §211.46 ventilation/air-handling) and related subparts.",
+      "EU GMP including Annex 1 (2022) — contamination control strategy, grades A–D, aseptic-process controls, barrier/RABS/isolator expectations.",
+      "WHO GMP, PIC/S GMP, ISPE Baseline Guides, ICH (Q7/Q8/Q9/Q10/Q11) — lifecycle, quality-risk-management and baseline-design conventions.",
+      "EMA/CHMP/CVMP/SWP/169430/2012 (HBEL/PDE) and WHO TRS 1010 Annex 3 — health-based exposure limits and worst-case cleaning bracketing."
+    ],
+    "air": {
+      "GRADE_A": {
+        "airflow": "Unidirectional (UDAF), 0.45 m/s ±20%",
+        "design_ach": 0,
+        "ach_basis": "velocity-based, not air-change-based",
+        "recovery_minutes": 15
+      },
+      "GRADE_B": {
+        "airflow": "Turbulent, non-unidirectional",
+        "design_ach": 50,
+        "ach_basis": "≥ 40 required, 50 designed",
+        "recovery_minutes": 15
+      },
+      "GRADE_C": {
+        "airflow": "Turbulent",
+        "design_ach": 25,
+        "ach_basis": "≥ 20 required, 25 designed",
+        "recovery_minutes": 20
+      },
+      "GRADE_D": {
+        "airflow": "Turbulent",
+        "design_ach": 15,
+        "ach_basis": "≥ 10 required, 15 designed",
+        "recovery_minutes": 20
+      },
+      "UNCLASSIFIED_CNC": {
+        "airflow": "General comfort / technical ventilation",
+        "design_ach": 8,
+        "ach_basis": "6–8 typical, 8 designed",
+        "recovery_minutes": 0
+      },
+      "UNRESOLVED": {
+        "airflow": "General comfort / technical ventilation",
+        "design_ach": 8,
+        "ach_basis": "the row named no classification; the CNC row is applied and the gap recorded",
+        "recovery_minutes": 0
+      }
+    },
+    "grade_a_velocity_mps": 0.45,
+    "environment": {
+      "classified": {
+        "temperature": "20–24 °C (design 22 °C)",
+        "design_temperature_c": 22,
+        "humidity": "45–55% RH (design 50%)",
+        "design_humidity_pct": 50
+      },
+      "dispensing": {
+        "temperature": "20–22 °C (design 21 °C)",
+        "design_temperature_c": 21,
+        "humidity": "30–45% RH (design 38%)",
+        "design_humidity_pct": 38
+      },
+      "unclassified": {
+        "temperature": "22–27 °C (design 24 °C)",
+        "design_temperature_c": 24,
+        "humidity": "≤ 65% RH (design 60%)",
+        "design_humidity_pct": 60
+      },
+      "cold_chain": {
+        "temperature": "2–8 °C, or per product",
+        "design_temperature_c": 5,
+        "humidity": "Per product",
+        "design_humidity_pct": 50
+      }
+    },
+    "environment_keywords": {
+      "cold_chain": [
+        "cold room",
+        "cold chain",
+        "cold-chain",
+        "refrigerated",
+        "2-8",
+        "freezer"
+      ],
+      "dispensing": [
+        "dispens",
+        "weigh",
+        "sampling",
+        "powder",
+        "hygroscopic",
+        "granul",
+        "blend"
+      ]
+    },
+    "lighting": {
+      "process": {
+        "design_lux": 400,
+        "stated": "300–500 lux (design 400)"
+      },
+      "inspection": {
+        "design_lux": 2000,
+        "stated": "2000+ lux, adjustable, per pharmacopoeial visual-inspection practice"
+      },
+      "laboratory": {
+        "design_lux": 625,
+        "stated": "500–750 lux (design 625)"
+      },
+      "circulation": {
+        "design_lux": 250,
+        "stated": "200–300 lux (design 250)"
+      },
+      "warehouse": {
+        "design_lux": 175,
+        "stated": "150–200 lux (design 175)"
+      }
+    },
+    "lighting_keywords": {
+      "inspection": [
+        "inspection",
+        "visual inspect",
+        "leak",
+        "integrity"
+      ],
+      "laboratory": [
+        "laborator",
+        "qc ",
+        "quality control",
+        "micro",
+        "analytic"
+      ],
+      "warehouse": [
+        "warehouse",
+        "storage",
+        "store",
+        "quarantine",
+        "dispatch",
+        "receipt",
+        "dock"
+      ],
+      "circulation": [
+        "corridor",
+        "airlock",
+        "change",
+        "gowning",
+        "de-gown",
+        "lobby"
+      ]
+    },
+    "finishes": {
+      "GRADE_A": {
+        "floor": "Seamless epoxy / PU, coved skirting",
+        "walls": "Modular cleanroom panels, flush",
+        "ceiling": "Sealed walkable, flush HEPA and lights"
+      },
+      "GRADE_B": {
+        "floor": "Seamless epoxy / PU, coved skirting",
+        "walls": "Modular cleanroom panels, flush",
+        "ceiling": "Sealed walkable, flush HEPA and lights"
+      },
+      "GRADE_C": {
+        "floor": "Epoxy self-levelling, coved",
+        "walls": "Epoxy-coated or panels, sealed joints",
+        "ceiling": "Sealed, coved, flush fittings"
+      },
+      "GRADE_D": {
+        "floor": "Epoxy or welded vinyl, coved",
+        "walls": "Washable epoxy paint or panels",
+        "ceiling": "Sealed emulsion or panels"
+      },
+      "UNCLASSIFIED_CNC": {
+        "floor": "Sealed concrete, epoxy or vinyl",
+        "walls": "Washable painted, sealed",
+        "ceiling": "Sealed, or grid with sealed tiles"
+      },
+      "UNRESOLVED": {
+        "floor": "Sealed concrete, epoxy or vinyl",
+        "walls": "Washable painted, sealed",
+        "ceiling": "Sealed, or grid with sealed tiles"
+      }
+    },
+    "filtration": {
+      "GRADE_A": {
+        "terminal": "Terminal HEPA H14 (≥ 99.995%)",
+        "prefilter": "G4 + F7 + F9"
+      },
+      "GRADE_B": {
+        "terminal": "Terminal HEPA H14 (≥ 99.995%)",
+        "prefilter": "G4 + F7 + F9"
+      },
+      "GRADE_C": {
+        "terminal": "Terminal HEPA H13 / H14",
+        "prefilter": "G4 + F7 + F9"
+      },
+      "GRADE_D": {
+        "terminal": "HEPA H13, or fine filter F9",
+        "prefilter": "G4 + F7"
+      },
+      "UNCLASSIFIED_CNC": {
+        "terminal": "Fine filters F7–F9",
+        "prefilter": "G4"
+      },
+      "UNRESOLVED": {
+        "terminal": "Fine filters F7–F9",
+        "prefilter": "G4"
+      }
+    },
+    "cascade": {
+      "design_pa": 12.5,
+      "minimum_pa": 10,
+      "maximum_pa": 15,
+      "containment_design_pa": -12.5,
+      "containment_minimum_pa": -10,
+      "containment_maximum_pa": -15,
+      "airlock_positive": "Bubble airlock — positive on both sides, for aseptic protection.",
+      "airlock_negative": "Sink airlock — negative on both sides, for containment.",
+      "monitoring": "Every classified room is monitored for differential pressure, with a low-differential alarm.",
+      "direction": "The highest pressure sits at the highest grade; each grade boundary steps down by the design differential."
+    },
+    "utility_columns": [
+      {
+        "id": "electrical_kw",
+        "label": "Electrical",
+        "unit": "kW"
+      },
+      {
+        "id": "compressed_air_nm3h",
+        "label": "Compressed Air",
+        "unit": "Nm³/h"
+      },
+      {
+        "id": "purified_water_lh",
+        "label": "Purified Water",
+        "unit": "L/h"
+      },
+      {
+        "id": "wfi_lh",
+        "label": "Water for Injection",
+        "unit": "L/h"
+      },
+      {
+        "id": "clean_steam_kgh",
+        "label": "Clean Steam",
+        "unit": "kg/h"
+      },
+      {
+        "id": "nitrogen_nm3h",
+        "label": "Nitrogen",
+        "unit": "Nm³/h"
+      },
+      {
+        "id": "chilled_water_kw",
+        "label": "Chilled Water",
+        "unit": "kW"
+      },
+      {
+        "id": "hvac_cooling_kw",
+        "label": "HVAC Cooling",
+        "unit": "kW"
+      },
+      {
+        "id": "exhaust_nm3h",
+        "label": "Exhaust",
+        "unit": "Nm³/h"
+      }
+    ],
+    "utility_factors": {
+      "filling_line": {
+        "electrical_kw": 15,
+        "compressed_air_nm3h": 20,
+        "purified_water_lh": 0,
+        "wfi_lh": 200,
+        "clean_steam_kgh": 0,
+        "nitrogen_nm3h": 5
+      },
+      "washing_machine": {
+        "electrical_kw": 25,
+        "compressed_air_nm3h": 10,
+        "purified_water_lh": 1000,
+        "wfi_lh": 500,
+        "clean_steam_kgh": 50,
+        "nitrogen_nm3h": 0
+      },
+      "depyrogenation_tunnel": {
+        "electrical_kw": 40,
+        "compressed_air_nm3h": 15,
+        "purified_water_lh": 0,
+        "wfi_lh": 0,
+        "clean_steam_kgh": 0,
+        "nitrogen_nm3h": 0
+      },
+      "sterilizer": {
+        "electrical_kw": 30,
+        "compressed_air_nm3h": 5,
+        "purified_water_lh": 0,
+        "wfi_lh": 0,
+        "clean_steam_kgh": 150,
+        "nitrogen_nm3h": 0
+      },
+      "compounding_vessel": {
+        "electrical_kw": 15,
+        "compressed_air_nm3h": 5,
+        "purified_water_lh": 500,
+        "wfi_lh": 500,
+        "clean_steam_kgh": 60,
+        "nitrogen_nm3h": 2
+      },
+      "blender_sizer": {
+        "electrical_kw": 12,
+        "compressed_air_nm3h": 5,
+        "purified_water_lh": 0,
+        "wfi_lh": 0,
+        "clean_steam_kgh": 0,
+        "nitrogen_nm3h": 2
+      },
+      "holding_vessel": {
+        "electrical_kw": 8,
+        "compressed_air_nm3h": 2,
+        "purified_water_lh": 0,
+        "wfi_lh": 300,
+        "clean_steam_kgh": 40,
+        "nitrogen_nm3h": 2
+      },
+      "dispensing_booth": {
+        "electrical_kw": 6,
+        "compressed_air_nm3h": 2,
+        "purified_water_lh": 0,
+        "wfi_lh": 0,
+        "clean_steam_kgh": 0,
+        "nitrogen_nm3h": 0
+      },
+      "filtration_skid": {
+        "electrical_kw": 7,
+        "compressed_air_nm3h": 3,
+        "purified_water_lh": 0,
+        "wfi_lh": 200,
+        "clean_steam_kgh": 20,
+        "nitrogen_nm3h": 2
+      },
+      "weighing": {
+        "electrical_kw": 1,
+        "compressed_air_nm3h": 0,
+        "purified_water_lh": 0,
+        "wfi_lh": 0,
+        "clean_steam_kgh": 0,
+        "nitrogen_nm3h": 0
+      },
+      "inspection_tester": {
+        "electrical_kw": 8,
+        "compressed_air_nm3h": 2,
+        "purified_water_lh": 0,
+        "wfi_lh": 0,
+        "clean_steam_kgh": 0,
+        "nitrogen_nm3h": 0
+      },
+      "packaging_line": {
+        "electrical_kw": 10,
+        "compressed_air_nm3h": 3,
+        "purified_water_lh": 0,
+        "wfi_lh": 0,
+        "clean_steam_kgh": 0,
+        "nitrogen_nm3h": 0
+      },
+      "racking_storage": {
+        "electrical_kw": 0,
+        "compressed_air_nm3h": 0,
+        "purified_water_lh": 0,
+        "wfi_lh": 0,
+        "clean_steam_kgh": 0,
+        "nitrogen_nm3h": 0
+      },
+      "goods_receipt": {
+        "electrical_kw": 5,
+        "compressed_air_nm3h": 0,
+        "purified_water_lh": 0,
+        "wfi_lh": 0,
+        "clean_steam_kgh": 0,
+        "nitrogen_nm3h": 0
+      },
+      "support": {
+        "electrical_kw": 2,
+        "compressed_air_nm3h": 0,
+        "purified_water_lh": 0,
+        "wfi_lh": 0,
+        "clean_steam_kgh": 0,
+        "nitrogen_nm3h": 0
+      }
+    },
+    "utility_factor_labels": {
+      "filling_line": "Aseptic / liquid filling line",
+      "washing_machine": "Washing machine (vial / container)",
+      "depyrogenation_tunnel": "Depyrogenation tunnel",
+      "sterilizer": "Sterilizer / autoclave",
+      "compounding_vessel": "Compounding / mixing vessel",
+      "blender_sizer": "Blender / sizer",
+      "holding_vessel": "Holding / storage vessel",
+      "dispensing_booth": "Sampling / dispensing booth",
+      "filtration_skid": "Filtration / transfer skid",
+      "weighing": "Weighing / balance",
+      "inspection_tester": "Inspection / integrity tester",
+      "packaging_line": "Labeling / cartoning / case pack",
+      "racking_storage": "Racking / warehouse / cold-chain (HVAC only)",
+      "goods_receipt": "Goods-receipt / dock",
+      "support": "QC / LIMS workflow (support)"
+    },
+    "utility_factor_keywords": {
+      "filling_line": [
+        "filling line",
+        "filler",
+        "aseptic fill",
+        "bottling line",
+        "ampoule"
+      ],
+      "washing_machine": [
+        "washing",
+        "washer",
+        "rinse"
+      ],
+      "depyrogenation_tunnel": [
+        "depyrogenat",
+        "tunnel"
+      ],
+      "sterilizer": [
+        "steriliz",
+        "steriliser",
+        "autoclave",
+        "lyophil",
+        "freeze dry"
+      ],
+      "compounding_vessel": [
+        "compounding",
+        "mixing vessel",
+        "homogen",
+        "granulat",
+        "solution prep"
+      ],
+      "blender_sizer": [
+        "blender",
+        "blending",
+        "sizer",
+        "mill",
+        "micronizer",
+        "compression",
+        "dryer"
+      ],
+      "holding_vessel": [
+        "holding",
+        "bulk hold",
+        "storage vessel",
+        "buffer vessel"
+      ],
+      "dispensing_booth": [
+        "booth",
+        "dispensing",
+        "sampling"
+      ],
+      "filtration_skid": [
+        "filtration",
+        "filter skid",
+        "transfer system",
+        "prefiltration"
+      ],
+      "weighing": [
+        "weighing",
+        "balance",
+        "scale"
+      ],
+      "inspection_tester": [
+        "inspection",
+        "tester",
+        "integrity",
+        "ccit",
+        "leak",
+        "detector"
+      ],
+      "packaging_line": [
+        "labeling",
+        "labelling",
+        "cartoning",
+        "case pack",
+        "blister",
+        "palletiz",
+        "sealing",
+        "capping",
+        "crimping",
+        "stoppering"
+      ],
+      "racking_storage": [
+        "rack",
+        "warehouse",
+        "cold room",
+        "quarantine storage",
+        "storage system"
+      ],
+      "goods_receipt": [
+        "goods receipt",
+        "receiving",
+        "dock",
+        "material receipt"
+      ]
+    },
+    "utility_default_class": "support",
+    "utility_diversity": 0.8,
+    "hvac_cooling_kw_per_sqm": 0.35,
+    "chilled_water_kw_per_cooling_kw": 1.15,
+    "exhaust_fraction_of_supply": 0.15,
+    "room_height_m": 3.0,
+    "capacity_bands": [
+      {
+        "id": "under_utilised",
+        "upto_percent": 50,
+        "factor": 0.7,
+        "label": "≤ 50% of rated throughput"
+      },
+      {
+        "id": "nominal",
+        "upto_percent": 100,
+        "factor": 1.0,
+        "label": "50–100% of rated throughput"
+      },
+      {
+        "id": "over_driven",
+        "upto_percent": null,
+        "factor": 1.3,
+        "label": "> 100% of rated throughput"
+      }
+    ],
+    "cost": {
+      "building_rate_per_sqm": {
+        "GRADE_A": 120000,
+        "GRADE_B": 120000,
+        "GRADE_C": 85000,
+        "GRADE_D": 65000,
+        "UNCLASSIFIED_CNC": 35000,
+        "UNRESOLVED": 35000
+      },
+      "site_development_per_sqm": 8000,
+      "hvac_fraction_of_building": 0.25,
+      "process_utilities_fraction_of_building": 0.15,
+      "electrical_bms_fraction_of_building": 0.1,
+      "engineering_pm_fraction": 0.1,
+      "commissioning_validation_fraction": 0.05,
+      "contingency_fraction": 0.15,
+      "currency": "INR",
+      "currency_note": "Indicative concept-level rates in Indian Rupees at the lookup pack's revision. No escalation, duty, freight or exchange-rate movement is applied."
+    },
+    "schedule": [
+      {
+        "phase": "Basic engineering",
+        "weeks": 8,
+        "start_week": 1,
+        "overlap": "—"
+      },
+      {
+        "phase": "Detailed engineering",
+        "weeks": 16,
+        "start_week": 6,
+        "overlap": "starts wk 6"
+      },
+      {
+        "phase": "Procurement (long-lead equipment)",
+        "weeks": 24,
+        "start_week": 8,
+        "overlap": "starts wk 8"
+      },
+      {
+        "phase": "Civil, construction & cleanroom fit-out",
+        "weeks": 28,
+        "start_week": 14,
+        "overlap": "starts wk 14"
+      },
+      {
+        "phase": "HVAC & utility installation",
+        "weeks": 16,
+        "start_week": 30,
+        "overlap": "starts wk 30"
+      },
+      {
+        "phase": "Equipment installation",
+        "weeks": 12,
+        "start_week": 40,
+        "overlap": "starts wk 40"
+      },
+      {
+        "phase": "Commissioning & qualification",
+        "weeks": 16,
+        "start_week": 46,
+        "overlap": "starts wk 46"
+      },
+      {
+        "phase": "Process validation & regulatory readiness",
+        "weeks": 12,
+        "start_week": 58,
+        "overlap": "starts wk 58"
+      }
+    ],
+    "risks": [
+      {
+        "risk": "Long-lead equipment slippage",
+        "category": "Schedule",
+        "score": "High",
+        "mitigation": "Early procurement, vendor service-level agreements",
+        "owner": "Procurement"
+      },
+      {
+        "risk": "CAPEX overrun against the concept estimate",
+        "category": "Cost",
+        "score": "Medium",
+        "mitigation": "Design freeze, value engineering",
+        "owner": "Project management"
+      },
+      {
+        "risk": "Regulatory expectation change (Annex 1)",
+        "category": "Regulatory",
+        "score": "Medium",
+        "mitigation": "Design to the latest revision, expert review",
+        "owner": "Quality assurance"
+      },
+      {
+        "risk": "Cleanroom / HVAC performance shortfall",
+        "category": "Technical",
+        "score": "Medium",
+        "mitigation": "Qualification, independent commissioning agent",
+        "owner": "Engineering"
+      },
+      {
+        "risk": "Utility capacity underestimation",
+        "category": "Technical",
+        "score": "Medium",
+        "mitigation": "Confirm every load against vendor datasheets",
+        "owner": "Engineering"
+      },
+      {
+        "risk": "Cross-contamination / segregation gap",
+        "category": "Quality",
+        "score": "High",
+        "mitigation": "Contamination Control Strategy, HBEL, airlock verification",
+        "owner": "Quality assurance"
+      },
+      {
+        "risk": "Skilled-resource / staffing shortfall",
+        "category": "Resource",
+        "score": "Medium",
+        "mitigation": "Training plan, staged hiring",
+        "owner": "Operations"
+      },
+      {
+        "risk": "Scope and change-control creep",
+        "category": "Project",
+        "score": "Medium",
+        "mitigation": "Formal change control",
+        "owner": "Project management"
+      }
+    ],
+    "hbel": {
+      "method": "Concept PDE per API by the EMA methodology (EMA/CHMP/CVMP/SWP/169430/2012): NOAEL ÷ (F1 × F2 × F3 × F4 × F5), adjusted to the daily dose.",
+      "potent_default": "No toxicological dossier was supplied. The product carries a segregation keyword, so the potent / cytotoxic / sensitising default category applies and a dedicated facility or dedicated equipment train is required, not optional.",
+      "standard_default": "No toxicological dossier was supplied. No segregation keyword is present, so the standard category applies and shared facilities with controls are acceptable, subject to a confirmed PDE.",
+      "worst_case_criteria": [
+        "Solubility in the cleaning agent — the least soluble product brackets the group.",
+        "Toxicity / PDE — the lowest PDE brackets the group.",
+        "Difficulty to clean — the most tenacious residue brackets the group."
+      ],
+      "maco_note": "MACO is carried as a concept placeholder. It is computed from the confirmed PDE, the smallest next-product batch size and the largest shared surface area, none of which is fixed at concept stage (WHO TRS 1010 Annex 3)."
+    },
+    "clause_map": {
+      "Premises & layout": {
+        "anchor": "Premises, layout & flow",
+        "schedule_m": "Sch M (2023) Part I — premises",
+        "cfr_211": "21 CFR 211.42(a)–(b)",
+        "eu_gmp": "EU GMP Ch.3 — premises",
+        "who_pics": "WHO GMP TRS 986 Annex 2; PIC/S PE 009 Ch.3",
+        "ich": "ICH Q10 — facility lifecycle"
+      },
+      "Classified-area grades": {
+        "anchor": "Classified-area grades & EM",
+        "schedule_m": "Sch M (2023) Sterile Products Annex",
+        "cfr_211": "21 CFR 211.42(c)",
+        "eu_gmp": "EU GMP Annex 1 (2022) §4",
+        "who_pics": "WHO TRS 961 Annex 6; PIC/S PE 009 Annex 1",
+        "ich": "ICH Q9 — risk-based classification"
+      },
+      "Pressure cascade": {
+        "anchor": "Pressure cascade & HVAC",
+        "schedule_m": "Sch M (2023) — air-handling provisions",
+        "cfr_211": "21 CFR 211.46(b)–(c)",
+        "eu_gmp": "EU GMP Annex 1 (2022) §4.11–4.14",
+        "who_pics": "WHO TRS 1010 Annex 2 (HVAC)",
+        "ich": "ICH Q9 — contamination risk control"
+      },
+      "Airlocks & gowning": {
+        "anchor": "Premises, layout & flow",
+        "schedule_m": "Sch M (2023) Part I — change rooms",
+        "cfr_211": "21 CFR 211.28; 211.42(c)",
+        "eu_gmp": "EU GMP Annex 1 (2022) §4.10; Ch.3",
+        "who_pics": "PIC/S PE 009 Annex 1 — airlocks",
+        "ich": "ICH Q9"
+      },
+      "Personnel flow": {
+        "anchor": "Premises, layout & flow",
+        "schedule_m": "Sch M (2023) Part I — personnel movement",
+        "cfr_211": "21 CFR 211.42(b)",
+        "eu_gmp": "EU GMP Ch.3.6; Annex 1 §7",
+        "who_pics": "WHO GMP TRS 986 Annex 2",
+        "ich": "ICH Q10"
+      },
+      "Material flow": {
+        "anchor": "Premises, layout & flow",
+        "schedule_m": "Sch M (2023) Part I — material movement",
+        "cfr_211": "21 CFR 211.42(b); 211.80",
+        "eu_gmp": "EU GMP Ch.3.6; Ch.5",
+        "who_pics": "WHO GMP TRS 986 Annex 2",
+        "ich": "ICH Q10"
+      },
+      "Waste flow": {
+        "anchor": "Premises, layout & flow",
+        "schedule_m": "Sch M (2023) Part I — waste disposal",
+        "cfr_211": "21 CFR 211.42(b)",
+        "eu_gmp": "EU GMP Ch.3.6",
+        "who_pics": "WHO GMP TRS 986 Annex 2",
+        "ich": "ICH Q10"
+      },
+      "Water systems": {
+        "anchor": "Water systems",
+        "schedule_m": "Sch M (2023) — water provisions",
+        "cfr_211": "21 CFR 211.48; 211.65",
+        "eu_gmp": "EU GMP Annex 1 §6; Ch.3.9",
+        "who_pics": "WHO TRS 970 Annex 2 (water); USP/Ph.Eur monographs",
+        "ich": "ICH Q7 §4.3 (where an API step applies)"
+      },
+      "HVAC & air handling": {
+        "anchor": "Pressure cascade & HVAC",
+        "schedule_m": "Sch M (2023) — HVAC provisions",
+        "cfr_211": "21 CFR 211.46",
+        "eu_gmp": "EU GMP Annex 1 (2022) §4",
+        "who_pics": "WHO TRS 1010 Annex 2; ISPE Baseline HVAC",
+        "ich": "ICH Q9"
+      },
+      "Environmental monitoring": {
+        "anchor": "Classified-area grades & EM",
+        "schedule_m": "Sch M (2023) Sterile Products Annex — monitoring",
+        "cfr_211": "21 CFR 211.42(c)(10); 211.113",
+        "eu_gmp": "EU GMP Annex 1 (2022) §9",
+        "who_pics": "PIC/S PE 009 Annex 1 — monitoring",
+        "ich": "ICH Q9 — monitoring by risk"
+      },
+      "Containment & cross-contamination": {
+        "anchor": "Containment & cross-contamination",
+        "schedule_m": "Sch M (2023) — dedicated facilities",
+        "cfr_211": "21 CFR 211.42(d); 211.176",
+        "eu_gmp": "EU GMP Ch.3.6; Ch.5.17–5.22",
+        "who_pics": "WHO TRS 1010 Annex 3; EMA PDE 169430/2012",
+        "ich": "ICH Q9 — QRM for shared facilities"
+      },
+      "Cleaning & sanitation": {
+        "anchor": "Cleaning & sanitation",
+        "schedule_m": "Sch M (2023) — sanitation",
+        "cfr_211": "21 CFR 211.56; 211.67",
+        "eu_gmp": "EU GMP Ch.3.11; Annex 15 §10",
+        "who_pics": "WHO TRS 1010 Annex 3 (cleaning validation)",
+        "ich": "ICH Q7 §12.7"
+      },
+      "Equipment & materials of construction": {
+        "anchor": "Premises, layout & flow",
+        "schedule_m": "Sch M (2023) — equipment",
+        "cfr_211": "21 CFR 211.63; 211.65",
+        "eu_gmp": "EU GMP Ch.3.34–3.44",
+        "who_pics": "WHO GMP TRS 986 Annex 2 — equipment",
+        "ich": "ICH Q7 §5"
+      },
+      "Utilities": {
+        "anchor": "Pressure cascade & HVAC",
+        "schedule_m": "Sch M (2023) — services",
+        "cfr_211": "21 CFR 211.46; 211.48",
+        "eu_gmp": "EU GMP Annex 1 §6 (utilities)",
+        "who_pics": "WHO TRS 1010 Annex 2; ISPE Baseline utilities",
+        "ich": "ICH Q9"
+      },
+      "Documentation & data integrity": {
+        "anchor": "Data integrity & CSV",
+        "schedule_m": "Sch M (2023) — documentation",
+        "cfr_211": "21 CFR Part 11; 211.180–211.198",
+        "eu_gmp": "EU GMP Annex 11; Ch.4",
+        "who_pics": "WHO TRS 1033 Annex 4; PIC/S PI 041 (data integrity)",
+        "ich": "ICH Q10 — knowledge management"
+      },
+      "Qualification & validation": {
+        "anchor": "Qualification & validation",
+        "schedule_m": "Sch M (2023) — validation",
+        "cfr_211": "21 CFR 211.100; 211.110",
+        "eu_gmp": "EU GMP Annex 15",
+        "who_pics": "WHO TRS 1019 Annex 3 (validation)",
+        "ich": "ICH Q8 / Q9 / Q10 / Q11"
+      },
+      "Warehouse & storage": {
+        "anchor": "Premises, layout & flow",
+        "schedule_m": "Sch M (2023) — warehousing",
+        "cfr_211": "21 CFR 211.80; 211.142; 211.150",
+        "eu_gmp": "EU GMP Ch.3.18–3.22",
+        "who_pics": "WHO TRS 961 Annex 9 (storage)",
+        "ich": "ICH Q10"
+      },
+      "QC laboratory": {
+        "anchor": "Premises, layout & flow",
+        "schedule_m": "Sch M (2023) — quality control area",
+        "cfr_211": "21 CFR 211.22; 211.42(b); 211.165",
+        "eu_gmp": "EU GMP Ch.3.26–3.29; Ch.6",
+        "who_pics": "WHO TRS 957 Annex 1 (QC laboratories)",
+        "ich": "ICH Q10"
+      }
+    },
+    "requirement_area_provisions": {
+      "Premises & layout": "room_count",
+      "Classified-area grades": "grades",
+      "Pressure cascade": "pressure",
+      "Airlocks & gowning": "change_rooms",
+      "Personnel flow": "personnel_flow",
+      "Material flow": "material_flow",
+      "Waste flow": "waste_flow",
+      "Water systems": "water",
+      "HVAC & air handling": "hvac",
+      "Environmental monitoring": "monitoring",
+      "Containment & cross-contamination": "containment",
+      "Cleaning & sanitation": "cleaning",
+      "Equipment & materials of construction": "equipment",
+      "Utilities": "utilities",
+      "Documentation & data integrity": "data_integrity",
+      "Qualification & validation": "validation",
+      "Warehouse & storage": "warehouse",
+      "QC laboratory": "laboratory"
+    },
+    "status_labels": {
+      "addressed": "Addressed",
+      "partial": "Partially addressed",
+      "to_be_detailed": "To be detailed by the design team"
+    },
+    "occupancy": {
+      "MATRIX": 2,
+      "CHANGE": 2,
+      "DISPATCH": 1,
+      "QC_SUPPORT": 3,
+      "UTILITY_SUPPORT": 1
+    },
+    "adjacency_codes": {
+      "SELF": "The room itself.",
+      "ADJ": "Physically adjacent — neighbours in the same room row, or the serpentine above/below pairing.",
+      "COR": "Connected across a shared circulation corridor.",
+      "ALK": "Adjacency bridged by an airlock or change room, because the two grades differ.",
+      "SEG": "Must be segregated — a cross-contamination signal, or incompatible grades with no airlock between them.",
+      "NONE": "No direct relationship."
+    },
+    "adjacency_none_symbol": "—",
+    "ccs_elements": [
+      "Facility & premises controls",
+      "Personnel & gowning controls",
+      "Utilities controls",
+      "Process & equipment controls",
+      "Cross-contamination controls",
+      "Cleaning & disinfection strategy",
+      "Environmental & personnel monitoring",
+      "Pharmaceutical quality system & data integrity",
+      "CCS effectiveness review"
+    ],
+    "vmp_activities": [
+      "DQ",
+      "IQ",
+      "OQ",
+      "PQ"
+    ],
+    "diagram": {
+      "grade_palette": {
+        "GRADE_A": "#E3D3C8",
+        "GRADE_B": "#C3D6E2",
+        "GRADE_C": "#C6D8C0",
+        "GRADE_D": "#DCE6D2",
+        "UNCLASSIFIED_CNC": "#EAE3D6",
+        "UNRESOLVED": "#E4D6D4"
+      },
+      "title_reserve_cm": 1.8,
+      "note_reserve_cm": 2.2,
+      "node_width": 320,
+      "node_height": 62,
+      "node_gap": 34,
+      "node_radius": 6,
+      "margin": 28,
+      "title_height": 46,
+      "font_size": 13,
+      "small_font_size": 10,
+      "stroke_width": 1.2,
+      "annotation_width": 300,
+      "annotation_gap": 18,
+      "bar_height": 20,
+      "bar_gap": 10,
+      "bar_label_width": 300,
+      "week_width": 9
+    }
   }
 }

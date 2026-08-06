@@ -1494,6 +1494,330 @@
       "rationale": "Feet per metre, for the dual-unit plot derivation §17c asks for. 3.28084 is the exact conversion the section names.",
       "evidence": "1 ft = 0.3048 m exactly; 1 m = 3.280839895013123 ft, quoted to the five decimals the section gives.",
       "review_status": "spec_stated"
+    },
+    {
+      "id": "A-167",
+      "key": "planning.disclaimer",
+      "tag": "CONFIRMED",
+      "spec_ref": "Step 6 §0",
+      "rationale": "The professional-responsibility statement, quoted verbatim from §0. The section requires it on the cover or opening section of every output and forbids softening or omitting it, so it is a constant rather than generated prose, and a §22 gate checks each of the twelve files carries it.",
+      "evidence": "Step 6 §0, quoted character for character.",
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-168",
+      "key": "planning.scope_statement",
+      "tag": "CONFIRMED",
+      "spec_ref": "Step 6 §0",
+      "rationale": "What the package is and is not, from §0's opening paragraph. Stated once here so all twelve documents make the same claim about their own standing.",
+      "evidence": "Step 6 §0.",
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-169",
+      "key": "planning.standards",
+      "tag": "CONFIRMED",
+      "spec_ref": "Step 6 §1.1",
+      "rationale": "The five governing standards §1.1 names as the frame of reference applied throughout. Listed rather than paraphrased because the Design Basis Report restates them and the Compliance Matrix anchors its clauses to them.",
+      "evidence": "Step 6 §1.1, the five bullets in their published order.",
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-170",
+      "key": "planning.air",
+      "tag": "CONFIRMED",
+      "spec_ref": "Step 6 §21a",
+      "rationale": "Airflow type, design air changes per hour and recovery time by grade, as §21a tabulates them. Grade A carries no ACH because §21a states it is velocity-based; UNRESOLVED repeats the CNC row because a row that named no classification cannot be given a classified one, and the substitution is recorded as a gap.",
+      "evidence": "Step 6 §21a. The design figure of each range is used, as the table names it.",
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-171",
+      "key": "planning.grade_a_velocity_mps",
+      "tag": "CONFIRMED",
+      "spec_ref": "Step 6 §21a",
+      "rationale": "0.45 m/s ±20% is §21a's own unidirectional airflow velocity for Grade A. Carried as a number as well as text so the HVAC concept can state it without parsing its own table.",
+      "evidence": "Step 6 §21a.",
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-172",
+      "key": "planning.environment",
+      "tag": "DERIVED",
+      "spec_ref": "Step 6 §21b",
+      "rationale": "Temperature and relative-humidity setpoints by area class. Where §21b gives a range and no design point -- dispensing, cold chain -- the midpoint is taken and shown beside the range, so a reader sees both the band the standard gives and the single figure the load calculation used.",
+      "evidence": "Step 6 §21b. Design points 22 °C/50% and 24 °C/60% are the section's own; 21 °C/38% and 5 °C are midpoints of its ranges.",
+      "review_status": "measured_pending_reviewer"
+    },
+    {
+      "id": "A-173",
+      "key": "planning.environment_keywords",
+      "tag": "ASSUMED",
+      "spec_ref": "Step 6 §21b",
+      "rationale": "§21b keys its rows to area classes -- 'dispensing / hygroscopic / powder', 'cold-chain' -- but the input names rooms, not classes. These keyword lists are how a room name resolves to a row. They are pattern rules keyed to text, which §1.2 requires, rather than a room named in configuration, which it forbids.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-174",
+      "key": "planning.lighting",
+      "tag": "DERIVED",
+      "spec_ref": "Step 6 §21c",
+      "rationale": "Illuminance by room type. §21c gives ranges and one open-ended figure; the midpoint is taken for each range and 2000 lux for visual inspection, which is the floor the section states.",
+      "evidence": "Step 6 §21c.",
+      "review_status": "measured_pending_reviewer"
+    },
+    {
+      "id": "A-175",
+      "key": "planning.lighting_keywords",
+      "tag": "ASSUMED",
+      "spec_ref": "Step 6 §21c",
+      "rationale": "How a room name resolves to a §21c room type, for the same reason the environment keywords exist: the table is keyed by room type and the input states room names.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-176",
+      "key": "planning.finishes",
+      "tag": "CONFIRMED",
+      "spec_ref": "Step 6 §21d",
+      "rationale": "Floor, wall and ceiling finishes by grade. §21d groups A and B on one row; both keys carry that row, because the model classifies a room as one grade or the other and never as the pair.",
+      "evidence": "Step 6 §21d.",
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-177",
+      "key": "planning.filtration",
+      "tag": "CONFIRMED",
+      "spec_ref": "Step 6 §21e",
+      "rationale": "Terminal and pre-filtration by grade, as §21e tabulates them, with A and B expanded to one key each for the same reason as the finishes table.",
+      "evidence": "Step 6 §21e.",
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-178",
+      "key": "planning.cascade",
+      "tag": "CONFIRMED",
+      "spec_ref": "Step 6 §21f",
+      "rationale": "The +10 to +15 Pa boundary differential and its 12.5 Pa design point, the negative containment case, the bubble/sink airlock rule and the differential-pressure monitoring requirement -- all four bullets of §21f.",
+      "evidence": "Step 6 §21f.",
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-179",
+      "key": "planning.utility_columns",
+      "tag": "CONFIRMED",
+      "spec_ref": "Step 6 §17",
+      "rationale": "The nine utility columns of the load matrix, in the order §17 lists them, each with the unit that section gives. Declared rather than written into the writer so the workbook's column order and the factor table's keys cannot drift apart.",
+      "evidence": "Step 6 §17.",
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-180",
+      "key": "planning.utility_factors",
+      "tag": "CONFIRMED",
+      "spec_ref": "Step 6 §21g",
+      "rationale": "Indicative per-machine electrical, compressed-air, purified-water, WFI, clean-steam and nitrogen loads by equipment category class, exactly as §21g tabulates them. Every figure is the section's; none is scaled, interpolated or invented.",
+      "evidence": "Step 6 §21g.",
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-181",
+      "key": "planning.utility_factor_labels",
+      "tag": "CONFIRMED",
+      "spec_ref": "Step 6 §21g",
+      "rationale": "The reader-facing name of each §21g class, so the workbook prints the section's own wording rather than the key the code joins on.",
+      "evidence": "Step 6 §21g, the first column of the table.",
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-182",
+      "key": "planning.utility_factor_keywords",
+      "tag": "ASSUMED",
+      "spec_ref": "Step 6 §21g",
+      "rationale": "§21g is keyed by an equipment *category class* -- 'aseptic/liquid filling line', 'sampling/dispensing booth' -- and the matrix states a specific category. These lists are how one resolves to the other. Pattern rules keyed to category text, never a machine named per project.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-183",
+      "key": "planning.utility_default_class",
+      "tag": "ASSUMED",
+      "spec_ref": "Step 6 §21g",
+      "rationale": "An equipment category no keyword matched takes the support row -- §21g's smallest load -- rather than nothing. A record with no row would silently drop out of the facility total; the support row keeps it in the matrix, visibly, and the fallback is recorded against the record in the Assumptions & Gaps Register.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-184",
+      "key": "planning.utility_diversity",
+      "tag": "CONFIRMED",
+      "spec_ref": "Step 6 §21g",
+      "rationale": "The fixed facility diversity factor of 0.8 §21g applies to every utility roll-up.",
+      "evidence": "Step 6 §21g, closing paragraph.",
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-185",
+      "key": "planning.hvac_cooling_kw_per_sqm",
+      "tag": "ASSUMED",
+      "spec_ref": "Step 6 §21g",
+      "rationale": "§21g states that HVAC cooling is derived from the HVAC concept per room rather than from an equipment factor, and supplies no rate. 0.35 kW per square metre of conditioned floor is the concept figure adopted, applied identically to every room so the total moves only with area.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-186",
+      "key": "planning.chilled_water_kw_per_cooling_kw",
+      "tag": "ASSUMED",
+      "spec_ref": "Step 6 §21g",
+      "rationale": "Chilled water is likewise derived rather than tabulated. 1.15 kW of chilled water per kilowatt of room cooling carries coil approach and distribution losses at concept level.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-187",
+      "key": "planning.exhaust_fraction_of_supply",
+      "tag": "ASSUMED",
+      "spec_ref": "Step 6 §21g",
+      "rationale": "Exhaust is the third derived utility §21g names without a rate. 15% of the room's supply volume is the concept allowance, which is what makes the exhaust column move with the air-change rate the grade demands rather than with the machine count.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-188",
+      "key": "planning.room_height_m",
+      "tag": "ASSUMED",
+      "spec_ref": "Step 6 §21a",
+      "rationale": "An air change is a volume per hour and the Room Register states an area, so a height is needed to compute one. 3.0 m clear is the concept figure, applied to every room; nothing in the input states a height, and the gap is recorded.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-189",
+      "key": "planning.capacity_bands",
+      "tag": "CONFIRMED",
+      "spec_ref": "Step 6 §21g",
+      "rationale": "The three bands that scale a utility factor where the Vendor List states a rated throughput: ≤50% × 0.7, 50-100% × 1.0, >100% × 1.3, exactly as §21g gives them.",
+      "evidence": "Step 6 §21g, closing paragraph.",
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-190",
+      "key": "planning.cost",
+      "tag": "CONFIRMED",
+      "spec_ref": "Step 6 §21h",
+      "rationale": "The concept construction rates by grade and every percentage of the CAPEX build-up, as §21h tabulates them. The currency note is added because the section states rupees without stating a basis date, and a cost with no stated basis reads as firmer than it is.",
+      "evidence": "Step 6 §21h.",
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-191",
+      "key": "planning.schedule",
+      "tag": "CONFIRMED",
+      "spec_ref": "Step 6 §21i",
+      "rationale": "The eight phases, their durations and their start weeks. §21i gives the overlaps as 'starts wk N', which is the start week; basic engineering has no overlap and therefore starts at week 1.",
+      "evidence": "Step 6 §21i. The concept critical path the section quotes -- about 70 weeks -- is not stored: it is computed from these start/finish figures and checked against the section by a §22 gate.",
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-192",
+      "key": "planning.risks",
+      "tag": "DERIVED",
+      "spec_ref": "Step 6 §21j",
+      "rationale": "The eight standard risks, their categories, their concept likelihood-times-impact scores and their mitigation themes. The owner column is added: §20 asks for mitigation owners and §21j names none, so each is assigned to the function that carries the mitigation.",
+      "evidence": "Step 6 §21j for the risks and scores; the owners are assigned by function.",
+      "review_status": "measured_pending_reviewer"
+    },
+    {
+      "id": "A-193",
+      "key": "planning.hbel",
+      "tag": "CONFIRMED",
+      "spec_ref": "Step 6 §21k",
+      "rationale": "The EMA PDE method, the two default categories where no toxicological data exist, the three worst-case bracketing criteria of WHO TRS 1010 Annex 3, and the statement that MACO is a placeholder to be confirmed. §21k requires the placeholder be carried rather than a number invented.",
+      "evidence": "Step 6 §21k; EMA/CHMP/CVMP/SWP/169430/2012; WHO TRS 1010 Annex 3.",
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-194",
+      "key": "planning.clause_map",
+      "tag": "DERIVED",
+      "spec_ref": "Step 6 §21l",
+      "rationale": "Each of §11's eighteen requirement areas mapped to its clause anchors, one column per standard. §21l gives eight anchor rows and §11 names eighteen areas, so each area declares which anchor row governs it and the anchors are split across the matrix's five standard columns.",
+      "evidence": "Step 6 §21l for the anchors; Step 6 §11 for the eighteen areas and the five columns.",
+      "review_status": "measured_pending_reviewer"
+    },
+    {
+      "id": "A-195",
+      "key": "planning.requirement_area_provisions",
+      "tag": "DERIVED",
+      "spec_ref": "Step 6 §11",
+      "rationale": "§11 requires the concept status be computed from whether the model carries a corresponding provision, and never authored per run. This table is the correspondence: which model fact answers each requirement area.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-196",
+      "key": "planning.status_labels",
+      "tag": "CONFIRMED",
+      "spec_ref": "Step 6 §11",
+      "rationale": "The three statuses §11 names for the Concept Status column.",
+      "evidence": "Step 6 §11.",
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-197",
+      "key": "planning.occupancy",
+      "tag": "ASSUMED",
+      "spec_ref": "Step 6 §14",
+      "rationale": "§14 asks the Room Data Sheet for a concept default occupancy by room type and directs it to §21, which has no occupancy table. These are the figures adopted, keyed to the model's room kinds; a corridor carries none because it is circulation rather than a workplace.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-198",
+      "key": "planning.adjacency_codes",
+      "tag": "CONFIRMED",
+      "spec_ref": "Step 6 §15",
+      "rationale": "The six relationship codes of the Room Adjacency Matrix and what each means, as §15 defines them, including the rule that a grade-crossing adjacency must be an airlock and never a bare adjacency.",
+      "evidence": "Step 6 §15.",
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-199",
+      "key": "planning.adjacency_none_symbol",
+      "tag": "CONFIRMED",
+      "spec_ref": "Step 6 §15",
+      "rationale": "The em dash §15 gives for a cell with no direct relationship. Declared so the matrix and its legend cannot print different characters.",
+      "evidence": "Step 6 §15.",
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-200",
+      "key": "planning.ccs_elements",
+      "tag": "CONFIRMED",
+      "spec_ref": "Step 6 §18",
+      "rationale": "The recognised Contamination Control Strategy elements, in §18's order. The tenth section §18 lists -- Assumptions & Gaps -- is not here because every document carries that register by §23 rather than as a CCS element.",
+      "evidence": "Step 6 §18.",
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-201",
+      "key": "planning.vmp_activities",
+      "tag": "CONFIRMED",
+      "spec_ref": "Step 6 §19",
+      "rationale": "The four qualification activities the matrix has a column for: DQ, IQ, OQ, PQ.",
+      "evidence": "Step 6 §19.",
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-202",
+      "key": "planning.diagram",
+      "tag": "ASSUMED",
+      "spec_ref": "Step 6 §12",
+      "rationale": "Geometry and palette for the process-flow, cascade and schedule drawings. §12 and §16 ask for deterministic diagrams and a grade-keyed colour palette but give no dimensions, so these are fixed once here; the palette repeats the card's own zone-class fills, so a room is the same colour on the floor plan and in the process flow.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
     }
   ]
 }

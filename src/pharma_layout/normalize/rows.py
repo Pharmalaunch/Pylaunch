@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.errors import IngestError
 from pharma_layout.ingest.workbook import RawRow, RawTable
+from pharma_layout.model.engineering import EngineeringDetail
 from pharma_layout.model.entities import SourceRecord
 from pharma_layout.model.enums import Confidence
 from pharma_layout.text import CellState, classify, split_tokens
@@ -26,6 +27,21 @@ from pharma_layout.text import CellState, classify, split_tokens
 __all__ = ["NormalizeResult", "normalize_rows"]
 
 _MAX_REPORTED = 20
+
+#: The engineering block's fields, and the canonical ingest field each reads.
+#: A table rather than twenty-seven keyword arguments because the two names
+#: differ in exactly one place -- the matrix spells the cleaning column
+#: "Cleaning Method" and this reader has always called that field
+#: ``cleaning_validation`` -- and a table makes that one difference visible
+#: instead of burying it in a call site.
+_DETAIL_FIELDS: tuple[tuple[str, str], ...] = tuple(
+    sorted(
+        {
+            **{name: name for name in EngineeringDetail.__dataclass_fields__},
+            "cleaning_method": "cleaning_validation",
+        }.items()
+    )
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,6 +107,9 @@ def normalize_rows(table: RawTable, config: ResolvedConfig) -> NormalizeResult:
                 differential_pressure_raw=cell("differential_pressure"),
                 compatibility_raw=cell("compatibility"),
                 equipment_footprint_raw=cell("equipment_footprint"),
+                engineering=EngineeringDetail(
+                    **{attr: cell(field) for attr, field in _DETAIL_FIELDS}
+                ),
             )
         )
 

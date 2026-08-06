@@ -22,6 +22,7 @@ from decimal import Decimal
 from typing import Final
 
 from pharma_layout.model.dim import Dim
+from pharma_layout.model.engineering import EMPTY_DETAIL, EngineeringDetail
 from pharma_layout.model.enums import (
     Confidence,
     Edge,
@@ -92,6 +93,15 @@ class SourceRecord:
     #: state one, it is the authority, and the room stops being sized from an
     #: engineering estimate of a machine nobody measured.
     equipment_footprint_raw: str | None = None
+    #: The rest of the matrix row -- the columns Stage 8 reads and Stage 7 never
+    #: needed. ``None`` on a record built before this block existed, which
+    #: :attr:`detail` turns into an all-absent block so no caller branches on it.
+    engineering: EngineeringDetail | None = None
+
+    @property
+    def detail(self) -> EngineeringDetail:
+        """The engineering columns, absent ones included."""
+        return self.engineering if self.engineering is not None else EMPTY_DETAIL
 
     @property
     def display_equipment(self) -> str:

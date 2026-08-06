@@ -32,6 +32,7 @@ reports which layer set each value.
 - [`operation_synonyms`](#operation_synonyms) — Merge operations the derivation key would otherwise treat as distinct rooms
 - [`output`](#output) — What is written and how
 - [`palette`](#palette) — Every colour and font stack the sheet draws with, in one place
+- [`planning`](#planning) — Step 6 §21: the determinism contract's fixed lookup tables
 - [`programme`](#programme) — The §17a facility area programme: the two construction allowances a room schedule cannot see, and the metric-to-imperial constants the matrix is reported in.
 - [`project`](#project) — Per-project identity
 - [`registers`](#registers) — Column contracts
@@ -385,6 +386,49 @@ Every colour and font stack the sheet draws with, in one place. §7f governs the
 | `palette.site_stroke` | string | yes | pattern-constrained | Border of a landscaped site parcel. |
 | `palette.utility_fill` | string | yes | pattern-constrained | Bottom Utility Row parcels, which are built rather than landscaped. |
 | `palette.utility_stroke` | string | yes | pattern-constrained | Border of a utility parcel. |
+
+## planning
+
+Step 6 §21: the determinism contract's fixed lookup tables. Engineering conventions keyed to grade, room role or equipment category -- never project values -- and what makes the twelve-document planning package standard and reproducible.
+
+| Key | Type | Required | Constraints | Description |
+| --- | --- | :-: | --- | --- |
+| `planning.adjacency_codes` | any | yes |  | Step 6 §15: the relationship codes of the Room Adjacency Matrix, and what each means. |
+| `planning.adjacency_none_symbol` | any | yes |  | Step 6 §15: the cell contents where two rooms have no direct relationship. |
+| `planning.air` | any | yes |  | Step 6 §21a: airflow type, design air changes per hour and recovery time, keyed by zone class. |
+| `planning.capacity_bands` | any | yes |  | Step 6 §21g: the fixed bands that scale a utility factor where the Vendor List states a rated throughput. |
+| `planning.cascade` | any | yes |  | Step 6 §21f: the pressure-cascade differentials, the containment case and the airlock rule. |
+| `planning.ccs_elements` | any | yes |  | Step 6 §18: the recognised Contamination Control Strategy elements, in fixed order. |
+| `planning.chilled_water_kw_per_cooling_kw` | any | yes |  | Chilled-water load per kilowatt of HVAC cooling, covering coil and distribution losses. |
+| `planning.clause_map` | any | yes |  | Step 6 §21l: each requirement area of the Compliance Matrix mapped to its clause anchors, one column per standard. Declaration order is the row order of the matrix. |
+| `planning.cost` | any | yes |  | Step 6 §21h: concept construction rates and the CAPEX build-up percentages. |
+| `planning.diagram` | any | yes |  | Geometry and palette for the planning diagrams. Fixed so the drawings are a function of their content alone. |
+| `planning.disclaimer` | any | yes |  | Step 6 §0: the professional-responsibility statement every planning document carries verbatim on its cover. Never softened, never omitted; a gate checks each output for it. |
+| `planning.environment` | any | yes |  | Step 6 §21b: temperature and relative-humidity setpoints, keyed by the environment class a room resolves to. |
+| `planning.environment_keywords` | any | yes |  | Which room names resolve to a non-default §21b environment class. Matched on the case-folded room name; first table in declared order wins. |
+| `planning.exhaust_fraction_of_supply` | any | yes |  | Exhaust as a fraction of the room's supply air volume. |
+| `planning.filtration` | any | yes |  | Step 6 §21e: terminal and pre-filtration, keyed by zone class. |
+| `planning.finishes` | any | yes |  | Step 6 §21d: floor, wall and ceiling finishes, keyed by zone class. |
+| `planning.grade_a_velocity_mps` | any | yes |  | Step 6 §21a: the unidirectional airflow velocity a Grade A zone is designed to, in metres per second. |
+| `planning.hbel` | any | yes |  | Step 6 §21k: the HBEL/PDE method, the default categories where no toxicological data exist, and the worst-case bracketing criteria. |
+| `planning.hvac_cooling_kw_per_sqm` | any | yes |  | Step 6 §21g: HVAC cooling is derived from the HVAC concept per room rather than per machine; this is the concept load per square metre of conditioned floor. |
+| `planning.lighting` | any | yes |  | Step 6 §21c: design illuminance, keyed by room-type class. |
+| `planning.lighting_keywords` | any | yes |  | Which room names resolve to a non-default §21c lighting class. |
+| `planning.occupancy` | any | yes |  | Step 6 §14: concept occupancy by room kind, for the Room Data Sheet. |
+| `planning.requirement_area_provisions` | any | yes |  | Which model provision decides each requirement area's concept status. The status is computed from whether the model carries the provision, never authored per run. |
+| `planning.risks` | any | yes |  | Step 6 §21j: the standard risk register, with fixed likelihood/impact scoring and mitigation themes. |
+| `planning.room_height_m` | any | yes |  | The concept floor-to-ceiling height every room volume is computed at, for air-change and exhaust volumes. |
+| `planning.schedule` | any | yes |  | Step 6 §21i: the phased schedule template, each phase with its duration and start week. |
+| `planning.scope_statement` | any | yes |  | Step 6 §0: what the package is for, and what it is not. |
+| `planning.standards` | any | yes |  | Step 6 §1.1: the governing standards frame of reference, applied throughout and restated in the Design Basis Report. |
+| `planning.status_labels` | any | yes |  | The three concept statuses the Compliance Matrix reports. |
+| `planning.utility_columns` | any | yes |  | Step 6 §17: the utility columns of the load matrix, in fixed order, each with its unit. |
+| `planning.utility_default_class` | any | yes |  | The §21g class applied to an equipment category no keyword matched. |
+| `planning.utility_diversity` | any | yes |  | Step 6 §21g: the fixed facility diversity factor applied to every utility roll-up. |
+| `planning.utility_factor_keywords` | any | yes |  | Which equipment categories resolve to which §21g class. Matched on the case-folded category and equipment name. |
+| `planning.utility_factor_labels` | any | yes |  | The reader-facing name of each §21g category class. |
+| `planning.utility_factors` | any | yes |  | Step 6 §21g: indicative per-machine utility loads, keyed by equipment-category class. |
+| `planning.vmp_activities` | any | yes |  | Step 6 §19: the qualification activities the matrix has a column for. |
 
 ## programme
 
