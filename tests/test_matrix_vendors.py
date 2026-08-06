@@ -13,11 +13,13 @@ nobody can trace is worse than a blank.
 from __future__ import annotations
 
 import json
+import math
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
+from pharma_layout.config.loader import load_config
 from pharma_layout.matrix.build import build, read_drugs
 from pharma_layout.matrix.combine import combine
 from pharma_layout.matrix.vendors import (
@@ -41,7 +43,9 @@ _HOURS = 16
 _DAYS = 300
 
 
-def _model(rank: int, rate: int | None, *, limited: bool = True) -> VendorModel:
+def _model(
+    rank: int, rate: int | None, *, limited: bool = True, unit: str = "vials"
+) -> VendorModel:
     return VendorModel(
         rank=rank,
         model=f"Model-{rank}",
@@ -50,7 +54,7 @@ def _model(rank: int, rate: int | None, *, limited: bool = True) -> VendorModel:
         market_rating=Decimal("4.5"),
         capacity_display=f"{rate} units/hr" if rate else "batch-sized",
         throughput_per_hour=None if rate is None else Decimal(rate),
-        throughput_unit="vials",
+        throughput_unit=unit,
         throughput_limited=limited,
     )
 
@@ -69,6 +73,56 @@ def full_cache(combined) -> VendorCache:
     return VendorCache(entries=entries)
 
 
+#: One resolved configuration for the whole module. §8's unit check reads the
+#: declared production vocabulary from it, and a test that skipped it would be
+#: testing a division this stage no longer performs.
+CONFIG = load_config()
+
+
+class TestTheUnitsMustMatch:
+    """§8.5 -- demand and capacity have to be counted in the same thing.
+
+    The demand is units of product a day. A rate in kilograms an hour, litres
+    an hour or cases an hour is a rate for a different quantity, and dividing
+    one by the other yields a number with no meaning that nonetheless looks
+    exactly like a machine count. This is the common case, not the exotic one:
+    of the frozen cache's rate-limited models, fourteen are litres, ten cases,
+    six cartons and five kilograms.
+    """
+
+    @pytest.mark.parametrize("unit", ["kg", "liters", "L", "cases", "cartons"])
+    def test_a_rate_in_another_quantity_is_flagged_not_divided(self, unit: str) -> None:
+        sizing = units_required(Decimal(166_667), _model(1, 50, unit=unit), config=CONFIG)
+        assert sizing.units == 0, "unresolved, never a count"
+        assert sizing.unit_mismatch == unit
+        assert sizing.effective_capacity is None
+
+    @pytest.mark.parametrize("unit", ["vials", "units", "tablets"])
+    def test_a_rate_in_the_demand_s_own_unit_is_sized(self, unit: str) -> None:
+        sizing = units_required(Decimal(166_667), _model(1, 2500, unit=unit), config=CONFIG)
+        assert sizing.units > 0
+        assert not sizing.unit_mismatch
+
+    def test_the_dryer_that_asked_for_261_machines(self) -> None:
+        """The case this was found from. A fluid-bed dryer rated 50 kg/hr against
+        166,667 units a day divides to 260.4 and buys 261 machines -- which is
+        not a room, and is not a dryer problem either. It is the division being
+        made across two different quantities."""
+        naive = Decimal(166_667) / (Decimal(50) * Decimal(16) * Decimal("0.80"))
+        assert math.ceil(naive) == 261, "the arithmetic that produced the report"
+        sizing = units_required(Decimal(166_667), _model(1, 50, unit="kg"), config=CONFIG)
+        assert sizing.units == 0
+
+    def test_a_mismatch_is_distinct_from_a_missing_rate(self) -> None:
+        """Both are unresolved and the remedies differ: one needs the lookup
+        answered, the other needs a conversion nobody has supplied."""
+        missing = units_required(Decimal(100), _model(1, None, limited=True), config=CONFIG)
+        mismatch = units_required(Decimal(100), _model(1, 50, unit="kg"), config=CONFIG)
+        assert missing.units == mismatch.units == 0
+        assert not missing.unit_mismatch
+        assert mismatch.unit_mismatch == "kg"
+
+
 class TestTheSizingFormula:
     def test_it_reproduces_the_published_worked_illustration(self) -> None:
         """§8.6: two drugs at 10,000,000 and 6,000,000 a year over 300 working
@@ -77,8 +131,12 @@ class TestTheSizingFormula:
         demand = Decimal(10_000_000) / _DAYS + Decimal(6_000_000) / _DAYS
         assert round(demand) == 53333
 
-        faster = units_required(demand, _model(1, 2500), oee=DEFAULT_OEE, operating_hours=_HOURS)
-        slower = units_required(demand, _model(2, 1800), oee=DEFAULT_OEE, operating_hours=_HOURS)
+        faster = units_required(
+            demand, _model(1, 2500), config=CONFIG, oee=DEFAULT_OEE, operating_hours=_HOURS
+        )
+        slower = units_required(
+            demand, _model(2, 1800), config=CONFIG, oee=DEFAULT_OEE, operating_hours=_HOURS
+        )
         assert faster.effective_capacity == Decimal(32000)
         assert (faster.units, slower.units) == (2, 3)
 
@@ -86,32 +144,32 @@ class TestTheSizingFormula:
         """§8: the counts are computed independently because the models run at
         different rates, so a pair disagreeing is correct, not a bug."""
         demand = Decimal(53333)
-        assert units_required(demand, _model(1, 2500)).units != units_required(
-            demand, _model(2, 1800)
+        assert units_required(demand, _model(1, 2500), config=CONFIG).units != units_required(
+            demand, _model(2, 1800), config=CONFIG
         ).units
 
     def test_equipment_that_is_not_rate_limited_takes_one_unit(self) -> None:
         """Storage, a QC workflow, a sampling booth. Dividing a daily demand by
         a throughput it does not have would size it to nothing."""
         for demand in (Decimal(1), Decimal(10_000_000)):
-            sizing = units_required(demand, _model(1, None, limited=False))
+            sizing = units_required(demand, _model(1, None, limited=False), config=CONFIG)
             assert sizing.units == 1
             assert not sizing.rate_limited
 
     def test_a_step_that_exists_always_buys_at_least_one_machine(self) -> None:
-        assert units_required(Decimal("0.4"), _model(1, 2500)).units == 1
+        assert units_required(Decimal("0.4"), _model(1, 2500), config=CONFIG).units == 1
 
     def test_a_rate_limited_model_with_no_rate_is_unresolved_not_one(self) -> None:
         """§8.5 -- a missing throughput is a flag, not a default. Silently
         writing 1 would understate the plant by however many machines it needs."""
-        sizing = units_required(Decimal(53333), _model(1, None, limited=True))
+        sizing = units_required(Decimal(53333), _model(1, None, limited=True), config=CONFIG)
         assert sizing.units == 0
         assert sizing.rate_limited
 
     def test_more_operating_hours_never_needs_more_machines(self) -> None:
         demand = Decimal(53333)
         counts = [
-            units_required(demand, _model(1, 2500), operating_hours=hours).units
+            units_required(demand, _model(1, 2500), config=CONFIG, operating_hours=hours).units
             for hours in (8, 16, 24)
         ]
         assert counts == sorted(counts, reverse=True)
@@ -120,8 +178,8 @@ class TestTheSizingFormula:
         """OEE derates nameplate to sustained output; derating harder can only
         need the same number of machines or more."""
         demand = Decimal(53333)
-        strict = units_required(demand, _model(1, 2500), oee=Decimal("0.50")).units
-        lenient = units_required(demand, _model(1, 2500), oee=Decimal("0.95")).units
+        strict = units_required(demand, _model(1, 2500), config=CONFIG, oee=Decimal("0.50")).units
+        lenient = units_required(demand, _model(1, 2500), config=CONFIG, oee=Decimal("0.95")).units
         assert strict >= lenient
 
 
@@ -172,13 +230,13 @@ class TestTheCacheKey:
 
 class TestTheOutputShape:
     def test_two_records_per_combined_row(self, combined, full_cache) -> None:
-        rows, _ = build_vendor_list(combined, full_cache)
+        rows, _ = build_vendor_list(combined, full_cache, config=CONFIG)
         assert len(rows) == combined.groups * len(CHOICES)
 
     def test_every_source_row_has_both_a_choice_one_and_a_choice_two(
         self, combined, full_cache
     ) -> None:
-        rows, _ = build_vendor_list(combined, full_cache)
+        rows, _ = build_vendor_list(combined, full_cache, config=CONFIG)
         pairs: dict[tuple[str, str], set[int]] = {}
         for row in rows:
             key = (str(row["Drug Name"]), str(row["Manufacturing Process Name"]))
@@ -191,7 +249,7 @@ class TestTheOutputShape:
         """§5 -- the two records differ only in the sourced fields, the choice
         and the count. A copied field drifting between them would mean the pair
         no longer describes one decision."""
-        rows, _ = build_vendor_list(combined, full_cache)
+        rows, _ = build_vendor_list(combined, full_cache, config=CONFIG)
         copied = (
             "Drug Name",
             "Drug Ingredient Name",
@@ -227,7 +285,7 @@ class TestTheOutputShape:
         """Three states, not two. A blank read as "No" would silently exempt an
         unanswered context from the sizing formula -- the opposite of what an
         unanswered context should do."""
-        rows, _ = build_vendor_list(combined, VendorCache())
+        rows, _ = build_vendor_list(combined, VendorCache(), config=CONFIG)
         assert {row["Rate Limited"] for row in rows} == {""}
 
     def test_an_unlooked_up_context_states_no_rate_rather_than_zero(
@@ -236,7 +294,7 @@ class TestTheOutputShape:
         """A machine with no cached model is not a machine that makes nothing an
         hour, and a consumer dividing a day's demand by zero finds that out the
         hard way."""
-        rows, _ = build_vendor_list(combined, VendorCache())
+        rows, _ = build_vendor_list(combined, VendorCache(), config=CONFIG)
         assert {row["Rated Throughput (per hour)"] for row in rows} == {""}
         assert {row["Throughput Unit"] for row in rows} == {""}
 
@@ -252,7 +310,7 @@ class TestNothingIsFabricated:
     ) -> None:
         """§7.5 -- write the calculated fields, leave the sourced ones empty,
         put a marker in Notes. Nothing silently fabricated."""
-        rows, flags = build_vendor_list(combined, VendorCache())
+        rows, flags = build_vendor_list(combined, VendorCache(), config=CONFIG)
         assert rows
         assert all(row["Equipment Model Name"] == "" for row in rows)
         assert all(row["Notes"] == LOOKUP_FAILED for row in rows)
@@ -261,7 +319,7 @@ class TestNothingIsFabricated:
     def test_a_half_filled_cache_answers_what_it_can(self, combined) -> None:
         contexts = contexts_in(combined)
         partial = VendorCache(entries={contexts[0].key: [_model(1, 2500), _model(2, 1800)]})
-        rows, flags = build_vendor_list(combined, partial)
+        rows, flags = build_vendor_list(combined, partial, config=CONFIG)
         answered = [row for row in rows if row["Equipment Model Name"]]
         assert len(answered) == len(CHOICES)
         assert len(flags) >= (len(contexts) - 1) * len(CHOICES)
@@ -269,14 +327,14 @@ class TestNothingIsFabricated:
 
 class TestDeterminism:
     def test_two_builds_from_one_cache_agree(self, combined, full_cache) -> None:
-        first, _ = build_vendor_list(combined, full_cache)
-        second, _ = build_vendor_list(combined, full_cache)
+        first, _ = build_vendor_list(combined, full_cache, config=CONFIG)
+        second, _ = build_vendor_list(combined, full_cache, config=CONFIG)
         assert first == second
 
     def test_two_writes_are_byte_identical(
         self, combined, full_cache, tmp_path: Path
     ) -> None:
-        rows, _ = build_vendor_list(combined, full_cache)
+        rows, _ = build_vendor_list(combined, full_cache, config=CONFIG)
         a = write_vendor_list(rows, tmp_path / "a.xlsx")
         b = write_vendor_list(rows, tmp_path / "b.xlsx")
         assert a.read_bytes() == b.read_bytes()
@@ -285,8 +343,8 @@ class TestDeterminism:
         self, combined, full_cache
     ) -> None:
         """If they did not, recording them in the output would be theatre."""
-        base, _ = build_vendor_list(combined, full_cache, operating_hours=8)
-        wide, _ = build_vendor_list(combined, full_cache, operating_hours=24)
+        base, _ = build_vendor_list(combined, full_cache, config=CONFIG, operating_hours=8)
+        wide, _ = build_vendor_list(combined, full_cache, config=CONFIG, operating_hours=24)
         assert [row["Number of Equipment Required"] for row in base] != [
             row["Number of Equipment Required"] for row in wide
         ]

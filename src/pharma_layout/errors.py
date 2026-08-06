@@ -241,13 +241,21 @@ class LimitExceeded(PharmaLayoutError):
         limit: object,
         observed: object,
         context: dict[str, object] | None = None,
+        remediation: str = "",
     ) -> None:
         ctx: dict[str, object] = {"limit_key": limit_key, "limit": limit, "observed": observed}
         ctx.update(context or {})
         super().__init__(
             code,
             message,
-            remediation=f"Raise `{limit_key}` in the config, or reduce the input.",
+            # The generic advice is right for a limit that means what it says --
+            # a run larger than this configuration is set up for. It is wrong
+            # for a limit that fires because an upstream calculation reported a
+            # real problem, where raising the ceiling only lets the problem
+            # through. A raiser that knows which of the two it is says so.
+            remediation=(
+                remediation or f"Raise `{limit_key}` in the config, or reduce the input."
+            ),
             context=ctx,
         )
 

@@ -305,7 +305,25 @@ class TestStatedQuantity:
             self._area(on, report, record(sid="EM-0001", qty=348))
         assert exc.value.code == "E-LIM-006"
         assert exc.value.remediation
-        assert "throughput" in str(exc.value.context["hint"])
+        assert "throughput" in str(exc.value.context["means"])
+
+    def test_the_remedy_named_is_the_tier_not_the_ceiling(self, dims, report) -> None:
+        """A count in the hundreds is §8 reporting that the machine chosen for
+        this operation cannot carry the volume. Raising the ceiling only lets
+        that through and draws a room with hundreds of machines in it, so the
+        advice names the equipment tier first and the config knob last.
+        """
+        with pytest.raises(LimitExceeded) as exc:
+            self._area(
+                dims,
+                report,
+                record(sid="EM-0001", qty=261, equipment_name="Manual (Operator-Controlled) Dryer"),
+            )
+        advice = exc.value.remediation or ""
+        assert "Premium" in advice, "the way out is a faster machine"
+        assert advice.index("Premium") < advice.index("max_equipment_qty_per_row"), (
+            "the ceiling must be the last resort, not the first suggestion"
+        )
 
     def test_the_ceiling_is_a_boundary_not_a_range(self, dims, report, cfg) -> None:
         limit = cfg.integer("limits.max_equipment_qty_per_row")

@@ -50,7 +50,7 @@ def inputs(drugs_list: Path, tmp_path_factory: pytest.TempPathFactory) -> tuple[
     tmp = tmp_path_factory.mktemp("sop")
     flat = write_matrix(build(read_drugs(drugs_list)), tmp / "em1.xlsx")
     two_tab = write_combined(combine(flat), tmp / "em2.xlsx")
-    rows, _ = build_vendor_list(combine(two_tab), VendorCache())
+    rows, _ = build_vendor_list(combine(two_tab), VendorCache(), config=load_config())
     vendor = write_vendor_list(rows, tmp / "vendors.xlsx")
     return two_tab, vendor
 

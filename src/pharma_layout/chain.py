@@ -252,6 +252,7 @@ def run_chain(
         combined_path,
         out_dir,
         reports,
+        config=config,
         cache_path=cache_path,
         transport=transport,
         transport_name=transport_name,
@@ -342,6 +343,7 @@ def _vendors(
     out_dir: Path,
     reports: list[StageReport],
     *,
+    config: ResolvedConfig,
     cache_path: Path,
     transport: Transport | None,
     transport_name: str,
@@ -373,6 +375,7 @@ def _vendors(
     rows, _flags = build_vendor_list(
         result,
         cache,
+        config=config,
         oee=oee,
         working_days=working_days,
         operating_hours=operating_hours,

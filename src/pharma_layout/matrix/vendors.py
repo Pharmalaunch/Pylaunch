@@ -30,8 +30,10 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, Final
 
+from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.errors import MatrixError
 from pharma_layout.matrix.combine import DELIMITER, Combined
+from pharma_layout.model.throughput import is_comparable
 from pharma_layout.report.xlsx import Sheet, serialize_workbook, workbook_of
 
 __all__ = [
@@ -199,12 +201,18 @@ class Sizing:
     effective_capacity: Decimal | None
     units: int
     rate_limited: bool
+    #: The rate was stated in something the demand is not counted in -- a dryer
+    #: rated in kilograms an hour against a demand in vials a day. Distinct from
+    #: "no rate at all", because the remedy differs: one needs a lookup answered,
+    #: the other needs a conversion nobody has supplied.
+    unit_mismatch: str = ""
 
 
 def units_required(
     demand_per_day: Decimal,
     model: VendorModel | None,
     *,
+    config: ResolvedConfig,
     oee: Decimal = DEFAULT_OEE,
     operating_hours: int = DEFAULT_OPERATING_HOURS,
 ) -> Sizing:
@@ -217,6 +225,19 @@ def units_required(
     Equipment that is not production-rate-limited -- storage, a QC workflow, a
     sampling booth -- takes one unit whatever the volume, because dividing a
     daily demand by a throughput it does not have would size it to nothing.
+
+    **§8.5: the two must be counted in the same thing.** The demand is units of
+    product a day. A rate stated in kilograms an hour, litres an hour or cases
+    an hour is a rate for a different quantity, and dividing one by the other
+    produces a number with no meaning that nevertheless looks like a machine
+    count. The lookup answers in whatever unit the machine is really rated in --
+    of the frozen cache's models, fourteen are litres, ten cases, six cartons
+    and five kilograms -- so this is the common case, not the exotic one.
+
+    ``config`` is required rather than defaulted for that reason: a caller that
+    could omit the unit vocabulary would be a caller that could silently divide
+    vials by kilograms, which is precisely what this stage did before, and what
+    turned an ordinary product into a demand for sixty-six dryers.
     """
     if model is None or not model.throughput_limited:
         return Sizing(demand_per_day, None, 1, rate_limited=False)
@@ -224,6 +245,17 @@ def units_required(
     if rate is None or rate <= 0:
         # §8.5 -- rate-limited but no rate is unresolved, not "one machine".
         return Sizing(demand_per_day, None, 0, rate_limited=True)
+    if not is_comparable(model.throughput_unit, config):
+        # Flagged, never divided. The count is unresolved for a reason a reader
+        # can act on: supply a conversion, or a rate in the unit the demand is
+        # counted in.
+        return Sizing(
+            demand_per_day,
+            None,
+            0,
+            rate_limited=True,
+            unit_mismatch=model.throughput_unit or "not stated",
+        )
     capacity = rate * Decimal(operating_hours) * oee
     units = max(1, math.ceil(demand_per_day / capacity))
     return Sizing(demand_per_day, capacity, units, rate_limited=True)
@@ -340,6 +372,7 @@ def build_vendor_list(
     result: Combined,
     cache: VendorCache,
     *,
+    config: ResolvedConfig,
     oee: Decimal = DEFAULT_OEE,
     working_days: int = DEFAULT_WORKING_DAYS,
     operating_hours: int = DEFAULT_OPERATING_HOURS,
@@ -374,10 +407,17 @@ def build_vendor_list(
         for choice in CHOICES:
             model = cache.ranked(context, choice)
             sizing = units_required(
-                demand, model, oee=oee, operating_hours=operating_hours
+                demand, model, config=config, oee=oee, operating_hours=operating_hours
             )
             if model is None:
                 flags.append(f"{LOOKUP_FAILED}: no cached model for {context.key}.")
+            elif sizing.unit_mismatch:
+                flags.append(
+                    f"{context.operation!r} choice {choice} is rated in "
+                    f"{sizing.unit_mismatch!r}, which is not what the demand is counted "
+                    "in (§8.5). Its count is unresolved rather than divided across "
+                    "units."
+                )
             elif sizing.units == 0:
                 flags.append(
                     f"{context.operation!r} choice {choice} is rate-limited but states no "

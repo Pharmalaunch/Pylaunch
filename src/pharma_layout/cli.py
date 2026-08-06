@@ -783,6 +783,7 @@ def _cmd_vendors(args: argparse.Namespace) -> int:
     rows, flags = build_vendor_list(
         result,
         cache,
+        config=_resolve(args, project_dir=args.matrix.parent),
         oee=args.oee if args.oee is not None else DEFAULT_OEE,
         working_days=args.working_days or DEFAULT_WORKING_DAYS,
         operating_hours=args.operating_hours or DEFAULT_OPERATING_HOURS,

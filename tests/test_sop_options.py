@@ -36,7 +36,7 @@ def model(drugs_list: Path, config, tmp_path_factory: pytest.TempPathFactory):
     tmp = tmp_path_factory.mktemp("options")
     flat = write_matrix(build(read_drugs(drugs_list)), tmp / "em1.xlsx")
     two_tab = write_combined(combine(flat), tmp / "em2.xlsx")
-    rows, _ = build_vendor_list(combine(two_tab), VendorCache())
+    rows, _ = build_vendor_list(combine(two_tab), VendorCache(), config=load_config())
     vendor = write_vendor_list(rows, tmp / "vendors.xlsx")
     return build_sop_model(
         read_source(two_tab, vendor),

@@ -42,6 +42,35 @@ from pharma_layout.text import slug
 
 __all__ = ["DimensionResolver", "DimensionResult", "parse_footprint", "shelf_pack"]
 
+
+def _over_capacity_advice(record: SourceRecord) -> str:
+    """What to actually do about a line that sizes past what a room can hold.
+
+    The old advice was to raise the ceiling or reduce the input, and both are
+    wrong for the case that produces this. A count in the hundreds is §8
+    reporting that the machine chosen for this operation cannot carry the
+    product's volume; drawing it would be a room with two hundred dryers in it,
+    and raising the ceiling only moves where that room gets drawn.
+
+    The remedy is the equipment tier, and the message names the one in play so
+    a reader can see which way to move. The config knob stays mentioned last,
+    for the genuine case of an input whose count really is that large.
+    """
+    tier = (record.equipment_name or "").split(" ", 2)[0].casefold()
+    step = (
+        "This is the least automated tier. Re-run on `2 - Budget` or "
+        "`1 - Premium`: a faster machine carries the same volume in fewer units."
+        if tier.startswith("manual")
+        else "Re-run on a more automated tier -- `1 - Premium` is the fastest -- "
+        "so the same volume needs fewer machines."
+    )
+    return (
+        f"{step} The Consolidated Equipment Options Report compares all three "
+        f"side by side. If the count is genuinely intended, raise "
+        f"`limits.max_equipment_qty_per_row`."
+    )
+
+
 #: ``2.0 x 1.5``, ``2.0*1.5``, and the same with U+00D7 between the numbers.
 #: Deliberately strict: exactly two positive numbers and an optional metre mark.
 #: A three-number cell is refused rather than read as length-by-width-by-height,
@@ -318,16 +347,21 @@ class DimensionResolver:
             if record.qty > self.max_qty_per_row:
                 raise LimitExceeded(
                     "E-LIM-006",
-                    f"Row {record.sid} asks for {record.qty} of {record.equipment_name!r}.",
+                    f"Sizing this line needs {record.qty} of "
+                    f"{record.equipment_name!r}, which is not a room.",
                     limit_key="limits.max_equipment_qty_per_row",
                     limit=self.max_qty_per_row,
                     observed=record.qty,
+                    remediation=_over_capacity_advice(record),
                     context={
                         "sid": record.sid,
                         "equipment": record.equipment_name,
-                        "hint": "`Number of Equipment Required` may hold a throughput "
-                        "calculation rather than a machine count; turn "
-                        "`dimensions.honour_stated_quantity` off if so.",
+                        "option": record.option or "not stated",
+                        "means": "§8 sizes a line as demand / (rated throughput x "
+                        "operating hours x OEE). A count this high is a statement "
+                        "about the equipment tier rather than about the building: "
+                        "the machine chosen for this operation cannot carry this "
+                        "product's volume, however many of them are bought.",
                     },
                 )
             out.extend([dim] * max(record.qty, 1))
