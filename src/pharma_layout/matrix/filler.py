@@ -47,13 +47,16 @@ from pharma_layout.errors import MatrixError
 from pharma_layout.matrix.vendors import CHOICES, Context, VendorCache
 
 __all__ = [
+    "SEARCH_MARK",
     "TRANSPORTS",
     "FillReport",
+    "SearchAdvice",
     "Transport",
     "anthropic_transport",
     "claude_cli_transport",
     "fill_cache",
     "prompt_for",
+    "recommend_search",
     "require_key",
     "verify",
 ]
@@ -81,6 +84,11 @@ REQUIRED_FIELDS: Final = (
     "approx_cost_inr",
     "market_rating",
     "rated_capacity_display",
+    # Where the figures came from, or null. Not used by any calculation: it is
+    # what lets a reviewer months later tell a quoted price from a remembered
+    # one, which is the difference between a number that can be checked and a
+    # number that has to be trusted.
+    "source_url",
     "rated_throughput_per_hour",
     "throughput_unit",
     # The rate in the unit the demand is counted in, which is the only one §8
@@ -124,6 +132,7 @@ no code fence:
     "approx_cost_inr": <integer, estimated purchase price in INR>,
     "market_rating": <number 0.0-5.0, higher = better>,
     "rated_capacity_display": "<human-readable capacity, e.g. '30,000 vials/day'>",
+    "source_url": "<url the figures came from, or null if none was read>",
     "rated_throughput_per_hour": <number or null>,
     "throughput_unit": "<e.g. vials, units, or null>",
     "production_units_per_hour": <number or null>,
@@ -144,6 +153,15 @@ batch-release or at-line QC testing, container-closure integrity testing on a
 sample plan. Such an instrument has a real hourly rate, but that rate is
 measured against the sample, not against production, so dividing the day's
 output by it would size the plant against a unit it does not share.
+
+equipment_model_name must be a SPECIFIC, ORDERABLE model -- the designation a
+buyer would put on a purchase order. A product family or a range is not an
+answer: "Filling Line", "FLC Series" and "single-use pump platform" name a
+catalogue page, not a machine, and nothing downstream can price or size a
+catalogue page. Where you have web access, read the manufacturer's own page and
+quote what it calls the model, then put that page in source_url. Where you do
+not, give the most specific designation you are confident of and set source_url
+to null -- a null there is honest and a fabricated URL is not.
 
 Name equipment appropriate to the production scale stated above. A benchtop or
 laboratory instrument is the wrong answer for a commercial line: if meeting the
@@ -237,7 +255,11 @@ def anthropic_transport(model: str, api_key: str, *, timeout: float = 120.0) -> 
 
 
 def claude_cli_transport(
-    model: str | None = None, *, timeout: float = 300.0, executable: str = "claude"
+    model: str | None = None,
+    *,
+    timeout: float = 300.0,
+    executable: str = "claude",
+    search: bool = False,
 ) -> Transport:
     """A transport that shells out to the Claude Code CLI.
 
@@ -248,10 +270,26 @@ def claude_cli_transport(
     No temperature knob is exposed here, so this route cannot promise the
     bit-for-bit repeatability the API route does. It does not need to: the cache
     is what makes a run repeatable, and a context is asked exactly once.
+
+    **``search`` decides whether the answer is recalled or looked up.** Without
+    it the CLI has no web access, so a model name is whatever the model
+    remembers -- which is why 109 of the tracked cache's 188 names carry no
+    digit at all, and a model number usually has one. With it, the same prompt
+    can reach a manufacturer's own page and quote an orderable model and a
+    source. It costs a search and a read per context, so it is a decision rather
+    than a default, and it is stamped into the entry either way: a reviewer
+    reading a price months later needs to know whether it was recalled or found.
+
+    Both flags are passed. ``--tools`` puts WebSearch in the session's tool set
+    and ``--allowedTools`` permits it without a prompt; either alone leaves the
+    CLI reporting that it has no web access, which is how this was first
+    measured to be off.
     """
 
     def send(prompt: str) -> str:
         command = [executable, "-p", prompt]
+        if search:
+            command += ["--tools", "WebSearch", "--allowedTools", "WebSearch"]
         if model:
             command[1:1] = ["--model", model]
         finished = subprocess.run(
@@ -397,6 +435,85 @@ def fill_cache(
 
     _write(cache_path, existing)
     return report
+
+
+
+#: What a stamp says when the answer was looked up rather than recalled. Written
+#: into the entry's ``source`` so a reviewer months later can tell the two
+#: apart, and read back by :func:`recommend_search` so a top-up matches the
+#: cache it is topping up.
+SEARCH_MARK: Final = "web search"
+
+
+@dataclass(frozen=True, slots=True)
+class SearchAdvice:
+    """Whether to look answers up, and the reason to show for it."""
+
+    use: bool
+    reason: str
+
+
+def recommend_search(cache_path: Path, *, refresh: bool) -> SearchAdvice:
+    """Whether this fill should reach the web, decided from the file.
+
+    Not a preference and not a guess -- three readings of what is actually
+    being asked for:
+
+    **A re-quote wants fresher data**, and recall is not fresher. Somebody who
+    presses re-fetch is asking for what the market says now; answering from
+    memory would replace the cache with the same class of answer it already
+    held, at the cost of every downstream figure moving.
+
+    **A first fill is the one chance at a real model number.** There is nothing
+    to be consistent with yet, and the specificity gap is measurable: without
+    search, 109 of the tracked cache's 188 model names carry no digit, and a
+    model number usually has one.
+
+    **A top-up matches what it is topping up.** A cache half looked-up and half
+    recalled is a cache nobody can reason about -- two rows would carry the same
+    kind of stamp and mean different things. So the existing entries decide, and
+    the answer is readable from their own provenance rather than remembered by
+    whoever ran the first fill.
+
+    Every case is overridable. This is what the page should offer, not what it
+    should enforce.
+    """
+    if refresh:
+        return SearchAdvice(
+            use=True,
+            reason="Re-fetching asks what the market says now, and an answer from "
+            "memory is not fresher than the one already held.",
+        )
+    if not cache_path.is_file():
+        return SearchAdvice(
+            use=True,
+            reason="Nothing is cached yet, so this is the one pass that decides "
+            "whether the models are named specifically enough to price.",
+        )
+    try:
+        entries = json.loads(cache_path.read_text("utf-8"))
+    except (OSError, ValueError):
+        return SearchAdvice(
+            use=True,
+            reason="The cache could not be read, so it is being filled as if new.",
+        )
+    stamps = [str(e.get("source", "")) for e in entries.values() if isinstance(e, dict)]
+    if not stamps:
+        return SearchAdvice(use=True, reason="The cache holds no answers yet.")
+    looked_up = sum(1 for stamp in stamps if SEARCH_MARK in stamp)
+    if looked_up * 2 >= len(stamps):
+        return SearchAdvice(
+            use=True,
+            reason=f"{looked_up} of {len(stamps)} cached answers were looked up, "
+            "so the new ones are too -- a cache half found and half recalled is "
+            "one nobody can reason about.",
+        )
+    return SearchAdvice(
+        use=False,
+        reason=f"{len(stamps) - looked_up} of {len(stamps)} cached answers were "
+        "recalled rather than looked up, so these match them. Re-fetch everything "
+        "to move the whole file to looked-up answers.",
+    )
 
 
 def _entry(context: Context, models: list[dict[str, Any]], model_name: str) -> dict[str, Any]:

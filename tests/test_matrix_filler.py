@@ -13,6 +13,7 @@ whatever the test says it is.
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -21,8 +22,11 @@ from pharma_layout.errors import MatrixError
 from pharma_layout.matrix import filler
 from pharma_layout.matrix.filler import (
     MAX_ATTEMPTS,
+    SEARCH_MARK,
+    claude_cli_transport,
     fill_cache,
     prompt_for,
+    recommend_search,
     require_key,
     verify,
 )
@@ -45,6 +49,7 @@ def _record(rank: int, **over: object) -> dict[str, object]:
         "approx_cost_inr": 12_000_000,
         "market_rating": 4.4,
         "rated_capacity_display": "6,600 units/hr",
+        "source_url": None,
         "rated_throughput_per_hour": 6600,
         "throughput_unit": "vials",
         "production_units_per_hour": 6600,
@@ -268,3 +273,101 @@ class TestTheKeyNeverBecomesAnArgument:
 
     def test_a_present_key_passes_through(self) -> None:
         assert require_key("sk-test", "ANTHROPIC_API_KEY") == "sk-test"
+
+
+class TestWhenToLookItUp:
+    """Whether a fill should reach the web, decided from the cache on disk.
+
+    Not a preference and not a guess: three readings of what is actually being
+    asked for. Every one is overridable -- this is what the page offers, not
+    what it enforces.
+    """
+
+    def test_a_first_fill_is_looked_up(self, tmp_path: Path) -> None:
+        """Nothing to be consistent with, and the one chance at a real model
+        number. Without search, 109 of the tracked cache's 188 names carry no
+        digit at all."""
+        advice = recommend_search(tmp_path / "absent.json", refresh=False)
+        assert advice.use
+        assert "Nothing is cached" in advice.reason
+
+    def test_a_re_quote_is_looked_up_whatever_the_cache_holds(
+        self, tmp_path: Path
+    ) -> None:
+        """Somebody pressing re-fetch is asking what the market says now, and
+        an answer from memory is not fresher than the one already held."""
+        cache = _cache_with(tmp_path, "claude-code-cli")
+        assert recommend_search(cache, refresh=False).use is False, "the control"
+        assert recommend_search(cache, refresh=True).use is True
+
+    def test_a_top_up_matches_a_recalled_cache(self, tmp_path: Path) -> None:
+        """A cache half looked-up and half recalled is one nobody can reason
+        about: two rows carry the same kind of stamp and mean different
+        things."""
+        advice = recommend_search(_cache_with(tmp_path, "claude-code-cli"), refresh=False)
+        assert not advice.use
+        assert "recalled rather than looked up" in advice.reason
+
+    def test_a_top_up_matches_a_looked_up_cache(self, tmp_path: Path) -> None:
+        advice = recommend_search(
+            _cache_with(tmp_path, f"claude-code-cli ({SEARCH_MARK})"), refresh=False
+        )
+        assert advice.use
+        assert "looked up" in advice.reason
+
+    def test_a_mixed_cache_follows_its_majority(self, tmp_path: Path) -> None:
+        """Whichever way it goes, it converges rather than alternating."""
+        path = tmp_path / "mixed.json"
+        path.write_text(
+            json.dumps({
+                f"k{i}": {"source": f"claude-code-cli ({SEARCH_MARK})" if i < 3 else "cli",
+                          "models": []}
+                for i in range(5)
+            }),
+            encoding="utf-8",
+        )
+        assert recommend_search(path, refresh=False).use is True
+
+    def test_an_unreadable_cache_is_filled_as_if_new(self, tmp_path: Path) -> None:
+        """Refusing here would strand somebody behind a corrupt file they can
+        just overwrite."""
+        path = tmp_path / "broken.json"
+        path.write_text("{ not json", encoding="utf-8")
+        advice = recommend_search(path, refresh=False)
+        assert advice.use
+        assert "could not be read" in advice.reason
+
+    def test_the_stamp_is_what_makes_the_reading_possible(self) -> None:
+        """The whole rule reads back a provenance the fill wrote. If the mark
+        stopped being written, every top-up would silently look recalled."""
+        assert SEARCH_MARK in f"claude-code-cli ({SEARCH_MARK})"
+        assert SEARCH_MARK not in "claude-code-cli"
+
+
+class TestTheSearchFlagReachesTheCommand:
+    def test_both_flags_are_passed_or_neither(self, monkeypatch) -> None:
+        """`--tools` puts WebSearch in the tool set and `--allowedTools` permits
+        it without prompting. Either alone leaves the CLI reporting no web
+        access, which is how this was first measured to be off."""
+        seen: list[list[str]] = []
+
+        def fake(cmd, **_kw):
+            seen.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, "[]", "")
+
+        monkeypatch.setattr(subprocess, "run", fake)
+        claude_cli_transport(search=True)("ask")
+        claude_cli_transport(search=False)("ask")
+        with_search, without = seen
+        assert with_search.count("WebSearch") == 2
+        assert "--tools" in with_search and "--allowedTools" in with_search
+        assert "WebSearch" not in without
+
+
+def _cache_with(tmp_path: Path, stamp: str) -> Path:
+    path = tmp_path / "cache.json"
+    path.write_text(
+        json.dumps({f"k{i}": {"source": stamp, "models": []} for i in range(4)}),
+        encoding="utf-8",
+    )
+    return path

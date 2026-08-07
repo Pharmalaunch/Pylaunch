@@ -68,11 +68,13 @@ from pharma_layout.matrix.build import build as build_matrix
 from pharma_layout.matrix.build import read_drugs
 from pharma_layout.matrix.combine import combine, write_combined
 from pharma_layout.matrix.filler import (
+    SEARCH_MARK,
     FillReport,
     Transport,
     anthropic_transport,
     claude_cli_transport,
     fill_cache,
+    recommend_search,
     require_key,
 )
 from pharma_layout.matrix.probe import KEY_ENV, Availability, probe_api, probe_cli
@@ -801,10 +803,24 @@ class _Handler(BaseHTTPRequestHandler):
             probe_cli(verify=bool(payload.get("verify"))),
             probe_api(key_env=KEY_ENV),
         )
+        # Decided here rather than on the page, from the cache on disk. The page
+        # shows it pre-set with its reason and can turn it off; what it must not
+        # do is work the answer out for itself, which would be a second opinion
+        # about a file only the server can read.
+        cache = self.session.caches.get(str(payload.get("token", "")))
+        advice = (
+            recommend_search(cache, refresh=bool(payload.get("refresh")))
+            if cache is not None
+            else None
+        )
         self._json(
             HTTPStatus.OK,
             {
                 "ok": True,
+                "search": None if advice is None else {
+                    "recommended": advice.use,
+                    "reason": advice.reason,
+                },
                 "routes": [
                     {
                         "route": status.route,
@@ -854,6 +870,11 @@ class _Handler(BaseHTTPRequestHandler):
             return
 
         refresh = bool(payload.get("refresh"))
+        # The page sends what the person chose. Where it sends nothing -- a
+        # caller that did not ask -- the recommendation decides, so the default
+        # is the considered answer rather than the cheap one.
+        advice = recommend_search(cache, refresh=refresh)
+        search = advice.use if payload.get("search") is None else bool(payload["search"])
         try:
             result = combine(source)
             # A refresh asks every context, not only the unanswered ones: that
@@ -870,7 +891,7 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(HTTPStatus.OK, {"ok": True, "started": False, "pending": 0})
             return
 
-        transport, named = _transport_for(route)
+        transport, named = _transport_for(route, search=search and route == "cli")
         verb = "re-quoting" if refresh else "answering"
         started, why = self.session.jobs.start(
             token,
@@ -892,6 +913,7 @@ class _Handler(BaseHTTPRequestHandler):
                 "started": started,
                 "pending": len(contexts),
                 "refresh": refresh,
+                "search": search,
                 "error": why,
             },
         )
@@ -1075,12 +1097,13 @@ def _lookup_state(source: Path, cache_path: Path) -> dict[str, Any]:
     }
 
 
-def _transport_for(route: str) -> tuple[Transport, str]:
+def _transport_for(route: str, *, search: bool = False) -> tuple[Transport, str]:
     """The route a fill answers over, and the stamp its entries carry.
 
     The stamp is what lets a reviewer tell a model estimate from a hand-entered
-    quote months later, so it names the route and the model rather than saying
-    only that something answered.
+    quote months later, so it names the route, the model and whether the answer
+    was looked up -- the last of which :func:`recommend_search` reads back, so a
+    top-up can match the cache it is topping up.
     """
     if route == "api":
         import os  # noqa: PLC0415 - only the API route reads the environment
@@ -1088,7 +1111,8 @@ def _transport_for(route: str) -> tuple[Transport, str]:
         return anthropic_transport(
             _API_MODEL, require_key(os.environ.get(KEY_ENV), KEY_ENV)
         ), _API_MODEL
-    return claude_cli_transport(), "claude-code-cli"
+    stamp = f"claude-code-cli ({SEARCH_MARK})" if search else "claude-code-cli"
+    return claude_cli_transport(search=search), stamp
 
 
 def _sole_option(source: Path, config: ResolvedConfig) -> str:

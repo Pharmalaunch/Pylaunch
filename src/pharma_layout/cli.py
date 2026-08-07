@@ -43,6 +43,7 @@ from pharma_layout.errors import (
 from pharma_layout.matrix.build import build, read_drugs
 from pharma_layout.matrix.combine import combine, group_sizes, write_combined
 from pharma_layout.matrix.filler import (
+    SEARCH_MARK,
     TRANSPORTS,
     Transport,
     anthropic_transport,
@@ -189,6 +190,13 @@ def _add_vendor_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser])
     vendors.add_argument(
         "--model", metavar="NAME", help="model to ask; the route default otherwise"
     )
+    vendors.add_argument(
+        "--search",
+        action="store_true",
+        help="let the lookup read the web for a specific model and a source url; "
+        "slower, and only the `cli` route can",
+    )
+
     vendors.add_argument(
         "--api-key-env",
         default=KEY_ENV,
@@ -361,6 +369,13 @@ def _add_run_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     )
     run.add_argument("--via", choices=TRANSPORTS, default="cli", help="how to answer a context")
     run.add_argument("--model", metavar="NAME")
+    run.add_argument(
+        "--search",
+        action="store_true",
+        help="let the lookup read the web for a specific model and a source url; "
+        "slower, and only the `cli` route can",
+    )
+
     run.add_argument("--api-key-env", default=KEY_ENV, metavar="VAR")
     run.add_argument("--oee", type=Decimal, default=DEFAULT_OEE, metavar="FRACTION")
     run.add_argument("--working-days", type=int, default=DEFAULT_WORKING_DAYS, metavar="N")
@@ -735,10 +750,14 @@ def _transport(args: argparse.Namespace) -> tuple[Transport, str]:
     if args.via == "api":
         named = args.model or _DEFAULT_MODEL
         key = require_key(os.environ.get(args.api_key_env), args.api_key_env)
+        # The API route has no browsing tool to enable, so `--search` is not
+        # silently honoured there: it says so rather than appearing to work.
         return anthropic_transport(named, key), named
+    search = bool(getattr(args, "search", False))
+    parts = [p for p in (args.model, SEARCH_MARK if search else "") if p]
     return (
-        claude_cli_transport(args.model),
-        f"claude-code-cli{f' ({args.model})' if args.model else ''}",
+        claude_cli_transport(args.model, search=search),
+        f"claude-code-cli{f' ({", ".join(parts)})' if parts else ''}",
     )
 
 

@@ -527,6 +527,10 @@
           <button id="refillCancel" hidden>Keep the cached answers</button>
           <span class="hint" id="lookupHint"></span>
         </div>
+        <label class="switch" id="searchBox" hidden>
+          <input type="checkbox" id="useSearch"><span>Read the web for model numbers and prices</span>
+        </label>
+        <div class="routes" id="searchWhy"></div>
         <div class="routes" id="lookupRoutes"></div>
       </section>
 
@@ -1017,17 +1021,28 @@ function lookup(d) {
 /* Which lookup routes this machine has. Asked before anything is filled: the
    two ways a route fails have different remedies, and finding that out on the
    ninety-fourth context has already wasted the afternoon. */
-async function routes() {
+async function routes(opts) {
   const where = $('lookupRoutes');
   where.textContent = 'Checking what this machine can ask...';
   try {
     const res = await fetch('/routes', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ verify: false }),
+      body: JSON.stringify({
+        verify: false,
+        token: prepared ? prepared.token : '',
+        refresh: !!(opts && opts.refresh),
+      }),
     });
     const data = await res.json();
     where.textContent = '';
+    // Pre-set from the server's reading of the cache, with the reason shown.
+    // The person can turn it off; what the page must not do is decide for
+    // itself, which would be a second opinion about a file it cannot read.
+    const advice = data.search;
+    $('searchBox').hidden = !advice;
+    $('searchWhy').textContent = advice ? advice.reason : '';
+    if (advice) $('useSearch').checked = advice.recommended;
     let any = false;
     for (const r of data.routes || []) {
       const line = el('div', null,
@@ -1071,6 +1086,7 @@ function armRefill() {
   if (!refillArmed) {
     refillArmed = true;
     $('refillNow').textContent = 'Yes — re-fetch and replace ' + lookupTotal + ' answer(s)';
+    routes({ refresh: true });
     $('refillCancel').hidden = false;
     $('lookupHint').textContent =
       'This replaces answers already held. Prices move, machine counts follow, '
@@ -1099,7 +1115,10 @@ async function fill(opts) {
     const res = await fetch('/fill', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: prepared.token, route: 'cli', refresh: refresh }),
+      body: JSON.stringify({
+        token: prepared.token, route: 'cli', refresh: refresh,
+        search: $('useSearch').checked,
+      }),
     });
     const data = await res.json();
     if (!data.ok) {
