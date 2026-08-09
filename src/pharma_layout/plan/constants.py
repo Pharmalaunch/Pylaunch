@@ -21,9 +21,13 @@ __all__ = [
     "Environment",
     "Filtration",
     "Finishes",
+    "HvacItem",
+    "HvacOption",
     "Lighting",
     "Phase",
     "Risk",
+    "RosterRow",
+    "Staffing",
     "UtilityColumn",
 ]
 
@@ -119,6 +123,68 @@ class Risk:
     score: str
     mitigation: str
     owner: str
+
+
+@dataclass(frozen=True, slots=True)
+class Staffing:
+    """§21m: the Indian working-calendar constants the staffing model reads.
+
+    Held together rather than as loose numbers because the formula
+    ``⌈(persons/shift x shifts x working_days) ÷ net_days⌉`` is the only reader,
+    and separating them would let a document quote one without the other and
+    still print.
+    """
+
+    working_days: int
+    shifts_per_day: int
+    hours_per_shift: int
+    days_per_week: int
+    public_holidays: int
+    earned_leave: int
+    casual_leave: int
+    sick_leave: int
+    absenteeism_pct: Decimal
+
+    @property
+    def net_available_days(self) -> int:
+        """Working days minus statutory leave minus absenteeism, floored to int."""
+        leave = self.public_holidays + self.earned_leave + self.casual_leave + self.sick_leave
+        after_leave = Decimal(self.working_days) - Decimal(leave)
+        attended = Decimal(1) - self.absenteeism_pct / Decimal(100)
+        return int(after_leave * attended)
+
+
+@dataclass(frozen=True, slots=True)
+class RosterRow:
+    """§21m: one personnel type in the concept roster."""
+
+    role: str
+    qualification: str
+    area: str
+    shifts: int
+    per_shift: int
+    total: int
+    code: str
+
+
+@dataclass(frozen=True, slots=True)
+class HvacOption:
+    """§21n: one ranked vendor option for one HVAC item."""
+
+    rank: int
+    model: str
+    manufacturer: str
+    cost_inr: Decimal
+    rating: str
+
+
+@dataclass(frozen=True, slots=True)
+class HvacItem:
+    """§21n: one HVAC line item, with its three ranked options."""
+
+    key: str
+    required: str
+    options: tuple[HvacOption, ...]
 
 
 @dataclass(frozen=True, slots=True)

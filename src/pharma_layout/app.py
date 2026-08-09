@@ -1294,9 +1294,11 @@ def _label_for(name: str, config: ResolvedConfig) -> str:
         "Vendor_List.xlsx": "Vendor list",
         "vendor_cache.json": "Vendor lookup cache",
     }
-    for index, (title, _build) in enumerate(MODULES, start=1):
-        known[artifact_name(config, f"plan{index:02d}", ".docx")] = title
-        known[artifact_name(config, f"plan{index:02d}", ".xlsx")] = title
+    from pharma_layout.plan.orchestrator import MODULE_STEMS  # noqa: PLC0415
+
+    for (title, _build), stem in zip(MODULES, MODULE_STEMS, strict=True):
+        known[artifact_name(config, stem, ".docx")] = title
+        known[artifact_name(config, stem, ".xlsx")] = title
     return known.get(name, _section_label(name, config))
 
 

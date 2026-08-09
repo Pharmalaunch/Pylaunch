@@ -2007,6 +2007,60 @@
       "rationale": "Step 4 §3 requires \"a real, page-numbered TOC (not a manual 'right-click to update' placeholder) ... computed from the document's actual rendered pagination\", and §0.5 specifies the means: two LibreOffice renders per generation run, page text extracted in one subprocess call per render, headings mapped to pages by a forward-scanning cursor. The contract above it forbids that means. A page number obtained by rendering is a property of the renderer -- the font stack installed on the machine, the LibreOffice build, the hyphenation dictionary -- so two runs of one input on two machines would produce different page numbers and therefore different bytes. Determinism is not a preference being traded here; it is the property every artifact in this package is verified on, on every commit, across time zone, locale and hash seed. The requirement is met in two halves, each by the party that can answer it: a Section Index computed from the document's own heading tree, carrying hierarchical section numbers, exact and identical in every reader; and a real Word TOC field beneath it with updateFields set in document settings, so the reader's own word processor populates the page numbers on open. The distinction from the placeholder §3 forbids is that a placeholder asks the reader to do something and this asks their software, which does it before the document is on screen -- and the engine doing the pagination is the only engine entitled to say what page anything is on.",
       "evidence": "The determinism sweep every stage passes: identical bytes across TZ=UTC/LC_ALL=C/PYTHONHASHSEED=0 and TZ=Asia/Kolkata/en_US.UTF-8/PYTHONHASHSEED=12345. A rendered page number cannot hold that property.",
       "review_status": "resolved"
+    },
+    {
+      "id": "A-224",
+      "key": "planning.staffing",
+      "tag": "ASSUMED",
+      "spec_ref": "21m",
+      "rationale": "Step 6 §21m fixes the concept plant calendar for the M5 staffing model: 330 working days at 3 shifts x 8 hours across a 6-day week, net of 14 Indian public holidays, 15 days earned leave, 7 days each casual and sick leave, and a 5% absenteeism allowance. The single derivation the pack does not carry is net available days, computed by the formula stated beside the constants (~273). Held together so no document can quote one number without the others.",
+      "evidence": "Step 6 spec, Output 5 -- Personnel Staffing & Skill-Requirement Model, Table 0.",
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-225",
+      "key": "planning.roster",
+      "tag": "ASSUMED",
+      "spec_ref": "21m",
+      "rationale": "Step 6 §21m enumerates the nine concept personnel types with skill set, area/grade, shifts, per-shift count, total headcount and Personnel Code. One row per type, in the order the spec's Table 1 prints them, so the roster on the page is the roster in the pack.",
+      "evidence": "Step 6 spec, Output 5 Table 1.",
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-226",
+      "key": "planning.personnel_common_codes",
+      "tag": "ASSUMED",
+      "spec_ref": "21m",
+      "rationale": "Codes added to every End-to-End Personnel-Flow Matrix row: material handler (P-MH), shift supervisor (P-SUP), housekeeping (P-HK). The spec's Table 2 shows them on every row without exception, so they are declared once here rather than repeated by every keyword rule.",
+      "evidence": "Step 6 spec, Output 5 Table 2 -- every row.",
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-227",
+      "key": "planning.personnel_role_rules",
+      "tag": "ASSUMED",
+      "spec_ref": "21m",
+      "rationale": "Ordered keyword rules mapping a Manufacturing Process name to the People Codes staffing the destination room. Derived by clustering the spec's Table 2 rows: warehouse-facing operations (receipt/quarantine/labeling/packing/palletization/dispatch) take P-WH; production-line operations take an operator (P-OPR-A in aseptic grades, P-OPR-C otherwise -- expanded by the sentinel operator_by_grade) plus P-QA; QC operations (release, visual inspection) take P-QC; controlled storage adds both P-WH and P-QC. First-match wins, so ordering matters: QC and controlled-storage rules precede the warehouse rule so 'QC Release' does not fold into the storage cluster.",
+      "evidence": "Step 6 spec, Output 5 Table 2 -- the per-operation People Codes column.",
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-228",
+      "key": "planning.personnel_entry_label",
+      "tag": "ASSUMED",
+      "spec_ref": "21m",
+      "rationale": "The Room-From label written for the first operation of every drug (`Personnel Entry / Airlock`). Not a room in the register; a wording that reads on the matrix as 'entered the plant' before the sequence begins.",
+      "evidence": "Step 6 spec, Output 5 Table 2 -- Seq 1 for every drug.",
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-229",
+      "key": "planning.hvac_options",
+      "tag": "ASSUMED",
+      "spec_ref": "21n",
+      "rationale": "Step 6 §21n / Output 8b: the HVAC Equipment-Selection Matrix -- the per-grade item list and three ranked vendor options for each item (AHU, terminal HEPA, supply/return fan, chilled-water chiller, desiccant dehumidifier, BMS). Declared once so the workbook's bytes do not move on which vendor answered a phone. Airlock/gowning rooms take the AIRLOCK item set whatever their grade, keyed by keyword match on the room name; every other room keys off its zone class. The catalog values (Zeco/Waves/Fabtech AHUs, Nicotra/Kruger fans, EEC/Camfil/AAF HEPA, Blue Star/Voltas/Trane chillers, Bry-Air/Munters dehumidifiers, Honeywell/Siemens/Schneider BMS) are the spec's own worked examples, concept-level, to be replaced against real quotations before procurement per the professional-responsibility statement.",
+      "evidence": "Step 6 spec, Output 8b -- 08b_HVAC_Equipment_Options_Matrix (471 rows).",
+      "review_status": "pending_reviewer"
     }
   ]
 }

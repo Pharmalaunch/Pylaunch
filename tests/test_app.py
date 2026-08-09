@@ -1343,13 +1343,13 @@ class TestDownloadingASet:
         send(server, "/review", {"token": prepared["token"], "option": "1 - Premium"})
         _, result = run(server, prepared["token"])
         planning = next(g for g in result["groups"] if g["key"] == "planning")
-        assert planning["count"] == 12
+        assert planning["count"] == 13
 
         status, body, kind = get(server, "/bundle?group=planning")
         assert status == 200
         assert kind == "application/zip"
         with zipfile.ZipFile(io.BytesIO(body)) as archive:
-            assert len(archive.namelist()) == 12
+            assert len(archive.namelist()) == 13
             assert archive.namelist() == sorted(archive.namelist())
             assert set(archive.namelist()) == set(planning["files"] and [
                 f["name"] for f in planning["files"]

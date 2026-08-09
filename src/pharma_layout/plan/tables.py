@@ -39,9 +39,13 @@ from pharma_layout.plan.constants import (
     Environment,
     Filtration,
     Finishes,
+    HvacItem,
+    HvacOption,
     Lighting,
     Phase,
     Risk,
+    RosterRow,
+    Staffing,
     UtilityColumn,
 )
 
@@ -381,6 +385,113 @@ class PlanningTables:
     @property
     def vmp_activities(self) -> tuple[str, ...]:
         return tuple(str(item) for item in self._config.seq("planning.vmp_activities"))
+
+    # ------------------------------------------------------------------ §21m
+
+    @property
+    def staffing(self) -> Staffing:
+        row = self._config.mapping("planning.staffing")
+        return Staffing(
+            working_days=int(_decimal(row["working_days"], "planning.staffing.working_days")),
+            shifts_per_day=int(
+                _decimal(row["shifts_per_day"], "planning.staffing.shifts_per_day")
+            ),
+            hours_per_shift=int(
+                _decimal(row["hours_per_shift"], "planning.staffing.hours_per_shift")
+            ),
+            days_per_week=int(_decimal(row["days_per_week"], "planning.staffing.days_per_week")),
+            public_holidays=int(
+                _decimal(row["public_holidays"], "planning.staffing.public_holidays")
+            ),
+            earned_leave=int(_decimal(row["earned_leave"], "planning.staffing.earned_leave")),
+            casual_leave=int(_decimal(row["casual_leave"], "planning.staffing.casual_leave")),
+            sick_leave=int(_decimal(row["sick_leave"], "planning.staffing.sick_leave")),
+            absenteeism_pct=_decimal(row["absenteeism_pct"], "planning.staffing.absenteeism_pct"),
+        )
+
+    @property
+    def roster(self) -> tuple[RosterRow, ...]:
+        return tuple(
+            RosterRow(
+                role=str(item["role"]),
+                qualification=str(item["qualification"]),
+                area=str(item["area"]),
+                shifts=int(_decimal(item["shifts"], "planning.roster.shifts")),
+                per_shift=int(_decimal(item["per_shift"], "planning.roster.per_shift")),
+                total=int(_decimal(item["total"], "planning.roster.total")),
+                code=str(item["code"]),
+            )
+            for item in self._config.seq("planning.roster")
+        )
+
+    @property
+    def personnel_common_codes(self) -> tuple[str, ...]:
+        return tuple(str(item) for item in self._config.seq("planning.personnel_common_codes"))
+
+    @property
+    def personnel_role_rules(self) -> tuple[tuple[tuple[str, ...], tuple[str, ...]], ...]:
+        """Ordered list of (keywords, codes) rules; first keyword-match wins.
+
+        ``codes`` may contain the sentinel ``operator_by_grade``, which the
+        matrix builder replaces with ``P-OPR-A`` (aseptic grades) or ``P-OPR-C``
+        (non-aseptic) so a single rule covers both sides of the plant.
+        """
+        rules: list[tuple[tuple[str, ...], tuple[str, ...]]] = []
+        for item in self._config.seq("planning.personnel_role_rules"):
+            keywords = tuple(str(w).casefold() for w in item["keywords"])
+            codes = tuple(str(c) for c in item["codes"])
+            rules.append((keywords, codes))
+        return tuple(rules)
+
+    @property
+    def personnel_entry_label(self) -> str:
+        return self._config.text("planning.personnel_entry_label")
+
+    # ------------------------------------------------------------------ §21n
+
+    def hvac_spec_for(self, zone_class: ZoneClass, room_name: str) -> tuple[str, str]:
+        """Which (spec_key, spec_text) an HVAC-options row uses for this room.
+
+        A gowning / airlock room takes the ``AIRLOCK`` spec whatever its grade,
+        because the spec column reads as a specification for the airflow into
+        an airlock, not the grade it opens onto. Everything else keys off the
+        room's own grade.
+        """
+        keywords = self._config.seq("planning.hvac_options.airlock_keywords")
+        folded = room_name.casefold()
+        if any(str(word).casefold() in folded for word in keywords):
+            key = "AIRLOCK"
+        else:
+            key = zone_class.name
+        spec = self._config.mapping("planning.hvac_options.spec_by_key")
+        return key, str(self._row(spec, key, "planning.hvac_options.spec_by_key"))
+
+    def hvac_items_for(self, key: str) -> tuple[HvacItem, ...]:
+        """The HVAC line items an HVAC-spec key requires, three options each."""
+        items_by_key = self._config.mapping("planning.hvac_options.items_by_key")
+        ids = self._row(items_by_key, key, "planning.hvac_options.items_by_key")
+        catalog = self._config.mapping("planning.hvac_options.items")
+        built: list[HvacItem] = []
+        for item_id in ids:
+            record = self._row(catalog, str(item_id), "planning.hvac_options.items")
+            options = tuple(
+                HvacOption(
+                    rank=rank,
+                    model=str(opt["model"]),
+                    manufacturer=str(opt["manufacturer"]),
+                    cost_inr=_decimal(opt["cost_inr"], "planning.hvac_options.items.cost_inr"),
+                    rating=str(opt["rating"]),
+                )
+                for rank, opt in enumerate(record["options"], start=1)
+            )
+            built.append(
+                HvacItem(
+                    key=str(item_id),
+                    required=str(record["required"]),
+                    options=options,
+                )
+            )
+        return tuple(built)
 
     # ------------------------------------------------------------- diagrams
 

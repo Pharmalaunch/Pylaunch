@@ -345,7 +345,13 @@
         "utility_factor_keywords",
         "utility_factor_labels",
         "utility_factors",
-        "vmp_activities"
+        "vmp_activities",
+        "staffing",
+        "roster",
+        "personnel_common_codes",
+        "personnel_role_rules",
+        "personnel_entry_label",
+        "hvac_options"
       ],
       "additionalProperties": false,
       "properties": {
@@ -456,6 +462,24 @@
         },
         "diagram": {
           "description": "Geometry and palette for the planning diagrams. Fixed so the drawings are a function of their content alone."
+        },
+        "staffing": {
+          "description": "Step 6 §21m: the Indian working calendar and absenteeism constants the staffing model reads. One place, so no document can quote a different number."
+        },
+        "roster": {
+          "description": "Step 6 §21m: the concept personnel roster, one row per personnel type, each with its Personnel Code."
+        },
+        "personnel_common_codes": {
+          "description": "Codes added to every row of the End-to-End Personnel-Flow Matrix (material handler, supervisor, housekeeping)."
+        },
+        "personnel_role_rules": {
+          "description": "Ordered keyword rules mapping a manufacturing-operation name to the People Codes staffing its destination room. First match wins; the sentinel operator_by_grade is expanded to P-OPR-A in Grade A/B or P-OPR-C otherwise."
+        },
+        "personnel_entry_label": {
+          "description": "The Room-From label the first operation of every drug is entered against."
+        },
+        "hvac_options": {
+          "description": "Step 6 §21n: the HVAC Equipment-Selection Matrix -- the item list per HVAC specification, and three ranked vendor options per item. Fixed so 08b's bytes do not move on which vendor answered a phone."
         }
       }
     },

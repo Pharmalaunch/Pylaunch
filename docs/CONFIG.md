@@ -415,14 +415,20 @@ Step 6 §21: the determinism contract's fixed lookup tables. Engineering convent
 | `planning.grade_a_velocity_mps` | any | yes |  | Step 6 §21a: the unidirectional airflow velocity a Grade A zone is designed to, in metres per second. |
 | `planning.hbel` | any | yes |  | Step 6 §21k: the HBEL/PDE method, the default categories where no toxicological data exist, and the worst-case bracketing criteria. |
 | `planning.hvac_cooling_kw_per_sqm` | any | yes |  | Step 6 §21g: HVAC cooling is derived from the HVAC concept per room rather than per machine; this is the concept load per square metre of conditioned floor. |
+| `planning.hvac_options` | any | yes |  | Step 6 §21n: the HVAC Equipment-Selection Matrix -- the item list per HVAC specification, and three ranked vendor options per item. Fixed so 08b's bytes do not move on which vendor answered a phone. |
 | `planning.lighting` | any | yes |  | Step 6 §21c: design illuminance, keyed by room-type class. |
 | `planning.lighting_keywords` | any | yes |  | Which room names resolve to a non-default §21c lighting class. |
 | `planning.occupancy` | any | yes |  | Step 6 §14: concept occupancy by room kind, for the Room Data Sheet. |
+| `planning.personnel_common_codes` | any | yes |  | Codes added to every row of the End-to-End Personnel-Flow Matrix (material handler, supervisor, housekeeping). |
+| `planning.personnel_entry_label` | any | yes |  | The Room-From label the first operation of every drug is entered against. |
+| `planning.personnel_role_rules` | any | yes |  | Ordered keyword rules mapping a manufacturing-operation name to the People Codes staffing its destination room. First match wins; the sentinel operator_by_grade is expanded to P-OPR-A in Grade A/B or P-OPR-C otherwise. |
 | `planning.requirement_area_provisions` | any | yes |  | Which model provision decides each requirement area's concept status. The status is computed from whether the model carries the provision, never authored per run. |
 | `planning.risks` | any | yes |  | Step 6 §21j: the standard risk register, with fixed likelihood/impact scoring and mitigation themes. |
 | `planning.room_height_m` | any | yes |  | The concept floor-to-ceiling height every room volume is computed at, for air-change and exhaust volumes. |
+| `planning.roster` | any | yes |  | Step 6 §21m: the concept personnel roster, one row per personnel type, each with its Personnel Code. |
 | `planning.schedule` | any | yes |  | Step 6 §21i: the phased schedule template, each phase with its duration and start week. |
 | `planning.scope_statement` | any | yes |  | Step 6 §0: what the package is for, and what it is not. |
+| `planning.staffing` | any | yes |  | Step 6 §21m: the Indian working calendar and absenteeism constants the staffing model reads. One place, so no document can quote a different number. |
 | `planning.standards` | any | yes |  | Step 6 §1.1: the governing standards frame of reference, applied throughout and restated in the Design Basis Report. |
 | `planning.status_labels` | any | yes |  | The three concept statuses the Compliance Matrix reports. |
 | `planning.utility_columns` | any | yes |  | Step 6 §17: the utility columns of the load matrix, in fixed order, each with its unit. |

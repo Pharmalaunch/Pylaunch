@@ -79,24 +79,31 @@ def package(plan: PlanningModel, tmp_path_factory: pytest.TempPathFactory) -> Pl
 
 class TestTheTwelveAreWritten:
     def test_one_file_per_module(self, package: PlanningPackage) -> None:
-        assert len(package.artifacts) == len(MODULES) == 12
+        assert len(package.artifacts) == len(MODULES) == 13
 
     def test_the_numbered_names_are_the_dependency_order(
         self, package: PlanningPackage
     ) -> None:
         """§4a's numbered stems are the barrier made visible: the order they
         were written in and the order they sort in are the same list, so a
-        module inserted out of sequence is a file out of sequence."""
+        module inserted out of sequence is a file out of sequence.
+
+        M8b sorts immediately after M8 because ``_`` precedes ``b`` in the
+        codepoint order the filesystem sorts by -- that is how the workbook
+        stays adjacent to the prose document it companions."""
         names = [path.name for path in package.artifacts]
         assert names == sorted(names)
-        assert [name[:2] for name in names] == [f"{n:02d}" for n in range(1, 13)]
+        pre = [f"{n:02d}_" for n in range(1, 9)]
+        post = [f"{n:02d}_" for n in range(9, 13)]
+        expected = [*pre, "08b", *post]
+        assert [_stem(name) for name in names] == expected
 
     def test_the_formats_are_the_ones_section_seven_names(
         self, package: PlanningPackage
     ) -> None:
-        workbooks = {"03", "07", "09"}
+        workbook_stems = {"03_", "07_", "08b", "09_"}
         for path in package.artifacts:
-            expected = ".xlsx" if path.name[:2] in workbooks else ".docx"
+            expected = ".xlsx" if _stem(path.name) in workbook_stems else ".docx"
             assert path.suffix == expected, path.name
 
     def test_a_module_that_writes_nothing_halts_the_pipeline(self, tmp_path: Path) -> None:
@@ -264,7 +271,7 @@ class TestTheCommandLine:
             ["plan", str(two_tab), "--out", str(out), "--option", _OPTION, "--no-gates"]
         )
         assert code == EXIT_CLEAN
-        assert len(sorted(out.glob("*.docx")) + sorted(out.glob("*.xlsx"))) == 12
+        assert len(sorted(out.glob("*.docx")) + sorted(out.glob("*.xlsx"))) == 13
         assert (out / "facility").is_dir()
         assert "planning document(s)" in capsys.readouterr().out
 
@@ -287,3 +294,9 @@ def _text_of(path: Path) -> str:
 
 def _digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _stem(name: str) -> str:
+    """First three characters of a plan artifact name -- ``01_``, ``08b`` -- so
+    an M8b sibling can share the same test as its numbered kin."""
+    return name[:3]

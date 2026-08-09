@@ -34,6 +34,7 @@ from pharma_layout.plan.documents import (
     m06_room_data_sheets,
     m07_adjacency,
     m08_hvac,
+    m08b_hvac_options,
     m09_utilities,
     m10_ccs,
     m11_vmp,
@@ -43,11 +44,16 @@ from pharma_layout.plan.gates import PlanValidation, run_plan_gates
 from pharma_layout.plan.loads import build_loads
 from pharma_layout.plan.model import PlanningModel, RunParameters, build_planning_model
 
-__all__ = ["MODULES", "PlanningPackage", "build_package", "build_plan"]
+__all__ = ["MODULES", "MODULE_STEMS", "PlanningPackage", "build_package", "build_plan"]
 
 #: §4a, in order. The names are the barrier: a module's file has to be on disk
 #: before the next one is begun, and the numbered stems make the written order
 #: and the sorted order the same list, which is what §22's first gate checks.
+#: Each entry pairs a display title with its build function. The artifact stem
+#: each module writes to is derived from :func:`_stem_of` on the module itself
+#: -- keeping the naming key next to the callable rather than an index derived
+#: from position (which is what an M8b sibling inserted between M8 and M9
+#: would silently break).
 MODULES: Final[tuple[tuple[str, Callable[[PlanningModel, Path], Path]], ...]] = (
     ("M1  Project Requirements Document", m01_requirements.build),
     ("M2  Design Basis Report", m02_design_basis.build),
@@ -57,10 +63,20 @@ MODULES: Final[tuple[tuple[str, Callable[[PlanningModel, Path], Path]], ...]] = 
     ("M6  Room Data Sheets", m06_room_data_sheets.build),
     ("M7  Room Adjacency Matrix", m07_adjacency.build),
     ("M8  HVAC & Pressure-Cascade Concept", m08_hvac.build),
+    ("M8b HVAC Equipment-Selection Matrix", m08b_hvac_options.build),
     ("M9  Utility Requirement & Load Matrix", m09_utilities.build),
     ("M10 Contamination Control Strategy", m10_ccs.build),
     ("M11 Validation Master Plan framework", m11_vmp.build),
     ("M12 Project Cost, Schedule, Risk & Assumptions", m12_cost.build),
+)
+
+#: The artifact-stem key each module writes with, in module order. Read by the
+#: app when it labels downloads: iterating MODULES with an index would give the
+#: wrong stem for every module after M8, because M8b sits between M8 and M9 in
+#: the pipeline but its stem is ``plan08b`` rather than ``plan09``.
+MODULE_STEMS: Final[tuple[str, ...]] = (
+    "plan01", "plan02", "plan03", "plan04", "plan05", "plan06",
+    "plan07", "plan08", "plan08b", "plan09", "plan10", "plan11", "plan12",
 )
 
 

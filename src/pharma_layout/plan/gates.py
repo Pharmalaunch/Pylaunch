@@ -112,12 +112,12 @@ def _result(
 
 
 def _sequencing(paths: Sequence[Path]) -> GateResult:
-    """All twelve outputs present, in dependency order, each one non-empty."""
+    """Every module output present, in dependency order, each one non-empty."""
     present = [path for path in paths if path.is_file() and path.stat().st_size > 0]
     ordered = [path.name for path in paths]
     return _result(
         "P01_MODULE_SEQUENCING",
-        "All twelve outputs written, in dependency order",
+        "Every module output written, in dependency order",
         (
             Evidence("outputs present and non-empty", str(len(present)), str(len(paths))),
             Evidence(
