@@ -39,6 +39,7 @@ from pharma_layout.report.xlsx import Sheet, serialize_workbook, workbook_of
 __all__ = [
     "COMBINED_TAB",
     "FULL_TAB",
+    "MODULE_ONE_COLUMNS",
     "SOURCE_TABS",
     "SUMMARY_TAB",
     "Combined",
@@ -68,7 +69,7 @@ KEY_COLUMNS: Final = (
 DESCRIPTOR_COLUMNS: Final = ("Drug Name", "Ingredient", "Strength", "Dosage Form")
 
 #: §6.1 -- Module 1 carries the first sixteen input columns and no others.
-_MODULE_ONE_COLUMNS: Final = 16
+MODULE_ONE_COLUMNS: Final = 16
 
 #: §9 -- the one configurable constant, in one place.
 DELIMITER: Final = " ; "
@@ -165,7 +166,7 @@ def combine(path: Path) -> Combined:
     """§4 to §8 -- group the matrix, and count what grouping did."""
     columns, rows = _read(path)
     key_at = tuple(_index(columns, role, path) for role in KEY_COLUMNS)
-    module_one = columns[:_MODULE_ONE_COLUMNS]
+    module_one = columns[:MODULE_ONE_COLUMNS]
     descriptor_at = {
         _index(columns, role, path) for role in DESCRIPTOR_COLUMNS if role in module_one
     }
@@ -249,7 +250,7 @@ def sheets(result: Combined) -> tuple[Sheet, ...]:
     return (
         Sheet(
             title=COMBINED_TAB,
-            columns=result.columns[:_MODULE_ONE_COLUMNS],
+            columns=result.columns[:MODULE_ONE_COLUMNS],
             rows=[list(row) for row in result.combined_rows],
         ),
         Sheet(

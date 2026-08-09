@@ -47,6 +47,7 @@ from pharma_layout.matrix.build import build as build_matrix
 from pharma_layout.matrix.build import read_drugs
 from pharma_layout.matrix.combine import SOURCE_TABS, combine, write_combined
 from pharma_layout.matrix.filler import FillReport, Transport, fill_cache
+from pharma_layout.matrix.overlay import write_enriched_pair
 from pharma_layout.matrix.vendors import (
     DEFAULT_OEE,
     DEFAULT_OPERATING_HOURS,
@@ -383,11 +384,27 @@ def _vendors(
     vendor_path = out_dir / "Vendor_List.xlsx"
     write_vendor_list(rows, vendor_path)
 
+    # Vendor-enriched copies of Matrix 1 and 2, beside the originals rather
+    # than in place of them. The base workbooks are deterministic and stay
+    # byte-identical -- these are for a reader who opens the matrix expecting
+    # to see what the tool knows about model, maker, cost and rating instead of
+    # four blank columns beside a filled Vendor List. Written only where the
+    # cache holds something to overlay, and skipped where every row would be
+    # blank: two identical-looking files with no difference to a reader would
+    # be worse than one honest one.
+    enriched: tuple[Path, ...] = ()
+    if answered_any := any(m for k, entry in cache.entries.items() for m in entry):
+        enriched = write_enriched_pair(combined_path, cache, out_dir)
+    del answered_any
+
     answered = len(rows) - sum(1 for row in rows if row.get("Equipment Model Name") in ("", None))
     # The cache is listed only where one exists. An offline run against a cache
     # nobody has filled writes no such file, and naming it would send a reader
     # looking for something the run deliberately did not create.
-    written = (vendor_path, cache_path) if cache_path.is_file() else (vendor_path,)
+    written: tuple[Path, ...] = (vendor_path,)
+    if cache_path.is_file():
+        written = (*written, cache_path)
+    written = (*written, *enriched)
     reports.append(
         StageReport(
             Stage.VENDORS,
