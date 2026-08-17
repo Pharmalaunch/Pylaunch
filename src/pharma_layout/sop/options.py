@@ -53,7 +53,7 @@ from pharma_layout.report.docx import (
     write_document,
 )
 from pharma_layout.sop.layout import layout_svg
-from pharma_layout.sop.model import OptionPlan, SopModel
+from pharma_layout.tiers.model import OptionPlan, TierModel
 
 __all__ = ["TITLE", "build_options_report", "comparison_rows"]
 
@@ -92,7 +92,7 @@ _TITLE_RESERVE: Final = Cm(1.8)
 _CAPTION_RESERVE: Final = Cm(2.2)
 
 
-def build_options_report(model: SopModel, out_dir: Path) -> Path:
+def build_options_report(model: TierModel, out_dir: Path) -> Path:
     """Assemble and write the report."""
     config = model.config
     doc, available = new_document(config.text("project.name"))
@@ -111,7 +111,7 @@ def build_options_report(model: SopModel, out_dir: Path) -> Path:
 # ---------------------------------------------------------------- the cover
 
 
-def _title_page(model: SopModel, doc: Document) -> None:
+def _title_page(model: TierModel, doc: Document) -> None:
     config = model.config
     heading(doc, TITLE, level=1)
 
@@ -165,7 +165,7 @@ def _effective_date(config: ResolvedConfig) -> str:
 # ------------------------------------------------------------------- §1
 
 
-def _executive_overview(model: SopModel, doc: Document) -> None:
+def _executive_overview(model: TierModel, doc: Document) -> None:
     heading(doc, "1  Executive Overview")
 
     heading(doc, "1.1  What Is Included", level=2)
@@ -207,7 +207,7 @@ def _executive_overview(model: SopModel, doc: Document) -> None:
     note(doc, model.config.text("sop.bottleneck_note"))
 
 
-def comparison_rows(model: SopModel) -> tuple[tuple[str, ...], ...]:
+def comparison_rows(model: TierModel) -> tuple[tuple[str, ...], ...]:
     """§1.3 -- the criterion rows, in the order the pack declares them."""
     return tuple(
         (str(criterion["label"]), *(_criterion(model, plan, str(criterion["id"]))
@@ -216,13 +216,13 @@ def comparison_rows(model: SopModel) -> tuple[tuple[str, ...], ...]:
     )
 
 
-def _comparison_table(model: SopModel, doc: Document) -> None:
+def _comparison_table(model: TierModel, doc: Document) -> None:
     built = table(doc, ("Criterion", *(plan.option for plan in model.plans)))
     for values in comparison_rows(model):
         row(built, values, bold=values[0].startswith("Overall"))
 
 
-def _criterion(model: SopModel, plan: OptionPlan, name: str) -> str:
+def _criterion(model: TierModel, plan: OptionPlan, name: str) -> str:
     """One cell of the comparison table.
 
     A dispatch table rather than an if-chain, for the reason the CLI's is one:
@@ -243,8 +243,8 @@ def _criterion(model: SopModel, plan: OptionPlan, name: str) -> str:
     return render(model, plan)
 
 
-def _capex_cell(choice: str) -> Callable[[SopModel, OptionPlan], str]:
-    def render(_model: SopModel, plan: OptionPlan) -> str:
+def _capex_cell(choice: str) -> Callable[[TierModel, OptionPlan], str]:
+    def render(_model: TierModel, plan: OptionPlan) -> str:
         unpriced = len(plan.unpriced(choice))
         figure = _n(plan.capex(choice))
         return figure if not unpriced else f"{figure} ({unpriced} line(s) unpriced)"
@@ -252,12 +252,12 @@ def _capex_cell(choice: str) -> Callable[[SopModel, OptionPlan], str]:
     return render
 
 
-def _verdict_cell(model: SopModel, plan: OptionPlan) -> str:
+def _verdict_cell(model: TierModel, plan: OptionPlan) -> str:
     choices = model.source.choices()
     return model.verdict_for(plan, choices[0] if choices else "1")
 
 
-_CRITERIA: Final[dict[str, Callable[[SopModel, OptionPlan], str]]] = {
+_CRITERIA: Final[dict[str, Callable[[TierModel, OptionPlan], str]]] = {
     "vendor_tier": lambda _m, plan: plan.tier_label,
     "automation": lambda _m, plan: "; ".join(plan.automation_levels) or "not stated",
     "compliance_floor": lambda _m, plan: plan.compliance_floor,
@@ -287,7 +287,7 @@ def _bottleneck(plan: OptionPlan) -> str:
 # ------------------------------------------------------------------- §0.8
 
 
-def _source_data_basis(model: SopModel, doc: Document) -> None:
+def _source_data_basis(model: TierModel, doc: Document) -> None:
     """§0.8 -- every figure the body uses, reproduced here rather than cited."""
     heading(doc, "1.4  Source Data Basis", level=2)
     note(
@@ -348,7 +348,7 @@ def _source_data_basis(model: SopModel, doc: Document) -> None:
 
 
 def _option_section(
-    model: SopModel,
+    model: TierModel,
     doc: Document,
     plan: OptionPlan,
     *,
@@ -392,7 +392,7 @@ def _plant_layout(
     )
 
 
-def _equipment_selection(model: SopModel, doc: Document, plan: OptionPlan, *, index: int) -> None:
+def _equipment_selection(model: TierModel, doc: Document, plan: OptionPlan, *, index: int) -> None:
     heading(doc, f"{index}.2  Equipment Selection", level=2)
     note(
         doc,
@@ -423,7 +423,7 @@ def _equipment_selection(model: SopModel, doc: Document, plan: OptionPlan, *, in
 
 
 def _drug_utilization_index(
-    model: SopModel, doc: Document, plan: OptionPlan, *, index: int
+    model: TierModel, doc: Document, plan: OptionPlan, *, index: int
 ) -> None:
     """§0.10 -- where a line's product list is too long to print inline.
 
@@ -463,7 +463,7 @@ def _regulatory_compliance(doc: Document, plan: OptionPlan, *, index: int) -> No
         bullets(doc, references)
 
 
-def _cost_estimate(model: SopModel, doc: Document, plan: OptionPlan, *, index: int) -> None:
+def _cost_estimate(model: TierModel, doc: Document, plan: OptionPlan, *, index: int) -> None:
     heading(doc, f"{index}.4  Cost Estimate", level=2)
     for offset, choice in enumerate(model.source.choices() or ("1",), start=1):
         heading(doc, f"{index}.4.{offset}  Vendor choice {choice}", level=3)
@@ -501,7 +501,7 @@ def _cost_estimate(model: SopModel, doc: Document, plan: OptionPlan, *, index: i
         note(doc, model.config.text("sop.cost_basis"))
 
 
-def _assumptions(model: SopModel, doc: Document, plan: OptionPlan, *, index: int) -> None:
+def _assumptions(model: TierModel, doc: Document, plan: OptionPlan, *, index: int) -> None:
     heading(doc, f"{index}.5  Assumptions and Notes", level=2)
     items = [
         f"Equipment is consolidated where the same machine at the same capacity serves more "

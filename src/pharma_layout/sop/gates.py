@@ -28,8 +28,8 @@ import docx
 from pharma_layout.model.enums import GateStatus, Severity
 from pharma_layout.sop.checks import Reconciliation
 from pharma_layout.sop.files import booklet_files
-from pharma_layout.sop.model import OptionPlan, SopModel
 from pharma_layout.sop.volume0 import glossary_terms
+from pharma_layout.tiers.model import OptionPlan, TierModel
 from pharma_layout.validate.gate import Evidence, GateResult
 
 __all__ = ["SopValidation", "run_sop_gates"]
@@ -62,7 +62,7 @@ class SopValidation:
 
 
 def run_sop_gates(
-    model: SopModel,
+    model: TierModel,
     plan: OptionPlan,
     volume0: Path,
     sections: Sequence[Path],
@@ -105,7 +105,7 @@ def _result(gate_id: str, title: str, evidence: Iterable[Evidence], narrative: s
 # ------------------------------------------------------------------ the gates
 
 
-def _one_section_per_drug(model: SopModel, sections: Sequence[Path]) -> GateResult:
+def _one_section_per_drug(model: TierModel, sections: Sequence[Path]) -> GateResult:
     return _result(
         "S01_ONE_SECTION_PER_DRUG",
         "One Section file per unique drug in the matrix",
@@ -123,7 +123,7 @@ def _one_section_per_drug(model: SopModel, sections: Sequence[Path]) -> GateResu
 
 
 def _index_matches_the_files(
-    model: SopModel, volume0: Path, sections: Sequence[Path]
+    model: TierModel, volume0: Path, sections: Sequence[Path]
 ) -> GateResult:
     """§2.3 -- the Section Index is generated, so it must match what was written."""
     declared = {entry.filename for entry in booklet_files(model.config, dict(model.sections))}
@@ -157,7 +157,7 @@ def _index_matches_the_files(
     )
 
 
-def _self_contained(model: SopModel, sections: Sequence[Path]) -> GateResult:
+def _self_contained(model: TierModel, sections: Sequence[Path]) -> GateResult:
     """§0.8 -- every file carries the figures it uses, not a pointer to them."""
     missing: list[str] = []
     for path, product in zip(sections, model.products, strict=False):
@@ -185,7 +185,7 @@ def _self_contained(model: SopModel, sections: Sequence[Path]) -> GateResult:
 
 
 def _glossary_is_honest(
-    model: SopModel, volume0: Path, sections: Sequence[Path]
+    model: TierModel, volume0: Path, sections: Sequence[Path]
 ) -> GateResult:
     """§2.1 -- scanned from the content produced, in both directions."""
     dictionary = {str(k): str(v) for k, v in model.config.mapping("sop.glossary").items()}
@@ -212,7 +212,7 @@ def _glossary_is_honest(
 
 
 def _every_step_written(
-    model: SopModel, plan: OptionPlan, sections: Sequence[Path]
+    model: TierModel, plan: OptionPlan, sections: Sequence[Path]
 ) -> GateResult:
     """§0.4 -- the template runs on every row, so every row has a procedure."""
     evidence: list[Evidence] = []
@@ -300,7 +300,7 @@ def _open_items_disclosed(volume0: Path, checks: Reconciliation) -> GateResult:
     )
 
 
-def _provenance_on_every_file(model: SopModel, paths: Sequence[Path]) -> GateResult:
+def _provenance_on_every_file(model: TierModel, paths: Sequence[Path]) -> GateResult:
     note = model.config.text("sop.provenance_note")
     missing = [path.name for path in paths if note not in _text_of(path)]
     return _result(

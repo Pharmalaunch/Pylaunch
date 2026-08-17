@@ -15,7 +15,7 @@ different libraries:
   openpyxl for group 2, and by :mod:`ingest.sources` with pandas for group 3 --
   the latter carrying its own copies of the tab names, prefix-matched.
 * ``Vendor_List.xlsx`` is read by ``ingest.sources._vendor_rows`` for group 3
-  and by ``sop.source._vendor_rows`` for the tier model.
+  and by ``tiers.source._vendor_rows`` for the tier model.
 
 A replacement for either producing group must satisfy *both* of its consumers,
 so the assertion is over the union of what both need. This module sits last in

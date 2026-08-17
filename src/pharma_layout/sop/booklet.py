@@ -47,9 +47,9 @@ from pharma_layout.report.docx import (
     write_document,
 )
 from pharma_layout.sop.files import booklet_name
-from pharma_layout.sop.model import Line, OptionPlan, Product, SopModel
-from pharma_layout.sop.source import Row
 from pharma_layout.sop.volume0 import glossary_terms
+from pharma_layout.tiers.model import Line, OptionPlan, Product, TierModel
+from pharma_layout.tiers.source import Row
 
 __all__ = [
     "build_booklet",
@@ -74,7 +74,7 @@ _ASEPTIC_WORDS: Final = ("aseptic", "sterile fill")
 
 
 def build_booklets(
-    model: SopModel, plan: OptionPlan, out_dir: Path
+    model: TierModel, plan: OptionPlan, out_dir: Path
 ) -> tuple[tuple[Path, str], ...]:
     """Every Section file, and the text of each for Volume 0's glossary scan."""
     return tuple(
@@ -83,7 +83,7 @@ def build_booklets(
 
 
 def build_booklet(
-    model: SopModel, plan: OptionPlan, product: Product, out_dir: Path
+    model: TierModel, plan: OptionPlan, product: Product, out_dir: Path
 ) -> tuple[Path, str]:
     """One drug's Section: its own complete, independently printable SOP."""
     config = model.config
@@ -114,7 +114,7 @@ def build_booklet(
 
 
 def _cover(
-    model: SopModel, plan: OptionPlan, product: Product, doc: Document, steps: Sequence[Row]
+    model: TierModel, plan: OptionPlan, product: Product, doc: Document, steps: Sequence[Row]
 ) -> None:
     config = model.config
     heading(doc, f"Section {product.section} — {product.name}", level=1)
@@ -139,7 +139,7 @@ def _cover(
 
 
 def _front_matter(
-    model: SopModel, product: Product, doc: Document, steps: Sequence[Row]
+    model: TierModel, product: Product, doc: Document, steps: Sequence[Row]
 ) -> Paragraph:
     """§0.8 -- this product's own figures, so the file needs no other."""
     heading(doc, "Source Data Basis")
@@ -187,7 +187,7 @@ def _front_matter(
 
 
 def _step(
-    model: SopModel,
+    model: TierModel,
     plan: OptionPlan,
     product: Product,
     doc: Document,
@@ -403,7 +403,7 @@ def citations_for(step: Row, rules: Sequence[object]) -> tuple[str, ...]:
     return ()
 
 
-def _references(model: SopModel, doc: Document, step: Row) -> None:
+def _references(model: TierModel, doc: Document, step: Row) -> None:
     heading(doc, "References", level=2)
     citations = list(citations_for(step, model.config.seq("sop.regulatory_rules")))
     if step.regulatory.strip():
@@ -469,7 +469,7 @@ def _line_for(plan: OptionPlan, step: Row) -> Line | None:
     return next((line for line in plan.lines if step in line.rows), None)
 
 
-def _insert_glossary(model: SopModel, doc: Document, anchor: Paragraph) -> None:
+def _insert_glossary(model: TierModel, doc: Document, anchor: Paragraph) -> None:
     dictionary = {str(k): str(v) for k, v in model.config.mapping("sop.glossary").items()}
     built = table(doc, ("Abbreviation", "Meaning"))
     for term, meaning in glossary_terms(_text_of(doc), dictionary):

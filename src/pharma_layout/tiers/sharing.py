@@ -22,7 +22,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Final
 
-from pharma_layout.sop.source import Row, Source
+from pharma_layout.tiers.source import Row, Source
 
 __all__ = ["Cluster", "Usage", "build_clusters"]
 

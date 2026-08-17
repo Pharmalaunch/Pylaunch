@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Final
 
-from pharma_layout.sop.model import OptionPlan, SopModel
+from pharma_layout.tiers.model import OptionPlan, TierModel
 
 __all__ = ["BLOCKING", "WARNING", "Check", "OpenItem", "Reconciliation", "reconcile"]
 
@@ -90,7 +90,7 @@ class Reconciliation:
         return not self.blocking
 
 
-def reconcile(model: SopModel, plan: OptionPlan) -> Reconciliation:
+def reconcile(model: TierModel, plan: OptionPlan) -> Reconciliation:
     """Run the §2.5 checks against one option tier."""
     findings: list[OpenItem] = []
     checks = (
@@ -128,7 +128,7 @@ def _raise(
 # ------------------------------------------------------------------ the checks
 
 
-def _drug_cross_reference(model: SopModel, plan: OptionPlan) -> Check:
+def _drug_cross_reference(model: TierModel, plan: OptionPlan) -> Check:
     covered = {row.drug for row in plan.rows}
     missing = sorted({p.name for p in model.products} - covered)
     return Check(
@@ -139,7 +139,7 @@ def _drug_cross_reference(model: SopModel, plan: OptionPlan) -> Check:
     )
 
 
-def _volume_reconciliation(model: SopModel, findings: list[OpenItem]) -> Check:
+def _volume_reconciliation(model: TierModel, findings: list[OpenItem]) -> Check:
     """Annual to monthly to daily, checked rather than assumed consistent."""
     off: list[str] = []
     unstated: list[str] = []
@@ -182,7 +182,7 @@ def _volume_reconciliation(model: SopModel, findings: list[OpenItem]) -> Check:
     )
 
 
-def _strength_consistency(model: SopModel, findings: list[OpenItem]) -> Check:
+def _strength_consistency(model: TierModel, findings: list[OpenItem]) -> Check:
     inconsistent: list[str] = []
     for product in model.products:
         stated = {r.strength.strip() for r in model.source.rows
@@ -218,7 +218,7 @@ def _mass_balance() -> Check:
 
 
 def _single_model_per_step(
-    model: SopModel, plan: OptionPlan, findings: list[OpenItem]
+    model: TierModel, plan: OptionPlan, findings: list[OpenItem]
 ) -> Check:
     """§2.5 -- one model per process step per option, per ranked choice."""
     duplicated: list[str] = []
@@ -346,7 +346,7 @@ def _toxicology(plan: OptionPlan, findings: list[OpenItem]) -> None:
     )
 
 
-def _pricing(model: SopModel, plan: OptionPlan, findings: list[OpenItem]) -> None:
+def _pricing(model: TierModel, plan: OptionPlan, findings: list[OpenItem]) -> None:
     for choice in model.source.choices() or ("1",):
         unpriced = plan.unpriced(choice)
         if not unpriced:

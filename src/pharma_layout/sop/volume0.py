@@ -51,8 +51,8 @@ from pharma_layout.report.docx import (
 )
 from pharma_layout.sop.checks import Reconciliation, reconcile
 from pharma_layout.sop.files import booklet_files, volume0_name
-from pharma_layout.sop.maco import MacoResult
-from pharma_layout.sop.model import OptionPlan, SopModel
+from pharma_layout.tiers.maco import MacoResult
+from pharma_layout.tiers.model import OptionPlan, TierModel
 
 __all__ = ["TITLE", "build_volume0", "glossary_terms"]
 
@@ -65,7 +65,7 @@ _STEP_REFS: Final = 8
 
 
 def build_volume0(
-    model: SopModel, plan: OptionPlan, out_dir: Path, *, manual_text: str = ""
+    model: TierModel, plan: OptionPlan, out_dir: Path, *, manual_text: str = ""
 ) -> Path:
     """Assemble Volume 0 for one option tier and write it.
 
@@ -102,7 +102,7 @@ def build_volume0(
 # --------------------------------------------------------------------- §1, §2
 
 
-def _title_page(model: SopModel, plan: OptionPlan, doc: Document) -> None:
+def _title_page(model: TierModel, plan: OptionPlan, doc: Document) -> None:
     config = model.config
     heading(doc, TITLE, level=1)
     limit = config.integer("sop.inline_drug_list_limit")
@@ -139,12 +139,12 @@ def _title_page(model: SopModel, plan: OptionPlan, doc: Document) -> None:
     page_break(doc)
 
 
-def _effective_date(model: SopModel) -> str:
+def _effective_date(model: TierModel) -> str:
     stated = model.config.raw("project.effective_date")
     return str(stated) if stated else "On approval by the signatories named in §2.2"
 
 
-def _purpose_and_scope(model: SopModel, plan: OptionPlan, doc: Document) -> Paragraph:
+def _purpose_and_scope(model: TierModel, plan: OptionPlan, doc: Document) -> Paragraph:
     heading(doc, "2.1  Purpose, Scope & Definitions", level=2)
     paragraph(
         doc,
@@ -181,7 +181,7 @@ def _approvals(doc: Document) -> None:
         row(built, (role, function, "", "", ""))
 
 
-def _architecture(model: SopModel, doc: Document) -> None:
+def _architecture(model: TierModel, doc: Document) -> None:
     heading(doc, "2.3  Revision History & Document Architecture", level=2)
 
     history = table(doc, ("Version", "Date", "Description of change", "Author"))
@@ -216,7 +216,7 @@ def _architecture(model: SopModel, doc: Document) -> None:
         row(index, (entry.drug, entry.section, entry.filename))
 
 
-def _governance(model: SopModel, doc: Document) -> None:
+def _governance(model: TierModel, doc: Document) -> None:
     heading(doc, "2.4  Document Governance", level=2)
     years = model.config.integer("sop.review_cycle_years")
     bullets(
@@ -297,7 +297,7 @@ def _effectiveness(doc: Document, checks: Reconciliation) -> None:
 # ------------------------------------------------------------------- Part I
 
 
-def _part_one(model: SopModel, plan: OptionPlan, doc: Document) -> None:
+def _part_one(model: TierModel, plan: OptionPlan, doc: Document) -> None:
     page_break(doc)
     heading(doc, "Part I — Common Introduction")
     paragraph(
@@ -344,7 +344,7 @@ def _part_one(model: SopModel, plan: OptionPlan, doc: Document) -> None:
 # ----------------------------------------------------------------- Part III
 
 
-def _part_three(model: SopModel, plan: OptionPlan, doc: Document) -> None:
+def _part_three(model: TierModel, plan: OptionPlan, doc: Document) -> None:
     page_break(doc)
     heading(doc, "Part III — Changeover & Line Clearance")
     shared = [cluster for cluster in plan.clusters if cluster.is_shared]
@@ -454,7 +454,7 @@ def _worst_case_evidence(doc: Document, results: Sequence[MacoResult]) -> None:
 # ------------------------------------------------------------------ Part IV
 
 
-def _part_four(model: SopModel, doc: Document) -> None:
+def _part_four(model: TierModel, doc: Document) -> None:
     page_break(doc)
     heading(doc, "Part IV — Regulatory Audit Focus")
     paragraph(
@@ -485,7 +485,7 @@ def glossary_terms(text: str, dictionary: dict[str, str]) -> tuple[tuple[str, st
 
 
 def _insert_glossary(
-    model: SopModel, doc: Document, anchor: Paragraph, manual_text: str = ""
+    model: TierModel, doc: Document, anchor: Paragraph, manual_text: str = ""
 ) -> None:
     dictionary = {str(k): str(v) for k, v in model.config.mapping("sop.glossary").items()}
     text = "\n".join(

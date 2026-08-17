@@ -20,9 +20,9 @@ from pharma_layout.matrix.build import build, read_drugs
 from pharma_layout.matrix.combine import combine, write_combined
 from pharma_layout.matrix.workbook import write_matrix
 from pharma_layout.sop.layout import layout_svg, zones_of
-from pharma_layout.sop.model import build_sop_model
 from pharma_layout.sop.options import TITLE, build_options_report, comparison_rows
-from pharma_layout.sop.source import read_source
+from pharma_layout.tiers.model import build_tier_model
+from pharma_layout.tiers.source import read_source
 from pharma_layout.vendor.vendors import VendorCache, build_vendor_list, write_vendor_list
 
 
@@ -38,7 +38,7 @@ def model(drugs_list: Path, config, tmp_path_factory: pytest.TempPathFactory):
     two_tab = write_combined(combine(flat), tmp / "em2.xlsx")
     rows, _ = build_vendor_list(combine(two_tab), VendorCache(), config=load_config())
     vendor = write_vendor_list(rows, tmp / "vendors.xlsx")
-    return build_sop_model(
+    return build_tier_model(
         read_source(two_tab, vendor),
         config,
         working_days=300,

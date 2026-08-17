@@ -156,7 +156,7 @@ class TestTheContractsDoNotDriftBelowTheirReaders:
         """Both readers key rows on drug, ingredient, option and operation. A
         contract requiring fewer would pass a file that joins to nothing."""
         from pharma_layout.ingest.sources import _VENDOR_ALIASES  # noqa: PLC0415
-        from pharma_layout.sop.source import _VENDOR_COLUMNS  # noqa: PLC0415
+        from pharma_layout.tiers.source import _VENDOR_COLUMNS  # noqa: PLC0415
 
         required = set(VENDOR_JOIN_COLUMNS)
         # Every join column the contract names is one at least one reader maps.
@@ -173,6 +173,6 @@ class TestTheContractsDoNotDriftBelowTheirReaders:
             assert mapped & required or field in {"drug", "option"}, field
 
     def test_the_payload_columns_are_what_the_downstream_reads(self) -> None:
-        from pharma_layout.sop.source import _VENDOR_COLUMNS  # noqa: PLC0415
+        from pharma_layout.tiers.source import _VENDOR_COLUMNS  # noqa: PLC0415
 
         assert set(VENDOR_PAYLOAD_COLUMNS) <= set(_VENDOR_COLUMNS)

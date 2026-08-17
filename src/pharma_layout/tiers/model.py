@@ -46,17 +46,17 @@ from typing import Final
 
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.model.throughput import is_comparable
-from pharma_layout.sop.maco import MacoResult, build_maco
-from pharma_layout.sop.sharing import Cluster, build_clusters
-from pharma_layout.sop.source import Row, Source, VendorRow
 from pharma_layout.text import parse_quantity
+from pharma_layout.tiers.maco import MacoResult, build_maco
+from pharma_layout.tiers.sharing import Cluster, build_clusters
+from pharma_layout.tiers.source import Row, Source, VendorRow
 
 __all__ = [
     "Line",
     "OptionPlan",
     "Product",
-    "SopModel",
-    "build_sop_model",
+    "TierModel",
+    "build_tier_model",
 ]
 
 _ZERO: Final = Decimal(0)
@@ -261,7 +261,7 @@ class OptionPlan:
 
 
 @dataclass(frozen=True, slots=True)
-class SopModel:
+class TierModel:
     """Both deliverables' single source."""
 
     source: Source
@@ -312,14 +312,14 @@ class SopModel:
         return self.config.text(f"sop.verdicts.{key}")
 
 
-def build_sop_model(
+def build_tier_model(
     source: Source,
     config: ResolvedConfig,
     *,
     working_days: int,
     operating_hours: int,
     oee: Decimal,
-) -> SopModel:
+) -> TierModel:
     """Consolidate every option tier once, and resolve every product."""
     products = tuple(
         _product(name, index, source) for index, name in enumerate(source.drugs)
@@ -330,7 +330,7 @@ def build_sop_model(
                      operating_hours=operating_hours, oee=oee)
         for option in source.options
     )
-    return SopModel(
+    return TierModel(
         source=source,
         config=config,
         products=products,

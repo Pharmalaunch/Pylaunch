@@ -28,8 +28,8 @@ from pharma_layout.sop.booklet import (
     is_pupsit_step,
 )
 from pharma_layout.sop.files import booklet_name
-from pharma_layout.sop.model import build_sop_model
-from pharma_layout.sop.source import read_source
+from pharma_layout.tiers.model import build_tier_model
+from pharma_layout.tiers.source import read_source
 from pharma_layout.vendor.vendors import VendorCache, build_vendor_list, write_vendor_list
 
 _BLOCKS = (
@@ -58,7 +58,7 @@ def model(drugs_list: Path, config, tmp_path_factory: pytest.TempPathFactory):
     two_tab = write_combined(combine(flat), tmp / "em2.xlsx")
     rows, _ = build_vendor_list(combine(two_tab), VendorCache(), config=load_config())
     vendor = write_vendor_list(rows, tmp / "vendors.xlsx")
-    return build_sop_model(
+    return build_tier_model(
         read_source(two_tab, vendor), config,
         working_days=300, operating_hours=16, oee=Decimal("0.80"),
     )

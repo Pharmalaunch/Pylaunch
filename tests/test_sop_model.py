@@ -28,10 +28,10 @@ from pharma_layout.model.throughput import (
     is_comparable,
 )
 from pharma_layout.plan.model import parse_quantity
-from pharma_layout.sop.maco import BATCH, PDE, build_maco
-from pharma_layout.sop.model import build_sop_model, section_letter
-from pharma_layout.sop.sharing import build_clusters, shared_only
-from pharma_layout.sop.source import read_source
+from pharma_layout.tiers.maco import BATCH, PDE, build_maco
+from pharma_layout.tiers.model import build_tier_model, section_letter
+from pharma_layout.tiers.sharing import build_clusters, shared_only
+from pharma_layout.tiers.source import read_source
 from pharma_layout.vendor.vendors import VendorCache, build_vendor_list, write_vendor_list
 
 
@@ -62,7 +62,7 @@ def source(inputs: tuple[Path, Path]):
 
 @pytest.fixture(scope="module")
 def model(source, config):
-    return build_sop_model(
+    return build_tier_model(
         source, config, working_days=300, operating_hours=16, oee=Decimal("0.80")
     )
 
@@ -313,7 +313,7 @@ class TestAgainstAVendorListWithRealFigures:
         rows = _vendor_rows(read_source(two_tab).for_option("1 - Premium"))
         path = write_vendor_list(rows, tmp_path / "priced.xlsx")
         source = read_source(two_tab, path)
-        return build_sop_model(
+        return build_tier_model(
             source, config, working_days=300, operating_hours=16, oee=Decimal("0.80")
         )
 

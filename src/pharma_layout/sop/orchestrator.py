@@ -22,10 +22,10 @@ from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.sop.booklet import build_booklets
 from pharma_layout.sop.checks import Reconciliation, reconcile
 from pharma_layout.sop.gates import SopValidation, run_sop_gates
-from pharma_layout.sop.model import SopModel, build_sop_model
 from pharma_layout.sop.options import build_options_report
-from pharma_layout.sop.source import read_source
 from pharma_layout.sop.volume0 import build_volume0
+from pharma_layout.tiers.model import TierModel, build_tier_model
+from pharma_layout.tiers.source import read_source
 
 __all__ = ["SopPackage", "build_sop_package"]
 
@@ -34,7 +34,7 @@ __all__ = ["SopPackage", "build_sop_package"]
 class SopPackage:
     """What one run of Step 4 produced."""
 
-    model: SopModel
+    model: TierModel
     option: str
     volume0: Path
     sections: tuple[Path, ...]
@@ -67,7 +67,7 @@ def build_sop_package(
 ) -> SopPackage:
     """Read both inputs, build the set, and run the gate sweep."""
     source = read_source(matrix, vendor_list)
-    model = build_sop_model(
+    model = build_tier_model(
         source,
         config,
         working_days=working_days,
@@ -119,7 +119,7 @@ def build_sop_package(
     )
 
 
-def _option(model: SopModel, requested: str | None) -> str:
+def _option(model: TierModel, requested: str | None) -> str:
     """Which tier the SOP set is written against.
 
     Never guessed where the matrix stacks more than one: the tier decides every
