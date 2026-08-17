@@ -761,11 +761,34 @@ class _Handler(BaseHTTPRequestHandler):
         original = self.session.uploads.get(token, source)
         try:
             config = _configured(out, settings)
+        except PharmaLayoutError as exc:
+            return {"ok": False, "error": exc.render()}
+
+        # The tier is the facility's question and nobody else's: it decides the
+        # machine at every operation and therefore every coordinate on the
+        # drawing. The matrix and the vendor list are written for all three, so
+        # asking before either of those runs would be asking for a decision
+        # neither needs. Asked here, at the point the stage that needs it is
+        # about to run, rather than up front where it reads as a toll on the
+        # whole page.
+        chosen_option = self.session.options.get(token) or _sole_option(source, config)
+        if StageId.FACILITY in chosen and not chosen_option:
+            stacked = options_in(source, config, sheet=self.session.sheets.get(token))
+            return {
+                "ok": False,
+                "needs_option": True,
+                "entry": self.session.entries.get(token, Entry.COMBINED.value),
+                "options": [
+                    {"value": o.value, "rows": o.rows, "character": o.character} for o in stacked
+                ],
+            }
+
+        try:
             outcome = run_selected(
                 chosen,
                 StageRequest(
                     source=original,
-                    option=self.session.options.get(token) or _sole_option(source, config),
+                    option=chosen_option,
                     cache=self.session.caches.get(token),
                 ),
                 out,

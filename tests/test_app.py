@@ -1594,3 +1594,53 @@ class TestRunningOneSectionFromThePage:
         status, result = send(server, "/run", {"token": token, "settings": {}, "stages": bad})
         assert status == 400
         assert "stage" in result["error"].casefold()
+
+
+class TestTheTierIsAskedForWhenItIsNeeded:
+    """The equipment tier is the facility's question and nobody else's.
+
+    It decides the machine at every operation and therefore every coordinate on
+    the drawing -- but the matrix and the vendor list are written for all three
+    tiers and need none of that. Asking up front made somebody who wanted a
+    vendor list choose a building first.
+    """
+
+    def _stacked(self, server: int, drugs_list: Path) -> str:
+        """An upload offering all three tiers, with none of them chosen."""
+        _, prepared = upload(server, drugs_list.read_bytes(), drugs_list.name)
+        assert prepared["needs_option"] is True
+        return str(prepared["token"])
+
+    def test_the_matrix_and_the_vendor_list_run_with_no_tier_chosen(
+        self, server: int, drugs_list: Path
+    ) -> None:
+        token = self._stacked(server, drugs_list)
+        _, result = send(
+            server, "/run", {"token": token, "settings": {}, "stages": ["matrix", "vendor"]}
+        )
+        assert result["ran"] == ["matrix", "vendor"]
+
+    def test_the_facility_asks_at_the_point_it_needs_one(
+        self, server: int, drugs_list: Path
+    ) -> None:
+        """Not a traceback out of the matrix reader, and not a question up
+        front: the offer, returned by the stage that needs the answer."""
+        token = self._stacked(server, drugs_list)
+        _, result = send(
+            server, "/run", {"token": token, "settings": {}, "stages": ["facility"]}
+        )
+        assert result["ok"] is False
+        assert result["needs_option"] is True
+        assert [o["value"] for o in result["options"]] == [
+            "1 - Premium", "2 - Budget", "3 - Lowest-cost"
+        ]
+
+    def test_a_tier_chosen_earlier_is_not_asked_for_again(
+        self, server: int, drugs_list: Path
+    ) -> None:
+        token = self._stacked(server, drugs_list)
+        send(server, "/review", {"token": token, "option": "1 - Premium"})
+        _, result = send(
+            server, "/run", {"token": token, "settings": {}, "stages": ["facility"]}
+        )
+        assert "needs_option" not in result

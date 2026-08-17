@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PharmaLayout</title>
+<title>PyLaunch</title>
 <style>
   /* JetBrains Mono, shipped with the package under the SIL Open Font Licence
      and served by this same server. Two weights only -- 400 and 700 -- so
@@ -159,6 +159,12 @@
      drawing to find out. */
   .stat .was { color:var(--muted); font-weight:400; text-decoration:line-through; }
   .stat.moved { border-color:var(--accent); background:var(--accent-bg); }
+
+  /* `hidden` means hidden. The attribute's own rule is `display:none` from the
+     user-agent stylesheet, which any explicit `display` in here outranks -- so
+     a flex row marked hidden went on being drawn. The worksheet picker was
+     showing an empty dropdown on every run for exactly this reason. */
+  [hidden] { display:none !important; }
 
   /* Permanent chrome, above the scroll box: the one place a setting is looked
      up, and the one place that says how far away it is. */
@@ -471,7 +477,7 @@
 <body>
 <div id="app">
   <div class="top">
-    <h1>PharmaLayout</h1>
+    <h1>PyLaunch</h1>
     <p class="lede">Drugs list &rarr; the facility, the planning set and the SOPs.
       Only the equipment lookup ever leaves this computer, and only when you ask it to.</p>
   </div>
@@ -495,13 +501,38 @@
     </div>
     <input type="file" id="file" accept=".xlsx,.xlsm">
 
+    <!-- Asked before the tier, because the tier is the facility's question and
+         nobody else's. Somebody who wants the vendor list should not have to
+         choose a building first. -->
+    <div id="pickBox" hidden>
+      <h2>What would you like to build?</h2>
+      <p class="lede">Three sections, each reading the previous one's file. Build all three,
+        or rebuild one and leave the rest as they are.</p>
+      <fieldset class="pick" id="pick">
+        <legend>Sections</legend>
+        <label><input type="checkbox" id="pickMatrix" checked>
+          <b>Equipment matrix</b><span>Matrix 1 and 2, from the drugs list</span></label>
+        <label><input type="checkbox" id="pickVendor" checked>
+          <b>Vendor data</b><span>Vendor list, options report, enriched matrices</span></label>
+        <label><input type="checkbox" id="pickFacility" checked>
+          <b>The facility</b><span>Registers, floor plan, schematics, area programme</span></label>
+        <p class="hint" id="pickNote">All three: the whole package, planning documents and SOPs
+          included.</p>
+      </fieldset>
+      <div class="bar">
+        <button class="go" id="pickGo">Continue</button>
+        <button id="pickBack">Choose a different file</button>
+        <span class="hint">The equipment tier is only asked for if the facility is one of them.</span>
+      </div>
+    </div>
+
     <div id="optionBox" hidden>
       <h2 id="optionTitle">Which equipment option?</h2>
       <p class="lede" id="optionWhy"></p>
       <div class="radios" id="optionList"></div>
       <div class="bar">
         <button class="go" id="useOption" disabled>Use this option</button>
-        <button id="optionBack">Choose a different file</button>
+        <button id="optionBack">Back</button>
         <span class="hint" id="optionHint">Pick one to continue.</span>
       </div>
     </div>
@@ -516,14 +547,14 @@
       <span class="hint" id="sheetHint"></span>
     </div>
 
-    <div class="find">
+    <div class="find" id="findBar">
       <input type="search" id="find" placeholder="Search every setting"
              aria-label="Search every setting" autocomplete="off" spellcheck="false">
       <label class="switch"><input type="checkbox" id="onlyChanged"><span>Changed only</span></label>
       <nav class="rail" id="rail" aria-label="Jump to a section"></nav>
     </div>
 
-    <div class="scroller" id="review">
+    <div class="scroller" id="settingsPanel">
       <div class="notice" id="notice" hidden>
         <p id="noticeWhat"></p>
       </div>
@@ -580,27 +611,16 @@
       <p class="nomatch" id="nomatch" hidden>No setting matches that.</p>
     </div>
 
-    <!-- Which sections to rebuild. The three are independent: each reads the
-         previous one's file, so re-running one leaves the others alone. All
-         three ticked is the ordinary case and runs the whole package,
-         including the planning documents and the SOPs; unticking any of them
-         narrows the run to the ticked sections and stops there. -->
-    <fieldset class="pick" id="pick">
-      <legend>What to build</legend>
-      <label><input type="checkbox" id="pickMatrix" checked>
-        <b>Equipment matrix</b><span>Matrix 1 and 2, from the drugs list</span></label>
-      <label><input type="checkbox" id="pickVendor" checked>
-        <b>Vendor data</b><span>Vendor list, options report, enriched matrices</span></label>
-      <label><input type="checkbox" id="pickFacility" checked>
-        <b>The facility</b><span>Registers, floor plan, schematics, area programme</span></label>
-      <p class="hint" id="pickNote">All three: the whole package, planning documents and SOPs
-        included.</p>
-    </fieldset>
+    <!-- What is about to be built, restated where the button is. Chosen on the
+         previous screen; shown here so it stays visible and changeable rather
+         than being a decision made once and then invisible. -->
+    <p class="hint" id="leanNote" hidden>These sections need no further input. The settings on
+      this screen are all about rooms, and neither the matrix nor the vendor list has any.</p>
 
     <div class="bar">
       <button class="go" id="generate">Generate the floor plan</button>
       <button id="standDown" hidden>Go back</button>
-      <button id="back">Choose a different file</button>
+      <button id="back">Back</button>
       <div class="chips" id="chips"></div>
       <span class="hint" id="changed">No changes to the defaults.</span>
       <button class="icon" id="copyCmd" hidden
@@ -643,7 +663,10 @@
       <summary>Full run report</summary>
       <pre class="exact" id="log"></pre>
     </details>
-    <div class="bar"><button id="again">Start again</button></div>
+    <div class="bar">
+      <button class="go" id="buildMore">Build another section</button>
+      <button id="again">Start again</button>
+    </div>
     <footer>Every value on the drawing is reproduced from the registers in File 1,
       which remain the authoritative source. This is a conceptual layout, not a
       construction document.</footer>
@@ -723,12 +746,66 @@ async function prepare(f) {
     // chosen: every room dimension downstream depends on it. So step one stays
     // on screen and asks, rather than the run failing later with an error the
     // page offers no way to answer.
-    if (data.needs_option) { hide(); askOption(data); return; }
-    accept(data);
+    // What to build comes before which tier, because the tier is the
+    // facility's question and nobody else's. Asking it up front made a person
+    // who wanted the vendor list answer for a drawing they were not asking
+    // for -- and choose, on a screen that told them the choice moved every
+    // coordinate on it.
+    offer = data;
+    hide();
+    showPicker();
   } catch (err) {
     say('bad', 'Could not reach the generator.',
         ' Is the window that started it still open? (' + err + ')');
   } finally { busy = false; drop.classList.remove('busy'); }
+}
+
+/* ---- step 1a: which sections ---- */
+
+/* What `/prepare` answered, held until the sections are chosen: it carries the
+   equipment tiers, which are only asked about if the facility is one of them. */
+let offer = null;
+
+function showPicker() {
+  // Names its own screen rather than assuming the page is already on it: a
+  // second upload arrives from step 3, and a picker unhidden inside a pane
+  // nobody is looking at is a button that does nothing.
+  step(1);
+  $('pickBox').hidden = false;
+  drop.hidden = true;
+  markPicks();
+}
+
+/* Continue from the section picker. The facility needs a tier; the matrix and
+   the vendor list are written for all three and need nothing. So the question
+   is asked here or not at all, rather than before anybody said what they
+   wanted. */
+async function pickedContinue() {
+  const on = picked();
+  const wantsFacility = on === null || on.includes('facility');
+  $('pickBox').hidden = true;
+
+  if (wantsFacility && offer.needs_option) { askOption(offer); return; }
+  if (wantsFacility) { accept(offer); return; }
+
+  // No facility, so nothing to derive and nothing to review: the settings on
+  // step 2 are all about rooms. Straight to the build, with the picker shown
+  // there so the choice stays visible and changeable.
+  prepared = offer; edits = {};
+  lean(true);
+  hide();
+  step(2);
+}
+
+/* Step 2 without a facility to review. The settings panel asks about rooms,
+   and there are no rooms in a matrix or a vendor list -- a panel of questions
+   none of which apply to what is about to run is worse than no panel. */
+function lean(on) {
+  for (const id of ['settingsPanel', 'findBar', 'stats']) {
+    const node = $(id);
+    if (node) node.hidden = on;
+  }
+  $('leanNote').hidden = !on;
 }
 
 async function reviewWith(choice) {
@@ -756,10 +833,16 @@ async function reviewWith(choice) {
 
 function accept(data) {
   prepared = data; edits = {};
+  lean(false);
   render(data);
   hide();
   step(2);
 }
+
+$('pickGo').addEventListener('click', pickedContinue);
+$('pickBack').addEventListener('click', () => {
+  $('pickBox').hidden = true; drop.hidden = false; offer = null;
+});
 
 /* ---- step 1a: the equipment option, when there is more than one ---- */
 const optionBox = $('optionBox'), optionList = $('optionList'), useOption = $('useOption');
@@ -845,7 +928,7 @@ function askOption(data) {
   };
 }
 
-$('optionBack').addEventListener('click', () => { hide(); showOptions(false); file.value = ''; });
+$('optionBack').addEventListener('click', () => { hide(); showOptions(false); showPicker(); });
 
 /* ---- step 2 ---- */
 const el = (tag, cls, text) => {
@@ -1600,7 +1683,7 @@ function mark() {
       $('find').value = '';
       $('onlyChanged').checked = true;
       sift();
-      $('review').scrollTop = 0;
+      $('settingsPanel').scrollTop = 0;
     });
     chips.append(more);
   }
@@ -1750,11 +1833,15 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $('generate').click(); }
 });
 
-// Both routes back to step one land on the drop zone, not on a chooser left
-// over from the file being replaced.
-$('back').addEventListener('click', () => { hide(); showOptions(false); step(1); });
+// Back goes back one screen, not all the way out. The sections are meant to be
+// built one at a time and looked at in between, so the common move after a run
+// is "now build the next one" -- which should not cost re-choosing the file.
+// Start again is the one that does drop the upload, and says so.
+$('back').addEventListener('click', () => { hide(); showOptions(false); showPicker(); });
+$('buildMore').addEventListener('click', () => { hide(); showOptions(false); showPicker(); });
 $('again').addEventListener('click', () => {
-  hide(); showOptions(false); file.value = ''; step(1);
+  hide(); showOptions(false); file.value = ''; offer = null; step(1);
+  $('pickBox').hidden = true; drop.hidden = false;
 });
 
 /* Generate, with one warning and no wall.
