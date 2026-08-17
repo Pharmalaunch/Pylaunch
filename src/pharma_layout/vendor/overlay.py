@@ -27,12 +27,12 @@ blank.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Final
 
 from pharma_layout.matrix.combine import (
     KEY_COLUMNS,
-    MODULE_ONE_COLUMNS,
     Combined,
     combine,
 )
@@ -68,9 +68,11 @@ def write_matrix_with_vendors(matrix: Path, cache: VendorCache, out: Path) -> Pa
     """
     result = combine(matrix)
     per_row = _model_per_row(result, cache)
-    enriched = [_overlay(row, result.columns, per_row[position])
+    enriched = [_overlay(row, result.source_columns, per_row[position])
                 for position, row in enumerate(result.all_rows)]
-    sheet = Sheet(title=_source_tab_name(matrix), columns=result.columns, rows=enriched)
+    sheet = Sheet(
+        title=_source_tab_name(matrix), columns=result.source_columns, rows=enriched
+    )
     out.write_bytes(serialize_workbook(workbook_of((sheet,))))
     return out
 
@@ -90,13 +92,13 @@ def write_combined_with_vendors(matrix: Path, cache: VendorCache, out: Path) -> 
         Sheet(
             title=tabs[0].title,
             columns=tabs[0].columns,
-            rows=[_overlay(row, result.columns[:MODULE_ONE_COLUMNS], per_group[position])
+            rows=[_overlay(row, result.columns, per_group[position])
                   for position, row in enumerate(result.combined_rows)],
         ),
         Sheet(
             title=tabs[1].title,
             columns=tabs[1].columns,
-            rows=[_overlay(row, result.columns, per_row[position])
+            rows=[_overlay(row, result.source_columns, per_row[position])
                   for position, row in enumerate(result.all_rows)],
         ),
         tabs[2],
@@ -144,18 +146,31 @@ def _model_per_row(result: Combined, cache: VendorCache) -> list[object]:
     expect: the fourth column across a row for the shared machine's second
     drug must say the same maker as the first.
     """
-    index = {name: position for position, name in enumerate(result.columns)}
+    # Two keyers, because the two tabs no longer share a column order: the
+    # combined tab leads with the sequence and ends with `type`, the full copy
+    # is the input untouched. One index applied to both silently keyed the
+    # group by whatever happened to sit at those positions, which matched
+    # nothing and blanked every shared machine.
+    combined_key = _keyer(result.columns)
+    flat_key = _keyer(result.source_columns)
+
+    per_combined = _model_per_group(result, cache)
+    model_by_group = {
+        combined_key(combined): per_combined[position]
+        for position, combined in enumerate(result.combined_rows)
+    }
+    return [model_by_group.get(flat_key(row)) for row in result.all_rows]
+
+
+def _keyer(columns: tuple[str, ...]) -> Callable[[tuple[object, ...]], tuple[str, ...]]:
+    """A §4 group key reader for rows laid out in ``columns``."""
+    index = {name: position for position, name in enumerate(columns)}
     key_at = tuple(index[column] for column in KEY_COLUMNS if column in index)
 
     def key_of(row: tuple[object, ...]) -> tuple[str, ...]:
         return tuple(_text(row[position]) if position < len(row) else "" for position in key_at)
 
-    per_combined = _model_per_group(result, cache)
-    model_by_group = {
-        key_of(combined): per_combined[position]
-        for position, combined in enumerate(result.combined_rows)
-    }
-    return [model_by_group.get(key_of(row)) for row in result.all_rows]
+    return key_of
 
 
 def _text(cell: object) -> str:

@@ -181,6 +181,21 @@ class TestThePriorityOrder:
         assert merged.rows[0].get("equipment_model") != "THE-SECOND-CHOICE"
 
 
+def _combined(path: Path) -> tuple[dict[str, int], list[tuple[object, ...]]]:
+    """The combined tab's rows, with its headers resolved by name.
+
+    By name and never by position, which is what §3.3 requires of every reader
+    -- and what these tests were not doing. They read Drug Name at index 0 and
+    the operation at index 6, so the day the sequence moved to the front they
+    started asserting about whichever columns had slid into those slots.
+    """
+    book = load_workbook(path)
+    rows = list(book["Equipment and process combined"].iter_rows(values_only=True))
+    book.close()
+    index = {str(name).strip(): position for position, name in enumerate(rows[0])}
+    return index, [row for row in rows[1:] if row and any(row)]
+
+
 class TestTheMatchingKey:
     def test_a_combined_cell_matches_on_its_first_drug(
         self, two_tab: Path, config
@@ -188,14 +203,13 @@ class TestTheMatchingKey:
         """§5b compares drug and ingredient on the text before the first ';',
         which is how a shared machine on the combined tab reaches the record it
         was collapsed from."""
-        book = load_workbook(two_tab)
-        combined_rows = list(book["Equipment and process combined"].iter_rows(values_only=True))
-        shared = [row for row in combined_rows[1:] if row[0] and DELIMITER in str(row[0])]
+        at, rows = _combined(two_tab)
+        shared = [r for r in rows if DELIMITER in str(r[at["Drug Name"]])]
         assert shared, "the fixture must hold at least one shared machine"
 
         merged = read_sources(two_tab, config, option=_OPTION)
-        first_drug = str(shared[0][0]).split(DELIMITER)[0].strip().casefold()
-        operation = str(shared[0][6]).strip().casefold()
+        first_drug = str(shared[0][at["Drug Name"]]).split(DELIMITER)[0].strip().casefold()
+        operation = str(shared[0][at["Manufacturing Operation"]]).strip().casefold()
         assert any(
             (row.get("drug") or "").strip().casefold() == first_drug
             and (row.get("operation") or "").strip().casefold() == operation
@@ -210,14 +224,16 @@ class TestTheMatchingKey:
         missed the rest, so a machine shared between two drugs enriched one
         record and left the other bare -- same room, same machine, a vendor
         model on one line and a blank on the next."""
-        book = load_workbook(two_tab)
-        combined_rows = list(book["Equipment and process combined"].iter_rows(values_only=True))
-        shared = [row for row in combined_rows[1:] if row[0] and DELIMITER in str(row[0])]
+        at, rows = _combined(two_tab)
+        shared = [r for r in rows if DELIMITER in str(r[at["Drug Name"]])]
         assert shared, "the fixture must hold at least one shared machine"
 
         merged = read_sources(two_tab, config, option=_OPTION)
-        members = [part.strip().casefold() for part in str(shared[0][0]).split(DELIMITER)]
-        operation = str(shared[0][6]).strip().casefold()
+        members = [
+            part.strip().casefold()
+            for part in str(shared[0][at["Drug Name"]]).split(DELIMITER)
+        ]
+        operation = str(shared[0][at["Manufacturing Operation"]]).strip().casefold()
         assert len(members) > 1, "the fixture's shared row must name more than one drug"
 
         reached = {
@@ -234,12 +250,11 @@ class TestTheMatchingKey:
         member 1 must read member 1's token. Taking position 0 regardless would
         hand the second drug the first one's model."""
         base = read_sources(two_tab, config, option=_OPTION)
-        book = load_workbook(two_tab)
-        combined_rows = list(book["Equipment and process combined"].iter_rows(values_only=True))
-        shared = next(row for row in combined_rows[1:] if row[0] and DELIMITER in str(row[0]))
-        members = [part.strip() for part in str(shared[0]).split(DELIMITER)]
-        ingredients = [part.strip() for part in str(shared[1]).split(DELIMITER)]
-        operation = str(shared[6]).strip()
+        at, rows = _combined(two_tab)
+        shared = next(r for r in rows if DELIMITER in str(r[at["Drug Name"]]))
+        members = [part.strip() for part in str(shared[at["Drug Name"]]).split(DELIMITER)]
+        ingredients = [part.strip() for part in str(shared[at["Ingredient"]]).split(DELIMITER)]
+        operation = str(shared[at["Manufacturing Operation"]]).strip()
 
         vendor = _vendor_list(
             tmp_path / "vendors.xlsx",

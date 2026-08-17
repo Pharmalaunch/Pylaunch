@@ -243,7 +243,10 @@ class Source:
 def read_source(matrix: Path, vendor_list: Path | None = None) -> Source:
     """Read the master tab and, where one is supplied, the Vendor List."""
     result = combine(matrix)
-    columns = list(result.columns)
+    # The full copy's headers, not the combined tab's: this reads
+    # `all_rows`, which are the input's records in the input's column
+    # order. The two lists diverged when the sequence moved to the front.
+    columns = list(result.source_columns)
     rows = tuple(
         _row(index, dict(zip(columns, values, strict=False)))
         for index, values in enumerate(result.all_rows, start=2)

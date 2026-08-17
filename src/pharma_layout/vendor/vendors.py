@@ -313,7 +313,9 @@ def _volumes(result: Combined) -> Volumes:
     Built in a single pass and reused for every row, because §11 forbids
     re-scanning per record and a hundred drugs would notice.
     """
-    index = {name: position for position, name in enumerate(result.columns)}
+    # Indexed against the full copy: production volumes live in columns the
+    # combined tab does not carry, and this walks `all_rows`.
+    index = {name: position for position, name in enumerate(result.source_columns)}
     needed = ("Drug Name", "Ingredient", "Option (1/2/3)", "Manufacturing Operation")
     if any(column not in index for column in (*needed, "Annual Production")):
         return {}

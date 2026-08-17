@@ -57,9 +57,13 @@ class TestTheCountsPartitionTheInput:
         assert combined.groups <= combined.processed
 
     def test_the_full_copy_drops_nothing(self, combined) -> None:
-        """Module 2 is a faithful copy: every input record, every column."""
+        """Module 2 is a faithful copy: every input record, every column.
+
+        Its columns are the input's own, not the combined tab's -- the two
+        stopped being the same list when the sequence moved to the front and
+        `type` was derived onto the end."""
         assert len(combined.all_rows) == combined.processed
-        assert len(combined.columns) > _MODULE_ONE_COLUMNS
+        assert len(combined.source_columns) > _MODULE_ONE_COLUMNS
 
 
 class TestTheCombiningRule:
@@ -102,8 +106,33 @@ class TestTheCombiningRule:
         ]
         assert len(singles) == combined.not_combined
 
-    def test_module_one_carries_exactly_the_first_sixteen_columns(self, combined) -> None:
-        assert all(len(row) == _MODULE_ONE_COLUMNS for row in combined.combined_rows)
+    def test_the_combined_tab_carries_seventeen_columns(self, combined) -> None:
+        """§6.1 -- the sequence, the other fifteen input columns, and `type`."""
+        assert len(combined.columns) == _MODULE_ONE_COLUMNS + 1
+        assert combined.columns[0] == "Process Sequence Number"
+        assert combined.columns[-1] == "type"
+        assert all(len(row) == _MODULE_ONE_COLUMNS + 1 for row in combined.combined_rows)
+
+    def test_the_type_token_says_what_the_line_covers(self, combined) -> None:
+        """§6.4 -- C where a line spans more than one drug or ingredient, S for
+        a standalone record, S-M where several records of one drug merged. The
+        C rows are the ones a cleaning-validation reviewer has to look at, so a
+        wrong token here is not a cosmetic defect."""
+        index = {name: position for position, name in enumerate(combined.columns)}
+        for row in combined.combined_rows:
+            token = str(row[index["type"]])
+            assert token in {"C", "S", "S-M"}, token
+            drugs = str(row[index["Drug Name"]]).split(DELIMITER)
+            ingredients = str(row[index["Ingredient"]]).split(DELIMITER)
+            spans = len(set(drugs)) > 1 or len(set(ingredients)) > 1
+            assert (token == "C") == spans, (token, drugs, ingredients)
+
+    def test_the_sequence_is_never_joined(self, combined) -> None:
+        """§6.3 -- a group takes its first member's sequence alone. A sequence
+        is a position in a process, and "10 ; 40" is not one."""
+        index = {name: position for position, name in enumerate(combined.columns)}
+        for row in combined.combined_rows:
+            assert DELIMITER not in str(row[index["Process Sequence Number"]])
 
 
 class TestAgainstTheTrackedMatrix:

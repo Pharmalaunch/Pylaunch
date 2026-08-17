@@ -71,6 +71,20 @@ DESCRIPTOR_COLUMNS: Final = ("Drug Name", "Ingredient", "Strength", "Dosage Form
 #: §6.1 -- Module 1 carries the first sixteen input columns and no others.
 MODULE_ONE_COLUMNS: Final = 16
 
+#: §6.1 -- the combined tab leads with this rather than leaving it where the
+#: input put it. §6.3 makes it the one carried column that is never joined: a
+#: group takes its first member's sequence value alone, agreeing or not,
+#: because a sequence is a position in a process and "10 ; 40" is not one.
+SEQUENCE_COLUMN: Final = "Process Sequence Number"
+
+#: §6.4 -- the derived flag in the combined tab's last column, and the three
+#: tokens it may take. Spelled exactly: upper case, and the hyphenated form
+#: with no spaces around the hyphen.
+TYPE_COLUMN: Final = "type"
+TYPE_SHARED: Final = "C"
+TYPE_SINGLE: Final = "S"
+TYPE_MERGED: Final = "S-M"
+
 #: §9 -- the one configurable constant, in one place.
 DELIMITER: Final = " ; "
 
@@ -84,7 +98,15 @@ _SUMMARY_LABELS: Final = (
 
 @dataclass(frozen=True, slots=True)
 class Combined:
-    """What Step 2 produced, and the three counts §8 has to print."""
+    """What Step 2 produced, and the three counts §8 has to print.
+
+    Two column lists, because the two tabs no longer carry the same one.
+    ``columns`` is the combined tab's -- sequence first, then the other
+    fifteen, then ``type`` -- and ``source_columns`` is the input's own, which
+    the full copy reproduces unchanged. Keeping one for both was possible while
+    the combined tab was a prefix of the input; it stopped being true the
+    moment a column moved and a derived one was added.
+    """
 
     columns: tuple[str, ...]
     combined_rows: tuple[tuple[object, ...], ...]
@@ -92,6 +114,13 @@ class Combined:
     processed: int
     combined: int
     not_combined: int
+    #: The input's headers, in the input's order. Defaulted so a caller that
+    #: built one of these by hand before the split still works.
+    source_columns: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not self.source_columns:
+            object.__setattr__(self, "source_columns", self.columns)
 
     @property
     def groups(self) -> int:
@@ -148,10 +177,25 @@ def _text(cell: object) -> str:
     return "" if cell is None else str(cell).strip()
 
 
+def _header_key(text: str) -> str:
+    """A header reduced to what identifies it, for matching.
+
+    §3.3 resolves a column by its header text and never by position, which
+    makes the text load-bearing -- and a real supplied matrix carries
+    ``Equipment Model Name,`` with a trailing comma. The spec has no comma, so
+    honouring the typo literally would mean the tool reads that file and not
+    the one the spec describes. Trailing punctuation is dropped rather than
+    the comma being special-cased: the next file will have a different stray
+    mark, and any of them mean the same column.
+    """
+    return text.strip().rstrip(",;:.").strip().casefold()
+
+
 def _index(columns: tuple[str, ...], role: str, path: Path) -> int:
     """§5 -- resolve a column by header text, never by position."""
+    wanted = _header_key(role)
     for position, header in enumerate(columns):
-        if header.strip().lower() == role.strip().lower():
+        if _header_key(header) == wanted:
             return position
     raise MatrixError(
         "E-MTX-022",
@@ -171,53 +215,119 @@ def combine(path: Path) -> Combined:
         _index(columns, role, path) for role in DESCRIPTOR_COLUMNS if role in module_one
     }
 
+    sequence_at = _index(columns, SEQUENCE_COLUMN, path)
+    drug_at = _index(columns, "Drug Name", path)
+    ingredient_at = _index(columns, "Ingredient", path)
+
     groups: dict[tuple[str, ...], list[tuple[object, ...]]] = {}
     for row in rows:
         key = tuple(_text(row[position]) if position < len(row) else "" for position in key_at)
         groups.setdefault(key, []).append(row)
 
     combined_rows = tuple(
-        _merge(members, module_one, descriptor_at) for members in groups.values()
+        _merge(
+            members,
+            module_one,
+            descriptor_at,
+            sequence_at=sequence_at,
+            drug_at=drug_at,
+            ingredient_at=ingredient_at,
+        )
+        for members in groups.values()
     )
     in_groups = sum(len(members) for members in groups.values() if len(members) > 1)
     singles = sum(1 for members in groups.values() if len(members) == 1)
 
     result = Combined(
-        columns=columns,
+        columns=_combined_columns(columns),
         combined_rows=combined_rows,
         all_rows=tuple(rows),
         processed=len(rows),
         combined=in_groups,
         not_combined=singles,
+        source_columns=columns,
     )
     _check(result)
     return result
+
+
+def _combined_columns(columns: tuple[str, ...]) -> tuple[str, ...]:
+    """§6.1 -- sequence first, the other fifteen in input order, then ``type``.
+
+    Built from the input's own header text rather than from a list here, so a
+    matrix that spells a column differently keeps its spelling in the output --
+    which §3.3 requires, and which is why the reader matches on meaning rather
+    than on the exact bytes.
+    """
+    module_one = columns[:MODULE_ONE_COLUMNS]
+    wanted = _header_key(SEQUENCE_COLUMN)
+    sequence = next((h for h in module_one if _header_key(h) == wanted), SEQUENCE_COLUMN)
+    rest = tuple(h for h in module_one if _header_key(h) != wanted)
+    return (sequence, *rest, TYPE_COLUMN)
 
 
 def _merge(
     members: list[tuple[object, ...]],
     module_one: tuple[str, ...],
     descriptor_at: set[int],
+    *,
+    sequence_at: int,
+    drug_at: int,
+    ingredient_at: int,
 ) -> tuple[object, ...]:
-    """§6.2 / §6.3 -- one output row for one group.
+    """§6.2 / §6.3 / §6.4 -- one output row for one group.
 
     A group of one is copied through untouched. A larger group writes the shared
     value where every member agrees, and joins per member where they do not --
     except the descriptor columns, which always join, so their entries stay
     positionally aligned with each other even when two members happen to share
     a strength.
-    """
-    if len(members) == 1:
-        return tuple(_cell(members[0], position) for position in range(len(module_one)))
 
+    Two columns stand outside that: the sequence, which takes the first
+    member's value alone whether or not the others agree, and ``type``, which
+    is derived rather than carried.
+    """
     merged: list[object] = []
     for position in range(len(module_one)):
+        if position == sequence_at:
+            continue
+        if len(members) == 1:
+            merged.append(_cell(members[0], position))
+            continue
         values = [_text(_cell(member, position)) for member in members]
         if position in descriptor_at or len(set(values)) > 1:
             merged.append(DELIMITER.join(values))
         else:
             merged.append(_cell(members[0], position))
-    return tuple(merged)
+
+    return (
+        _cell(members[0], sequence_at),
+        *merged,
+        _row_type(members, drug_at=drug_at, ingredient_at=ingredient_at),
+    )
+
+
+def _row_type(
+    members: list[tuple[object, ...]], *, drug_at: int, ingredient_at: int
+) -> str:
+    """§6.4 -- what a combined line covers, in one token.
+
+    ``C`` where the line spans more than one drug or more than one ingredient:
+    a machine several products share, and therefore the row a cleaning-
+    validation reviewer has to look at. ``S`` for a standalone record, ``S-M``
+    where several records merged but all belong to one drug and one ingredient
+    -- the same machine used at several steps of one product, which shares
+    nothing with anybody.
+
+    Scoped to one option and one equipment selection, because §4's key
+    includes both: the same operation can be shared under one tier and
+    standalone under another, and the flag has to say so per tier.
+    """
+    drugs = {_text(_cell(member, drug_at)) for member in members}
+    ingredients = {_text(_cell(member, ingredient_at)) for member in members}
+    if len(drugs) > 1 or len(ingredients) > 1:
+        return TYPE_SHARED
+    return TYPE_SINGLE if len(members) == 1 else TYPE_MERGED
 
 
 def _cell(row: tuple[object, ...], position: int) -> object:
@@ -250,12 +360,12 @@ def sheets(result: Combined) -> tuple[Sheet, ...]:
     return (
         Sheet(
             title=COMBINED_TAB,
-            columns=result.columns[:MODULE_ONE_COLUMNS],
+            columns=result.columns,
             rows=[list(row) for row in result.combined_rows],
         ),
         Sheet(
             title=FULL_TAB,
-            columns=result.columns,
+            columns=result.source_columns,
             rows=[list(row) for row in result.all_rows],
         ),
         Sheet(
