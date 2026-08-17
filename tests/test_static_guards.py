@@ -41,6 +41,11 @@ STAGE_ORDER = [
     # Text measurement builds on the quantity types and is needed by both
     # layout (reserving space for a wrapped label) and render (drawing it).
     "metrics",
+    # ---- group 3: the facility registers, the plan, the schematics ----------
+    # Low in the order despite running last, because it depends on nothing the
+    # other two groups own: it reads their *files*, with its own reader,
+    # carrying its own copies of the tab names. Nobody should "fix" this to
+    # match the runtime sequence -- the position is the isolation.
     "ingest",
     "normalize",
     "derive",
@@ -48,8 +53,29 @@ STAGE_ORDER = [
     "render",
     "validate",
     "report",
+    # Group 3's own orchestrator, guarded here so its independence from groups
+    # 1 and 2 is enforced rather than merely true today.
+    "pipeline",
+    # ---- group 1: the Equipment Matrix workbooks ---------------------------
+    # Owns the workbook format, its writer and its reader. Anything replacing
+    # this group has to supply combine() too, because groups 2 and 3 read the
+    # file through it.
+    "matrix",
+    # ---- the shared kernel -------------------------------------------------
+    # The joined read of the matrix and the Vendor List across all three option
+    # tiers. Read by group 2's options report and by the SOP set. It writes
+    # nothing, which is the whole licence for two deliverables to share it.
+    "tiers",
+    # ---- group 2: the Vendor List, the options report, the enriched copies --
+    "vendor",
+    # ---- the deferred groups ----------------------------------------------
     "plan",
     "sop",
+    # ---- orchestration -----------------------------------------------------
+    # Last, and alone in seeing every group. That position is what lets
+    # stages.contracts assert a file against *both* of its independent readers,
+    # which no other module is allowed to do.
+    "stages",
 ]
 
 
@@ -285,6 +311,75 @@ class TestArchitecture:
                     offenders.append(
                         f"{path.relative_to(SRC)}:{node.lineno} {stage} imports {target}"
                     )
+        assert offenders == [], "\n".join(offenders)
+
+    def test_no_group_imports_another_groups_code(self) -> None:
+        """The three artifact groups talk through files, never through imports.
+
+        :meth:`test_stage_imports_are_forward_only` already forbids this as a
+        consequence of where each package sits in ``STAGE_ORDER``, but only a
+        reader who works out the positions can see that. Stated here in the
+        vocabulary of the split, so a change that breaks it fails against a
+        sentence about groups rather than about list indices.
+
+        The permitted edges are the two that make the pipeline work at all:
+        group 2 and group 3 both read group 1's file format, and group 2 reads
+        the shared tier model. Nothing goes the other way.
+        """
+        #: ``render`` and ``report`` are deliberately absent: they are shared
+        #: output libraries, not group 3's. All three groups serialise through
+        #: ``report.xlsx`` and ``report.docx``, and two draw through
+        #: ``render.svg``. What *is* group 3's inside ``report`` is
+        #: ``file1``..``file4``, the four register writers -- a mixed package,
+        #: and a fair candidate for a later split.
+        groups = {
+            "matrix": "group 1",
+            "vendor": "group 2",
+            "pipeline": "group 3",
+            "ingest": "group 3",
+            "normalize": "group 3",
+            "derive": "group 3",
+            "layout": "group 3",
+            "validate": "group 3",
+        }
+        allowed = {("group 2", "group 1")}  # vendor reads matrix.combine
+
+        offenders: list[str] = []
+        for path, tree in parsed():
+            rel = path.relative_to(SRC)
+            head = rel.parts[0] if len(rel.parts) > 1 else rel.stem
+            here = groups.get(head)
+            if here is None:
+                continue
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.ImportFrom) or not node.module:
+                    continue
+                if not node.module.startswith("pharma_layout."):
+                    continue
+                there = groups.get(node.module.split(".")[1])
+                if there is None or there == here or (here, there) in allowed:
+                    continue
+                offenders.append(f"{rel}:{node.lineno} {here} imports {there}")
+        assert offenders == [], "\n".join(offenders)
+
+    def test_the_shared_kernel_writes_nothing(self) -> None:
+        """``tiers`` is read by two deliverables, which is only safe because it
+        writes none of them.
+
+        A shared *reader* cannot make two documents disagree. A shared *writer*
+        would be a second answer to a question one of them had already answered
+        -- and the one that lost would be the one in front of the reader.
+        """
+        writers = {"write_workbook", "write_document", "serialize_workbook", "save"}
+        offenders: list[str] = []
+        for path in python_files("tiers"):
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+                    if node.func.attr in {"write_bytes", "write_text", *writers}:
+                        offenders.append(
+                            f"{path.relative_to(SRC)}:{node.lineno} calls {node.func.attr}"
+                        )
         assert offenders == [], "\n".join(offenders)
 
     def test_pyplot_is_not_imported(self) -> None:
