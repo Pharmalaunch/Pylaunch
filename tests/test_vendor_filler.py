@@ -19,8 +19,8 @@ from pathlib import Path
 import pytest
 
 from pharma_layout.errors import MatrixError
-from pharma_layout.matrix import filler
-from pharma_layout.matrix.filler import (
+from pharma_layout.vendor import filler
+from pharma_layout.vendor.filler import (
     MAX_ATTEMPTS,
     SEARCH_MARK,
     claude_cli_transport,
@@ -30,7 +30,7 @@ from pharma_layout.matrix.filler import (
     require_key,
     verify,
 )
-from pharma_layout.matrix.vendors import Context, VendorCache
+from pharma_layout.vendor.vendors import Context, VendorCache
 
 _CONTEXT = Context(
     category="Powder Filling Line",

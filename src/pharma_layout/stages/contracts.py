@@ -51,10 +51,10 @@ from pharma_layout.matrix.combine import (
 )
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
-    from pharma_layout.matrix.filler import FillReport, Transport
     from pharma_layout.model.dim import DimFormatter
     from pharma_layout.model.fdm import FacilityDataModel
     from pharma_layout.model.units import Scale
+    from pharma_layout.vendor.filler import FillReport, Transport
 
 __all__ = [
     "EM2_TABS",

@@ -14,7 +14,7 @@ import subprocess
 
 import pytest
 
-from pharma_layout.matrix.probe import Availability, probe_api, probe_cli
+from pharma_layout.vendor.probe import Availability, probe_api, probe_cli
 
 _KEY = "PHARMALAYOUT_TEST_KEY"
 

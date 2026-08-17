@@ -20,10 +20,10 @@ from pharma_layout.config.loader import load_config
 from pharma_layout.errors import EXIT_CLEAN, MatrixError
 from pharma_layout.matrix.build import build, read_drugs
 from pharma_layout.matrix.combine import combine, write_combined
-from pharma_layout.matrix.vendors import VendorCache, build_vendor_list, write_vendor_list
 from pharma_layout.matrix.workbook import write_matrix
 from pharma_layout.model.enums import GateStatus
 from pharma_layout.sop.orchestrator import build_sop_package
+from pharma_layout.vendor.vendors import VendorCache, build_vendor_list, write_vendor_list
 
 _OPTION = "1 - Premium"
 

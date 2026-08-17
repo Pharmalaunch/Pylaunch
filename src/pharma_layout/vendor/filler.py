@@ -44,7 +44,7 @@ from pathlib import Path
 from typing import Any, Final
 
 from pharma_layout.errors import MatrixError
-from pharma_layout.matrix.vendors import CHOICES, Context, VendorCache
+from pharma_layout.vendor.vendors import CHOICES, Context, VendorCache
 
 __all__ = [
     "SEARCH_MARK",

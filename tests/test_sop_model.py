@@ -18,7 +18,6 @@ import pytest
 from pharma_layout.config.loader import load_config
 from pharma_layout.matrix.build import build, read_drugs
 from pharma_layout.matrix.combine import combine, write_combined
-from pharma_layout.matrix.vendors import VendorCache, build_vendor_list, write_vendor_list
 from pharma_layout.matrix.workbook import write_matrix
 from pharma_layout.model.throughput import (
     AGGREGATE,
@@ -33,6 +32,7 @@ from pharma_layout.sop.maco import BATCH, PDE, build_maco
 from pharma_layout.sop.model import build_sop_model, section_letter
 from pharma_layout.sop.sharing import build_clusters, shared_only
 from pharma_layout.sop.source import read_source
+from pharma_layout.vendor.vendors import VendorCache, build_vendor_list, write_vendor_list
 
 
 @pytest.fixture(scope="module")

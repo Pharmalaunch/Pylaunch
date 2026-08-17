@@ -22,7 +22,8 @@ import pytest
 from pharma_layout.config.loader import load_config
 from pharma_layout.matrix.build import build, read_drugs
 from pharma_layout.matrix.combine import combine
-from pharma_layout.matrix.vendors import (
+from pharma_layout.matrix.workbook import write_matrix
+from pharma_layout.vendor.vendors import (
     CHOICES,
     COLUMNS,
     DEFAULT_OEE,
@@ -37,7 +38,6 @@ from pharma_layout.matrix.vendors import (
     units_required,
     write_vendor_list,
 )
-from pharma_layout.matrix.workbook import write_matrix
 
 _HOURS = 16
 _DAYS = 300

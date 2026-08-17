@@ -46,9 +46,10 @@ from pharma_layout.ingest.sources import has_source_tabs
 from pharma_layout.matrix.build import build as build_matrix
 from pharma_layout.matrix.build import read_drugs
 from pharma_layout.matrix.combine import SOURCE_TABS, combine, write_combined
-from pharma_layout.matrix.filler import FillReport, Transport, fill_cache
-from pharma_layout.matrix.overlay import write_enriched_pair
-from pharma_layout.matrix.vendors import (
+from pharma_layout.matrix.workbook import write_matrix
+from pharma_layout.vendor.filler import FillReport, Transport, fill_cache
+from pharma_layout.vendor.overlay import write_enriched_pair
+from pharma_layout.vendor.vendors import (
     DEFAULT_OEE,
     DEFAULT_OPERATING_HOURS,
     DEFAULT_WORKING_DAYS,
@@ -58,7 +59,6 @@ from pharma_layout.matrix.vendors import (
     missing_contexts,
     write_vendor_list,
 )
-from pharma_layout.matrix.workbook import write_matrix
 
 __all__ = [
     "ChainResult",

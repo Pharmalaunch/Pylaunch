@@ -46,7 +46,6 @@ from typing import Final
 
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.errors import StageInputMissing
-from pharma_layout.matrix.filler import Transport
 from pharma_layout.stages import facility_stage, matrix_stage, vendor_stage
 from pharma_layout.stages.contracts import (
     FacilityInputs,
@@ -56,6 +55,7 @@ from pharma_layout.stages.contracts import (
     VendorInputs,
     VendorResult,
 )
+from pharma_layout.vendor.filler import Transport
 
 __all__ = [
     "MANIFEST_NAME",

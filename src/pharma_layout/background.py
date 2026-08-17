@@ -100,7 +100,7 @@ class JobRunner:
         """Begin ``work`` on its own thread, unless this key is already busy.
 
         ``work`` is handed a reporter to call as it advances; it is the same
-        two-argument shape :func:`~pharma_layout.matrix.filler.fill_cache`
+        two-argument shape :func:`~pharma_layout.vendor.filler.fill_cache`
         already takes, so a caller passes it straight through rather than
         adapting it.
 

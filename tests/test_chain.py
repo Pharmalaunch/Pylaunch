@@ -19,8 +19,8 @@ from pharma_layout.config.loader import load_config
 from pharma_layout.errors import MatrixError
 from pharma_layout.matrix.build import build, read_drugs
 from pharma_layout.matrix.combine import combine, write_combined
-from pharma_layout.matrix.vendors import contexts_in
 from pharma_layout.matrix.workbook import write_matrix
+from pharma_layout.vendor.vendors import contexts_in
 
 _OPTION = "1 - Premium"
 

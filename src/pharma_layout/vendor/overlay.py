@@ -37,8 +37,8 @@ from pharma_layout.matrix.combine import (
     combine,
 )
 from pharma_layout.matrix.combine import sheets as combined_sheets
-from pharma_layout.matrix.vendors import CHOICES, VendorCache, contexts_in
 from pharma_layout.report.xlsx import Sheet, serialize_workbook, workbook_of
+from pharma_layout.vendor.vendors import CHOICES, VendorCache, contexts_in
 
 __all__ = ["write_enriched_pair", "write_matrix_with_vendors"]
 

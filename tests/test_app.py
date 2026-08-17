@@ -28,10 +28,10 @@ from pharma_layout.app import PAGE, Session, _Handler, _safe_stem
 from pharma_layout.config.loader import load_config
 from pharma_layout.launch import output_dir
 from pharma_layout.matrix.combine import combine
-from pharma_layout.matrix.vendors import contexts_in
 from pharma_layout.model.enums import Confidence, GateStatus, Severity
 from pharma_layout.pipeline import RunContext, _downgrades, generate
 from pharma_layout.validate.gate import Evidence, GateResult, ValidationReport
+from pharma_layout.vendor.vendors import contexts_in
 from tests.conftest import DEFAULT_ROWS, write_matrix
 
 

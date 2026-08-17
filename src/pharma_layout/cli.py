@@ -43,7 +43,12 @@ from pharma_layout.errors import (
 )
 from pharma_layout.matrix.build import build, read_drugs
 from pharma_layout.matrix.combine import combine, group_sizes, write_combined
-from pharma_layout.matrix.filler import (
+from pharma_layout.matrix.tiers import TIERS
+from pharma_layout.matrix.workbook import write_matrix
+from pharma_layout.model.enums import GateStatus
+from pharma_layout.selfcheck import check, required
+from pharma_layout.stages.runner import ORDER, StageId
+from pharma_layout.vendor.filler import (
     SEARCH_MARK,
     TRANSPORTS,
     Transport,
@@ -52,9 +57,8 @@ from pharma_layout.matrix.filler import (
     fill_cache,
     require_key,
 )
-from pharma_layout.matrix.probe import KEY_ENV, probe_api, probe_cli
-from pharma_layout.matrix.tiers import TIERS
-from pharma_layout.matrix.vendors import (
+from pharma_layout.vendor.probe import KEY_ENV, probe_api, probe_cli
+from pharma_layout.vendor.vendors import (
     DEFAULT_OEE,
     DEFAULT_OPERATING_HOURS,
     DEFAULT_WORKING_DAYS,
@@ -65,10 +69,6 @@ from pharma_layout.matrix.vendors import (
     missing_contexts,
     write_vendor_list,
 )
-from pharma_layout.matrix.workbook import write_matrix
-from pharma_layout.model.enums import GateStatus
-from pharma_layout.selfcheck import check, required
-from pharma_layout.stages.runner import ORDER, StageId
 
 if TYPE_CHECKING:  # pragma: no cover - imported for annotations only
     from pharma_layout.pipeline import RunResult

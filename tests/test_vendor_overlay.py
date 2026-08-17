@@ -15,12 +15,12 @@ import pytest
 from openpyxl import load_workbook
 
 from pharma_layout.matrix.combine import combine
-from pharma_layout.matrix.overlay import (
+from pharma_layout.vendor.overlay import (
     write_combined_with_vendors,
     write_enriched_pair,
     write_matrix_with_vendors,
 )
-from pharma_layout.matrix.vendors import (
+from pharma_layout.vendor.vendors import (
     VendorCache,
     VendorModel,
     contexts_in,

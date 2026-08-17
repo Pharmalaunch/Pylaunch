@@ -67,7 +67,13 @@ from pharma_layout.ingest.workbook import options_in, sheets_in
 from pharma_layout.matrix.build import build as build_matrix
 from pharma_layout.matrix.build import read_drugs
 from pharma_layout.matrix.combine import combine, write_combined
-from pharma_layout.matrix.filler import (
+from pharma_layout.matrix.workbook import write_matrix
+from pharma_layout.model.entities import ProvenanceNote
+from pharma_layout.naming import artifact_name, name_token
+from pharma_layout.pipeline import RunContext, derive, extract, generate, normalize
+from pharma_layout.report.bundle import bundle
+from pharma_layout.validate.gate import registry
+from pharma_layout.vendor.filler import (
     SEARCH_MARK,
     FillReport,
     Transport,
@@ -77,14 +83,8 @@ from pharma_layout.matrix.filler import (
     recommend_search,
     require_key,
 )
-from pharma_layout.matrix.probe import KEY_ENV, Availability, probe_api, probe_cli
-from pharma_layout.matrix.vendors import VendorCache, contexts_in, missing_contexts
-from pharma_layout.matrix.workbook import write_matrix
-from pharma_layout.model.entities import ProvenanceNote
-from pharma_layout.naming import artifact_name, name_token
-from pharma_layout.pipeline import RunContext, derive, extract, generate, normalize
-from pharma_layout.report.bundle import bundle
-from pharma_layout.validate.gate import registry
+from pharma_layout.vendor.probe import KEY_ENV, Availability, probe_api, probe_cli
+from pharma_layout.vendor.vendors import VendorCache, contexts_in, missing_contexts
 
 __all__ = ["serve"]
 

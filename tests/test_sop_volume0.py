@@ -19,13 +19,13 @@ import pytest
 from pharma_layout.config.loader import load_config
 from pharma_layout.matrix.build import build, read_drugs
 from pharma_layout.matrix.combine import combine, write_combined
-from pharma_layout.matrix.vendors import VendorCache, build_vendor_list, write_vendor_list
 from pharma_layout.matrix.workbook import write_matrix
 from pharma_layout.sop.checks import BLOCKING, NOT_TESTABLE, PASS, WARNING, reconcile
 from pharma_layout.sop.files import booklet_files, volume0_name
 from pharma_layout.sop.model import build_sop_model
 from pharma_layout.sop.source import read_source
 from pharma_layout.sop.volume0 import build_volume0, glossary_terms
+from pharma_layout.vendor.vendors import VendorCache, build_vendor_list, write_vendor_list
 
 
 @pytest.fixture(scope="module")
