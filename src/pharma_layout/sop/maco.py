@@ -30,9 +30,9 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Final
 
-from pharma_layout.plan.model import parse_quantity
 from pharma_layout.sop.sharing import Cluster
 from pharma_layout.sop.source import Row, Source
+from pharma_layout.text import parse_quantity
 
 __all__ = ["Candidate", "MacoResult", "Selection", "build_maco"]
 

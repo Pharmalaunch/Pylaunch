@@ -31,7 +31,7 @@ from openpyxl import load_workbook
 
 from pharma_layout.errors import MatrixError
 from pharma_layout.matrix.combine import DELIMITER, combine
-from pharma_layout.plan.model import parse_quantity
+from pharma_layout.text import parse_quantity
 
 __all__ = ["Row", "Source", "VendorRow", "read_source"]
 

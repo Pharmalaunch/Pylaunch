@@ -40,12 +40,51 @@ import math
 import re
 import unicodedata
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from enum import StrEnum, unique
 from typing import Final
 
-__all__ = ["Cell", "CellState", "classify", "norm", "shorten", "slug", "split_tokens"]
+__all__ = [
+    "Cell",
+    "CellState",
+    "classify",
+    "norm",
+    "parse_quantity",
+    "shorten",
+    "slug",
+    "split_tokens",
+]
 
 _WHITESPACE: Final = re.compile(r"\s+")
+
+#: A quantity as a spreadsheet writes it: thousands separators, a trailing
+#: ".0" from a float round trip, a unit the column heading already gave.
+_NUMBER: Final = re.compile(r"-?\d[\d,]*(?:\.\d+)?(?:[eE][+-]?\d+)?")
+
+
+def parse_quantity(text: str | None) -> Decimal | None:
+    """The leading number in a cell, or ``None`` when there is not one.
+
+    Tolerant on purpose. ``Annual Production`` reaches here as ``33000000``,
+    ``33,000,000``, ``3.3e7`` or ``33000000.0`` depending on which of three
+    sources wrote it, and every one of those is the same number. What it will
+    not do is guess: a cell with no digits returns ``None`` and the caller
+    records a gap, rather than a zero that would sum silently into a total.
+
+    Lives here beside the other readings of a spreadsheet cell rather than with
+    the planning model that first needed it: the tier model reads quantities
+    too, and a shared helper reached through a document-writing package would
+    make that package a dependency of things that write no documents.
+    """
+    if text is None:
+        return None
+    match = _NUMBER.search(text)
+    if match is None:
+        return None
+    try:
+        return Decimal(match.group().replace(",", ""))
+    except InvalidOperation:  # pragma: no cover - the pattern admits only numerals
+        return None
 
 # Unicode separators and non-breaking spaces arrive from spreadsheets more often
 # than one would like; normalising them here stops a header failing to match its

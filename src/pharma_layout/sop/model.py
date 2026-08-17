@@ -46,10 +46,10 @@ from typing import Final
 
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.model.throughput import is_comparable
-from pharma_layout.plan.model import parse_quantity
 from pharma_layout.sop.maco import MacoResult, build_maco
 from pharma_layout.sop.sharing import Cluster, build_clusters
 from pharma_layout.sop.source import Row, Source, VendorRow
+from pharma_layout.text import parse_quantity
 
 __all__ = [
     "Line",

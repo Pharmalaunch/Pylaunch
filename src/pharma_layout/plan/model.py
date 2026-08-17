@@ -25,10 +25,9 @@ would be the one in front of the reader.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from typing import Final
 
 from pharma_layout.config.resolved import ResolvedConfig
@@ -49,6 +48,7 @@ from pharma_layout.plan.constants import (
 from pharma_layout.plan.machines import Machine, collapse_to_machines
 from pharma_layout.plan.tables import PlanningTables
 from pharma_layout.programme import Programme, build_programme
+from pharma_layout.text import parse_quantity
 
 __all__ = [
     "GAP",
@@ -69,30 +69,7 @@ __all__ = [
 ASSUMPTION: Final = "Assumption"
 GAP: Final = "Gap"
 
-#: A quantity as a spreadsheet writes it: thousands separators, a trailing
-#: ".0" from a float round trip, a unit the column heading already gave.
-_NUMBER: Final = re.compile(r"-?\d[\d,]*(?:\.\d+)?(?:[eE][+-]?\d+)?")
 _2DP: Final = Decimal("0.01")
-
-
-def parse_quantity(text: str | None) -> Decimal | None:
-    """The leading number in a cell, or ``None`` when there is not one.
-
-    Tolerant on purpose. ``Annual Production`` reaches here as ``33000000``,
-    ``33,000,000``, ``3.3e7`` or ``33000000.0`` depending on which of three
-    sources wrote it, and every one of those is the same number. What it will
-    not do is guess: a cell with no digits returns ``None`` and the caller
-    records a gap, rather than a zero that would sum silently into a total.
-    """
-    if text is None:
-        return None
-    match = _NUMBER.search(text)
-    if match is None:
-        return None
-    try:
-        return Decimal(match.group().replace(",", ""))
-    except InvalidOperation:  # pragma: no cover - the pattern admits only numerals
-        return None
 
 
 @dataclass(frozen=True, slots=True)
