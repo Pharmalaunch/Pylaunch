@@ -345,6 +345,24 @@
             font-weight:400; font-size:12.5px; }
   .switch input { accent-color:var(--accent); width:15px; height:15px; }
 
+  /* ---- what to build ---- */
+  /* Three independent sections, each reading the previous one's file. Laid out
+     as one row of equal cards so it reads as a choice between peers rather
+     than as a sequence with a first step. */
+  .pick { flex:0 0 auto; border:1px solid var(--line); border-radius:10px;
+          padding:12px 14px 10px; margin:14px 0 0; }
+  .pick legend { font:700 10.5px var(--mono); letter-spacing:.12em;
+                 text-transform:uppercase; color:var(--dim); padding:0 6px; }
+  .pick > label { display:flex; align-items:baseline; gap:8px; padding:5px 0;
+                  cursor:pointer; font-size:12.5px; }
+  .pick > label b { font-weight:700; min-width:14ch; }
+  .pick > label span { color:var(--soft); font-size:11.5px; }
+  .pick > label:hover b { color:var(--accent); }
+  .pick input { accent-color:var(--accent); cursor:pointer; }
+  .pick .hint { display:block; margin:8px 0 2px; }
+  .stale { color:var(--warn); font-size:12px; margin:0 0 12px; padding:8px 12px;
+           background:var(--warn-bg); border-radius:8px; }
+
   .bar { flex:0 0 auto; display:flex; gap:10px; align-items:center; flex-wrap:wrap;
          padding:14px 0 18px; border-top:1px solid var(--line); margin-top:14px; }
   button { font:700 13px var(--mono); padding:9px 20px; border-radius:8px;
@@ -562,6 +580,23 @@
       <p class="nomatch" id="nomatch" hidden>No setting matches that.</p>
     </div>
 
+    <!-- Which sections to rebuild. The three are independent: each reads the
+         previous one's file, so re-running one leaves the others alone. All
+         three ticked is the ordinary case and runs the whole package,
+         including the planning documents and the SOPs; unticking any of them
+         narrows the run to the ticked sections and stops there. -->
+    <fieldset class="pick" id="pick">
+      <legend>What to build</legend>
+      <label><input type="checkbox" id="pickMatrix" checked>
+        <b>Equipment matrix</b><span>Matrix 1 and 2, from the drugs list</span></label>
+      <label><input type="checkbox" id="pickVendor" checked>
+        <b>Vendor data</b><span>Vendor list, options report, enriched matrices</span></label>
+      <label><input type="checkbox" id="pickFacility" checked>
+        <b>The facility</b><span>Registers, floor plan, schematics, area programme</span></label>
+      <p class="hint" id="pickNote">All three: the whole package, planning documents and SOPs
+        included.</p>
+    </fieldset>
+
     <div class="bar">
       <button class="go" id="generate">Generate the floor plan</button>
       <button id="standDown" hidden>Go back</button>
@@ -588,6 +623,7 @@
         <span class="hint">Nothing is silenced: the gate still runs and still reports.</span>
       </div>
     </div>
+    <p class="stale" id="staleBox" hidden></p>
     <table class="stages" id="stages" hidden><tbody id="stageRows"></tbody></table>
     <div class="everything" id="everything" hidden>
       <button class="go" id="zipAll">Download everything (.zip)</button>
@@ -1746,15 +1782,52 @@ $('zipAll').addEventListener('click', () => { window.location.href = '/bundle?gr
 // `allow` names the gates this run may ship past. Empty on the first attempt
 // always: a downgrade is a decision about one drawing, so it is never carried
 // forward and never assumed.
+/* The three sections, in the order they read each other. `null` means every
+   stage including the planning documents and the SOPs -- which is a different
+   answer from naming all three, exactly as it is on the command line: naming
+   them is those three and nothing after them. */
+const PICKS = [['pickMatrix', 'matrix'], ['pickVendor', 'vendor'], ['pickFacility', 'facility']];
+
+function picked() {
+  const on = PICKS.filter(([id]) => $(id).checked).map(([, name]) => name);
+  return on.length === PICKS.length ? null : on;
+}
+
+/* What the button will do, said before it is pressed. A run that quietly
+   rebuilds three things when somebody meant one is the failure this avoids. */
+function markPicks() {
+  const on = picked();
+  const btn = $('generate'), note = $('pickNote');
+  if (on === null) {
+    btn.textContent = 'Generate the floor plan';
+    btn.disabled = false;
+    note.textContent = 'All three: the whole package, planning documents and SOPs included.';
+    return;
+  }
+  btn.disabled = on.length === 0;
+  btn.textContent = on.length ? 'Rebuild ' + on.join(' + ') : 'Nothing selected';
+  note.textContent = on.length
+    ? 'Only these are rebuilt. The rest keep the files they already have, and anything '
+      + 'a selected section needs is read from the output folder.'
+    : 'Tick at least one section.';
+}
+
+for (const [id] of PICKS) $(id).addEventListener('change', markPicks);
+
 async function run(allow) {
   const btn = $('generate');
+  const only = picked();
   btn.disabled = true;
-  say('working', 'Generating...', 'Placing rooms, drawing the sheet and running the checks.');
+  say('working', 'Generating...', only === null
+    ? 'Placing rooms, drawing the sheet and running the checks.'
+    : 'Rebuilding ' + only.join(' + ') + '; the rest is left as it is.');
   try {
+    const body = { token: prepared.token, settings: edits, allow_fail: allow };
+    if (only !== null) body.stages = only;
     const res = await fetch('/run', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: prepared.token, settings: edits, allow_fail: allow }),
+      body: JSON.stringify(body),
     });
     const data = await res.json();
     if (data.error) { say('bad', 'That did not work.', ' ' + data.error); return; }
@@ -1840,6 +1913,18 @@ function show(data) {
   // are shown where they belong rather than one being squeezed into the other's
   // shape -- six stages listed as a log would lose which files came from where.
   stages(data.stages || []);
+
+  // The hazard of rebuilding one section at a time is the one you did not
+  // rebuild: change the drugs list, redo the matrix, and the vendor list beside
+  // it was priced against a matrix that no longer exists. Nothing about the two
+  // files says so, so the run says it here.
+  const stale = data.stale || [];
+  const staleBox = $('staleBox');
+  staleBox.hidden = !stale.length;
+  staleBox.textContent = stale.length
+    ? stale.join('  ') + '  Rebuild that section to bring it back in step.'
+    : '';
+
   $('log').textContent = (data.log || []).join('\n');
   $('log').closest('details').hidden = !(data.log || []).length;
   $('where').textContent = data.folder;

@@ -1497,3 +1497,100 @@ def _with_full_cache(server: int, drugs_list: Path, tmp_path: Path) -> str:
         encoding="utf-8",
     )
     return str(token)
+
+
+class TestRunningOneSectionFromThePage:
+    """The page selects sections the way the command line's --only does.
+
+    Same runner, same four-rung resolution, same manifest -- so the workflow the
+    terminal gained is the one the page offers, rather than a second
+    implementation of it that drifts from the first.
+    """
+
+    def _ready(self, server: int, drugs_list: Path) -> str:
+        _, prepared = upload(server, drugs_list.read_bytes(), drugs_list.name)
+        send(server, "/review", {"token": prepared["token"], "option": "1 - Premium"})
+        return str(prepared["token"])
+
+    def test_one_section_writes_only_its_own_files(
+        self, server: int, drugs_list: Path
+    ) -> None:
+        token = self._ready(server, drugs_list)
+        _, result = send(server, "/run", {"token": token, "settings": {}, "stages": ["matrix"]})
+        assert result["ran"] == ["matrix"]
+        assert result["partial"] is True
+        assert [g["key"] for g in result["groups"]] == ["inputs"]
+
+    def test_an_unselected_section_is_reported_skipped_not_omitted(
+        self, server: int, drugs_list: Path
+    ) -> None:
+        """A table that silently became one row would not answer "what did this
+        run leave alone" -- which is the question somebody rebuilding one
+        section is actually asking."""
+        token = self._ready(server, drugs_list)
+        _, result = send(server, "/run", {"token": token, "settings": {}, "stages": ["matrix"]})
+        rows = {row["stage"]: row for row in result["stages"]}
+        assert set(rows) == {"matrix", "vendor", "facility"}
+        assert rows["vendor"]["skipped"] and rows["facility"]["skipped"]
+        assert not rows["matrix"]["skipped"]
+
+    def test_a_later_section_resolves_its_input_from_the_earlier_run(
+        self, server: int, drugs_list: Path
+    ) -> None:
+        """The whole point: rebuild the matrix, then rebuild only the vendor
+        data, with no path typed anywhere."""
+        token = self._ready(server, drugs_list)
+        send(server, "/run", {"token": token, "settings": {}, "stages": ["matrix"]})
+        _, result = send(server, "/run", {"token": token, "settings": {}, "stages": ["vendor"]})
+        assert result["ran"] == ["vendor"]
+        assert any(f["name"] == "Vendor_List.xlsx" for f in result["files"])
+
+    def test_a_changed_input_is_reported_to_the_page(
+        self, server: int, drugs_list: Path
+    ) -> None:
+        """The hazard of rebuilding one section is the one you did not rebuild.
+        The manifest notices; this is the page being told."""
+        from openpyxl import load_workbook  # noqa: PLC0415
+
+        token = self._ready(server, drugs_list)
+        send(server, "/run", {"token": token, "settings": {}, "stages": ["matrix"]})
+        _, first = send(server, "/run", {"token": token, "settings": {}, "stages": ["vendor"]})
+        assert first["stale"] == []
+
+        matrix = Path(first["folder"]) / "Equipment_Matrix_2.xlsx"
+        book = load_workbook(matrix)
+        book["Summary Tab"]["Z99"] = "hand edit"
+        book.save(matrix)
+
+        _, again = send(server, "/run", {"token": token, "settings": {}, "stages": ["vendor"]})
+        assert again["stale"], "a hand-edited matrix went unreported"
+        assert "Equipment_Matrix_2.xlsx" in again["stale"][0]
+
+    def test_naming_no_section_runs_nothing_rather_than_everything(
+        self, server: int, drugs_list: Path
+    ) -> None:
+        """An empty list is a caller whose every checkbox is off. Treating it as
+        "all" would rebuild the package they just said not to."""
+        token = self._ready(server, drugs_list)
+        _, result = send(server, "/run", {"token": token, "settings": {}, "stages": []})
+        assert result["ran"] == []
+        assert result["groups"] == []
+
+    def test_omitting_the_field_still_runs_the_whole_chain(
+        self, server: int, drugs_list: Path
+    ) -> None:
+        """No selection and all three are different answers, as on the command
+        line: a bare run includes the planning documents and the SOPs."""
+        token = self._ready(server, drugs_list)
+        _, result = send(server, "/run", {"token": token, "settings": {}})
+        assert "ran" not in result
+        assert {g["key"] for g in result["groups"]} >= {"planning", "sop"}
+
+    @pytest.mark.parametrize("bad", [["nonsense"], "matrix", [1]])
+    def test_a_stage_list_that_is_not_one_is_refused(
+        self, bad: object, server: int, drugs_list: Path
+    ) -> None:
+        token = self._ready(server, drugs_list)
+        status, result = send(server, "/run", {"token": token, "settings": {}, "stages": bad})
+        assert status == 400
+        assert "stage" in result["error"].casefold()

@@ -72,6 +72,7 @@ from pharma_layout.model.entities import ProvenanceNote
 from pharma_layout.naming import artifact_name, name_token
 from pharma_layout.pipeline import RunContext, derive, extract, generate, normalize
 from pharma_layout.report.bundle import bundle
+from pharma_layout.stages.runner import RunOutcome, StageId, StageRequest, run_selected
 from pharma_layout.validate.gate import registry
 from pharma_layout.vendor.filler import (
     SEARCH_MARK,
@@ -580,11 +581,25 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(HTTPStatus.BAD_REQUEST, {"error": f"No such gate: {', '.join(unknown)}."})
             return
 
+        # Which of the three groups to run. Absent means all six stages, which
+        # is what the page has always asked for and what a first run wants;
+        # naming a subset is the page asking for the same thing the command
+        # line's --only does, and reaches the same runner.
+        chosen, complaint = _selected_stages(payload.get("stages"))
+        if complaint:
+            self._json(HTTPStatus.BAD_REQUEST, {"error": complaint})
+            return
+
         # `running`, not `lock`: this is held for the length of a generation so
         # two of them cannot write one output directory, and `_run` records its
         # result under `lock` while it is held.
         with self.session.running:
-            self._json(HTTPStatus.OK, self._run(source, settings, token, tuple(allow)))
+            answer = (
+                self._run_stages(source, settings, token, chosen)
+                if chosen is not None
+                else self._run(source, settings, token, tuple(allow))
+            )
+            self._json(HTTPStatus.OK, answer)
 
     # ----------------------------------------------------------------- running
 
@@ -716,6 +731,89 @@ class _Handler(BaseHTTPRequestHandler):
             "headline": _headline(result),
             "blocking": sorted(set(result.blocking)),
             "unanswered": len(result.unanswered),
+        }
+        with self.session.lock:
+            self.session.runs[token] = answer
+        return answer
+
+    def _run_stages(
+        self,
+        source: Path,
+        settings: Mapping[str, Any],
+        token: str,
+        chosen: frozenset[StageId],
+    ) -> dict[str, Any]:
+        """Only the groups asked for, resolving the rest from the output folder.
+
+        The workflow this exists for: change one section, re-run that section,
+        leave the others alone. A group running without its predecessor finds
+        that predecessor's *file* -- written by an earlier run into the same
+        folder -- which is the same four-rung ladder the command line uses, and
+        the reason this reaches ``run_selected`` rather than a second
+        implementation of it.
+
+        Nothing is skipped silently. Where a stage relied on a file that has
+        changed since the outputs beside it were built, the manifest says so and
+        it is reported here, because the whole hazard of running one group at a
+        time is the one you did not re-run.
+        """
+        out = source.parent
+        original = self.session.uploads.get(token, source)
+        try:
+            config = _configured(out, settings)
+            outcome = run_selected(
+                chosen,
+                StageRequest(
+                    source=original,
+                    option=self.session.options.get(token) or _sole_option(source, config),
+                    cache=self.session.caches.get(token),
+                ),
+                out,
+                config,
+            )
+        except PharmaLayoutError as exc:
+            return {"ok": False, "error": exc.render()}
+
+        artifacts = list(outcome.artifacts)
+        self.session.artifacts = {p.name: p for p in artifacts if p.suffix in _MEDIA}
+        groups = _grouped_stages(outcome)
+        with self.session.lock:
+            self.session.groups = groups
+
+        blocking = sorted(set(outcome.facility.blocking)) if outcome.facility else []
+        answer = {
+            "ok": not blocking,
+            "partial": True,
+            "ran": [stage.value for stage in outcome.ran],
+            "digest": config.digest(),
+            "overrides": [
+                {"key": path, "source": source_name, "value": _display(config, path)}
+                for path, source_name in sorted(config.provenance.items())
+                if source_name != "builtin" and not path.endswith(".$comment")
+            ],
+            "not_downgraded": [],
+            "entry": self.session.entries.get(token, "combined"),
+            "option": self.session.options.get(token) or "",
+            "stages": _stage_rows(outcome),
+            "groups": [
+                dict(panel, files=[
+                    {"name": name, "label": _label_for(name, config)}
+                    for name in panel["files"]
+                ])
+                for panel in _stage_panel(outcome, groups)
+            ],
+            # Every file this run touched, not only the ones it wrote: a person
+            # re-running one group still wants the drawing from the last one.
+            "drawing": next((p.name for p in artifacts if p.suffix == ".svg"), None),
+            "files": [
+                {"name": name, "label": _label_for(name, config)}
+                for name in sorted(self.session.artifacts)
+            ],
+            "folder": str(out),
+            "headline": _stage_headline(outcome),
+            "stale": [entry.message for entry in outcome.stale],
+            "blocking": blocking,
+            "unanswered": len(outcome.vendor.unanswered) if outcome.vendor else 0,
         }
         with self.session.lock:
             self.session.runs[token] = answer
@@ -1164,6 +1262,125 @@ def _grouped(result: ChainResult) -> dict[str, tuple[Path, ...]]:
     if kept:
         kept["all"] = tuple(result.artifacts)
     return kept
+
+
+def _selected_stages(raw: Any) -> tuple[frozenset[StageId] | None, str]:
+    """The stages a request named, or ``None`` for the whole chain.
+
+    ``None`` and "all three" are different answers here for the same reason
+    they are on the command line: a bare run is every stage including the
+    planning and SOP sets, and naming the three groups explicitly is those
+    three and nothing after them.
+    """
+    if raw is None:
+        return None, ""
+    if not isinstance(raw, list) or not all(isinstance(name, str) for name in raw):
+        return None, "The stage list was not a list of names."
+    known = {stage.value: stage for stage in StageId}
+    strange = sorted({name for name in raw if name not in known})
+    if strange:
+        return None, (
+            f"No such stage: {', '.join(strange)}. Choose from {', '.join(sorted(known))}."
+        )
+    return frozenset(known[name] for name in raw), ""
+
+
+#: Which page group each of the three runnable stages fills. The same keys and
+#: titles as :data:`_GROUPS`, so a partial run's panel and a whole run's panel
+#: are the same panel with fewer headings rather than a second design.
+_STAGE_GROUPS: Final[tuple[tuple[StageId, str, str], ...]] = (
+    (StageId.MATRIX, "inputs", "Equipment matrix"),
+    (StageId.VENDOR, "vendors", "Vendor data"),
+    (StageId.FACILITY, "facility", "The facility"),
+)
+
+
+def _stage_results(outcome: RunOutcome) -> dict[StageId, Any]:
+    return {
+        stage: result
+        for stage, result in (
+            (StageId.MATRIX, outcome.matrix),
+            (StageId.VENDOR, outcome.vendor),
+            (StageId.FACILITY, outcome.facility),
+        )
+        if result is not None
+    }
+
+
+def _stage_rows(outcome: RunOutcome) -> list[dict[str, Any]]:
+    """The three groups as the page's stage table reads them.
+
+    A group that was not selected is listed as skipped rather than omitted, so
+    the table answers "what did this run do" including the parts it left alone
+    -- which is the question somebody re-running one group is actually asking.
+    """
+    ran = _stage_results(outcome)
+    rows: list[dict[str, Any]] = []
+    for stage, _key, title in _STAGE_GROUPS:
+        result = ran.get(stage)
+        if result is None:
+            rows.append({
+                "stage": stage.value,
+                "skipped": True,
+                "headline": "not selected; its files were left as they were",
+                "files": [],
+            })
+            continue
+        rows.append({
+            "stage": stage.value,
+            "skipped": False,
+            "headline": _stage_note(stage, result),
+            "files": [p.name for p in result.artifacts],
+        })
+        del title
+    return rows
+
+
+def _stage_note(stage: StageId, result: Any) -> str:
+    """One line a person can read about what a group produced."""
+    if stage is StageId.MATRIX:
+        return f"{result.processed} record(s) into {result.groups} group(s)"
+    if stage is StageId.VENDOR:
+        return f"{result.rows} row(s), {result.answered} with a vendor model"
+    return f"{result.rooms} room(s), {result.corridors} corridor(s)"
+
+
+def _grouped_stages(outcome: RunOutcome) -> dict[str, tuple[Path, ...]]:
+    """A partial run's artifacts by deliverable, keyed as the whole run keys them."""
+    ran = _stage_results(outcome)
+    kept = {
+        key: tuple(ran[stage].artifacts)
+        for stage, key, _title in _STAGE_GROUPS
+        if stage in ran and ran[stage].artifacts
+    }
+    if kept:
+        kept["all"] = tuple(outcome.artifacts)
+    return kept
+
+
+def _stage_panel(
+    outcome: RunOutcome, groups: Mapping[str, tuple[Path, ...]]
+) -> list[dict[str, Any]]:
+    ran = _stage_results(outcome)
+    return [
+        {
+            "key": key,
+            "title": title,
+            "count": len(groups[key]),
+            "files": [p.name for p in groups[key]],
+            "note": _stage_note(stage, ran[stage]),
+        }
+        for stage, key, title in _STAGE_GROUPS
+        if key in groups and stage in ran
+    ]
+
+
+def _stage_headline(outcome: RunOutcome) -> str:
+    ran = [stage.value for stage in outcome.ran]
+    if not ran:
+        return "No stage was selected, so nothing was rebuilt."
+    written = len(outcome.artifacts)
+    return f"{', '.join(ran)} rebuilt {written} file(s); everything else was left as it was."
 
 
 def _group_panel(

@@ -371,15 +371,17 @@ class TestArchitecture:
         -- and the one that lost would be the one in front of the reader.
         """
         writers = {"write_workbook", "write_document", "serialize_workbook", "save"}
+        banned = {"write_bytes", "write_text", *writers}
         offenders: list[str] = []
         for path in python_files("tiers"):
             tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-            for node in ast.walk(tree):
-                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-                    if node.func.attr in {"write_bytes", "write_text", *writers}:
-                        offenders.append(
-                            f"{path.relative_to(SRC)}:{node.lineno} calls {node.func.attr}"
-                        )
+            offenders.extend(
+                f"{path.relative_to(SRC)}:{node.lineno} calls {node.func.attr}"
+                for node in ast.walk(tree)
+                if isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr in banned
+            )
         assert offenders == [], "\n".join(offenders)
 
     def test_pyplot_is_not_imported(self) -> None:
