@@ -284,6 +284,101 @@ class TestTheChainIsReachableFromTheCommandLine:
         assert "Check the path" in captured
 
 
+class TestRunningOneStageAtATime:
+    """The three groups are independent, so `run` selects rather than sequences.
+
+    The workflow these exist for: change one section, re-run that section, leave
+    the rest alone. Every one of them goes through the command line rather than
+    the library, because the flag plumbing is where a selector goes wrong.
+    """
+
+    def test_only_matrix_needs_no_option_and_writes_two_workbooks(
+        self, drugs_list: Path, tmp_path: Path
+    ) -> None:
+        """The equipment tier decides the equipment set, so the facility needs
+        it -- but group 1 writes all three tiers and does not."""
+        code = main(["run", str(drugs_list), "--out", str(tmp_path), "--only", "matrix"])
+        assert code == EXIT_CLEAN
+        assert (tmp_path / "Equipment_Matrix_1.xlsx").is_file()
+        assert (tmp_path / "Equipment_Matrix_2.xlsx").is_file()
+        assert not (tmp_path / "Vendor_List.xlsx").exists()
+
+    def test_a_later_stage_finds_an_earlier_run_output_with_no_arguments(
+        self, drugs_list: Path, tmp_path: Path
+    ) -> None:
+        """Group 1 on Monday, group 2 on Tuesday, same --out, no source and no
+        paths. This is the workflow the whole refactor is for."""
+        assert main(["run", str(drugs_list), "--out", str(tmp_path), "--only", "matrix"]) == (
+            EXIT_CLEAN
+        )
+        assert main(["run", "--out", str(tmp_path), "--only", "vendor"]) == EXIT_CLEAN
+        assert (tmp_path / "Vendor_List.xlsx").is_file()
+
+    def test_skipping_the_vendor_stage_still_builds_a_facility(
+        self, drugs_list: Path, tmp_path: Path
+    ) -> None:
+        """Two matrix tabs are enough. Refusing without a vendor list would make
+        a buildable plant conditional on a lookup nobody asked for."""
+        code = main([
+            "run", str(drugs_list), "--out", str(tmp_path),
+            "--skip", "vendor", "--option", "1 - Premium",
+        ])
+        assert code == EXIT_CLEAN
+        assert not (tmp_path / "Vendor_List.xlsx").exists()
+        assert (tmp_path / "facility" / "MODEL_LAYOUT_GENERATOR_AUTOMATED(A).json").is_file()
+
+    def test_from_a_stage_runs_it_and_everything_after(
+        self, drugs_list: Path, tmp_path: Path
+    ) -> None:
+        assert main(["run", str(drugs_list), "--out", str(tmp_path), "--only", "matrix"]) == (
+            EXIT_CLEAN
+        )
+        code = main([
+            "run", "--out", str(tmp_path), "--from", "vendor", "--option", "1 - Premium",
+        ])
+        assert code == EXIT_CLEAN
+        assert (tmp_path / "Vendor_List.xlsx").is_file()
+        assert (tmp_path / "facility").is_dir()
+
+    def test_a_stage_with_nowhere_to_look_names_the_command_that_makes_it(
+        self, tmp_path: Path, capsys
+    ) -> None:
+        """The failure this replaces was a traceback out of a spreadsheet
+        reader. What a reader needs is the next command to type."""
+        code = main([
+            "run", "--out", str(tmp_path), "--only", "facility", "--option", "1 - Premium",
+        ])
+        assert code == EXIT_USAGE
+        captured = capsys.readouterr().err
+        assert "E-STG-102" in captured
+        assert "--only matrix" in captured
+
+    def test_an_unknown_stage_name_lists_the_ones_that_exist(
+        self, tmp_path: Path, capsys
+    ) -> None:
+        assert main(["run", "--out", str(tmp_path), "--only", "nonsense"]) == EXIT_USAGE
+        captured = capsys.readouterr().err
+        assert "E-CFG-060" in captured
+        assert "facility, matrix, vendor" in captured
+
+    def test_the_facility_stage_says_why_it_needs_an_option(
+        self, drugs_list: Path, tmp_path: Path, capsys
+    ) -> None:
+        assert main(["run", str(drugs_list), "--out", str(tmp_path), "--only", "matrix"]) == (
+            EXIT_CLEAN
+        )
+        assert main(["run", "--out", str(tmp_path), "--only", "facility"]) == EXIT_USAGE
+        assert "E-CFG-061" in capsys.readouterr().err
+
+    def test_two_selectors_at_once_are_refused_by_the_parser(self, tmp_path: Path) -> None:
+        """Two ways of naming one set would eventually be given together and
+        have to mean something."""
+        with pytest.raises(SystemExit):
+            build_parser().parse_args([
+                "run", "x.xlsx", "--out", str(tmp_path), "--only", "matrix", "--skip", "vendor",
+            ])
+
+
 class TestPendingCommands:
     """A command that is not built must say so, not pretend."""
 

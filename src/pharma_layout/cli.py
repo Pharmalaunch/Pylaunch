@@ -37,6 +37,7 @@ from pharma_layout.errors import (
     EXIT_CLEAN,
     EXIT_GATE_FAILURE,
     EXIT_USAGE,
+    ConfigError,
     IngestError,
     PharmaLayoutError,
 )
@@ -67,6 +68,7 @@ from pharma_layout.matrix.vendors import (
 from pharma_layout.matrix.workbook import write_matrix
 from pharma_layout.model.enums import GateStatus
 from pharma_layout.selfcheck import check, required
+from pharma_layout.stages.runner import ORDER, StageId
 
 if TYPE_CHECKING:  # pragma: no cover - imported for annotations only
     from pharma_layout.pipeline import RunResult
@@ -341,14 +343,37 @@ def _add_run_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         "run",
         help="the whole chain: drugs list or matrix in, the finished set out",
     )
-    run.add_argument("source", type=Path, help="a drugs list, an Equipment Matrix, or a Step 2 "
-                     "workbook; which one is read from the file")
+    run.add_argument("source", type=Path, nargs="?", help="a drugs list, an Equipment Matrix, "
+                     "or a Step 2 workbook; which one is read from the file. Optional when the "
+                     "selected stages can resolve their inputs from --out")
     run.add_argument("--out", type=Path, required=True, metavar="DIR")
     run.add_argument(
         "--option",
-        required=True,
         metavar="VALUE",
-        help="the equipment tier every document is written against",
+        help="the equipment tier every document is written against; required unless the "
+        "selected stages stop short of the facility",
+    )
+
+    # Selecting stages: the three groups are independent, so a run is a set of
+    # them. Mutually exclusive because two ways of naming the same set would
+    # eventually be given at once and have to mean something.
+    choosing = run.add_mutually_exclusive_group()
+    choosing.add_argument(
+        "--only",
+        metavar="STAGES",
+        help=f"run only these, comma-separated: {', '.join(s.value for s in StageId)}",
+    )
+    choosing.add_argument(
+        "--from",
+        dest="from_stage",
+        metavar="STAGE",
+        choices=[s.value for s in StageId],
+        help="run this stage and every one after it, resolving earlier inputs from --out",
+    )
+    choosing.add_argument(
+        "--skip",
+        metavar="STAGES",
+        help="run every stage except these, comma-separated",
     )
     run.add_argument("--vendor-choice", default="1", metavar="VALUE")
     run.add_argument(
@@ -967,6 +992,93 @@ def _cmd_sop(args: argparse.Namespace) -> int:
     return EXIT_CLEAN
 
 
+def _selection(args: argparse.Namespace) -> frozenset[StageId] | None:
+    """Which of the three groups this invocation asked for, or None for all six.
+
+    ``None`` and "all three" are deliberately different answers. A bare `run` is
+    the whole chain including the planning and SOP sets; naming every group
+    explicitly is the three groups and nothing after them, which is what
+    somebody rebuilding the inputs without regenerating twenty documents means.
+    """
+    if args.only:
+        return frozenset(_stages(args.only, "--only"))
+    if args.skip:
+        return frozenset(StageId) - frozenset(_stages(args.skip, "--skip"))
+    if args.from_stage:
+        start = ORDER.index(StageId(args.from_stage))
+        return frozenset(ORDER[start:])
+    return None
+
+
+def _stages(text: str, flag: str) -> list[StageId]:
+    known = {stage.value: stage for stage in StageId}
+    chosen: list[StageId] = []
+    for raw in text.split(","):
+        name = raw.strip().casefold()
+        if not name:
+            continue
+        if name not in known:
+            raise ConfigError(
+                "E-CFG-060",
+                f"{flag} does not know the stage {raw.strip()!r}.",
+                remediation=f"Choose from {', '.join(sorted(known))}.",
+                context={"given": text, "known": ", ".join(sorted(known))},
+            )
+        chosen.append(known[name])
+    return chosen
+
+
+def _cmd_run_subset(args: argparse.Namespace, selected: frozenset[StageId]) -> int:
+    """Run only the groups asked for, resolving each one's inputs from disk."""
+    from pharma_layout.stages.runner import StageRequest, run_selected  # noqa: PLC0415
+
+    source: Path | None = args.source
+    if StageId.FACILITY in selected and not args.option:
+        raise ConfigError(
+            "E-CFG-061",
+            "The facility stage needs --option: the equipment tier decides the "
+            "equipment set and therefore every coordinate on the drawing.",
+            remediation="Pass --option, or select stages that stop short of the facility.",
+            context={"selected": ", ".join(sorted(s.value for s in selected))},
+        )
+    cfg = _resolve(args, project_dir=source.parent if source else args.out)
+    transport, named = _transport(args) if args.fill or args.refresh else (None, "unfilled")
+
+    print(f"running {', '.join(s.value for s in ORDER if s in selected) or 'nothing'}.")
+
+    outcome = run_selected(
+        selected,
+        StageRequest(
+            source=source,
+            cache=args.cache,
+            option=args.option,
+            vendor_choice=args.vendor_choice,
+            transport=transport,
+            transport_name=named,
+            refresh=args.refresh,
+            oee=args.oee,
+            working_days=args.working_days,
+            operating_hours=args.operating_hours,
+        ),
+        args.out,
+        cfg,
+        on_stage=lambda stage: print(f"  {stage.value} ..."),
+    )
+
+    print(f"\n{len(outcome.artifacts)} artifact(s) in {args.out}:")
+    for path in outcome.artifacts:
+        print(f"  {path.relative_to(args.out) if args.out in path.parents else path.name}")
+
+    for entry in outcome.stale:
+        print(f"\nstale: {entry.message}", file=sys.stderr)
+    if outcome.facility is not None and outcome.facility.blocking:
+        names = ", ".join(sorted(set(outcome.facility.blocking)))
+        print(f"\n{len(outcome.facility.blocking)} blocking gate(s) failed: {names}",
+              file=sys.stderr)
+        return EXIT_GATE_FAILURE
+    return EXIT_CLEAN
+
+
 def _cmd_run(args: argparse.Namespace) -> int:
     """Run the whole chain, reporting each stage as it lands.
 
@@ -976,6 +1088,25 @@ def _cmd_run(args: argparse.Namespace) -> int:
     when it mattered.
     """
     from pharma_layout.chain import Stage, entry_of, run_chain  # noqa: PLC0415
+
+    selected = _selection(args)
+    if selected is not None:
+        return _cmd_run_subset(args, selected)
+
+    if args.source is None:
+        raise ConfigError(
+            "E-CFG-062",
+            "`run` needs a source workbook when it is running the whole chain.",
+            remediation="Pass a drugs list, an Equipment Matrix or a Step 2 workbook; or "
+            "select stages with --only/--from/--skip, which can resolve inputs from --out.",
+        )
+    if not args.option:
+        raise ConfigError(
+            "E-CFG-061",
+            "`run` needs --option: the equipment tier decides the equipment set and "
+            "therefore every coordinate on the drawing.",
+            remediation="Pass --option with the tier every document is written against.",
+        )
 
     source: Path = args.source
     entry = entry_of(source)
