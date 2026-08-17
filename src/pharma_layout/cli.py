@@ -280,9 +280,10 @@ def _add_sop_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         "--operating-hours", type=int, default=DEFAULT_OPERATING_HOURS, metavar="N"
     )
     sop.add_argument(
-        "--no-options-report",
+        "--with-options-report",
         action="store_true",
-        help="build only the SOP set, without the three-option comparison",
+        help="also write the Consolidated Options Report here; it is normally the "
+        "vendor stage's artifact and `run --only vendor` writes it",
     )
     sop.add_argument(
         "--no-gates",
@@ -406,6 +407,11 @@ def _add_run_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     run.add_argument("--working-days", type=int, default=DEFAULT_WORKING_DAYS, metavar="N")
     run.add_argument(
         "--operating-hours", type=int, default=DEFAULT_OPERATING_HOURS, metavar="N"
+    )
+    run.add_argument(
+        "--no-options-report",
+        action="store_true",
+        help="skip the Consolidated Options Report, which the vendor stage writes",
     )
     run.add_argument("--no-gates", action="store_true", help="skip every gate sweep")
     _add_config_flags(run)
@@ -947,7 +953,7 @@ def _cmd_sop(args: argparse.Namespace) -> int:
         working_days=args.working_days,
         operating_hours=args.operating_hours,
         oee=args.oee,
-        with_options_report=not args.no_options_report,
+        with_options_report=args.with_options_report,
         gate=not args.no_gates,
     )
 
@@ -1056,6 +1062,7 @@ def _cmd_run_subset(args: argparse.Namespace, selected: frozenset[StageId]) -> i
             transport=transport,
             transport_name=named,
             refresh=args.refresh,
+            with_options_report=not args.no_options_report,
             oee=args.oee,
             working_days=args.working_days,
             operating_hours=args.operating_hours,

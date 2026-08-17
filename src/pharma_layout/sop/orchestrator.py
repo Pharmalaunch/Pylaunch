@@ -22,10 +22,10 @@ from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.sop.booklet import build_booklets
 from pharma_layout.sop.checks import Reconciliation, reconcile
 from pharma_layout.sop.gates import SopValidation, run_sop_gates
-from pharma_layout.sop.options import build_options_report
 from pharma_layout.sop.volume0 import build_volume0
 from pharma_layout.tiers.model import TierModel, build_tier_model
 from pharma_layout.tiers.source import read_source
+from pharma_layout.vendor.options_report import build_options_report
 
 __all__ = ["SopPackage", "build_sop_package"]
 
@@ -38,6 +38,11 @@ class SopPackage:
     option: str
     volume0: Path
     sections: tuple[Path, ...]
+    #: The Consolidated Options Report, where this run was asked to write one.
+    #: It is group 2's artifact and group 2 writes it; the parameter survives
+    #: only for a caller that has both a tier model and no vendor stage to
+    #: hand, and defaults off so the SOP set does not quietly produce somebody
+    #: else's deliverable.
     options_report: Path | None
     reconciliation: Reconciliation
     validation: SopValidation
@@ -62,7 +67,7 @@ def build_sop_package(
     working_days: int,
     operating_hours: int,
     oee: Decimal,
-    with_options_report: bool = True,
+    with_options_report: bool = False,
     gate: bool = True,
 ) -> SopPackage:
     """Read both inputs, build the set, and run the gate sweep."""

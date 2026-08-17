@@ -33,7 +33,8 @@ from pharma_layout.model.enums import FlowKind, SiteSlot, ZoneClass
 from pharma_layout.model.geometry import Point, Rect
 from pharma_layout.plan.costing import ScheduleModel
 from pharma_layout.plan.model import PlanningModel, ProductPlan
-from pharma_layout.plan.svg import (
+from pharma_layout.render.canvas import fmt
+from pharma_layout.render.svg import (
     CORRIDOR,
     INK,
     PLAN_MARGIN,
@@ -44,7 +45,6 @@ from pharma_layout.plan.svg import (
     Projection,
     Svg,
 )
-from pharma_layout.render.canvas import fmt
 
 __all__ = [
     "MATERIAL",

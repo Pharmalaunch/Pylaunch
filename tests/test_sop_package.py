@@ -69,22 +69,30 @@ class TestTheBuildOrder:
         assert text
 
     def test_every_file_is_written_and_non_empty(self, package) -> None:
-        assert len(package.artifacts) == len(package.sections) + 2
+        """Volume 0 and the Sections, and nothing else. The Consolidated Options
+        Report is group 2's artifact -- the SOP set produced it only because both
+        read one tier model, which now lives in a package neither owns."""
+        assert package.options_report is None
+        assert len(package.artifacts) == len(package.sections) + 1
         for path in package.artifacts:
             assert path.is_file()
             assert path.stat().st_size > 0
 
-    def test_the_options_report_can_be_left_out(
+    def test_the_options_report_can_still_be_asked_for_here(
         self, inputs: tuple[Path, Path], config, tmp_path: Path
     ) -> None:
+        """Off by default, because the SOP set should not quietly produce
+        somebody else's deliverable -- but reachable for a caller holding a tier
+        model and no vendor stage to hand."""
         matrix, vendor = inputs
         package = build_sop_package(
             matrix, config, tmp_path, vendor_list=vendor, option=_OPTION,
             working_days=300, operating_hours=16, oee=Decimal("0.80"),
-            with_options_report=False, gate=False,
+            with_options_report=True, gate=False,
         )
-        assert package.options_report is None
-        assert len(package.artifacts) == len(package.sections) + 1
+        assert package.options_report is not None
+        assert package.options_report.is_file()
+        assert len(package.artifacts) == len(package.sections) + 2
 
 
 class TestTheOptionIsNeverGuessed:
@@ -177,10 +185,26 @@ class TestTheCommandLine:
             ]
         )
         assert code == EXIT_CLEAN
-        assert len(sorted(out.glob("*.docx"))) == 4
+        # Volume 0 and one Section per product. The options report is written by
+        # `run --only vendor`, and here only on request.
+        assert len(sorted(out.glob("*.docx"))) == 3
         printed = capsys.readouterr()
         assert "on option" in printed.out
         assert "BLOCKING" in printed.err
+
+    def test_the_options_report_is_available_behind_a_flag(
+        self, inputs: tuple[Path, Path], tmp_path: Path
+    ) -> None:
+        from pharma_layout.cli import main  # noqa: PLC0415
+
+        matrix, vendor = inputs
+        out = tmp_path / "sop"
+        code = main([
+            "sop", str(matrix), "--out", str(out), "--option", _OPTION,
+            "--vendor-list", str(vendor), "--with-options-report", "--no-gates",
+        ])
+        assert code == EXIT_CLEAN
+        assert len(sorted(out.glob("*.docx"))) == 4
 
     def test_a_missing_matrix_is_refused_before_anything_is_written(
         self, tmp_path: Path

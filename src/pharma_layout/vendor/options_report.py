@@ -52,8 +52,8 @@ from pharma_layout.report.docx import (
     table,
     write_document,
 )
-from pharma_layout.sop.layout import layout_svg
 from pharma_layout.tiers.model import OptionPlan, TierModel
+from pharma_layout.vendor.layout import layout_svg
 
 __all__ = ["TITLE", "build_options_report", "comparison_rows"]
 
@@ -235,7 +235,7 @@ def _criterion(model: TierModel, plan: OptionPlan, name: str) -> str:
         raise ReportError(
             "E-RPT-031",
             f"`sop.comparison_criteria` declares {name!r}, which has no renderer.",
-            remediation="Add a renderer to `_CRITERIA` in sop/options.py, or remove the "
+            remediation="Add a renderer to `_CRITERIA` in vendor/options_report.py, or remove the "
             "criterion from the pack. A declared criterion with no renderer would print an "
             "empty column in a customer-facing comparison.",
             context={"criterion": name},

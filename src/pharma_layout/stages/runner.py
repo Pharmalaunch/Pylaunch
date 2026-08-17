@@ -119,6 +119,7 @@ class StageRequest:
     transport: Transport | None = None
     transport_name: str = "unfilled"
     refresh: bool = False
+    with_options_report: bool = True
     oee: Decimal = Decimal("0.85")
     working_days: int = 300
     operating_hours: int = 24
@@ -239,6 +240,7 @@ def run_selected(
                     transport=request.transport,
                     transport_name=request.transport_name,
                     refresh=request.refresh,
+                    with_options_report=request.with_options_report,
                     oee=request.oee,
                     working_days=request.working_days,
                     operating_hours=request.operating_hours,

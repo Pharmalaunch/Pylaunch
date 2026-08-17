@@ -35,7 +35,7 @@ def run(inputs: VendorInputs, out_dir: Path, config: ResolvedConfig) -> VendorRe
     cache_path = inputs.cache if inputs.cache is not None else out_dir / "vendor_cache.json"
 
     reports: list[StageReport] = []
-    vendor_list, fill, unanswered, enriched, rows, answered = _vendors(
+    vendor_list, fill, unanswered, enriched, report, rows, answered = _vendors(
         inputs.em2,
         out_dir,
         reports,
@@ -44,6 +44,7 @@ def run(inputs: VendorInputs, out_dir: Path, config: ResolvedConfig) -> VendorRe
         transport=inputs.transport,
         transport_name=inputs.transport_name,
         refresh=inputs.refresh,
+        with_options_report=inputs.with_options_report,
         oee=inputs.oee,
         working_days=inputs.working_days,
         operating_hours=inputs.operating_hours,
@@ -56,6 +57,8 @@ def run(inputs: VendorInputs, out_dir: Path, config: ResolvedConfig) -> VendorRe
         rows=rows,
         answered=answered,
         enriched=enriched,
+        options_report=report,
         fill=fill,
         unanswered=unanswered,
     )
+

@@ -32,8 +32,8 @@ from decimal import Decimal
 from itertools import pairwise
 from typing import Final
 
-from pharma_layout.plan.svg import INK, SITE, SOFT, Box, Svg
 from pharma_layout.render.canvas import fmt as _n
+from pharma_layout.render.svg import INK, SITE, SOFT, Box, Svg
 from pharma_layout.tiers.model import Line, OptionPlan
 
 __all__ = ["Zone", "layout_svg", "zones_of"]

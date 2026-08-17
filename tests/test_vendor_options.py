@@ -19,10 +19,10 @@ from pharma_layout.config.loader import load_config
 from pharma_layout.matrix.build import build, read_drugs
 from pharma_layout.matrix.combine import combine, write_combined
 from pharma_layout.matrix.workbook import write_matrix
-from pharma_layout.sop.layout import layout_svg, zones_of
-from pharma_layout.sop.options import TITLE, build_options_report, comparison_rows
 from pharma_layout.tiers.model import build_tier_model
 from pharma_layout.tiers.source import read_source
+from pharma_layout.vendor.layout import layout_svg, zones_of
+from pharma_layout.vendor.options_report import TITLE, build_options_report, comparison_rows
 from pharma_layout.vendor.vendors import VendorCache, build_vendor_list, write_vendor_list
 
 
@@ -68,7 +68,7 @@ class TestTheComparisonTable:
         """A declared criterion with nothing behind it would print a blank
         column rather than failing, which is the whole reason for the table."""
         from pharma_layout.errors import ReportError  # noqa: PLC0415
-        from pharma_layout.sop import options  # noqa: PLC0415
+        from pharma_layout.vendor import options_report as options  # noqa: PLC0415
 
         with pytest.raises(ReportError) as caught:
             options._criterion(model, model.plans[0], "a_criterion_nobody_wrote")
@@ -90,7 +90,7 @@ class TestTheEquipmentSelectionTable:
     ) -> None:
         """§2 fixes the left-to-right order. A reordered table is still readable
         and still wrong, which is why the order is asserted and not eyeballed."""
-        from pharma_layout.sop.options import _SELECTION_COLUMNS  # noqa: PLC0415
+        from pharma_layout.vendor.options_report import _SELECTION_COLUMNS  # noqa: PLC0415
 
         headers = _headers_of(report)
         assert list(_SELECTION_COLUMNS) in headers
@@ -101,7 +101,7 @@ class TestTheEquipmentSelectionTable:
         """§2: "The Equipment Selection table must not contain any equipment
         cost columns; all cost figures appear only in the Cost Estimate
         section." """
-        from pharma_layout.sop.options import _SELECTION_COLUMNS  # noqa: PLC0415
+        from pharma_layout.vendor.options_report import _SELECTION_COLUMNS  # noqa: PLC0415
 
         joined = " ".join(_SELECTION_COLUMNS).casefold()
         assert "cost" not in joined

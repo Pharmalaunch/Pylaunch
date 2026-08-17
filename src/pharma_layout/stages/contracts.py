@@ -142,6 +142,7 @@ class VendorInputs:
     transport: Transport | None = None
     transport_name: str = "unfilled"
     refresh: bool = False
+    with_options_report: bool = True
     oee: Decimal = Decimal("0.85")
     working_days: int = 300
     operating_hours: int = 24
@@ -156,6 +157,7 @@ class VendorResult:
     rows: int
     answered: int
     enriched: tuple[Path, ...] = ()
+    options_report: Path | None = None
     fill: FillReport | None = None
     unanswered: tuple[str, ...] = ()
 
@@ -164,6 +166,8 @@ class VendorResult:
         written: tuple[Path, ...] = (self.vendor_list,)
         if self.cache.is_file():
             written = (*written, self.cache)
+        if self.options_report is not None:
+            written = (*written, self.options_report)
         return (*written, *self.enriched)
 
 

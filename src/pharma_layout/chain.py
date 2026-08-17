@@ -222,6 +222,7 @@ def run_chain(
     transport: Transport | None = None,
     transport_name: str = "unfilled",
     refresh: bool = False,
+    with_options_report: bool = True,
     oee: Decimal = DEFAULT_OEE,
     working_days: int = DEFAULT_WORKING_DAYS,
     operating_hours: int = DEFAULT_OPERATING_HOURS,
@@ -257,7 +258,7 @@ def run_chain(
     # here -- naming the file -- rather than four stages on, naming a column.
     assert_em2(combined_path)
 
-    vendor_path, fill, unanswered, _enriched, _rows, _answered = _vendors(
+    vendor_path, fill, unanswered, _enriched, _report, _rows, _answered = _vendors(
         combined_path,
         out_dir,
         reports,
@@ -266,6 +267,7 @@ def run_chain(
         transport=transport,
         transport_name=transport_name,
         refresh=refresh,
+        with_options_report=with_options_report,
         oee=oee,
         working_days=working_days,
         operating_hours=operating_hours,
@@ -363,12 +365,13 @@ def _vendors(
     transport: Transport | None,
     transport_name: str,
     refresh: bool,
+    with_options_report: bool,
     oee: Decimal,
     working_days: int,
     operating_hours: int,
     on_stage: Callable[[Stage], None] | None,
     on_lookup: Callable[[int, int], None] | None,
-) -> tuple[Path, FillReport | None, tuple[str, ...], tuple[Path, ...], int, int]:
+) -> tuple[Path, FillReport | None, tuple[str, ...], tuple[Path, ...], Path | None, int, int]:
     """Stage 5 -- fill what was asked for, then size and write the list.
 
     Returns the list, the fill report, the unanswered keys, the enriched copies
@@ -416,6 +419,24 @@ def _vendors(
         enriched = write_enriched_pair(combined_path, cache, out_dir)
     del answered_any
 
+    # The Consolidated Options Report compares the three equipment tiers against
+    # the prices this stage just resolved, so it is this stage's answer. It was
+    # produced by the SOP set until the tier model both read moved to a package
+    # neither owns.
+    report: tuple[Path, ...] = ()
+    if with_options_report:
+        report = (
+            _options_report(
+                combined_path,
+                vendor_path,
+                out_dir,
+                config,
+                oee=oee,
+                working_days=working_days,
+                operating_hours=operating_hours,
+            ),
+        )
+
     answered = len(rows) - sum(1 for row in rows if row.get("Equipment Model Name") in ("", None))
     # The cache is listed only where one exists. An offline run against a cache
     # nobody has filled writes no such file, and naming it would send a reader
@@ -423,7 +444,7 @@ def _vendors(
     written: tuple[Path, ...] = (vendor_path,)
     if cache_path.is_file():
         written = (*written, cache_path)
-    written = (*written, *enriched)
+    written = (*written, *report, *enriched)
     reports.append(
         StageReport(
             Stage.VENDORS,
@@ -431,7 +452,38 @@ def _vendors(
             f"{len(rows)} row(s), {answered} with a vendor model",
         )
     )
-    return vendor_path, fill, unanswered, enriched, len(rows), answered
+    written_report = report[0] if report else None
+    return vendor_path, fill, unanswered, enriched, written_report, len(rows), answered
+
+
+def _options_report(
+    combined_path: Path,
+    vendor_list: Path,
+    out_dir: Path,
+    config: ResolvedConfig,
+    *,
+    oee: Decimal,
+    working_days: int,
+    operating_hours: int,
+) -> Path:
+    """The Consolidated Options Report, from the matrix and the list beside it.
+
+    Deferred imports for the same reason the document stages use them: this
+    reaches the Word writers, and a caller that only wanted :func:`entry_of`
+    should not pay for them.
+    """
+    from pharma_layout.tiers.model import build_tier_model  # noqa: PLC0415
+    from pharma_layout.tiers.source import read_source  # noqa: PLC0415
+    from pharma_layout.vendor.options_report import build_options_report  # noqa: PLC0415
+
+    model = build_tier_model(
+        read_source(combined_path, vendor_list),
+        config,
+        working_days=working_days,
+        operating_hours=operating_hours,
+        oee=oee,
+    )
+    return build_options_report(model, out_dir)
 
 
 def _documents(
