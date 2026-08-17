@@ -64,14 +64,24 @@ id is that convention at the grain the Vendor List works in.
 
 ### Where it lives
 
-- **EM2 combined tab** — a new final column after `type`. §6.1 fixes positions
-  1–17; this sits past them, the same way the Vendor List already carries four
-  typed columns past `r`.
-- **Vendor List** — a new column, `Copied` in §4.3's sense: verbatim from the
-  combined row it was generated from.
+A **hidden** final column on both files: the EM2 combined tab after `type`, and
+the Vendor List after its last typed column, `Copied` in §4.3's sense —
+verbatim from the combined row it was generated from.
 
-Both files carry it, so a person comparing them by eye can see why two rows
-correspond. An id visible in only one of a pair is half an explanation.
+Hidden, not absent. The id has to sit on the row it identifies or the ordering
+fragility returns: a sidecar file, a lookup sheet keyed by row number and an
+in-memory map all break the moment somebody sorts the sheet, and all break
+silently. Since Steps 2 and 3 communicate through files, "temporary" is not
+available — anything held in memory is gone before the next stage reads.
+
+Hidden buys the rest. `openpyxl` and `pandas` both read a hidden column
+normally, so every reader still works; Excel does not display it, so a file
+opened by a person shows exactly the columns the specifications list. The
+tradeoff is honest and worth stating: the value is still in the bytes, and
+anybody who unhides columns will see it.
+
+Both files carry it under one rule rather than two, so the pair stays
+consistent and a reader learns the convention once.
 
 ### How the join runs
 
@@ -84,8 +94,10 @@ second is a dictionary lookup. Neither depends on row order.
 
 ### When there is no Line ID
 
-Files written before this change, and any produced by another tool — including
-the currently supplied ones. Fall back, in order:
+Files written before this change, any produced by another tool — including the
+currently supplied ones — and any whose hidden column somebody deleted. All
+three are the same case, which is why the fallback is not a courtesy: it is the
+path the supplied files take today. Fall back, in order:
 
 1. Natural key `(Sequence, Option, Operation, Category)`.
 2. Cross-check against position: vendor rows `2i` and `2i+1` must carry the
