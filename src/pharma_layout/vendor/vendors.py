@@ -59,32 +59,51 @@ DEFAULT_OPERATING_HOURS: Final = 16
 #: §5 -- every input row yields exactly this many output records.
 CHOICES: Final = (1, 2)
 
-#: §4.3 -- the output columns, a to n, in order.
+#: §4.3 -- the output columns a to r, in order, then Notes.
+#:
+#: **Drug Name and Ingredient are deliberately not here.** §4.3 is explicit that
+#: they are read from the matrix to reconstruct a shared row's constituents and
+#: to find each one's volume, and are not emitted. A row of this file is a
+#: machine, not a drug: the same machine serving three products is one row, and
+#: naming one of the three on it would be picking a favourite.
 COLUMNS: Final[tuple[str, ...]] = (
-    "Drug Name",
-    "Drug Ingredient Name",
+    "Sequence Number",
     "Option",
-    "Option ",
+    "Choice",
     "Manufacturing Process Name",
     "Equipment Model Name",
     "Equipment Manufacturer",
     "Equipment Cost (INR)",
     "Market Rating",
-    "Choice",
     "Equipment Capacity",
     "Number of Equipment Required",
     "Equipment Category",
     "Equipment Function",
-    # Not in §11.1's published field list. The cache answers all three of these
-    # as typed fields -- a boolean, a number and a unit -- and the workbook was
-    # writing only the prose of `Equipment Capacity` and throwing them away. A
-    # consumer that cannot read them has to recover them from that prose, and
-    # two stages did: a weighing station's "0.01 mg readability" became a
-    # throughput and reported 39,062,500% utilisation, a skid rated in litres
-    # qualified on the word "vials" from the far end of its own sentence, and a
-    # palletizer's cases per hour was divided into a demand counted in vials.
-    # None of that is a parsing problem. It is a data-loss problem, and this is
-    # where the data was being lost.
+    # m to r -- the physical footprint of this specific model, and how much of
+    # it is known. Rooms are sized from these where they exist, which is what
+    # makes them data rather than description.
+    "Equipment Length (m)",
+    "Equipment Width (m)",
+    "Equipment Height (m)",
+    "Dimension Source",
+    "Source Model/Reference",
+    "Service Clearance",
+    # §7.5 / §10 -- required by those sections though absent from Table 3's
+    # eighteen: the column an unanswered lookup, an unavailable dimension or an
+    # unmatched volume is reported in.
+    "Notes",
+    # Past r, and deliberately. §4.3 fixes the order of the columns it names
+    # and says nothing about carrying more; these four are typed values the
+    # cache already holds, and the workbook was writing only the prose of
+    # `Equipment Capacity` and throwing them away. A consumer that cannot read
+    # them has to recover them from that prose, and two stages did: a weighing
+    # station's "0.01 mg readability" became a throughput and reported
+    # 39,062,500% utilisation, a skid rated in litres qualified on the word
+    # "vials" from the far end of its own sentence, and a palletizer's cases
+    # per hour was divided into a demand counted in vials. None of that is a
+    # parsing problem. It is a data-loss problem, and this is where the data
+    # was being lost -- so a file conforming to Table 3 exactly is read
+    # perfectly well, and one written here loses nothing.
     "Rate Limited",
     "Rated Throughput (per hour)",
     "Throughput Unit",
@@ -95,9 +114,19 @@ COLUMNS: Final[tuple[str, ...]] = (
     "Production Units (per hour)",
 )
 
+#: The first eighteen of :data:`COLUMNS` plus Notes -- what §4.3 fixes, and
+#: therefore what a replacement of this stage has to produce. The rest is ours.
+SPEC_COLUMNS: Final[tuple[str, ...]] = COLUMNS[:19]
+
 #: §7.5 -- what a row says when the lookup produced nothing, so an absence is
 #: visible in the file rather than inferred from a blank.
 LOOKUP_FAILED: Final = "AI_LOOKUP_FAILED"
+
+#: §7.3 / §10 -- what a row says where the lookup could give no footprint, and
+#: therefore where the room falls back to the category estimate. Spelled the
+#: same in Dimension Source and in Notes so a reader filtering on either finds
+#: the same rows.
+DIMENSIONS_UNAVAILABLE: Final = "unavailable"
 
 #: The columns §7.2's cache key is built from.
 _KEY_FIELDS: Final = (
@@ -169,6 +198,38 @@ class VendorModel:
     #: number a guess would produce.
     production_per_hour: Decimal | None
     throughput_limited: bool
+    #: §7.3 -- the physical footprint of *this specific model*, in metres.
+    #: These are what the rooms are sized from where they exist: a model number
+    #: on a datasheet has a length, and the category table this package used
+    #: before was an engineering estimate standing in for one. All three are
+    #: ``None`` together, and only when the lookup could find no comparable
+    #: model either -- which is what ``dimension_source`` then says.
+    length_m: Decimal | None = None
+    width_m: Decimal | None = None
+    height_m: Decimal | None = None
+    #: Where the three figures came from: a manufacturer datasheet, a
+    #: comparable model, a professional estimate, or unavailable. It decides
+    #: whether the room is sized from the model or from the fallback table, so
+    #: it is data rather than commentary.
+    dimension_source: str = ""
+    #: The model the dimensions actually describe -- the same model where its
+    #: specs were known, otherwise the comparable one whose figures were used.
+    #: Without it "comparable model" names no comparison.
+    source_model_reference: str = ""
+    #: Operating and maintenance space around the machine, as the lookup states
+    #: it: "1.0 m all sides", or a per-face breakdown. Prose rather than a
+    #: number because that is how clearances are published.
+    service_clearance: str = ""
+
+    @property
+    def has_dimensions(self) -> bool:
+        """Whether this model states its own footprint.
+
+        The question every room-sizing decision asks first: use the model's
+        figures, or fall back to the category estimate. All three or none --
+        a length without a width sizes nothing.
+        """
+        return None not in (self.length_m, self.width_m, self.height_m)
 
     @classmethod
     def from_json(cls, raw: dict[str, Any]) -> VendorModel:
@@ -188,7 +249,28 @@ class VendorModel:
                 else Decimal(str(native))
             ),
             throughput_limited=bool(raw["throughput_limited"]),
+            length_m=_decimal_or_none(raw.get("length_m")),
+            width_m=_decimal_or_none(raw.get("width_m")),
+            height_m=_decimal_or_none(raw.get("height_m")),
+            dimension_source=str(raw.get("dimension_source") or ""),
+            source_model_reference=str(raw.get("source_model_reference") or ""),
+            service_clearance=str(raw.get("service_clearance") or ""),
         )
+
+
+def _decimal_or_none(raw: object) -> Decimal | None:
+    """A packed dimension, or ``None`` where the lookup had none to give.
+
+    ``None`` is a legitimate answer -- §7.3 returns nulls where no comparable
+    model's figures exist -- and it means the room falls back to the category
+    estimate rather than being sized against a zero.
+    """
+    if raw is None or raw == "":
+        return None
+    try:
+        return Decimal(str(raw))
+    except (TypeError, ValueError, ArithmeticError):
+        return None
 
 
 @dataclass(slots=True)
@@ -466,32 +548,73 @@ def _record(
     sizing: Sizing,
     choice: int,
 ) -> dict[str, object]:
-    """One output record: seven copied fields, five sourced, two calculated."""
-    copied = _cell(row, index, "Option (1/2/3)")
+    """One output record: §4.3's columns a to r, then Notes, then our own.
+
+    A row here is a machine rather than a drug, which is why the drug columns
+    are absent: the same machine serving three products is one row, and §4.3
+    reads the drug names off the matrix to size it rather than emitting them.
+    """
     return {
-        "Drug Name": row[index["Drug Name"]],
-        "Drug Ingredient Name": row[index["Ingredient"]] if "Ingredient" in index else "",
-        # §11.1 -- the field list names Option twice. Both carry the option, as
-        # specified; the duplicate is flagged there for confirmation, not
-        # silently repurposed here.
-        "Option": copied,
-        "Option ": copied,
+        "Sequence Number": _cell(row, index, "Process Sequence Number"),
+        "Option": _cell(row, index, "Option (1/2/3)"),
+        "Choice": choice,
         "Manufacturing Process Name": context.operation,
         "Equipment Model Name": model.model if model else "",
         "Equipment Manufacturer": model.manufacturer if model else "",
         "Equipment Cost (INR)": model.cost_inr if model else "",
         "Market Rating": float(model.market_rating) if model else "",
-        "Choice": choice,
         "Equipment Capacity": model.capacity_display if model else "",
         "Number of Equipment Required": sizing.units if sizing.units else "",
         "Equipment Category": context.category,
         "Equipment Function": context.function,
+        "Equipment Length (m)": _dimension(model, "length_m"),
+        "Equipment Width (m)": _dimension(model, "width_m"),
+        "Equipment Height (m)": _dimension(model, "height_m"),
+        "Dimension Source": _dimension_source(model),
+        "Source Model/Reference": model.source_model_reference if model else "",
+        "Service Clearance": model.service_clearance if model else "",
+        "Notes": _notes(model),
         "Rate Limited": _rate_limited(model),
         "Rated Throughput (per hour)": _throughput(model),
         "Throughput Unit": model.throughput_unit if model and model.throughput_unit else "",
         "Production Units (per hour)": _converted(model),
-        "Notes": "" if model else LOOKUP_FAILED,
     }
+
+
+def _dimension(model: VendorModel | None, field_name: str) -> object:
+    """One footprint figure, or blank where the lookup had none.
+
+    Blank rather than zero: §10 allows a blank only where the source says
+    "unavailable", and a zero would size a room against a machine with no
+    width.
+    """
+    if model is None:
+        return ""
+    value: Decimal | None = getattr(model, field_name)
+    return float(value) if value is not None else ""
+
+
+def _dimension_source(model: VendorModel | None) -> str:
+    """§7.3's basis for the three figures, never left to be inferred.
+
+    A blank dimension with a blank source is indistinguishable from a column
+    nobody filled in, so a model that gave no figures says ``unavailable``
+    rather than nothing -- which is also what §10 validates against.
+    """
+    if model is None:
+        return ""
+    if model.dimension_source:
+        return model.dimension_source
+    return "" if model.has_dimensions else DIMENSIONS_UNAVAILABLE
+
+
+def _notes(model: VendorModel | None) -> str:
+    """§7.5 / §10 -- what this row could not answer, in the file rather than out."""
+    if model is None:
+        return LOOKUP_FAILED
+    if not model.has_dimensions:
+        return DIMENSIONS_UNAVAILABLE
+    return ""
 
 
 def _rate_limited(model: VendorModel | None) -> str:
@@ -531,12 +654,16 @@ def _throughput(model: VendorModel | None) -> object:
 
 
 def write_vendor_list(rows: list[dict[str, object]], path: Path) -> Path:
-    """Write the vendor list, one worksheet, §4.3's columns in order."""
-    columns = (*COLUMNS, "Notes")
+    """Write the vendor list, one worksheet, §4.3's columns in order.
+
+    Notes sits inside :data:`COLUMNS` now rather than being appended here --
+    §4.3 puts it after r, before the typed fields this package adds, and
+    appending it a second time gave the sheet two columns of that name.
+    """
     sheet = Sheet(
         title="Vendor List",
-        columns=columns,
-        rows=[[row.get(column, "") for column in columns] for row in rows],
+        columns=COLUMNS,
+        rows=[[row.get(column, "") for column in COLUMNS] for row in rows],
     )
     path.write_bytes(serialize_workbook(workbook_of((sheet,))))
     return path

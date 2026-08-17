@@ -98,6 +98,18 @@ REQUIRED_FIELDS: Final = (
     # room register three stages later. `null` is a legitimate value and means
     # "no honest conversion exists"; absent means the schema was not followed.
     "production_units_per_hour",
+    # §7.3 -- the physical footprint of the named model. Required rather than
+    # optional for the same reason the conversion is: the rooms are sized from
+    # these, and a reply that omits them leaves a room sized from an estimate
+    # of a machine nobody measured. `null` is legitimate and means no
+    # comparable model's figures exist; absent means the schema was not
+    # followed.
+    "length_m",
+    "width_m",
+    "height_m",
+    "dimension_source",
+    "source_model_reference",
+    "service_clearance",
     "throughput_limited",
 )
 
@@ -136,7 +148,14 @@ no code fence:
     "rated_throughput_per_hour": <number or null>,
     "throughput_unit": "<e.g. vials, units, or null>",
     "production_units_per_hour": <number or null>,
-    "throughput_limited": <true|false>
+    "throughput_limited": <true|false>,
+    "length_m": <number in metres, or null>,
+    "width_m": <number in metres, or null>,
+    "height_m": <number in metres, or null>,
+    "dimension_source": "<manufacturer datasheet|comparable model|
+                          professional estimate|unavailable>",
+    "source_model_reference": "<the model these dimensions describe>",
+    "service_clearance": "<e.g. '1.0 m all sides' or 'front 1.5 m, sides 1.0 m, rear 0.8 m'>"
   }},
   {{ "rank": 2, ... same fields ... }}
 ]
@@ -167,6 +186,22 @@ Name equipment appropriate to the production scale stated above. A benchtop or
 laboratory instrument is the wrong answer for a commercial line: if meeting the
 stated daily volume would take more than two or three of a model, name the
 inline or automated system a plant of that size would actually install.
+
+length_m, width_m and height_m are the overall installed dimensions of the model
+you named, in metres. The rooms are laid out from these, so a figure here moves
+a wall. Give the manufacturer's own published figures where you have read them
+and set dimension_source to "manufacturer datasheet". Where you have not, give
+the closest comparable model's figures, name that model in
+source_model_reference, and set dimension_source to "comparable model" -- a real
+machine of the same class and scale is a far better answer than a guess. Only
+where no comparable figures exist at all, return null for all three and set
+dimension_source to "unavailable"; that is honest and the room falls back to a
+category estimate. Never return two of the three.
+
+service_clearance is the operating and maintenance space the model needs around
+it, as its documentation states it -- "1.0 m all sides", or a per-face
+breakdown. It is added to the footprint when the room is sized, so a machine
+that opens at the front needs that said.
 
 production_units_per_hour is how many FINISHED PRODUCT UNITS -- the same thing
 the production scale above is counted in -- this machine yields per hour. Give
