@@ -46,6 +46,8 @@ __all__ = [
     "PharmaLayoutError",
     "RenderError",
     "ReportError",
+    "StageContractError",
+    "StageInputMissing",
     "ValidationFailure",
 ]
 
@@ -189,6 +191,35 @@ class ReportError(PharmaLayoutError):
     """
 
     exit_code = EXIT_INGEST
+
+
+class StageContractError(PharmaLayoutError):
+    """E-STG-0*: a stage was handed a file that does not meet its input contract.
+
+    Each of the three artifact groups reads the previous group's *file*, never
+    its memory, which is what lets any of them run alone against a workbook from
+    a previous run, a hand edit or another tool entirely. The price of that
+    freedom is that the file has to be checked: without this, a matrix missing a
+    tab fails somewhere deep inside the reader that needed it, with a message
+    about a column rather than about the file.
+
+    Raised at the door of a stage, before it does any work, naming the file and
+    what it lacks.
+    """
+
+    exit_code = EXIT_INGEST
+
+
+class StageInputMissing(PharmaLayoutError):
+    """E-STG-1*: a stage's input is nowhere the resolver knows to look.
+
+    Distinct from :class:`StageContractError`, which is a file that exists and
+    is wrong. This is a file that is not there at all -- so the remediation is
+    not "fix the workbook" but "run the stage that produces it", and the error
+    says which one and with what command.
+    """
+
+    exit_code = EXIT_USAGE
 
 
 class ValidationFailure(PharmaLayoutError):

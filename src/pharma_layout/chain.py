@@ -240,16 +240,24 @@ def run_chain(
     ``on_stage`` and ``on_lookup`` are for a caller drawing a progress bar. They
     are told what happened; they cannot change what happens.
     """
+    from pharma_layout.stages.contracts import assert_em2, assert_source_workbook  # noqa: PLC0415
+
+    assert_source_workbook(source)
     entry = entry_of(source)
     out_dir.mkdir(parents=True, exist_ok=True)
     cache_path = cache if cache is not None else out_dir / "vendor_cache.json"
 
     reports: list[StageReport] = []
-    matrix_path, combined_path = _workbooks(
+    matrix_path, combined_path, _processed, _groups = _workbooks(
         source, entry, out_dir, reports, operating_hours=operating_hours, on_stage=on_stage
     )
 
-    vendor_path, fill, unanswered = _vendors(
+    # The barrier between groups. Every later stage reads this file rather than
+    # anything group 1 left in memory, so a matrix that lost a tab has to fail
+    # here -- naming the file -- rather than four stages on, naming a column.
+    assert_em2(combined_path)
+
+    vendor_path, fill, unanswered, _enriched, _rows, _answered = _vendors(
         combined_path,
         out_dir,
         reports,
@@ -302,8 +310,14 @@ def _workbooks(
     *,
     operating_hours: int,
     on_stage: Callable[[Stage], None] | None,
-) -> tuple[Path | None, Path]:
-    """Stages 1 and 4 -- whichever of them this input does not stand past."""
+) -> tuple[Path | None, Path, int, int]:
+    """Stages 1 and 4 -- whichever of them this input does not stand past.
+
+    Returns the two paths and the two counts. The counts are returned rather
+    than left to be read back out of the stage report's sentence: a caller
+    parsing prose for a number gets a different answer the day the sentence is
+    reworded, and the sentence is written for a person.
+    """
     matrix_path: Path | None = None
     if entry is Entry.DRUGS:
         _announce(on_stage, Stage.MATRIX)
@@ -336,7 +350,7 @@ def _workbooks(
             f"{result.processed} record(s) into {result.groups} group(s)",
         )
     )
-    return matrix_path, combined_path
+    return matrix_path, combined_path, result.processed, result.groups
 
 
 def _vendors(
@@ -354,8 +368,13 @@ def _vendors(
     operating_hours: int,
     on_stage: Callable[[Stage], None] | None,
     on_lookup: Callable[[int, int], None] | None,
-) -> tuple[Path, FillReport | None, tuple[str, ...]]:
-    """Stage 5 -- fill what was asked for, then size and write the list."""
+) -> tuple[Path, FillReport | None, tuple[str, ...], tuple[Path, ...], int, int]:
+    """Stage 5 -- fill what was asked for, then size and write the list.
+
+    Returns the list, the fill report, the unanswered keys, the enriched copies
+    and the two counts -- everything a caller could want, rather than a subset
+    plus a sentence they would have to parse the rest back out of.
+    """
     _announce(on_stage, Stage.VENDORS)
     result = combine(combined_path)
 
@@ -412,7 +431,7 @@ def _vendors(
             f"{len(rows)} row(s), {answered} with a vendor model",
         )
     )
-    return vendor_path, fill, unanswered
+    return vendor_path, fill, unanswered, enriched, len(rows), answered
 
 
 def _documents(
@@ -436,28 +455,29 @@ def _documents(
     writers, and a caller that only wanted :func:`entry_of` should not pay for
     them.
     """
-    from pharma_layout.pipeline import RunContext, generate  # noqa: PLC0415
     from pharma_layout.plan.model import RunParameters  # noqa: PLC0415
     from pharma_layout.plan.orchestrator import build_package, build_plan  # noqa: PLC0415
     from pharma_layout.sop.orchestrator import build_sop_package  # noqa: PLC0415
+    from pharma_layout.stages import facility_stage  # noqa: PLC0415
+    from pharma_layout.stages.contracts import FacilityInputs  # noqa: PLC0415
 
     _announce(on_stage, Stage.FACILITY)
-    facility_dir = out_dir / "facility"
-    context = RunContext.build(
+    facility = facility_stage.run(
+        FacilityInputs(
+            em2=combined_path,
+            vendor_list=vendor_list,
+            option=option,
+            vendor_choice=vendor_choice,
+        ),
+        out_dir / "facility",
         config,
-        facility_dir,
-        option=option,
-        vendor_choice=vendor_choice,
-        vendor_list=vendor_list,
     )
-    facility = generate(combined_path, context)
-    blocking = [r.gate_id for r in facility.validation.blocking]
+    blocking = list(facility.blocking)
     reports.append(
         StageReport(
             Stage.FACILITY,
-            tuple(facility.artifacts),
-            f"{facility.model.counts.rooms} room(s), "
-            f"{facility.model.counts.corridors} corridor(s)",
+            facility.artifacts,
+            f"{facility.rooms} room(s), {facility.corridors} corridor(s)",
         )
     )
 
@@ -466,8 +486,8 @@ def _documents(
     plan = build_plan(
         facility.model,
         config,
-        context.formatter,
-        context.scale,
+        facility.formatter,
+        facility.scale,
         RunParameters(
             option=option,
             vendor_choice=vendor_choice,
