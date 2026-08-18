@@ -25,6 +25,7 @@ import pandas as pd
 import pytest
 
 from pharma_layout.app import PAGE, Session, _Handler, _safe_stem
+from pharma_layout.chain import Entry
 from pharma_layout.config.loader import load_config
 from pharma_layout.launch import output_dir
 from pharma_layout.matrix.combine import combine
@@ -147,6 +148,27 @@ class TestThePageIsToldHowTheVendorListWasMatched:
         from pharma_layout.app import _join_route_note  # noqa: PLC0415
 
         assert _join_route_note("") == ""
+
+    def test_the_page_words_the_matrix_section_for_every_shape_a_file_can_be(self) -> None:
+        """The sections describe their own work, so they name the three shapes
+        `entry_of` distinguishes. A shape added or renamed in Python that the
+        page has no wording for would fall back to the drugs-list sentence and
+        offer to rebuild a file the reader had just supplied -- silently, since
+        a missing key is not an error in JavaScript."""
+        for entry in Entry:
+            assert f"{entry.value}:" in PAGE, (
+                f"the page has no wording for a {entry.value!r} upload; "
+                "SECTION_WORDING in index.html is missing a shape"
+            )
+
+    def test_the_page_counts_the_sections_on_offer_not_all_three(self) -> None:
+        """A Step 2 workbook satisfies the matrix section, so two of three ticked
+        IS everything that file can build. Comparing against all three would make
+        the whole package -- the planning documents and the SOPs -- unreachable
+        for the reader who supplied the most."""
+        assert "PICKS.filter(([id]) => !$(id).disabled)" in PAGE, (
+            "picked() no longer reasons about which sections are on offer"
+        )
 
     def test_the_page_reads_the_written_sentence_and_not_the_route_name(self) -> None:
         """Deciding the wording in the page would mean spelling the two route
