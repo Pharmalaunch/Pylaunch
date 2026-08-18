@@ -56,6 +56,7 @@ from pharma_layout.matrix.combine import (
     COMBINED_TAB,
     FULL_TAB,
     KEY_COLUMNS,
+    SEQUENCE_COLUMN,
     SOURCE_TABS,
     SUMMARY_TAB,
 )
@@ -70,6 +71,7 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
     from pharma_layout.vendor.filler import FillReport, Transport
 
 __all__ = [
+    "COMBINED_COLUMNS",
     "EM2_TABS",
     "VENDOR_JOIN_COLUMNS",
     "VENDOR_PAYLOAD_COLUMNS",
@@ -90,25 +92,42 @@ __all__ = [
 #: two reads as empty to the other rather than as broken.
 EM2_TABS: Final[tuple[str, ...]] = (COMBINED_TAB, FULL_TAB, SUMMARY_TAB)
 
+#: What the combined tab has to carry for the join to read it. §4's five
+#: grouping columns are what a line's identity is derived from -- without them
+#: no two records can be judged the same machine, and no line can be named --
+#: and ``Process Sequence Number`` is the sixth, read by name on the route a
+#: file carrying no ``Line ID`` takes. Group 1 could drop it and still group
+#: correctly, which is exactly why the contract has to ask for it: the tab that
+#: results reads as fine and then refuses every legacy Vendor List put beside
+#: it.
+COMBINED_COLUMNS: Final[tuple[str, ...]] = (*KEY_COLUMNS, SEQUENCE_COLUMN)
+
 #: What identifies a row now that §4.3 no longer puts a drug on it. A row here
 #: is a machine, not a drug -- the same machine serving three products is one
 #: row -- so nothing on the row itself says which demand it was sized against;
 #: only the matrix line it was copied from does.
 #:
-#: These are the fields the *fallback* route reads, which is what makes them the
-#: floor: :data:`~pharma_layout.model.lineid.LINE_ID_HEADER` is what the join
-#: prefers, and requiring it here would refuse every file written before it
-#: existed -- files that match perfectly well by row position cross-checked
-#: against these. A file carrying neither is matchable by no route at all, and
-#: both readers answer that with no rows rather than with an error, which is the
-#: defect this contract exists to name. ``Equipment Category`` completes that
-#: fallback key and is deliberately not demanded here: the join reads it only on
-#: the route that needs it, and names it there when a file taking that route
-#: lacks it.
+#: These are the whole of the key the *fallback* route reads off a row, which is
+#: what makes them the floor. :data:`~pharma_layout.model.lineid.LINE_ID_HEADER`
+#: is what the join prefers and is the one column deliberately absent from this
+#: list: requiring it would refuse every file written before it existed -- files
+#: that match perfectly well by row position cross-checked against these. A file
+#: carrying neither is matchable by no route at all, and both readers answer that
+#: with no rows rather than with an error, which is the defect this contract
+#: exists to name.
+#:
+#: The whole of it, and checked as such. This list stood one column short of what
+#: the join reads for a while, which meant a Vendor List with no
+#: ``Equipment Category`` was certified here and then refused by the join -- a
+#: contract that certifies a file its own consumer cannot read is worse than no
+#: contract. ``tests/stages/test_contracts.py`` now derives the requirement from
+#: :mod:`model.vendorjoin`'s own constants rather than pinning these strings, so
+#: the next column that join reads cannot slip past this list.
 VENDOR_JOIN_COLUMNS: Final[tuple[str, ...]] = (
     "sequence number",
     "option",
     "manufacturing process name",
+    "equipment category",
 )
 
 #: What the downstream reads off a matched row. Absent, the facility is built
@@ -294,10 +313,11 @@ def assert_em2(path: Path) -> None:
     _assert_columns(
         path,
         sheet=next(n for n in names if n.strip().casefold() == COMBINED_TAB.casefold()),
-        required=KEY_COLUMNS,
+        required=COMBINED_COLUMNS,
         code="E-STG-003",
-        why="Grouping is defined by these five columns; without them no two records "
-        "can be judged the same machine.",
+        why="Grouping is defined by the five key columns -- without them no two records "
+        f"can be judged the same machine -- and {SEQUENCE_COLUMN!r} is what a Vendor List "
+        "carrying no 'Line ID' is matched against.",
     )
 
 

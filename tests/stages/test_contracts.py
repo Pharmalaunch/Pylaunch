@@ -16,10 +16,11 @@ from openpyxl import load_workbook
 
 from pharma_layout.errors import StageContractError
 from pharma_layout.ingest.sources import COMBINED_SHEET, MASTER_SHEET
-from pharma_layout.matrix.combine import COMBINED_TAB, FULL_TAB, KEY_COLUMNS, SUMMARY_TAB
+from pharma_layout.matrix.combine import COMBINED_TAB, FULL_TAB, SUMMARY_TAB
 from pharma_layout.model.lineid import LINE_ID_HEADER
 from pharma_layout.model.vendorjoin import BY_LINE_ID, BY_POSITION
 from pharma_layout.stages.contracts import (
+    COMBINED_COLUMNS,
     EM2_TABS,
     VENDOR_JOIN_COLUMNS,
     VENDOR_PAYLOAD_COLUMNS,
@@ -96,22 +97,26 @@ class TestTheEmTwoContract:
             assert_em2(target)
         assert caught.value.code in {"E-STG-001", "E-STG-002"}
 
-    def test_a_missing_grouping_column_is_refused(
-        self, canned: dict[str, Path], tmp_path: Path
+    @pytest.mark.parametrize("column", COMBINED_COLUMNS)
+    def test_a_missing_combined_column_is_refused(
+        self, column: str, canned: dict[str, Path], tmp_path: Path
     ) -> None:
-        """Grouping is defined by five columns; without them no two records can
+        """Grouping is defined by five of these; without them no two records can
         be judged the same machine, and the workbook groups everything or
-        nothing without complaining."""
+        nothing without complaining. The sixth is what a Vendor List carrying no
+        Line ID is matched against, and a tab without it refuses every such file
+        put beside it."""
         target = _copy(canned["em2"], tmp_path)
         book = load_workbook(target)
         sheet = book[COMBINED_TAB]
         for cell in sheet[1]:
-            if str(cell.value).strip().casefold() == KEY_COLUMNS[0].casefold():
-                cell.value = "Renamed"
+            if str(cell.value).strip().casefold() == column.strip().casefold():
+                cell.value = f"Renamed {column}"
         book.save(target)
         with pytest.raises(StageContractError) as caught:
             assert_em2(target)
         assert caught.value.code == "E-STG-003"
+        assert column in caught.value.message
 
     def test_a_drugs_list_offered_as_a_step_two_workbook_is_refused(
         self, canned: dict[str, Path]
@@ -189,6 +194,56 @@ class TestTheContractsDoNotDriftBelowTheirReaders:
         from pharma_layout.tiers.vendorlist import _COLUMNS  # noqa: PLC0415
 
         assert set(VENDOR_PAYLOAD_COLUMNS) <= set(_COLUMNS)
+
+    def test_every_vendor_column_the_join_reads_is_required(self) -> None:
+        """The invariant, derived rather than pinned.
+
+        A test naming today's strings would have passed while the contract was
+        a column short of its own reader -- which is exactly what it was: the
+        join read 'Equipment Category' off a vendor row and the contract did not
+        ask for it, so a replacement Step 3 could omit it, be certified here, and
+        fail in the join. Deriving the requirement from `model.vendorjoin`'s own
+        constants means the next column added there breaks this test instead of
+        quietly escaping the contract.
+        """
+        from pharma_layout.model.vendorjoin import (  # noqa: PLC0415
+            _CHOICE_COLUMN,
+            _VENDOR_KEY_COLUMNS,
+        )
+
+        reads = {name.strip().casefold() for name in (*_VENDOR_KEY_COLUMNS, _CHOICE_COLUMN)}
+        required = set(VENDOR_JOIN_COLUMNS) | set(VENDOR_PAYLOAD_COLUMNS)
+        assert reads <= required, sorted(reads - required)
+
+    def test_the_line_id_is_the_one_column_deliberately_not_required(self) -> None:
+        """The exemption, stated so it cannot be mistaken for the same oversight.
+
+        The join prefers the identity and does not need it: a file carrying none
+        takes the position route. Requiring it here would refuse every Vendor
+        List written before it existed, including the supplied ones.
+        """
+        required = set(VENDOR_JOIN_COLUMNS) | set(VENDOR_PAYLOAD_COLUMNS)
+        assert LINE_ID_HEADER.strip().casefold() not in required
+
+    def test_every_combined_column_the_join_reads_is_required(self) -> None:
+        """The same invariant on the matrix side of the join.
+
+        The identity is derived from §4's five grouping columns, and the
+        fallback route reads a sixth off the same tab by name. A combined tab
+        without it refuses a Vendor List that carries no Line ID -- so the
+        contract has to demand it rather than let group 1 be replaced by
+        something that drops it.
+        """
+        from pharma_layout.model.vendorjoin import (  # noqa: PLC0415
+            _IDENTITY_COLUMNS,
+            _MATRIX_KEY_COLUMNS,
+        )
+
+        reads = {
+            name.strip().casefold() for name in (*_IDENTITY_COLUMNS, *_MATRIX_KEY_COLUMNS)
+        }
+        required = {name.strip().casefold() for name in COMBINED_COLUMNS}
+        assert reads <= required, sorted(reads - required)
 
 
 class TestTheVendorListCanBeJoined:
