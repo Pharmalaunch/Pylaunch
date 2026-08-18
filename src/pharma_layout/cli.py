@@ -47,7 +47,7 @@ from pharma_layout.matrix.tiers import TIERS
 from pharma_layout.matrix.workbook import write_matrix
 from pharma_layout.model.enums import GateStatus
 from pharma_layout.selfcheck import check, required
-from pharma_layout.stages.runner import ORDER, StageId
+from pharma_layout.stages.runner import ORDER, VENDOR_LIST_NAME, StageId
 from pharma_layout.vendor.filler import (
     SEARCH_MARK,
     TRANSPORTS,
@@ -172,7 +172,12 @@ def _add_vendor_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser])
         "vendors", help="build the vendor list, and fill its lookup cache"
     )
     vendors.add_argument("matrix", type=Path, help="an Equipment Matrix or a Step 2 workbook")
-    vendors.add_argument("--out", type=Path, metavar="FILE", help="write the vendor list here")
+    vendors.add_argument(
+        "--out",
+        type=Path,
+        metavar="DIR",
+        help=f"write {VENDOR_LIST_NAME} into this directory (a path ending .xlsx is the file)",
+    )
     vendors.add_argument(
         "--cache", type=Path, required=True, metavar="FILE", help="the vendor lookup cache"
     )
@@ -792,6 +797,24 @@ def _transport(args: argparse.Namespace) -> tuple[Transport, str]:
     )
 
 
+def _vendor_list_path(out: Path) -> Path:
+    """Where ``vendors --out`` writes, given either a directory or a filename.
+
+    Every other stage takes a directory, so this one taking a file had two ways
+    to punish a reader who had used `generate` first: a directory that existed
+    reached ``Path.write_bytes`` and raised ``IsADirectoryError`` at them, and
+    one that did not exist was quietly written as a suffixless file with the
+    directory's name -- output that looks like nothing and opens in nothing.
+
+    A path spelled ``.xlsx`` is still the file to write. That form predates the
+    directory one and is in people's scripts, and the two cannot be confused:
+    a directory is not named for the workbook it holds.
+    """
+    if out.suffix.lower() == ".xlsx":
+        return out
+    return out / VENDOR_LIST_NAME
+
+
 def _cmd_vendors(args: argparse.Namespace) -> int:
     """Build the vendor list, and fill its cache where asked.
 
@@ -839,8 +862,10 @@ def _cmd_vendors(args: argparse.Namespace) -> int:
         operating_hours=args.operating_hours or DEFAULT_OPERATING_HOURS,
     )
     if args.out:
-        write_vendor_list(rows, args.out)
-        print(f"wrote {args.out} -- {len(rows)} row(s).")
+        target = _vendor_list_path(args.out)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        write_vendor_list(rows, target)
+        print(f"wrote {target} -- {len(rows)} row(s).")
     for flag in flags[:_FLAGS_SHOWN]:
         print(f"  {flag}", file=sys.stderr)
     if len(flags) > _FLAGS_SHOWN:

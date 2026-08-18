@@ -1170,13 +1170,13 @@ class TestJoiningWithoutADrugName:
             {
                 "Sequence Number": str(r[at["Process Sequence Number"]]),
                 "Option": str(r[at["Option (1/2/3)"]]),
-                "Choice": "1",
+                "Choice": str(choice),
                 "Manufacturing Process Name": str(r[at["Manufacturing Operation"]]),
                 "Equipment Category": str(r[at["Equipment Category"]]),
                 "Equipment Model Name": "SHARED-MODEL",
                 LINE_ID_HEADER: str(r[at[LINE_ID_HEADER]]),
             }
-            for r in rows for _ in (1, 2)
+            for r in rows for choice in (1, 2)
         ])
         merged = read_sources(two_tab, config, option=_OPTION, vendor_list=vendor,
                               vendor_choice="1")

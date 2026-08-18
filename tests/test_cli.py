@@ -24,6 +24,7 @@ from pharma_layout.errors import (
     EXIT_USAGE,
 )
 from pharma_layout.matrix.combine import COMBINED_TAB, FULL_TAB, SUMMARY_TAB
+from pharma_layout.stages.runner import VENDOR_LIST_NAME
 from pharma_layout.validate.gate import Evidence, registry
 from tests.conftest import write_matrix
 
@@ -267,6 +268,38 @@ class TestTheChainIsReachableFromTheCommandLine:
         ])
         assert code == EXIT_CLEAN
         assert (tmp_path / "out" / "MODEL_LAYOUT_GENERATOR_AUTOMATED(A).json").is_file()
+
+    def test_vendors_writes_into_a_directory_like_every_other_stage(
+        self, drugs_list: Path, tmp_path: Path
+    ) -> None:
+        """`--out DIR` is what `generate`, `run`, `plan` and `sop` all take, and
+        what a reader who has used any of them expects here. Handing this one a
+        directory used to reach `Path.write_bytes` and die in an
+        `IsADirectoryError` traceback."""
+        em1, em2 = tmp_path / "em1.xlsx", tmp_path / "em2.xlsx"
+        out = tmp_path / "into-a-dir"
+        assert main(["matrix", str(drugs_list), "--out", str(em1)]) == EXIT_CLEAN
+        assert main(["combine", str(em1), "--out", str(em2)]) == EXIT_CLEAN
+        code = main([
+            "vendors", str(em2), "--cache", str(tmp_path / "c.json"), "--out", str(out)
+        ])
+        assert code == EXIT_CLEAN
+        assert (out / VENDOR_LIST_NAME).is_file(), "no vendor list under the directory given"
+
+    def test_vendors_still_takes_the_explicit_filename_it_always_did(
+        self, drugs_list: Path, tmp_path: Path
+    ) -> None:
+        """The file form predates the directory one and is in people's scripts,
+        so it keeps working -- a path spelled `.xlsx` is the file to write."""
+        em1, em2 = tmp_path / "em1.xlsx", tmp_path / "em2.xlsx"
+        named = tmp_path / "my-own-name.xlsx"
+        assert main(["matrix", str(drugs_list), "--out", str(em1)]) == EXIT_CLEAN
+        assert main(["combine", str(em1), "--out", str(em2)]) == EXIT_CLEAN
+        code = main([
+            "vendors", str(em2), "--cache", str(tmp_path / "c.json"), "--out", str(named)
+        ])
+        assert code == EXIT_CLEAN
+        assert named.is_file()
 
     @pytest.mark.parametrize(
         ("command", "code"), [("matrix", "E-MTX-005"), ("combine", "E-MTX-025")]
