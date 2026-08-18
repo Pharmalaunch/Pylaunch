@@ -13,11 +13,20 @@ exist. The other two sources only *enrich* what the master already names, so a
 stray row in a vendor list cannot conjure a room, and a machine missing from the
 vendor list still gets built from what the master knows.
 
-**The matching key forgives one thing and nothing else.** Drug and ingredient are
-compared on the text before the first ``;`` -- a combined multi-drug cell matches
-on its first drug, which is how a shared machine on the combined tab reaches the
-record it was collapsed from. Option and operation must match exactly, because
-those are the two fields that decide *which* machine is being described.
+**The combined tab forgives one thing and nothing else.** Drug and ingredient
+are compared on the text before the first ``;`` -- a combined multi-drug cell
+matches on its first drug, which is how a shared machine on the combined tab
+reaches the record it was collapsed from. Option and operation must match
+exactly, because those are the two fields that decide *which* machine is
+being described.
+
+**The Vendor List matches on a different key, because it names no drug.**
+§4.3 puts none on a Vendor List row -- a row there is a machine, and the same
+machine serving three products carries none of their names to match on -- so
+what identifies it is the matrix line it was copied from: process sequence
+number, option and operation. That key also resolves a shared machine's one
+Vendor List row against every master row that uses it, not just the one whose
+drug happened to match.
 
 Everything here produces the same :class:`RawTable` the single-sheet reader
 produces, so nothing downstream of ingest knows or cares how many files the run
@@ -36,6 +45,7 @@ from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.errors import IngestError
 from pharma_layout.ingest.headers import build_field_specs, resolve_headers
 from pharma_layout.ingest.workbook import RawRow, RawTable, read_matrix
+from pharma_layout.text import parse_quantity
 
 __all__ = ["COMBINED_SHEET", "MASTER_SHEET", "has_source_tabs", "read_sources"]
 
@@ -45,31 +55,48 @@ __all__ = ["COMBINED_SHEET", "MASTER_SHEET", "has_source_tabs", "read_sources"]
 MASTER_SHEET: Final = "matrix all options"
 COMBINED_SHEET: Final = "equipment and process combined"
 
-#: §5b -- the four fields that identify one record across all three sources.
+#: §5b -- the four fields that identify one record on the combined tab.
 MATCH_FIELDS: Final = ("drug", "ingredient", "option", "operation")
+
+#: What identifies a Vendor List row: not a drug, which §4.3 puts none of on
+#: it, but the matrix line it was priced from.
+VENDOR_MATCH_FIELDS: Final = ("sequence", "option", "operation")
 
 #: The delimiter Step 2 joins members with, and Step 5 splits them back on.
 DELIMITER: Final = ";"
 
 #: Vendor-list headers that differ from the matrix's own spelling. Step 3 names
-#: its operation column "Manufacturing Process Name" and its ingredient column
-#: "Drug Ingredient Name"; both are mapped here rather than taught to the shared
+#: its operation column "Manufacturing Process Name" and its line identity
+#: "Sequence Number"; both are mapped here rather than taught to the shared
 #: alias table, which every other source is read through and should not carry a
 #: spelling only one file family uses.
 _VENDOR_ALIASES: Final[dict[str, str]] = {
+    "sequence number": "sequence",
     "manufacturing process name": "operation",
     "manufacturing operation": "operation",
-    "drug ingredient name": "ingredient",
 }
 _VENDOR_CHOICE: Final = ("choice",)
 
 
 @dataclass(frozen=True, slots=True)
 class Key:
-    """One record's identity, normalised the way §5b compares it."""
+    """One combined-tab record's identity, normalised the way §5b compares it."""
 
     drug: str
     ingredient: str
+    option: str
+    operation: str
+
+
+@dataclass(frozen=True, slots=True)
+class VendorKey:
+    """One Vendor List row's identity: the matrix line it was priced from.
+
+    No drug: §4.3 puts none on a Vendor List row, so a record here is matched
+    to it by sequence number rather than by name.
+    """
+
+    sequence: int
     option: str
     operation: str
 
@@ -111,6 +138,39 @@ def _key(row: RawRow) -> Key:
     )
 
 
+def _sequence(text: str | None) -> int:
+    """A row's process sequence number as an integer, or 0 where there is none.
+
+    0 is not a valid sequence number (Step 1 starts numbering at 10), so it
+    doubles as "no line to join to" without a separate sentinel.
+    """
+    return int(parse_quantity(text) or 0)
+
+
+def _vendor_key(
+    row: RawRow, combined_match: tuple[dict[str, str], int] | None
+) -> VendorKey:
+    """The Vendor List key for one master row.
+
+    Not necessarily the row's own sequence number. Two drugs sharing one
+    machine can sit at different steps of their own separate processes --
+    Artesunate's Bulk Hold is its 8th step, Pantoprazole's is its 9th -- and
+    still be one combined-tab row and one Vendor List entry, keyed by
+    whichever member Step 2 used to represent the group. A row belonging to
+    such a group takes that group's sequence number, read off the matched
+    combined row rather than off itself, or a member that is not the
+    representative would ask the Vendor List about a line it never wrote
+    down. A row with no combined match -- a machine nobody shares -- is its
+    own group of one, and its own sequence number already is the answer.
+    """
+    represented = combined_match[0].get("process_seq") if combined_match else None
+    return VendorKey(
+        sequence=_sequence(represented or row.get("process_seq")),
+        option=_exact(row.get("option")),
+        operation=_exact(row.get("operation")),
+    )
+
+
 def _aligned(value: str, position: int) -> str:
     """§5b -- the token of a combined cell belonging to this record's drug.
 
@@ -146,9 +206,10 @@ def _sheet_named(path: Path, prefix: str) -> str | None:
 def _read_loose(path: Path, sheet: str, config: ResolvedConfig) -> list[dict[str, str]]:
     """Every row of a sheet as canonical-field text, required fields unenforced.
 
-    The auxiliary sources carry only the columns they carry -- the combined tab
-    holds sixteen, a vendor list fourteen -- so demanding the master's required
-    set of them would reject a perfectly good enrichment source.
+    The combined tab is an enrichment source, not the record list, and it
+    carries only the columns it carries -- demanding the master's required
+    set of them would reject a perfectly good one for missing fields it was
+    never meant to state.
     """
     frame = pd.read_excel(path, sheet_name=sheet, header=None, dtype=str)
     if frame.empty:
@@ -209,8 +270,8 @@ def _vendor_rows(path: Path, config: ResolvedConfig, choice: str | None) -> list
     return rows
 
 
-def _index(rows: list[dict[str, str]]) -> dict[Key, tuple[dict[str, str], int]]:
-    """Rows by match key, with the member position each key matched at.
+def _index_combined(rows: list[dict[str, str]]) -> dict[Key, tuple[dict[str, str], int]]:
+    """Combined-tab rows by match key, with the member position each matched at.
 
     A shared machine is registered once per member, so every record the group
     was collapsed from reaches it -- not just the first. The position travels
@@ -231,6 +292,26 @@ def _index(rows: list[dict[str, str]]) -> dict[Key, tuple[dict[str, str], int]]:
             ingredient = ingredients[position] if position < len(ingredients) else ingredients[0]
             key = Key(drug=drug, ingredient=ingredient, option=option, operation=operation)
             table.setdefault(key, (values, position))
+    return table
+
+
+def _index_vendor(rows: list[dict[str, str]]) -> dict[VendorKey, tuple[dict[str, str], int]]:
+    """Vendor List rows by the matrix line they price.
+
+    Unlike the combined tab, a Vendor List row already stands for one machine
+    -- §4.3 collapsed the constituent drugs before this file was written -- so
+    there is no member to align a position to, and every row indexes at
+    position 0. First occurrence wins, so the file's order decides.
+    """
+    table: dict[VendorKey, tuple[dict[str, str], int]] = {}
+    for values in rows:
+        key = VendorKey(
+            sequence=_sequence(values.get("sequence")),
+            option=_exact(values.get("option")),
+            operation=_exact(values.get("operation")),
+        )
+        if key.sequence:
+            table.setdefault(key, (values, 0))
     return table
 
 
@@ -255,8 +336,8 @@ def read_sources(
 
     base = read_matrix(path, config, sheet=master, option=option)
     combined_sheet = _sheet_named(path, COMBINED_SHEET)
-    combined = _index(_read_loose(path, combined_sheet, config)) if combined_sheet else {}
-    vendor = _index(_vendor_rows(vendor_list, config, vendor_choice)) if vendor_list else {}
+    combined = _index_combined(_read_loose(path, combined_sheet, config)) if combined_sheet else {}
+    vendor = _index_vendor(_vendor_rows(vendor_list, config, vendor_choice)) if vendor_list else {}
 
     merged = tuple(
         _resolve(row, combined=combined, vendor=vendor) for row in base.rows
@@ -277,17 +358,20 @@ def _resolve(
     row: RawRow,
     *,
     combined: dict[Key, tuple[dict[str, str], int]],
-    vendor: dict[Key, tuple[dict[str, str], int]],
+    vendor: dict[VendorKey, tuple[dict[str, str], int]],
 ) -> RawRow:
     """§5c -- one record's fields, taken from the first source that has each.
 
     The master's own value is the floor, not the ceiling: a higher-priority
     source overwrites a field only where it actually states something, so a
     vendor list carrying six columns enriches six and leaves the rest alone.
+    The two sources are looked up by different keys -- the combined tab by
+    drug, the Vendor List by the matrix line -- because only one of them
+    names a drug at all.
     """
-    key = _key(row)
     values = dict(row.values)
-    for match in (combined.get(key), vendor.get(key)):
+    combined_match = combined.get(_key(row))
+    for match in (combined_match, vendor.get(_vendor_key(row, combined_match))):
         if not match:
             continue
         source, position = match

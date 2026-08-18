@@ -373,10 +373,8 @@ def _vendor_rows(rows) -> list[dict[str, object]]:
         for choice, qty, cost, limited in (("1", 3, 1_000_000, "Yes"), ("2", 2, 400_000, "No")):
             built.append(
                 {
-                    "Drug Name": row.drug,
-                    "Drug Ingredient Name": row.ingredient,
+                    "Sequence Number": row.sequence,
                     "Option": row.option,
-                    "Option ": row.option,
                     "Manufacturing Process Name": row.operation,
                     "Equipment Model Name": f"Model-{choice}",
                     "Equipment Manufacturer": f"Maker-{choice}",

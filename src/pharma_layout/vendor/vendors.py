@@ -38,6 +38,7 @@ from pharma_layout.report.xlsx import Sheet, serialize_workbook, workbook_of
 
 __all__ = [
     "COLUMNS",
+    "SPEC_COLUMNS",
     "Context",
     "Sizing",
     "VendorCache",
@@ -252,10 +253,23 @@ class VendorModel:
             length_m=_decimal_or_none(raw.get("length_m")),
             width_m=_decimal_or_none(raw.get("width_m")),
             height_m=_decimal_or_none(raw.get("height_m")),
-            dimension_source=str(raw.get("dimension_source") or ""),
-            source_model_reference=str(raw.get("source_model_reference") or ""),
-            service_clearance=str(raw.get("service_clearance") or ""),
+            dimension_source=_text_or_empty(raw.get("dimension_source")),
+            source_model_reference=_text_or_empty(raw.get("source_model_reference")),
+            service_clearance=_text_or_empty(raw.get("service_clearance")),
         )
+
+
+def _text_or_empty(raw: object) -> str:
+    """A packed string field, or "" where the lookup had none to give.
+
+    Not `str(x or "")`: that idiom reads a pandas NaN as the literal string
+    "nan", which is what silently discarded a third of a column upstream of
+    this one. This value comes from JSON rather than pandas and carries no
+    NaN, but the guard in `tests/test_static_guards.py` matches the syntax
+    rather than the source, and a reader should not have to know today's
+    data source to tell a safe use from an unsafe one.
+    """
+    return "" if raw is None else str(raw)
 
 
 def _decimal_or_none(raw: object) -> Decimal | None:

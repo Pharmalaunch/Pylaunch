@@ -44,12 +44,17 @@ def two_tab(flat: Path, tmp_path: Path) -> Path:
 
 
 def _vendor_list(path: Path, rows: list[dict[str, str]]) -> Path:
-    """A minimal Vendor List in Step 3's column shape."""
+    """A minimal Vendor List in Step 3's column shape.
+
+    No drug column: §4.3 puts none on a Vendor List row, so a row here is
+    matched to the master by the matrix line it prices -- sequence number,
+    option and operation -- and "Sequence Number" is what stands in for a
+    drug name as the join key in these tests.
+    """
     book = Workbook()
     sheet = book.active
     columns = [
-        "Drug Name",
-        "Drug Ingredient Name",
+        "Sequence Number",
         "Option",
         "Manufacturing Process Name",
         "Equipment Model Name",
@@ -104,7 +109,7 @@ class TestRecordsComeFromTheMaster:
         vendor = _vendor_list(
             tmp_path / "vendors.xlsx",
             [{
-                "Drug Name": "A Drug That Does Not Exist",
+                "Sequence Number": "999999",
                 "Option": _OPTION,
                 "Manufacturing Process Name": "Some Invented Operation",
                 "Choice": "1",
@@ -124,8 +129,7 @@ class TestThePriorityOrder:
         vendor = _vendor_list(
             tmp_path / "vendors.xlsx",
             [{
-                "Drug Name": first.get("drug") or "",
-                "Drug Ingredient Name": first.get("ingredient") or "",
+                "Sequence Number": first.get("process_seq") or "",
                 "Option": first.get("option") or "",
                 "Manufacturing Process Name": first.get("operation") or "",
                 "Equipment Model Name": "VENDOR-SUPPLIED-MODEL",
@@ -145,8 +149,7 @@ class TestThePriorityOrder:
         vendor = _vendor_list(
             tmp_path / "vendors.xlsx",
             [{
-                "Drug Name": first.get("drug") or "",
-                "Drug Ingredient Name": first.get("ingredient") or "",
+                "Sequence Number": first.get("process_seq") or "",
                 "Option": first.get("option") or "",
                 "Manufacturing Process Name": first.get("operation") or "",
                 "Equipment Model Name": "",
@@ -167,8 +170,7 @@ class TestThePriorityOrder:
         vendor = _vendor_list(
             tmp_path / "vendors.xlsx",
             [{
-                "Drug Name": first.get("drug") or "",
-                "Drug Ingredient Name": first.get("ingredient") or "",
+                "Sequence Number": first.get("process_seq") or "",
                 "Option": first.get("option") or "",
                 "Manufacturing Process Name": first.get("operation") or "",
                 "Equipment Model Name": "THE-SECOND-CHOICE",
@@ -243,44 +245,43 @@ class TestTheMatchingKey:
         }
         assert set(members) <= reached, "a member of the group did not reach its own record"
 
-    def test_a_later_member_takes_its_own_token_not_the_first_drugs(
+    def test_every_member_of_a_shared_machine_reads_the_same_vendor_row(
         self, two_tab: Path, tmp_path: Path, config
     ) -> None:
-        """Descriptor cells are joined in member order, so a record matching at
-        member 1 must read member 1's token. Taking position 0 regardless would
-        hand the second drug the first one's model."""
+        """A Vendor List row is a machine, not a drug (§4.3): it names no
+        product, so it cannot state a different model per member the way the
+        combined tab's own delimited cells do. Every drug on a shared line
+        must read that one row's model rather than a positional slice of it
+        -- naming one of them would be picking a favourite among products the
+        row is silent about."""
         base = read_sources(two_tab, config, option=_OPTION)
         at, rows = _combined(two_tab)
         shared = next(r for r in rows if DELIMITER in str(r[at["Drug Name"]]))
         members = [part.strip() for part in str(shared[at["Drug Name"]]).split(DELIMITER)]
-        ingredients = [part.strip() for part in str(shared[at["Ingredient"]]).split(DELIMITER)]
+        sequence = str(shared[at["Process Sequence Number"]]).strip()
         operation = str(shared[at["Manufacturing Operation"]]).strip()
 
         vendor = _vendor_list(
             tmp_path / "vendors.xlsx",
             [{
-                "Drug Name": DELIMITER.join(members),
-                "Drug Ingredient Name": DELIMITER.join(ingredients),
+                "Sequence Number": sequence,
                 "Option": _OPTION,
                 "Manufacturing Process Name": operation,
-                # One token per member, in member order.
-                "Equipment Model Name": DELIMITER.join(
-                    f"MODEL-FOR-{n}" for n in range(len(members))
-                ),
+                "Equipment Model Name": "SHARED-MACHINE-MODEL",
                 "Choice": "1",
             }],
         )
         merged = read_sources(two_tab, config, vendor_list=vendor, option=_OPTION)
-        for position, member in enumerate(members):
+        for member in members:
             row = next(
                 r
                 for r in merged.rows
                 if (r.get("drug") or "").strip().casefold() == member.casefold()
                 and (r.get("operation") or "").strip().casefold() == operation.casefold()
             )
-            assert row.get("equipment_model") == f"MODEL-FOR-{position}", member
+            assert row.get("equipment_model") == "SHARED-MACHINE-MODEL", member
 
-        assert len(base.rows) == len(merged.rows), "matching more members must not add records"
+        assert len(base.rows) == len(merged.rows), "matching every member must not add records"
 
     def test_no_field_arrives_carrying_the_delimiter(
         self, two_tab: Path, config

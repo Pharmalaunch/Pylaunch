@@ -28,6 +28,7 @@ from pharma_layout.vendor.vendors import (
     COLUMNS,
     DEFAULT_OEE,
     LOOKUP_FAILED,
+    SPEC_COLUMNS,
     Context,
     VendorCache,
     VendorModel,
@@ -282,10 +283,18 @@ class TestTheOutputShape:
     def test_every_source_row_has_both_a_choice_one_and_a_choice_two(
         self, combined, full_cache
     ) -> None:
+        """§5 -- every combined-tab row yields both ranked choices, never one.
+        A row here is a machine rather than a drug, so what identifies it is
+        the matrix line it was copied from -- sequence number, option and
+        operation -- and not a drug name the row no longer carries."""
         rows, _ = build_vendor_list(combined, full_cache, config=CONFIG)
-        pairs: dict[tuple[str, str], set[int]] = {}
+        pairs: dict[tuple[str, str, str], set[int]] = {}
         for row in rows:
-            key = (str(row["Drug Name"]), str(row["Manufacturing Process Name"]))
+            key = (
+                str(row["Sequence Number"]),
+                str(row["Option"]),
+                str(row["Manufacturing Process Name"]),
+            )
             pairs.setdefault(key, set()).add(int(row["Choice"]))
         assert all(choices == set(CHOICES) for choices in pairs.values())
 
@@ -297,8 +306,7 @@ class TestTheOutputShape:
         no longer describes one decision."""
         rows, _ = build_vendor_list(combined, full_cache, config=CONFIG)
         copied = (
-            "Drug Name",
-            "Drug Ingredient Name",
+            "Sequence Number",
             "Option",
             "Manufacturing Process Name",
             "Equipment Category",
@@ -307,27 +315,32 @@ class TestTheOutputShape:
         for first, second in zip(rows[::2], rows[1::2], strict=True):
             assert [first[c] for c in copied] == [second[c] for c in copied]
 
-    def test_the_columns_are_the_fourteen_the_script_names_plus_four(self) -> None:
-        """§11.1 lists fourteen. Four more carry what the lookup already knows.
+    def test_the_spec_columns_lead_in_order_and_extras_trail_them(self) -> None:
+        """§4.3 fixes the order of the columns it names -- a to r, then Notes
+        -- and says nothing about what may follow them. Those two facts cut
+        two different ways.
 
-        The cache answers the throughput question as typed fields -- a boolean,
-        a number and a unit -- and the workbook was writing only the prose of
-        `Equipment Capacity` and discarding all three. Consumers then recovered
-        them from that prose, and every attempt was wrong in a different way: a
-        weighing station's "0.01 mg readability" became a throughput, a skid
-        rated in litres qualified on the word "vials" from the far end of its
-        own sentence, and a palletizer's cases per hour was divided into a
-        demand counted in vials. Carrying the fields is the fix; better parsing
-        is not.
+        A column added past what §4.3 names is harmless: a reader who opens
+        this file expecting Table 3 exactly finds every column it lists, in
+        the order it lists them, and can simply stop reading before the ones
+        it does not recognise. That is what lets this package carry the
+        typed throughput fields below -- the cache answers rate-limited,
+        rated throughput, its unit and the converted rate as typed values,
+        and discarding them after Stage 5 already paid for the lookup is how
+        a weighing station's "0.01 mg readability" became a throughput, a
+        skid rated in litres qualified on the word "vials" from the far end
+        of its own sentence, and a palletizer's cases per hour was divided
+        into a demand counted in vials -- three different wrong parses of a
+        number this file could just have carried.
 
-        The fourth is the rate converted into the unit the demand is counted in.
-        A nameplate in kilograms an hour cannot be divided into a demand in
-        vials, so the lookup is asked for both -- and a reader checking why a
-        dryer was sized at five needs the 50 kg/hr it is sold as *and* the
-        3,000 units an hour that produced the five.
+        A column moved *inside* the block §4.3 names is not harmless. It
+        still opens, still looks like Table 3, and puts the wrong value under
+        every header downstream of the move -- silently, because nothing
+        about a reordered spreadsheet looks broken.
         """
-        assert len(COLUMNS) == 18
-        assert COLUMNS[-4:] == (
+        assert COLUMNS[: len(SPEC_COLUMNS)] == SPEC_COLUMNS
+        assert len(COLUMNS) > len(SPEC_COLUMNS), "nothing is carried past what §4.3 fixes"
+        assert COLUMNS[len(SPEC_COLUMNS) :] == (
             "Rate Limited",
             "Rated Throughput (per hour)",
             "Throughput Unit",

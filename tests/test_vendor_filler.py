@@ -54,6 +54,12 @@ def _record(rank: int, **over: object) -> dict[str, object]:
         "throughput_unit": "vials",
         "production_units_per_hour": 6600,
         "throughput_limited": True,
+        "length_m": 2.5,
+        "width_m": 1.2,
+        "height_m": 1.8,
+        "dimension_source": "manufacturer datasheet",
+        "source_model_reference": f"Model-{rank}",
+        "service_clearance": "1.0 m all sides",
     }
     return base | over
 

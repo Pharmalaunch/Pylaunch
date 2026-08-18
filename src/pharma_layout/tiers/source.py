@@ -1,9 +1,15 @@
 """Step 4's two inputs, read once: the master matrix tab and the Vendor List.
 
-The script names its own sources and its own join, and this module implements
-exactly that and nothing more: *"Refer input file - Matrix_2 - Tab 'Matrix all
-options & processes' for all remaining fields. Match drug name (first part till
-';') + drug ingredient (first part till ';') + Manufacturing Process."*
+The script names its own sources: *"Refer input file - Matrix_2 - Tab 'Matrix
+all options & processes' for all remaining fields."* The join it describes
+matches on the drug an operation serves, but §4.3 puts no drug on a Vendor
+List row: a row there is a machine, and the same machine serving three
+products carries none of their names to match on. What identifies a row
+instead is the matrix line it was copied from -- its process sequence number,
+narrowed by option and operation to the one step that line prices -- which is
+also what correctly resolves a shared machine's single Vendor List row against
+every master-tab row that uses it, rather than the one whose drug happened to
+match.
 
 **All three option tiers are read, deliberately.** Every stage before this one
 took a single ``--option`` and refused a stacked matrix by name, because
@@ -30,17 +36,16 @@ from typing import Final
 from openpyxl import load_workbook
 
 from pharma_layout.errors import MatrixError
-from pharma_layout.matrix.combine import DELIMITER, combine
+from pharma_layout.matrix.combine import combine
 from pharma_layout.text import parse_quantity
 
 __all__ = ["Row", "Source", "VendorRow", "read_source"]
 
 #: The Vendor List's own column spellings, which differ from the matrix's for
-#: the two fields the join needs. Mapped here rather than taught to the shared
+#: the fields the join needs. Mapped here rather than taught to the shared
 #: alias table, which every other source is read through.
 _VENDOR_COLUMNS: Final[dict[str, str]] = {
-    "drug name": "drug",
-    "drug ingredient name": "ingredient",
+    "sequence number": "sequence",
     "option": "option",
     "manufacturing process name": "operation",
     "manufacturing operation": "operation",
@@ -58,11 +63,6 @@ _VENDOR_COLUMNS: Final[dict[str, str]] = {
     "throughput unit": "throughput_unit",
     "notes": "notes",
 }
-
-
-def _head(text: str) -> str:
-    """The text before the first ``;``, trimmed and folded -- the script's key."""
-    return text.split(DELIMITER, maxsplit=1)[0].strip().casefold()
 
 
 def _cell(value: object) -> str:
@@ -117,9 +117,16 @@ class Row:
     notes: str
 
     @property
-    def key(self) -> tuple[str, str, str]:
-        """The script's matching key, normalised the way it defines it."""
-        return (_head(self.drug), _head(self.ingredient), self.operation.strip().casefold())
+    def key(self) -> tuple[int, str, str]:
+        """The Vendor List join key: the matrix line, not the drug on it.
+
+        §4.3 puts no drug on a Vendor List row, so a drug-and-ingredient key
+        would match nothing there. The sequence number is this row's line;
+        option and operation narrow it to the one step that line prices, which
+        is also what lets several drugs sharing one machine all resolve to the
+        same Vendor List row rather than each needing their own.
+        """
+        return (self.sequence, self.option.strip().casefold(), self.operation.strip().casefold())
 
     @property
     def signature(self) -> tuple[str, str]:
@@ -138,10 +145,14 @@ class Row:
 
 @dataclass(frozen=True, slots=True)
 class VendorRow:
-    """One Vendor List row: one ranked choice for one matrix record."""
+    """One Vendor List row: one ranked choice for one matrix line.
 
-    drug: str
-    ingredient: str
+    Carries no drug: §4.3 puts none on this row, because a row here is a
+    machine and the same machine can serve several products. ``sequence``
+    is what ties it back to the matrix line it was priced from.
+    """
+
+    sequence: int
     option: str
     operation: str
     choice: str
@@ -177,8 +188,8 @@ class VendorRow:
         return self.rate_limited.strip().casefold().startswith("y")
 
     @property
-    def key(self) -> tuple[str, str, str]:
-        return (_head(self.drug), _head(self.ingredient), self.operation.strip().casefold())
+    def key(self) -> tuple[int, str, str]:
+        return (self.sequence, self.option.strip().casefold(), self.operation.strip().casefold())
 
 
 @dataclass(frozen=True, slots=True)
@@ -332,8 +343,8 @@ def _vendor_rows(path: Path) -> tuple[VendorRow, ...]:
     if not raw:
         return ()
 
-    # Two headers can slug to the same field -- this file carries both "Option"
-    # and "Option " -- so the later one wins and the join reads one column.
+    # A header appearing twice folds to the same field, so the later position
+    # wins and the join still reads one column rather than a coin flip.
     fields: dict[int, str] = {}
     for position, cell in enumerate(raw[0]):
         field = _VENDOR_COLUMNS.get(_cell(cell).casefold())
@@ -354,11 +365,15 @@ def _vendor_row(values: Sequence[object], fields: Mapping[int, str]) -> VendorRo
         for position, field in fields.items()
         if position < len(values)
     }
-    if not taken.get("drug"):
+    sequence = int(parse_quantity(taken.get("sequence", "")) or 0)
+    if not sequence:
+        # No line to join to. Silent rather than an error, per this module's
+        # own rule: an unrecognised or absent header yields no rows, not a
+        # failure, and the contract in `stages.contracts` is what turns that
+        # silence into a sentence.
         return None
     return VendorRow(
-        drug=taken.get("drug", ""),
-        ingredient=taken.get("ingredient", ""),
+        sequence=sequence,
         option=taken.get("option", ""),
         operation=taken.get("operation", ""),
         choice=taken.get("choice", ""),
