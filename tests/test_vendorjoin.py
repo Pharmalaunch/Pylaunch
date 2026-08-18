@@ -32,8 +32,18 @@ def _vendor(  # noqa: PLR0917 - six fields mirror the Vendor List row shape unde
     return row
 
 
+def _punctuated(row: dict[str, str]) -> dict[str, str]:
+    """The same row with a stray mark on every header, as a real file carries."""
+    return {f"{header},": value for header, value in row.items()}
+
+
 _ONE = ("1", "Filling", "Aseptic Filling", "Filling Line", "FLC-2000", "10")
 _TWO = ("1", "Packing", "Case Packing", "Case Packer", "CP-9", "20")
+
+#: A second machine of _ONE's category, serving _ONE's operation at _ONE's
+#: sequence. Everything §4.3 copies to the Vendor List is identical; only the
+#: equipment name differs, and the Vendor List does not carry that.
+_ONE_TWIN = ("1", "Filling", "Aseptic Filling", "Filling Line", "FLC-9000", "10")
 
 
 class TestJoiningByLineId:
@@ -77,6 +87,94 @@ class TestJoiningByLineId:
         index = build_vendor_index(shuffled, rows, combined_at=_AT)
         assert index.for_record(*_ONE[:5], choice=1)["Equipment Model Name"] == "model-1"
 
+    def test_two_rows_pricing_one_line_at_one_choice_are_refused(self) -> None:
+        """Keeping either would pick a price by file order and report it as the
+        only one the file held."""
+        rows = _combined(_ONE)
+        line = rows[0][_AT[LINE_ID_HEADER]]
+        with pytest.raises(JoinAmbiguous) as caught:
+            build_vendor_index(
+                [_vendor("10", "1", "Aseptic Filling", "Filling Line", 1, line),
+                 _vendor("10", "1", "Aseptic Filling", "Filling Line", 1, line)],
+                rows, combined_at=_AT,
+            )
+        assert caught.value.code == "E-JOIN-004"
+        assert line in caught.value.message
+        assert "2 and 3" in caught.value.message
+
+    def test_one_line_at_both_choices_is_not_a_duplicate(self) -> None:
+        """The ordinary case, guarded because the refusal above sits next to it:
+        §5 writes a choice-1 and a choice-2 row for every line."""
+        rows = _combined(_ONE)
+        line = rows[0][_AT[LINE_ID_HEADER]]
+        index = build_vendor_index(
+            [_vendor("10", "1", "Aseptic Filling", "Filling Line", 1, line),
+             _vendor("10", "1", "Aseptic Filling", "Filling Line", 2, line)],
+            rows, combined_at=_AT,
+        )
+        assert index.for_record(*_ONE[:5], choice=1)["Equipment Model Name"] == "model-1"
+        assert index.for_record(*_ONE[:5], choice=2)["Equipment Model Name"] == "model-2"
+
+    def test_a_choice_a_workbook_round_tripped_still_reads(self) -> None:
+        """Step 3 writes the integer 1; a round-trip through Excel hands back
+        "1.0". Dropping that row would report a priced machine as one the
+        Vendor List never mentioned."""
+        rows = _combined(_ONE)
+        line = rows[0][_AT[LINE_ID_HEADER]]
+        first = _vendor("10", "1", "Aseptic Filling", "Filling Line", 1, line)
+        second = _vendor("10", "1", "Aseptic Filling", "Filling Line", 2, line)
+        index = build_vendor_index(
+            [{**first, "Choice": "1.0"}, {**second, "Choice": " 2 "}],
+            rows, combined_at=_AT,
+        )
+        assert index.for_record(*_ONE[:5], choice=1)["Equipment Model Name"] == "model-1"
+        assert index.for_record(*_ONE[:5], choice=2)["Equipment Model Name"] == "model-2"
+
+    @pytest.mark.parametrize("stated", ["", "   ", "3", "0", "one", "1.5"])
+    def test_a_choice_that_is_neither_one_nor_two_is_refused(self, stated: str) -> None:
+        """Passing the row over files it where no caller will ask for it, and
+        the machine it priced then reads exactly like one the file never held."""
+        rows = _combined(_ONE)
+        line = rows[0][_AT[LINE_ID_HEADER]]
+        first = _vendor("10", "1", "Aseptic Filling", "Filling Line", 1, line)
+        with pytest.raises(JoinAmbiguous) as caught:
+            build_vendor_index(
+                [{**first, "Choice": stated},
+                 _vendor("10", "1", "Aseptic Filling", "Filling Line", 2, line)],
+                rows, combined_at=_AT,
+            )
+        assert caught.value.code == "E-JOIN-005"
+        assert repr(stated.strip()) in caught.value.message
+
+    def test_ids_naming_another_matrix_are_refused(self) -> None:
+        """Unchecked, a Vendor List priced against a different matrix indexes
+        cleanly and then misses every lookup -- which reaches a caller as the
+        same `None` an absent machine gives."""
+        rows = _combined(_ONE)
+        foreign = line_id("2", "Blending", "Dry Blending", "Blender", "BL-1")
+        with pytest.raises(JoinAmbiguous) as caught:
+            build_vendor_index(
+                [_vendor("10", "1", "Aseptic Filling", "Filling Line", 1, foreign),
+                 _vendor("10", "1", "Aseptic Filling", "Filling Line", 2, foreign)],
+                rows, combined_at=_AT,
+            )
+        assert caught.value.code == "E-JOIN-008"
+        assert foreign in caught.value.message
+
+    def test_a_vendor_header_with_a_stray_mark_still_resolves(self) -> None:
+        """§3.3's tolerance is not the matrix side's alone -- a supplied file
+        carries `Equipment Model Name,` with a trailing comma. A `Choice,`
+        spelled that way must not read as a Choice the row does not state."""
+        rows = _combined(_ONE)
+        line = rows[0][_AT[LINE_ID_HEADER]]
+        index = build_vendor_index(
+            [_punctuated(_vendor("10", "1", "Aseptic Filling", "Filling Line", 1, line)),
+             _punctuated(_vendor("10", "1", "Aseptic Filling", "Filling Line", 2, line))],
+            rows, combined_at=_AT,
+        )
+        assert index.route == "line id"
+        assert index.for_record(*_ONE[:5], choice=1)["Equipment Model Name,"] == "model-1"
+
 
 class TestTheFallback:
     def test_a_file_without_the_column_joins_positionally(self) -> None:
@@ -103,9 +201,22 @@ class TestTheFallback:
             )
         assert caught.value.code == "E-JOIN-001"
 
+    def test_an_empty_vendor_list_is_counted_rather_than_indexed(self) -> None:
+        """`all` over an empty sequence is True, so an empty file would take
+        the line-id route, build an empty index and answer `None` to every
+        lookup -- the plainest pair of files that are not of each other,
+        reported as a matrix of unpriced machines."""
+        rows = _combined(_ONE, _TWO)
+        with pytest.raises(JoinAmbiguous) as caught:
+            build_vendor_index([], rows, combined_at=_AT)
+        assert caught.value.code == "E-JOIN-001"
+        assert "0 row(s)" in caught.value.message
+
     def test_content_contradicting_position_is_refused(self) -> None:
         """A re-sorted file with no identity cannot be joined, and saying so is
-        the only safe answer: matching it anyway prices one machine as another."""
+        the only safe answer: matching it anyway prices one machine as another.
+
+        The message carries `fallback_key`'s own tuple, which is folded."""
         rows = _combined(_ONE, _TWO)
         with pytest.raises(JoinAmbiguous) as caught:
             build_vendor_index(
@@ -115,16 +226,81 @@ class TestTheFallback:
                  _vendor("10", "1", "Aseptic Filling", "Filling Line", 2)],
                 rows, combined_at=_AT,
             )
-        assert "20" in caught.value.message or "Case Packing" in caught.value.message
+        assert caught.value.code == "E-JOIN-002"
+        assert "case packing" in caught.value.message
 
     def test_choices_that_do_not_alternate_are_refused(self) -> None:
         rows = _combined(_ONE)
-        with pytest.raises(JoinAmbiguous):
+        with pytest.raises(JoinAmbiguous) as caught:
             build_vendor_index(
                 [_vendor("10", "1", "Aseptic Filling", "Filling Line", 1),
                  _vendor("10", "1", "Aseptic Filling", "Filling Line", 1)],
                 rows, combined_at=_AT,
             )
+        assert caught.value.code == "E-JOIN-003"
+
+    def test_lines_the_cross_check_cannot_tell_apart_are_refused(self) -> None:
+        """Two machines of one category serving one operation at one sequence
+        is an ordinary layout. The four fields §4.3 copies are the same for
+        both, so a file that swapped their pairs passes every check -- and
+        position cannot corroborate itself."""
+        rows = _combined(_ONE, _ONE_TWIN)
+        with pytest.raises(JoinAmbiguous) as caught:
+            build_vendor_index(
+                [_vendor("10", "1", "Aseptic Filling", "Filling Line", 1),
+                 _vendor("10", "1", "Aseptic Filling", "Filling Line", 2),
+                 _vendor("10", "1", "Aseptic Filling", "Filling Line", 1),
+                 _vendor("10", "1", "Aseptic Filling", "Filling Line", 2)],
+                rows, combined_at=_AT,
+            )
+        assert caught.value.code == "E-JOIN-007"
+        assert "aseptic filling" in caught.value.message
+        assert "lines 2, 3" in caught.value.message
+        assert caught.value.context["count"] == 2
+
+    def test_a_column_the_matrix_does_not_carry_is_refused(self) -> None:
+        """A cross-check that cannot read its column is not a cross-check: both
+        sides read blank, so it passes for every row of a file it never
+        examined, and every combined line computes the one same identity."""
+        rows = _combined(_ONE, _TWO)
+        without = {name: at for name, at in _AT.items() if name != "Equipment Name"}
+        with pytest.raises(JoinAmbiguous) as caught:
+            build_vendor_index(
+                [_vendor("10", "1", "Aseptic Filling", "Filling Line", 1),
+                 _vendor("10", "1", "Aseptic Filling", "Filling Line", 2),
+                 _vendor("20", "1", "Case Packing", "Case Packer", 1),
+                 _vendor("20", "1", "Case Packing", "Case Packer", 2)],
+                rows, combined_at=without,
+            )
+        assert caught.value.code == "E-JOIN-006"
+        assert "Equipment Name" in caught.value.message
+
+    def test_a_matrix_header_with_a_stray_mark_still_resolves(self) -> None:
+        """Refusing an unresolvable header only helps if resolvable ones still
+        resolve: §3.3's tolerance is what stands between the two."""
+        rows = _combined(_ONE, _TWO)
+        index = build_vendor_index(
+            [_vendor("10", "1", "Aseptic Filling", "Filling Line", 1),
+             _vendor("10", "1", "Aseptic Filling", "Filling Line", 2),
+             _vendor("20", "1", "Case Packing", "Case Packer", 1),
+             _vendor("20", "1", "Case Packing", "Case Packer", 2)],
+            rows, combined_at={f"{name}:": at for name, at in _AT.items()},
+        )
+        assert index.route == "position"
+        assert index.for_record(*_TWO[:5], choice=1)["Equipment Model Name"] == "model-1"
+
+    def test_a_combined_line_too_short_for_its_columns_is_refused(self) -> None:
+        """A line that stops before the column layout does cannot be read, and
+        reading its absent cells as blank is what makes two machines one."""
+        with pytest.raises(JoinAmbiguous) as caught:
+            build_vendor_index(
+                [_vendor("10", "1", "Aseptic Filling", "Filling Line", 1),
+                 _vendor("10", "1", "Aseptic Filling", "Filling Line", 2)],
+                [("1", "Filling", "Aseptic Filling")], combined_at=_AT,
+            )
+        assert caught.value.code == "E-JOIN-009"
+        assert "3 cell(s)" in caught.value.message
+        assert "Process Sequence Number" in caught.value.message
 
 
 def test_an_unmatched_record_answers_none_rather_than_guessing() -> None:
@@ -136,3 +312,20 @@ def test_an_unmatched_record_answers_none_rather_than_guessing() -> None:
         rows, combined_at=_AT,
     )
     assert index.for_record("9", "Nowhere", "Nothing", "None", "Nil", choice=1) is None
+
+
+def test_the_index_cannot_be_edited_once_it_is_built() -> None:
+    """`frozen=True` freezes the attribute, not what it points at. An index a
+    caller can add a line to after the refusals have run is an index whose
+    refusals mean nothing."""
+    rows = _combined(_ONE)
+    line = rows[0][_AT[LINE_ID_HEADER]]
+    index = build_vendor_index(
+        [_vendor("10", "1", "Aseptic Filling", "Filling Line", 1, line),
+         _vendor("10", "1", "Aseptic Filling", "Filling Line", 2, line)],
+        rows, combined_at=_AT,
+    )
+    with pytest.raises(TypeError):
+        index.by_line["anything"] = {}
+    with pytest.raises(TypeError):
+        index.by_line[line][3] = {}
