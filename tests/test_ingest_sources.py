@@ -448,6 +448,7 @@ class TestJoiningWithoutADrugName:
         merged = read_sources(
             two_tab, config, option=_OPTION, vendor_list=vendor, vendor_choice="1"
         )
+        assert merged.rows, "the master named no records"
         assert all(r.get("equipment_model") == "ONE-ANSWER" for r in merged.rows)
 
     def test_a_refusal_names_the_vendor_list_it_is_about(

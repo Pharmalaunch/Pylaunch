@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import shlex
 import shutil
+from dataclasses import dataclass, fields
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -32,6 +34,32 @@ from pharma_layout.stages.contracts import (
     assert_source_workbook,
     assert_vendor_list,
 )
+
+
+def _invented(row: object) -> set[str]:
+    """Which fields of a record built from an empty row hold a value anyway.
+
+    A blank is `None` or the empty string, and nothing that merely *equals*
+    one. This was written `value not in ("", 0, None)`, which exempts every
+    zero-equivalent Python has -- `Decimal("0") == 0`, `0.0 == 0` and
+    `False == 0` are all true -- so a cost field defaulting to `Decimal("0")`
+    read as an empty cell and the probe saw nothing. A cost of zero reaching a
+    schedule with nothing marking it as invented is the precise
+    plausible-wrong-number this probe was added to catch, and it was the one
+    shape the probe could not see.
+
+    Zero *is* invented here, deliberately. Nothing in the file said zero, and
+    every field this flags has only to be a column the contract requires --
+    which is the safe direction for a probe about made-up numbers to err.
+    """
+    return {
+        field.name
+        for field in fields(row)
+        if not (
+            getattr(row, field.name) is None
+            or (isinstance(getattr(row, field.name), str) and not getattr(row, field.name))
+        )
+    }
 
 
 def _copy(src: Path, tmp_path: Path) -> Path:
@@ -250,21 +278,37 @@ class TestTheContractsDoNotDriftBelowTheirReaders:
         back holding something nobody supplied. A second field growing a default
         fails here rather than in a report.
         """
-        from dataclasses import fields  # noqa: PLC0415
-
         from pharma_layout.tiers.vendorlist import _COLUMNS, record  # noqa: PLC0415
 
-        blank = record({})
-        invented = {
-            field.name
-            for field in fields(blank)
-            if getattr(blank, field.name) not in ("", 0, None)
-        }
+        invented = _invented(record({}))
         assert invented, "the probe found no substituted field; has record() changed shape?"
 
         columns = {header for header, field in _COLUMNS.items() if field in invented}
         required = set(VENDOR_JOIN_COLUMNS) | set(VENDOR_PAYLOAD_COLUMNS)
         assert columns <= required, sorted(columns - required)
+
+    def test_the_probe_can_see_a_field_that_defaults_to_a_zero(self) -> None:
+        """The probe, probed -- because it could not see the worst case.
+
+        Written as `value not in ("", 0, None)` it exempted every
+        zero-equivalent: `Decimal("0")`, `0.0` and `False` all compare equal to
+        `0`. So the reader could grow a cost defaulting to zero, the contract
+        could stop requiring the cost column, and the test above would still
+        pass while a schedule priced a machine at nothing. Ordinary defaults
+        were caught -- a rating of "unrated" was -- which is what made the hole
+        hard to notice.
+        """
+
+        @dataclass(frozen=True)
+        class _Reader:
+            cost: Decimal | None
+            qty: int
+            rate_limited: bool
+            model: str
+            rating: str | None
+
+        seen = _invented(_Reader(Decimal("0"), 0, False, "", None))
+        assert seen == {"cost", "qty", "rate_limited"}, seen
 
     def test_every_combined_column_the_join_reads_is_required(self) -> None:
         """The same invariant on the matrix side of the join.
@@ -315,10 +359,21 @@ class TestTheVendorListCanBeJoined:
     def test_a_vendor_list_of_the_wrong_length_is_refused(
         self, canned: dict[str, Path], tmp_path: Path
     ) -> None:
+        """A row short of the pair §4.1 writes leaves one line priced at one
+        rank and not the other, which `for_record` would otherwise answer
+        `None` to -- the one thing `None` may not mean.
+
+        The assertion was `"E-JOIN" in message or code.startswith("E-STG")`,
+        which is true of every `StageContractError` this function raises and so
+        held whatever the refusal turned out to be. It names both codes now:
+        the stage's, and the join's underneath it.
+        """
         target = _without_the_first_row(canned["vendor_list"], tmp_path)
         with pytest.raises(StageContractError) as caught:
             assert_vendor_list(target, em2=canned["em2"])
-        assert "E-JOIN" in caught.value.message or caught.value.code.startswith("E-STG")
+        assert caught.value.code == "E-STG-010"
+        assert caught.value.context["join refusal"] == "E-JOIN-010"
+        assert target.name in caught.value.message
 
     def test_a_vendor_list_priced_against_another_matrix_is_refused(
         self, canned: dict[str, Path], tmp_path: Path
@@ -423,9 +478,23 @@ class TestTheAdviceARefusalGivesCanBeRun:
         about a sentence that spells its own command. Counting every mention in
         the module against the list is what makes a new one impossible to add
         without this test seeing it.
+
+        **What this cannot see, stated rather than implied.** It reads the
+        module's bytes, so a command assembled at runtime is invisible to it: a
+        literal broken across a line boundary between `pharmalayout` and its
+        subcommand forms a real, argparse-valid string while never putting the
+        name and a following word together in the file. The count holds and the
+        command goes unparsed. Counting the bare name rather than the name plus
+        a space closes that particular split -- the one a formatter or a line
+        length would produce by accident -- and a maintainer determined to break
+        the name itself in two can still do it. The alternative is scanning the
+        AST for string concatenations that might be commands, which breaks on
+        refactors that are nothing to do with commands, and a guard that cries
+        wolf gets deleted. A weaker guard that says where it stops is worth more
+        than a cleverer one nobody trusts.
         """
         source = Path(contracts.__file__).read_text(encoding="utf-8")
-        assert source.count("pharmalayout ") == len(REMEDIATION_COMMANDS), (
+        assert source.count("pharmalayout") == len(REMEDIATION_COMMANDS), (
             "a command is spelled somewhere other than REMEDIATION_COMMANDS, "
             "so nothing checks that it runs"
         )

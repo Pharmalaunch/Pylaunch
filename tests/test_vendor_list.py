@@ -430,15 +430,23 @@ class TestTheLineIdReachesTheVendorList:
         self, combined, cache
     ) -> None:
         """Copied verbatim in section 4.3's sense. The two choices price one
-        machine, so they name one line."""
+        machine, so they name one line.
+
+        The expected side goes through the writer's own cell rule -- a `None`
+        is the empty string and never the word "None". Comparing against the
+        raw cell asserted the copy *and* that the cell needed no handling, so a
+        blank or padded identity would have failed here as a copying fault,
+        which it would not be.
+        """
         at = {name: position for position, name in enumerate(combined.columns)}
         rows, _flags = build_vendor_list(combined, cache, config=CONFIG)
         assert len(rows) == 2 * len(combined.combined_rows)
         for position, source in enumerate(combined.combined_rows):
+            stated = source[at[LINE_ID_HEADER]]
+            expected = "" if stated is None else str(stated).strip()
+            assert expected, "the combined line states no identity to copy"
             for offset in (0, 1):
-                assert rows[2 * position + offset][LINE_ID_HEADER] == (
-                    source[at[LINE_ID_HEADER]]
-                )
+                assert rows[2 * position + offset][LINE_ID_HEADER] == expected
 
     def test_the_column_is_hidden_in_the_written_file(
         self, combined, cache, tmp_path: Path
