@@ -34,6 +34,7 @@ from typing import Final
 from openpyxl import load_workbook
 
 from pharma_layout.errors import MatrixError
+from pharma_layout.model.lineid import LINE_ID_HEADER, line_id
 from pharma_layout.report.xlsx import Sheet, serialize_workbook, workbook_of
 
 __all__ = [
@@ -232,6 +233,7 @@ def combine(path: Path) -> Combined:
             sequence_at=sequence_at,
             drug_at=drug_at,
             ingredient_at=ingredient_at,
+            key_at=key_at,
         )
         for members in groups.values()
     )
@@ -263,7 +265,7 @@ def _combined_columns(columns: tuple[str, ...]) -> tuple[str, ...]:
     wanted = _header_key(SEQUENCE_COLUMN)
     sequence = next((h for h in module_one if _header_key(h) == wanted), SEQUENCE_COLUMN)
     rest = tuple(h for h in module_one if _header_key(h) != wanted)
-    return (sequence, *rest, TYPE_COLUMN)
+    return (sequence, *rest, TYPE_COLUMN, LINE_ID_HEADER)
 
 
 def _merge(
@@ -274,6 +276,7 @@ def _merge(
     sequence_at: int,
     drug_at: int,
     ingredient_at: int,
+    key_at: tuple[int, ...],
 ) -> tuple[object, ...]:
     """§6.2 / §6.3 / §6.4 -- one output row for one group.
 
@@ -285,7 +288,8 @@ def _merge(
 
     Two columns stand outside that: the sequence, which takes the first
     member's value alone whether or not the others agree, and ``type``, which
-    is derived rather than carried.
+    is derived rather than carried. The line id, last, is derived too -- from
+    the group's own key, in the order :data:`KEY_COLUMNS` and `line_id` share.
     """
     merged: list[object] = []
     for position in range(len(module_one)):
@@ -300,10 +304,12 @@ def _merge(
         else:
             merged.append(_cell(members[0], position))
 
+    first = members[0]
     return (
-        _cell(members[0], sequence_at),
+        _cell(first, sequence_at),
         *merged,
         _row_type(members, drug_at=drug_at, ingredient_at=ingredient_at),
+        line_id(*(_text(_cell(first, position)) for position in key_at)),
     )
 
 
@@ -362,6 +368,7 @@ def sheets(result: Combined) -> tuple[Sheet, ...]:
             title=COMBINED_TAB,
             columns=result.columns,
             rows=[list(row) for row in result.combined_rows],
+            hidden=(LINE_ID_HEADER,),
         ),
         Sheet(
             title=FULL_TAB,

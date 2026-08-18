@@ -106,12 +106,16 @@ class TestTheCombiningRule:
         ]
         assert len(singles) == combined.not_combined
 
-    def test_the_combined_tab_carries_seventeen_columns(self, combined) -> None:
-        """§6.1 -- the sequence, the other fifteen input columns, and `type`."""
-        assert len(combined.columns) == _MODULE_ONE_COLUMNS + 1
+    def test_the_combined_tab_carries_eighteen_columns(self, combined) -> None:
+        """§6.1 -- the sequence, the other fifteen input columns, `type`, and
+        the line id Task 3 appends last."""
+        from pharma_layout.model.lineid import LINE_ID_HEADER  # noqa: PLC0415
+
+        assert len(combined.columns) == _MODULE_ONE_COLUMNS + 2
         assert combined.columns[0] == "Process Sequence Number"
-        assert combined.columns[-1] == "type"
-        assert all(len(row) == _MODULE_ONE_COLUMNS + 1 for row in combined.combined_rows)
+        assert combined.columns[-2] == "type"
+        assert combined.columns[-1] == LINE_ID_HEADER
+        assert all(len(row) == _MODULE_ONE_COLUMNS + 2 for row in combined.combined_rows)
 
     def test_the_type_token_says_what_the_line_covers(self, combined) -> None:
         """§6.4 -- C where a line spans more than one drug or ingredient, S for
@@ -134,6 +138,48 @@ class TestTheCombiningRule:
         for row in combined.combined_rows:
             assert DELIMITER not in str(row[index["Process Sequence Number"]])
 
+    def test_every_combined_row_carries_its_line_id(self, combined) -> None:
+        from pharma_layout.model.lineid import LINE_ID_HEADER, line_id  # noqa: PLC0415
+
+        assert combined.columns[-1] == LINE_ID_HEADER
+        at = {name: position for position, name in enumerate(combined.columns)}
+        for row in combined.combined_rows:
+            expected = line_id(
+                row[at["Option (1/2/3)"]],
+                row[at["Manufacturing Stage"]],
+                row[at["Manufacturing Operation"]],
+                row[at["Equipment Category"]],
+                row[at["Equipment Name"]],
+            )
+            assert row[at[LINE_ID_HEADER]] == expected
+
+    def test_the_line_id_is_unique_across_combined_rows(self, combined) -> None:
+        """One id per group is the whole point. Two groups sharing one would
+        give a machine the vendor row of a different machine."""
+        at = {name: position for position, name in enumerate(combined.columns)}
+        from pharma_layout.model.lineid import LINE_ID_HEADER  # noqa: PLC0415
+
+        ids = [row[at[LINE_ID_HEADER]] for row in combined.combined_rows]
+        assert len(set(ids)) == len(ids)
+
+    def test_a_flat_row_recomputes_its_group_s_id(self, combined) -> None:
+        """The property the join rests on: every member of a shared machine
+        arrives at the same id, so all of them reach the one vendor row that
+        prices the machine they share."""
+        from pharma_layout.model.lineid import LINE_ID_HEADER, line_id  # noqa: PLC0415
+
+        at = {name: position for position, name in enumerate(combined.columns)}
+        flat_at = {name: position for position, name in enumerate(combined.source_columns)}
+        minted = {row[at[LINE_ID_HEADER]] for row in combined.combined_rows}
+        for row in combined.all_rows:
+            assert line_id(
+                row[flat_at["Option (1/2/3)"]],
+                row[flat_at["Manufacturing Stage"]],
+                row[flat_at["Manufacturing Operation"]],
+                row[flat_at["Equipment Category"]],
+                row[flat_at["Equipment Name"]],
+            ) in minted
+
 
 class TestAgainstTheTrackedMatrix:
     def test_our_matrix_and_the_reference_group_identically(
@@ -148,6 +194,24 @@ class TestAgainstTheTrackedMatrix:
             theirs.combined,
             theirs.not_combined,
         )
+
+    def test_the_line_id_column_is_hidden_in_the_written_file(
+        self, combined, tmp_path: Path
+    ) -> None:
+        """Present for the reader, absent from the reader's screen."""
+        from openpyxl import load_workbook  # noqa: PLC0415
+
+        from pharma_layout.matrix.combine import COMBINED_TAB, write_combined  # noqa: PLC0415
+        from pharma_layout.model.lineid import LINE_ID_HEADER  # noqa: PLC0415
+
+        path = write_combined(combined, tmp_path / "em2.xlsx")
+        book = load_workbook(path)
+        sheet = book[COMBINED_TAB]
+        headers = [str(c.value) for c in sheet[1]]
+        letter = chr(ord("A") + headers.index(LINE_ID_HEADER))
+        assert sheet.column_dimensions[letter].hidden is True
+        assert sheet.cell(row=2, column=headers.index(LINE_ID_HEADER) + 1).value
+        book.close()
 
 
 class TestTheWorkbook:
