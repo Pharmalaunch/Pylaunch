@@ -23,10 +23,19 @@ being described.
 **The Vendor List matches on a different key, because it names no drug.**
 §4.3 puts none on a Vendor List row -- a row there is a machine, and the same
 machine serving three products carries none of their names to match on -- so
-what identifies it is the matrix line it was copied from: process sequence
-number, option and operation. That key also resolves a shared machine's one
-Vendor List row against every master row that uses it, not just the one whose
-drug happened to match.
+what identifies it is the line identity Step 2 stamps and Step 3 copies. Every
+member of a shared machine recomputes that identity from its own five key
+fields and arrives at the one row that prices the machine they share, which a
+sequence number cannot do: §6.3 gives a combined row its *first* member's, so
+the others would ask about a line the Vendor List never wrote down.
+
+:mod:`pharma_layout.model.vendorjoin` owns that match, including the fallback
+for a file predating the identity and the refusals for a file that cannot be
+matched at all. This module's part is to hand it the two files in the shapes it
+reads them in -- the Vendor List by its own header text, the combined tab as
+cells and header positions -- and to write what comes back into the record. A
+refusal from it travels out of here untouched: a Vendor List that cannot be
+matched is not a matrix of unpriced machines.
 
 Everything here produces the same :class:`RawTable` the single-sheet reader
 produces, so nothing downstream of ingest knows or cares how many files the run
@@ -35,6 +44,7 @@ had.
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
@@ -45,7 +55,8 @@ from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.errors import IngestError
 from pharma_layout.ingest.headers import build_field_specs, resolve_headers
 from pharma_layout.ingest.workbook import RawRow, RawTable, read_matrix
-from pharma_layout.text import parse_quantity
+from pharma_layout.model.vendorjoin import VendorIndex, build_vendor_index
+from pharma_layout.text import norm
 
 __all__ = ["COMBINED_SHEET", "MASTER_SHEET", "has_source_tabs", "read_sources"]
 
@@ -58,24 +69,21 @@ COMBINED_SHEET: Final = "equipment and process combined"
 #: §5b -- the four fields that identify one record on the combined tab.
 MATCH_FIELDS: Final = ("drug", "ingredient", "option", "operation")
 
-#: What identifies a Vendor List row: not a drug, which §4.3 puts none of on
-#: it, but the matrix line it was priced from.
-VENDOR_MATCH_FIELDS: Final = ("sequence", "option", "operation")
-
 #: The delimiter Step 2 joins members with, and Step 5 splits them back on.
 DELIMITER: Final = ";"
 
 #: Vendor-list headers that differ from the matrix's own spelling. Step 3 names
-#: its operation column "Manufacturing Process Name" and its line identity
-#: "Sequence Number"; both are mapped here rather than taught to the shared
-#: alias table, which every other source is read through and should not carry a
-#: spelling only one file family uses.
+#: its operation column "Manufacturing Process Name", which is mapped here
+#: rather than taught to the shared alias table -- every other source is read
+#: through that table and should not carry a spelling only one file family uses.
 _VENDOR_ALIASES: Final[dict[str, str]] = {
-    "sequence number": "sequence",
     "manufacturing process name": "operation",
     "manufacturing operation": "operation",
 }
-_VENDOR_CHOICE: Final = ("choice",)
+
+#: §5 ranks two records per line. Which one a run reads is a parameter beside
+#: the option, and an unstated one is the best of them.
+_DEFAULT_CHOICE: Final = 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,16 +97,43 @@ class Key:
 
 
 @dataclass(frozen=True, slots=True)
-class VendorKey:
-    """One Vendor List row's identity: the matrix line it was priced from.
+class _CombinedTab:
+    """The combined tab, read once and offered in the two shapes this needs.
 
-    No drug: §4.3 puts none on a Vendor List row, so a record here is matched
-    to it by sequence number rather than by name.
+    ``rows`` is canonical-field text, which is what enriches a record. ``cells``
+    and ``at`` are the sheet as it sits, which is what the vendor join resolves
+    its own columns out of by header text (§3.3) -- it reads columns this module
+    has no field for, and reading them through the field map would silently drop
+    them.
     """
 
-    sequence: int
-    option: str
-    operation: str
+    at: Mapping[str, int]
+    cells: tuple[tuple[str, ...], ...]
+    rows: tuple[dict[str, str], ...]
+
+
+@dataclass(frozen=True, slots=True)
+class _VendorList:
+    """The Vendor List, under both files' names for the same columns.
+
+    ``rows`` are keyed by the file's own header text, because that is what
+    :func:`build_vendor_index` resolves by name and it must be able to tell a
+    column that is absent from one that is blank. ``fields`` says which
+    canonical field each of those headers enriches, because that is what a
+    record is written in.
+    """
+
+    rows: tuple[dict[str, str], ...]
+    fields: Mapping[str, str]
+
+
+@dataclass(frozen=True, slots=True)
+class _Priced:
+    """A Vendor List indexed by line identity, ready to enrich a record."""
+
+    index: VendorIndex
+    fields: Mapping[str, str]
+    choice: int
 
 
 def _head(text: str | None) -> str:
@@ -138,37 +173,39 @@ def _key(row: RawRow) -> Key:
     )
 
 
-def _sequence(text: str | None) -> int:
-    """A row's process sequence number as an integer, or 0 where there is none.
+def _vendor_choice(stated: str | None) -> int:
+    """Which of §5's two ranked records this run reads, as a rank.
 
-    0 is not a valid sequence number (Step 1 starts numbering at 10), so it
-    doubles as "no line to join to" without a separate sentinel.
+    The parameter arrives as free text from the command line and the index is
+    asked in numbers. "1.0" is the same rank as "1" -- a workbook round-trip
+    writes it that way -- and anything that is not a whole number names no rank
+    at all. That is a mistyped flag rather than a file to read half of, so it is
+    refused here; a rank that is whole but outside §5's two is refused by the
+    index, which is where that fact lives.
     """
-    return int(parse_quantity(text) or 0)
+    text = norm(stated)
+    if not text:
+        return _DEFAULT_CHOICE
+    rank = _as_rank(text)
+    if rank is None:
+        raise IngestError(
+            "E-ING-021",
+            f"--vendor-choice {text!r} names no ranked record.",
+            remediation="§5 ranks exactly two records per line, numbered 1 and 2. Pass "
+            "one of those: a choice that will not read cannot select a price, and "
+            "reading none would report every machine as one the Vendor List never held.",
+            context={"vendor choice": text},
+        )
+    return rank
 
 
-def _vendor_key(
-    row: RawRow, combined_match: tuple[dict[str, str], int] | None
-) -> VendorKey:
-    """The Vendor List key for one master row.
-
-    Not necessarily the row's own sequence number. Two drugs sharing one
-    machine can sit at different steps of their own separate processes --
-    Artesunate's Bulk Hold is its 8th step, Pantoprazole's is its 9th -- and
-    still be one combined-tab row and one Vendor List entry, keyed by
-    whichever member Step 2 used to represent the group. A row belonging to
-    such a group takes that group's sequence number, read off the matched
-    combined row rather than off itself, or a member that is not the
-    representative would ask the Vendor List about a line it never wrote
-    down. A row with no combined match -- a machine nobody shares -- is its
-    own group of one, and its own sequence number already is the answer.
-    """
-    represented = combined_match[0].get("process_seq") if combined_match else None
-    return VendorKey(
-        sequence=_sequence(represented or row.get("process_seq")),
-        option=_exact(row.get("option")),
-        operation=_exact(row.get("operation")),
-    )
+def _as_rank(text: str) -> int | None:
+    """``1``, ``1.0``, ``" 2 "`` -- and nothing else. ``None`` where it will not read."""
+    try:
+        value = float(text)
+    except ValueError:
+        return None
+    return int(value) if value.is_integer() else None
 
 
 def _aligned(value: str, position: int) -> str:
@@ -203,74 +240,106 @@ def _sheet_named(path: Path, prefix: str) -> str | None:
     return None
 
 
-def _read_loose(path: Path, sheet: str, config: ResolvedConfig) -> list[dict[str, str]]:
-    """Every row of a sheet as canonical-field text, required fields unenforced.
+def _read_combined(path: Path, sheet: str, config: ResolvedConfig) -> _CombinedTab:
+    """The combined tab, as canonical fields and as the cells they were read from.
 
     The combined tab is an enrichment source, not the record list, and it
     carries only the columns it carries -- demanding the master's required
     set of them would reject a perfectly good one for missing fields it was
     never meant to state.
+
+    Every cell goes through :func:`norm`, which is where pandas' NaN becomes the
+    blank it stands for. ``str(nan)`` is ``"nan"``, and the identity of a line
+    whose Equipment Name read that way would be the identity of no line at all.
     """
     frame = pd.read_excel(path, sheet_name=sheet, header=None, dtype=str)
     if frame.empty:
-        return []
-    specs = build_field_specs(config)
-    field_map = resolve_headers(list(frame.iloc[0]), specs)
-    columns = {
-        position: name
-        for name, source in field_map.resolved
-        for position, header in enumerate(frame.iloc[0])
-        if str(header).strip() == source
-    }
+        return _CombinedTab(at={}, cells=(), rows=())
+    header = list(frame.iloc[0])
+    at = {str(cell).strip(): position for position, cell in enumerate(header) if norm(cell)}
+    columns = _canonical_columns(header, config)
+
+    cells: list[tuple[str, ...]] = []
     rows: list[dict[str, str]] = []
     for _, raw in frame.iloc[1:].iterrows():
-        values = {
-            field: str(raw.iloc[position]).strip()
-            for position, field in columns.items()
-            if position < len(raw) and pd.notna(raw.iloc[position])
-        }
-        if any(values.values()):
-            rows.append(values)
-    return rows
+        line = tuple(norm(value) for value in raw)
+        if not any(line):
+            continue
+        cells.append(line)
+        rows.append(
+            {
+                field: line[position]
+                for position, field in columns.items()
+                if position < len(line)
+            }
+        )
+    return _CombinedTab(at=at, cells=tuple(cells), rows=tuple(rows))
 
 
-def _vendor_rows(path: Path, config: ResolvedConfig, choice: str | None) -> list[dict[str, str]]:
-    """The vendor list, filtered to one ranked choice."""
+def _read_vendor(path: Path, config: ResolvedConfig) -> _VendorList:
+    """Every row of the Vendor List, at every ranked choice.
+
+    Unfiltered on purpose: §5 writes both ranked records for every line it
+    prices, and an index built from half of them would find every line
+    half-priced. The run's choice is applied at the lookup instead.
+
+    Every row carries every column the header row names, blank cells included.
+    :func:`build_vendor_index` distinguishes a column that is absent from one
+    that is empty -- they are different faults with different fixes -- so a row
+    that had simply omitted its blanks would report the file as missing the
+    column. The headers are kept as the file spelled them, unstripped, because
+    a file carrying both ``Option`` and ``Option `` carries one column spelled
+    twice and the join is what decides whether they agree.
+    """
     frame = pd.read_excel(path, sheet_name=0, header=None, dtype=str)
     if frame.empty:
-        return []
-    headers = [str(cell).strip() for cell in frame.iloc[0]]
-    lowered = [header.casefold() for header in headers]
-    specs = build_field_specs(config)
-    field_map = resolve_headers(list(frame.iloc[0]), specs)
-    columns = {
-        position: name
-        for name, source in field_map.resolved
-        for position, header in enumerate(headers)
-        if header == source
-    }
-    for position, header in enumerate(lowered):
-        if header in _VENDOR_ALIASES:
-            columns[position] = _VENDOR_ALIASES[header]
-    choice_at = next((p for p, h in enumerate(lowered) if h in _VENDOR_CHOICE), None)
+        return _VendorList(rows=(), fields={})
+    header = list(frame.iloc[0])
+    headers = {position: str(cell) for position, cell in enumerate(header) if norm(cell)}
+    columns = _canonical_columns(header, config, aliases=_VENDOR_ALIASES)
 
     rows: list[dict[str, str]] = []
     for _, raw in frame.iloc[1:].iterrows():
-        if choice is not None and choice_at is not None:
-            stated = str(raw.iloc[choice_at]).strip()
-            if stated and stated != choice:
-                continue
         values = {
-            field: str(raw.iloc[position]).strip()
-            for position, field in columns.items()
-            if position < len(raw) and pd.notna(raw.iloc[position])
+            name: norm(raw.iloc[position])
+            for position, name in headers.items()
+            if position < len(raw)
         }
         if any(values.values()):
             rows.append(values)
-    return rows
+    fields = {
+        headers[position]: field for position, field in columns.items() if position in headers
+    }
+    return _VendorList(rows=tuple(rows), fields=fields)
 
 
-def _index_combined(rows: list[dict[str, str]]) -> dict[Key, tuple[dict[str, str], int]]:
+def _canonical_columns(
+    header: list[object],
+    config: ResolvedConfig,
+    *,
+    aliases: Mapping[str, str] | None = None,
+) -> dict[int, str]:
+    """Which canonical field each column of a header row states, if any.
+
+    Resolved by header text through the shared alias table, plus whatever
+    spellings only this one file family uses.
+    """
+    text = {position: str(cell).strip() for position, cell in enumerate(header)}
+    field_map = resolve_headers(header, build_field_specs(config))
+    columns = {
+        position: name
+        for name, source in field_map.resolved
+        for position, spelling in text.items()
+        if spelling == source
+    }
+    for position, spelling in text.items():
+        alias = (aliases or {}).get(spelling.casefold())
+        if alias is not None:
+            columns[position] = alias
+    return columns
+
+
+def _index_combined(rows: Sequence[dict[str, str]]) -> dict[Key, tuple[dict[str, str], int]]:
     """Combined-tab rows by match key, with the member position each matched at.
 
     A shared machine is registered once per member, so every record the group
@@ -295,26 +364,6 @@ def _index_combined(rows: list[dict[str, str]]) -> dict[Key, tuple[dict[str, str
     return table
 
 
-def _index_vendor(rows: list[dict[str, str]]) -> dict[VendorKey, tuple[dict[str, str], int]]:
-    """Vendor List rows by the matrix line they price.
-
-    Unlike the combined tab, a Vendor List row already stands for one machine
-    -- §4.3 collapsed the constituent drugs before this file was written -- so
-    there is no member to align a position to, and every row indexes at
-    position 0. First occurrence wins, so the file's order decides.
-    """
-    table: dict[VendorKey, tuple[dict[str, str], int]] = {}
-    for values in rows:
-        key = VendorKey(
-            sequence=_sequence(values.get("sequence")),
-            option=_exact(values.get("option")),
-            operation=_exact(values.get("operation")),
-        )
-        if key.sequence:
-            table.setdefault(key, (values, 0))
-    return table
-
-
 def read_sources(
     path: Path,
     config: ResolvedConfig,
@@ -336,11 +385,18 @@ def read_sources(
 
     base = read_matrix(path, config, sheet=master, option=option)
     combined_sheet = _sheet_named(path, COMBINED_SHEET)
-    combined = _index_combined(_read_loose(path, combined_sheet, config)) if combined_sheet else {}
-    vendor = _index_vendor(_vendor_rows(vendor_list, config, vendor_choice)) if vendor_list else {}
+    tab = (
+        _read_combined(path, combined_sheet, config)
+        if combined_sheet
+        else _CombinedTab(at={}, cells=(), rows=())
+    )
+    combined = _index_combined(tab.rows)
+    priced = (
+        _price(vendor_list, tab, config, vendor_choice) if vendor_list is not None else None
+    )
 
     merged = tuple(
-        _resolve(row, combined=combined, vendor=vendor) for row in base.rows
+        _resolve(row, combined=combined, priced=priced) for row in base.rows
     )
     return RawTable(
         path=base.path,
@@ -354,11 +410,34 @@ def read_sources(
     )
 
 
+def _price(
+    vendor_list: Path,
+    tab: _CombinedTab,
+    config: ResolvedConfig,
+    vendor_choice: str | None,
+) -> _Priced:
+    """The Vendor List indexed against this matrix, or a refusal.
+
+    Nothing is caught here. Every way this join can fail raises with a code
+    naming the row or line at fault, and turning one of those back into "no
+    vendor row for this line" is the one thing the index's ``None`` may not
+    mean -- it would report a Vendor List that cannot be matched as a matrix of
+    machines nobody priced, and a facility built from that looks finished.
+    """
+    choice = _vendor_choice(vendor_choice)
+    vendor = _read_vendor(vendor_list, config)
+    return _Priced(
+        index=build_vendor_index(vendor.rows, tab.cells, combined_at=tab.at),
+        fields=vendor.fields,
+        choice=choice,
+    )
+
+
 def _resolve(
     row: RawRow,
     *,
     combined: dict[Key, tuple[dict[str, str], int]],
-    vendor: dict[VendorKey, tuple[dict[str, str], int]],
+    priced: _Priced | None,
 ) -> RawRow:
     """§5c -- one record's fields, taken from the first source that has each.
 
@@ -366,12 +445,11 @@ def _resolve(
     source overwrites a field only where it actually states something, so a
     vendor list carrying six columns enriches six and leaves the rest alone.
     The two sources are looked up by different keys -- the combined tab by
-    drug, the Vendor List by the matrix line -- because only one of them
+    drug, the Vendor List by the line identity -- because only one of them
     names a drug at all.
     """
     values = dict(row.values)
-    combined_match = combined.get(_key(row))
-    for match in (combined_match, vendor.get(_vendor_key(row, combined_match))):
+    for match in (combined.get(_key(row)), _vendor_match(row, priced)):
         if not match:
             continue
         source, position = match
@@ -380,3 +458,38 @@ def _resolve(
             if text:
                 values[field] = text
     return RawRow(index=row.index, values=tuple(values.items()))
+
+
+def _vendor_match(row: RawRow, priced: _Priced | None) -> tuple[dict[str, str], int] | None:
+    """The vendor row pricing this record's machine, as fields it can take.
+
+    Position 0, unlike a combined match: §4.3 collapsed the constituent drugs
+    before the Vendor List was written, so a row there stands for one machine
+    and has no members to align a token against.
+    """
+    if priced is None:
+        return None
+    found = priced.index.for_record(
+        row.get("option"),
+        row.get("stage"),
+        row.get("operation"),
+        row.get("equipment_category"),
+        row.get("equipment_name"),
+        choice=priced.choice,
+    )
+    return None if found is None else (_enrichment(found, priced.fields), 0)
+
+
+def _enrichment(row: Mapping[str, str], fields: Mapping[str, str]) -> dict[str, str]:
+    """One vendor row as the canonical fields it states.
+
+    First spelling wins where a file spells one column twice, which is the
+    file's own column order rather than a dictionary's -- and where the two
+    disagree the join has already refused the file.
+    """
+    values: dict[str, str] = {}
+    for header, text in row.items():
+        field = fields.get(header)
+        if field is not None and text:
+            values.setdefault(field, text)
+    return values
