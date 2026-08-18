@@ -1,11 +1,12 @@
 """The Equipment Matrix's engineering columns, carried as one block.
 
-Stage 7 needed twelve of the matrix's forty-two columns and read twelve. Stage 8
-needs most of the rest: the Room Data Sheet states a material of construction and
-a cleaning method, the Validation Master Plan reads IQ/OQ/PQ and the automation
-signals, the Compliance Matrix rolls up the regulatory references, and the Design
-Basis reconciles throughput against the production volumes. Every one of those is
-already a column in the workbook, and none of them reached the model.
+The facility stage needed twelve of the matrix's forty-two columns and read
+twelve. Step 6 needs most of the rest: the Room Data Sheet states a material of
+construction and a cleaning method, the Validation Master Plan reads IQ/OQ/PQ and
+the automation signals, the Compliance Matrix rolls up the regulatory references,
+and the Design Basis reconciles throughput against the production volumes. Every
+one of those is already a column in the workbook, and none of them reached the
+model.
 
 They are one dataclass rather than twenty-seven more fields on
 :class:`~pharma_layout.model.entities.SourceRecord` because they share a single
@@ -128,7 +129,7 @@ class EngineeringDetail:
         )
 
 
-#: The detail block of a record read before Stage 8 existed, or by a reader that
+#: The detail block of a record read before Step 6 existed, or by a reader that
 #: was given none of these columns. Every field absent, which is what a document
 #: reads as "the input did not say" -- so no caller needs a ``None`` check on the
 #: container before asking about a field.

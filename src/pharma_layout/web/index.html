@@ -678,7 +678,7 @@
 const $ = id => document.getElementById(id);
 const drop = $('drop'), file = $('file'), status = $('status');
 let prepared = null, edits = {}, busy = false;
-/* Whether this input can feed the whole chain or only Stage 7. A flat matrix
+/* Whether this input can feed the whole chain or only the facility stage. A flat matrix
    draws a floor plan and cannot be combined, which is a real input rather than
    a broken one -- so the difference changes what the page offers, not whether
    it offers anything. */
@@ -1996,7 +1996,7 @@ function show(data) {
     say('bad', 'Generated, but ' + data.blocking.length + ' check(s) failed.',
         ' ' + data.blocking.join(', ') + '. The drawing is below.' + review);
   }
-  // A chain run reports per stage; a Stage 7 run reports one narrative. Both
+  // A chain run reports per stage; a facility-only run reports one narrative. Both
   // are shown where they belong rather than one being squeezed into the other's
   // shape -- six stages listed as a log would lose which files came from where.
   stages(data.stages || []);
@@ -2058,7 +2058,7 @@ function show(data) {
     };
   }
 
-  // Grouped where the run reports groups, flat where it does not. A Stage 7
+  // Grouped where the run reports groups, flat where it does not. A facility-only
   // run produces seven files and needs no sections; a chain run produces
   // twenty-seven and a single list of them is a wall rather than a set of
   // deliverables.

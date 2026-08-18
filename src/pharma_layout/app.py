@@ -147,7 +147,7 @@ class Session:
     sheets: dict[str, str] = field(default_factory=dict)
     #: Where each upload's Step 2 workbook was written. Every input is
     #: normalised to one at prepare time -- a drugs list has no rooms to review
-    #: until Steps 1 and 4 have run, and running them once here means the rest
+    #: until Steps 1 and 2 have run, and running them once here means the rest
     #: of the flow reads one shape rather than three.
     reviewable: dict[str, Path] = field(default_factory=dict)
     #: Which of the three shapes the person actually uploaded. Kept so the run
@@ -155,7 +155,7 @@ class Session:
     #: than being handed the normalised file and claiming two stages were
     #: unnecessary when they were merely already done.
     entries: dict[str, str] = field(default_factory=dict)
-    #: Whether the whole chain can run on this upload, or only Stage 7. A flat
+    #: Whether the whole chain can run on this upload, or only the facility stage. A flat
     #: thirteen-column matrix draws a floor plan and cannot be combined, which
     #: is a real input rather than a broken one -- so the difference is recorded
     #: and shown, not turned into a refusal.
@@ -552,7 +552,7 @@ class _Handler(BaseHTTPRequestHandler):
         token = str(payload.get("token", ""))
         # The Step 2 workbook, not the upload. Everything this handler and
         # `_run` do with it -- resolving the output directory, reading the tier,
-        # and Stage 7's own ingest -- needs a workbook a matrix reader can open,
+        # and the facility stage's own ingest -- needs a workbook a matrix reader can open,
         # and a drugs list is not one. The chain is separately handed the
         # original, so it still reports which stages it genuinely ran.
         source = self.session.reviewable.get(token)
@@ -658,13 +658,13 @@ class _Handler(BaseHTTPRequestHandler):
 
         The run is given the file the person uploaded, not the Step 2 workbook
         prepared from it, so :func:`~pharma_layout.chain.run_chain` reports
-        which stages it genuinely had to run. Redoing Steps 1 and 4 costs
+        which stages it genuinely had to run. Redoing Steps 1 and 2 costs
         little and is deterministic, so the workbook it rebuilds is the same
         one the review was read from, byte for byte.
 
-        ``allow_fail`` is accepted and forwarded only on the Stage 7 path.
-        Downgrading a gate is a Stage 7 affordance, and the chain runs three
-        sweeps -- silently applying a Stage 7 downgrade to the planning and SOP
+        ``allow_fail`` is accepted and forwarded only on the facility-only path.
+        Downgrading a gate is a facility-only affordance, and the chain runs three
+        sweeps -- silently applying a facility-only downgrade to the planning and SOP
         gates would be a decision nobody made.
         """
         out = source.parent
@@ -850,9 +850,9 @@ class _Handler(BaseHTTPRequestHandler):
         token: str,
         allow_fail: tuple[str, ...],
     ) -> dict[str, Any]:
-        """Stage 7 alone, for an input the chain's earlier stages cannot read.
+        """The facility stage alone, for an input the chain's earlier stages cannot read.
 
-        A flat matrix draws a floor plan and always has. Stage 4 refuses it for
+        A flat matrix draws a floor plan and always has. Step 2 refuses it for
         a reason that is about grouping rather than about drawing -- no Option
         column means no tiers to group within -- so the answer here is the four
         facility files and an honest statement that the rest was not attempted.
@@ -1159,7 +1159,7 @@ _POST_ROUTES: Final[dict[str, Callable[[_Handler], None]]] = {
 def _normalised(source: Path, entry: Entry, out: Path) -> tuple[Path, bool]:
     """The workbook the review reads, and whether the whole chain can run on it.
 
-    A drugs list has no rooms to review until Steps 1 and 4 have run, so they
+    A drugs list has no rooms to review until Steps 1 and 2 have run, so they
     run here -- both are pure transforms, cost a moment, and write nothing
     anybody has to look at. Everything downstream then reads one shape.
 
@@ -1167,7 +1167,7 @@ def _normalised(source: Path, entry: Entry, out: Path) -> tuple[Path, bool]:
     thirteen-column sheet draws a floor plan and cannot be combined. Whether the
     rest is reachable is :func:`~pharma_layout.chain.chain_refusal`'s question,
     not this module's: enumerating the stages that can refuse is how the first
-    version got it wrong, asking only Stage 4 and letting a workbook with no
+    version got it wrong, asking only Step 2 and letting a workbook with no
     Equipment Function through to a stage that could not key it.
 
     Refusing the upload outright would take away a drawing somebody could have

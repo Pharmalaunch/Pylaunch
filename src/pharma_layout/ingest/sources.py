@@ -245,7 +245,7 @@ def read_sources(
             "E-ING-020",
             f"{path.name} has no '{MASTER_SHEET}...' sheet.",
             remediation="Step 5 enumerates its records from the master tab that Step 2 "
-            "writes. Run stage 4 first, or pass the flat Equipment Matrix instead.",
+            "writes. Run Step 2 first, or pass the flat Equipment Matrix instead.",
             context={"path": str(path)},
         )
 

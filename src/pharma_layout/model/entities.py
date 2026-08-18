@@ -93,8 +93,8 @@ class SourceRecord:
     #: state one, it is the authority, and the room stops being sized from an
     #: engineering estimate of a machine nobody measured.
     equipment_footprint_raw: str | None = None
-    #: The rest of the matrix row -- the columns Stage 8 reads and Stage 7 never
-    #: needed. ``None`` on a record built before this block existed, which
+    #: The rest of the matrix row -- the columns Step 6 reads and the facility
+    #: stage never needed. ``None`` on a record built before this block existed, which
     #: :attr:`detail` turns into an all-absent block so no caller branches on it.
     engineering: EngineeringDetail | None = None
 

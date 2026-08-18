@@ -507,7 +507,7 @@ def _assumptions(model: TierModel, doc: Document, plan: OptionPlan, *, index: in
         f"Equipment is consolidated where the same machine at the same capacity serves more "
         f"than one product. {len(plan.maco)} of {len(plan.lines)} lines are shared on that "
         f"basis, and each carries a cleaning and changeover obligation.",
-        f"Quantities are Stage 5's sizing: the combined daily demand of every product on a line, "
+        f"Quantities are Step 3's sizing: the combined daily demand of every product on a line, "
         f"divided by what the selected model makes in a "
         f"{model.operating_hours}-hour day at {model.oee} effectiveness.",
         "Floor space counts equipment footprints from the packaged category table plus the "

@@ -95,7 +95,7 @@ class VendorRow:
     cost: Decimal | None
     rating: str
     #: Whether daily production volume decides how many of these the plant buys.
-    #: Stage 5 decided it from the frozen lookup; blank means no model was
+    #: Step 3 decided it from the frozen lookup; blank means no model was
     #: cached and the question was never answered, which is not the same as no.
     rate_limited: str
     #: The rated hour and its unit, as the lookup recorded them -- a number and
@@ -111,7 +111,7 @@ class VendorRow:
 
         A sampling instrument has a real hourly rate measured against a sample,
         not against output; dividing the day's production by it is the right
-        arithmetic on a basis the two do not share. Stage 5 asks the lookup this
+        arithmetic on a basis the two do not share. Step 3 asks the lookup this
         question directly, and this is where its answer is read rather than
         guessed a second time.
         """

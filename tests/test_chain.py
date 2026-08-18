@@ -186,7 +186,7 @@ class TestTheNetworkStaysWhereItWas:
 
 class TestTheChainAndTheCommandsAreTheSameRun:
     def test_the_vendor_list_reaches_the_facility(self, run) -> None:
-        """The property the app was missing: Stage 7 built without the Vendor
+        """The property the app was missing: the facility stage built without the Vendor
         List produces an Equipment Register with no model on any row. The chain
         cannot make that mistake, because it owns both ends."""
         from openpyxl import load_workbook  # noqa: PLC0415

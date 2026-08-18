@@ -1,6 +1,6 @@
-"""Stage 4 -- the three-tab combined workbook (Step 2).
+"""Step 2 -- the three-tab combined workbook.
 
-The combined tab is what Stage 5 sizes machines from and what Stage 7 reads as
+The combined tab is what Step 3 sizes machines from and what the facility stage reads as
 its second source, so two things have to hold: a group must be the same physical
 machine and nothing looser, and the joined descriptor cells must stay aligned
 with each other, because the next stage splits them apart to decide whose
@@ -85,7 +85,7 @@ class TestTheCombiningRule:
         assert shared, "the fixture must produce at least one shared machine"
 
     def test_the_four_descriptor_columns_stay_positionally_aligned(self, combined) -> None:
-        """Stage 5 splits these cells and reads entry *i* of each as one drug.
+        """Step 3 splits these cells and reads entry *i* of each as one drug.
         A column that joined a different number of entries would size a shared
         machine against the wrong drug's volume."""
         index = {name: position for position, name in enumerate(combined.columns)}
@@ -324,7 +324,7 @@ class TestTheWorkbook:
 
 
 class TestEitherShapeOfTheMatrix:
-    """Stage 5 is handed a flat matrix or this stage's own workbook depending on
+    """Step 3 is handed a flat matrix or this stage's own workbook depending on
     where in the chain it is called, and must not care which. The three-tab file
     carries a faithful copy of every record on :data:`FULL_TAB`, so re-reading it
     is not a second interpretation of the input -- it is the same records.

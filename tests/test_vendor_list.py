@@ -1,4 +1,4 @@
-"""Stage 5 -- the vendor list and the equipment-count formula (Step 3).
+"""Step 3 -- the vendor list and the equipment-count formula.
 
 The count is the output that matters: it decides how many machines a room holds,
 which decides the room's size, which decides the whole layout. §8.6 publishes a
@@ -334,7 +334,7 @@ class TestTheOutputShape:
         it does not recognise. That is what lets this package carry the
         typed throughput fields below -- the cache answers rate-limited,
         rated throughput, its unit and the converted rate as typed values,
-        and discarding them after Stage 5 already paid for the lookup is how
+        and discarding them after Step 3 already paid for the lookup is how
         a weighing station's "0.01 mg readability" became a throughput, a
         skid rated in litres qualified on the word "vials" from the far end
         of its own sentence, and a palletizer's cases per hour was divided

@@ -18,7 +18,7 @@ keywords: the Manufacturing Stage column already names them, and their order is
 the lowest process sequence any of their steps carries. A drawing that re-derived
 the process order could disagree with the process flow of the document beside it.
 
-**This is not the facility floor plan.** Stage 7 draws that, from a placed
+**This is not the facility floor plan.** The facility stage draws that, from a placed
 layout with real dimensions. This is the block diagram a reader needs to see
 which functional areas the option implies and how material and people move
 between them, before anyone has decided where a wall goes.

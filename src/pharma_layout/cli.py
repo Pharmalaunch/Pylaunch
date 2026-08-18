@@ -300,7 +300,7 @@ def _add_sop_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) ->
 
 
 def _add_generate_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
-    """The `generate` command: Stage 7's four facility files."""
+    """The `generate` command: the facility's four files."""
     generate = sub.add_parser("generate", help="produce the layout package")
     generate.add_argument("matrix", type=Path)
     generate.add_argument("--out", type=Path, required=True, metavar="DIR")
@@ -310,7 +310,7 @@ def _add_generate_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser
         "--vendor-list",
         type=Path,
         metavar="FILE",
-        help="the Vendor List workbook, where stage 5 has produced one",
+        help="the Vendor List workbook, where Step 3 has produced one",
     )
     generate.add_argument(
         "--vendor-choice",

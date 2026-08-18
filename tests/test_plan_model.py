@@ -92,7 +92,7 @@ class TestAMachineIsCountedOnce:
     def test_the_group_takes_the_largest_count_not_the_sum(
         self, plan: PlanningModel
     ) -> None:
-        """Stage 5 summed every drug's demand before dividing by the rate, so
+        """Step 3 summed every drug's demand before dividing by the rate, so
         the count on each record is already the count for the group. Adding
         them would size the plant against the same demand twice."""
         for machine in plan.machines:

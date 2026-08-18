@@ -238,7 +238,7 @@ def _equipment_load(
 def _utilisation(machine: Machine, plan: PlanningModel) -> Decimal | None:
     """How hard this machine is driven, as a percentage of its rating.
 
-    Demand over capacity, both per day, on the same basis Stage 5 sized the
+    Demand over capacity, both per day, on the same basis Step 3 sized the
     count from -- the operating day and the OEE the run was given, and the
     demand of *every* drug the machine serves, which is what a shared machine
     actually carries. The rate has to be stated in a unit that counts what the

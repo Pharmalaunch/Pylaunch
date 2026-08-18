@@ -572,7 +572,7 @@ class TestTheDefectsFoundByBuilding:
         """Which stages can refuse a workbook for a missing column is one
         question with one answer, and it lives beside the code that runs them.
 
-        The app once answered it alone and asked only Stage 4, so a workbook
+        The app once answered it alone and asked only Step 2, so a workbook
         with an Option column and no Equipment Function passed the check and
         failed two stages later, having written half a package. A stage that
         grows a requirement must have one place to be added to.
@@ -595,7 +595,7 @@ class TestTheDefectsFoundByBuilding:
         }
         assert "chain_refusal" in called, "the app must ask, not enumerate"
         assert "contexts_in" not in called, (
-            "_normalised probes Stage 5 itself; that belongs in chain_refusal"
+            "_normalised probes Step 3 itself; that belongs in chain_refusal"
         )
 
     def test_entry_detection_borrows_both_predicates(self) -> None:

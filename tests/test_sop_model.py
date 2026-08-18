@@ -174,7 +174,7 @@ class TestTheQuantityComesFromTheSizing:
         self, model
     ) -> None:
         """The matrix's "Number of Equipment Required" is Step 1's placeholder,
-        written before any model was known; Stage 5's §8 formula supersedes it.
+        written before any model was known; Step 3's §8 formula supersedes it.
         Reading the placeholder understated a stoppering line at one unit where
         the sizing had bought two, which understates cost, floor space and
         headcount together."""

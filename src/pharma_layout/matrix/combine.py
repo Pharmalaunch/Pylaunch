@@ -131,7 +131,7 @@ class Combined:
 #: The sheets that hold a flat Equipment Matrix, in the order they are tried.
 #: Step 1 writes ``Equipment Matrix``; this module's own output carries the same
 #: records on :data:`FULL_TAB`, so combining a Step 2 workbook reproduces the
-#: result rather than refusing -- stage 5 is handed one of the two shapes
+#: result rather than refusing -- Step 3 is handed one of the two shapes
 #: depending on where in the chain it is called, and must not care which.
 SOURCE_TABS: Final = ("equipment matrix", FULL_TAB.casefold())
 

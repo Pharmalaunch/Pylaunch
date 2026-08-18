@@ -21,7 +21,7 @@ was being discarded. A unit that does not count what the demand counts is Step 3
 
 **Quantity comes from the Vendor List, and it is per choice.** The matrix's own
 "Number of Equipment Required" is Step 1's placeholder, written before any model
-was known; Stage 5's §8 formula then divides the real demand by the real rated
+was known; Step 3's §8 formula then divides the real demand by the real rated
 hour and supersedes it. Reading the placeholder understated a stoppering line at
 one unit where the sizing had bought two -- which understates the CAPEX, the
 footprint and the headcount together, and reported the line at 174% of a
@@ -29,7 +29,7 @@ capacity it was never asked to have. It is per choice because the two ranked
 models have different rated hours, so they need different counts to meet the
 same demand.
 
-**Within one choice, the count is the largest stated and not the sum.** Stage 5
+**Within one choice, the count is the largest stated and not the sum.** Step 3
 summed the daily demand of every drug on a machine before dividing by its rate,
 so the count on each row is already the count for the group. Adding them sizes
 the plant against the same demand twice -- the defect that put an extra 1.1 bn
@@ -122,7 +122,7 @@ class Line:
         return next((v for c, v in self.choices if c == choice), None)
 
     def qty_for(self, choice: str) -> int:
-        """Stage 5's sized count for this choice, or the matrix's if it has none."""
+        """Step 3's sized count for this choice, or the matrix's if it has none."""
         vendor = self.vendor(choice)
         return vendor.qty if vendor is not None and vendor.qty > 0 else self.matrix_qty
 

@@ -73,7 +73,7 @@ class RunContext:
     vendor_choice: str | None = None
     #: The companion Vendor List workbook, where the run has one. Absent is
     #: ordinary rather than exceptional -- the two matrix tabs are enough to
-    #: build a facility, and stage 5 has not necessarily run yet.
+    #: build a facility, and Step 3 has not necessarily run yet.
     vendor_list: Path | None = None
     strict: bool = False
     allow_fail: tuple[str, ...] = ()

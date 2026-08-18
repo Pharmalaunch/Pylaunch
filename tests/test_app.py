@@ -1138,7 +1138,7 @@ class TestTheWholeChain:
     def test_a_drugs_list_is_accepted_and_normalised(
         self, server: int, drugs_list: Path
     ) -> None:
-        """Step 1 has no rooms to review until Steps 1 and 4 have run, so they
+        """Step 1 has no rooms to review until Steps 1 and 2 have run, so they
         run at prepare -- and the option list that comes back is the matrix's,
         which is proof they did."""
         status, prepared = upload(server, drugs_list.read_bytes(), drugs_list.name)
@@ -1167,7 +1167,7 @@ class TestTheWholeChain:
     def test_a_flat_matrix_is_still_drawn_rather_than_refused(
         self, server: int, matrix: Path
     ) -> None:
-        """Stage 4 cannot combine a thirteen-column sheet -- no Option column
+        """Step 2 cannot combine a thirteen-column sheet -- no Option column
         means no tiers to group within -- and that is a fact about grouping, not
         about drawing. Taking the floor plan away would be the worse trade."""
         _, prepared = upload(server, matrix.read_bytes(), matrix.name)
