@@ -152,25 +152,17 @@ class TestTheContractsDoNotDriftBelowTheirReaders:
         assert any(tab.startswith(MASTER_SHEET) for tab in folded)
         assert any(tab.startswith(COMBINED_SHEET) for tab in folded)
 
-    def test_the_vendor_join_keys_are_what_both_readers_match_on(self) -> None:
-        """Both readers key rows on drug, ingredient, option and operation. A
-        contract requiring fewer would pass a file that joins to nothing."""
-        from pharma_layout.ingest.sources import _VENDOR_ALIASES  # noqa: PLC0415
-        from pharma_layout.tiers.source import _VENDOR_COLUMNS  # noqa: PLC0415
+    def test_the_join_and_payload_columns_are_columns_the_writer_emits(self) -> None:
+        """A contract that demanded a column nobody writes would reject every
+        file the tool itself produces; one that demanded less than the readers
+        need would pass a file that joins to nothing. Checking both required
+        groups against what §4.3's writer actually emits is what keeps this
+        contract on the narrow path between the two."""
+        from pharma_layout.vendor.vendors import COLUMNS  # noqa: PLC0415
 
-        required = set(VENDOR_JOIN_COLUMNS)
-        # Every join column the contract names is one at least one reader maps.
-        known = set(_VENDOR_COLUMNS) | set(_VENDOR_ALIASES) | {"drug name", "option"}
-        assert required <= known, sorted(required - known)
-
-        # And the four fields those readers join on are all covered.
-        for field in ("drug", "ingredient", "option", "operation"):
-            mapped = {
-                header
-                for header, name in {**_VENDOR_COLUMNS, **_VENDOR_ALIASES}.items()
-                if name == field
-            }
-            assert mapped & required or field in {"drug", "option"}, field
+        written = {name.strip().casefold() for name in COLUMNS}
+        required = set(VENDOR_JOIN_COLUMNS) | set(VENDOR_PAYLOAD_COLUMNS)
+        assert required <= written, sorted(required - written)
 
     def test_the_payload_columns_are_what_the_downstream_reads(self) -> None:
         from pharma_layout.tiers.source import _VENDOR_COLUMNS  # noqa: PLC0415

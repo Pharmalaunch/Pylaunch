@@ -77,12 +77,16 @@ __all__ = [
 #: two reads as empty to the other rather than as broken.
 EM2_TABS: Final[tuple[str, ...]] = (COMBINED_TAB, FULL_TAB, SUMMARY_TAB)
 
-#: What both vendor readers match rows on. A vendor list missing any of these
-#: joins to nothing -- silently, in both readers -- which is the defect this
-#: contract exists to name.
+#: What identifies a row now that §4.3 no longer puts a drug on it. A row here
+#: is a machine, not a drug -- the same machine serving three products is one
+#: row -- so nothing on the row itself says which demand it was sized against;
+#: only the matrix line it was copied from does. ``sequence number`` carries
+#: that line, and ``option``/``manufacturing process name`` narrow it to the
+#: operation this row prices. A vendor list missing any of these joins to
+#: nothing -- silently, in both readers -- which is the defect this contract
+#: exists to name.
 VENDOR_JOIN_COLUMNS: Final[tuple[str, ...]] = (
-    "drug name",
-    "drug ingredient name",
+    "sequence number",
     "option",
     "manufacturing process name",
 )
@@ -271,8 +275,8 @@ def assert_vendor_list(path: Path) -> None:
 
     Both readers are tolerant -- an unrecognised header is skipped, and a
     missing one yields no rows rather than an error. So a vendor list without
-    ``Drug Name`` produces a facility with no vendor data and no complaint,
-    which is the outcome this turns into a sentence.
+    ``Sequence Number`` produces a facility with no vendor data and no
+    complaint, which is the outcome this turns into a sentence.
     """
     header = _header(path, "the Vendor List")
     folded = {cell.strip().casefold() for cell in header}
