@@ -835,6 +835,7 @@ class _Handler(BaseHTTPRequestHandler):
             "folder": str(out),
             "headline": _stage_headline(outcome),
             "stale": [entry.message for entry in outcome.stale],
+            "join_route": outcome.facility.join_route if outcome.facility else "",
             "blocking": blocking,
             "unanswered": len(outcome.vendor.unanswered) if outcome.vendor else 0,
         }

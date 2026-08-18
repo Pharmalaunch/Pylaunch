@@ -17,6 +17,8 @@ from openpyxl import load_workbook
 from pharma_layout.errors import StageContractError
 from pharma_layout.ingest.sources import COMBINED_SHEET, MASTER_SHEET
 from pharma_layout.matrix.combine import COMBINED_TAB, FULL_TAB, KEY_COLUMNS, SUMMARY_TAB
+from pharma_layout.model.lineid import LINE_ID_HEADER
+from pharma_layout.model.vendorjoin import BY_LINE_ID, BY_POSITION
 from pharma_layout.stages.contracts import (
     EM2_TABS,
     VENDOR_JOIN_COLUMNS,
@@ -30,6 +32,25 @@ from pharma_layout.stages.contracts import (
 def _copy(src: Path, tmp_path: Path) -> Path:
     target = tmp_path / src.name
     shutil.copy(src, target)
+    return target
+
+
+def _rename_header(target: Path, was: str, now: str) -> None:
+    """Rename one column of the first sheet, the way a hand edit would."""
+    book = load_workbook(target)
+    sheet = book.worksheets[0]
+    for cell in sheet[1]:
+        if str(cell.value).strip().casefold() == was.strip().casefold():
+            cell.value = now
+    book.save(target)
+
+
+def _without_the_first_row(src: Path, tmp_path: Path) -> Path:
+    """A Vendor List one row short of the pair §4.1 writes for every line."""
+    target = _copy(src, tmp_path)
+    book = load_workbook(target)
+    book.worksheets[0].delete_rows(2)
+    book.save(target)
     return target
 
 
@@ -168,3 +189,133 @@ class TestTheContractsDoNotDriftBelowTheirReaders:
         from pharma_layout.tiers.vendorlist import _COLUMNS  # noqa: PLC0415
 
         assert set(VENDOR_PAYLOAD_COLUMNS) <= set(_COLUMNS)
+
+
+class TestTheVendorListCanBeJoined:
+    """The columns are a floor; being matchable to the matrix is the thing.
+
+    A file can carry every column named above and still be unjoinable to the
+    workbook beside it -- priced against a different matrix, re-sorted, half
+    written. Both readers answer that with no rows rather than with an error, so
+    the facility is built with every vendor field blank and nothing says so.
+    """
+
+    def test_a_freshly_written_pair_joins(self, canned: dict[str, Path]) -> None:
+        """And says how. Which route matched is reported rather than assumed:
+        the two differ in what they can catch, so a reader deciding whether to
+        trust a price should be told which one answered."""
+        assert assert_vendor_list(canned["vendor_list"], em2=canned["em2"]) == BY_LINE_ID
+
+    def test_a_pair_carrying_no_line_id_says_it_joined_by_position(
+        self, canned: dict[str, Path], tmp_path: Path
+    ) -> None:
+        """The fallback is not a courtesy -- it is what a file written by
+        another tool takes -- and the route it took is the fact a reader needs
+        in order to know row order was load-bearing."""
+        target = _copy(canned["vendor_list"], tmp_path)
+        _rename_header(target, LINE_ID_HEADER, "Was the line id")
+        assert assert_vendor_list(target, em2=canned["em2"]) == BY_POSITION
+
+    def test_the_supplied_files_join(self) -> None:
+        """The files this change was made for. They carry no Line ID, so they
+        take the fallback route -- and it has to work."""
+        em2 = Path("/Users/heytherevibin/Downloads/Step2-Equipment_Matrix__2.xlsx")
+        vendor = Path("/Users/heytherevibin/Downloads/Step - 3 Vendor_List.xlsx")
+        if not (em2.is_file() and vendor.is_file()):
+            pytest.skip("the supplied files are not on this machine")
+        assert_vendor_list(vendor, em2=em2)
+
+    def test_a_vendor_list_of_the_wrong_length_is_refused(
+        self, canned: dict[str, Path], tmp_path: Path
+    ) -> None:
+        target = _without_the_first_row(canned["vendor_list"], tmp_path)
+        with pytest.raises(StageContractError) as caught:
+            assert_vendor_list(target, em2=canned["em2"])
+        assert "E-JOIN" in caught.value.message or caught.value.code.startswith("E-STG")
+
+    def test_a_vendor_list_priced_against_another_matrix_is_refused(
+        self, canned: dict[str, Path], tmp_path: Path
+    ) -> None:
+        """The quiet failure this exists for: well-formed ids naming lines of
+        some other file. It indexes cleanly and then misses every lookup, which
+        reads downstream as a matrix nobody priced."""
+        em2 = _copy(canned["em2"], tmp_path)
+        book = load_workbook(em2)
+        sheet = book[COMBINED_TAB]
+        at = next(
+            cell.column
+            for cell in sheet[1]
+            if str(cell.value).strip().casefold() == "equipment name"
+        )
+        sheet.cell(row=2, column=at).value = "A machine by another name"
+        book.save(em2)
+        with pytest.raises(StageContractError) as caught:
+            assert_vendor_list(canned["vendor_list"], em2=em2)
+        assert caught.value.code == "E-STG-010"
+        assert canned["vendor_list"].name in caught.value.message
+        assert em2.name in caught.value.message
+
+    def test_the_column_check_still_runs_without_a_matrix(
+        self, canned: dict[str, Path]
+    ) -> None:
+        """A caller with only the one file gets the columns checked and says so
+        by passing no matrix -- rather than the check silently doing less. And
+        gets no route back, because nothing was matched: naming one would state
+        a fact this run does not have."""
+        assert assert_vendor_list(canned["vendor_list"]) == ""
+
+
+class TestTheRefusalIsActionable:
+    """A refusal only pays for itself if the reader can act on it.
+
+    The Vendor List that prompted this plan predates §4.3 dropping the drug
+    from a vendor row: it carries Drug Name where the current format carries
+    Sequence Number, so nothing in it can be matched to a matrix line. Before
+    this it was passed over and the facility ran vendorless, which looks
+    finished. Refusing is only an improvement if the sentence names the file,
+    names the step that produces it, and says that re-running that step writes
+    one in the current format.
+    """
+
+    def test_a_vendor_list_predating_the_format_is_told_what_rewrites_it(
+        self, canned: dict[str, Path], tmp_path: Path
+    ) -> None:
+        target = _copy(canned["vendor_list"], tmp_path)
+        _rename_header(target, "Sequence Number", "Drug Name")
+        with pytest.raises(StageContractError) as caught:
+            assert_vendor_list(target, em2=canned["em2"])
+        rendered = caught.value.render()
+        assert target.name in rendered
+        assert "Step 3" in rendered
+        assert "current format" in rendered
+
+    def test_the_supplied_step_three_output_is_told_the_same(
+        self, canned: dict[str, Path]
+    ) -> None:
+        """The real file, not a simulation of it. Skipped where the supplied
+        artifacts are not checked out beside the source."""
+        legacy = (
+            Path(__file__).resolve().parents[2]
+            / "artifacts_phase0_3"
+            / "03_PHASE3_Vendor_List.xlsx"
+        )
+        if not legacy.is_file():
+            pytest.skip("the supplied Step 3 output is not on this machine")
+        with pytest.raises(StageContractError) as caught:
+            assert_vendor_list(legacy, em2=canned["em2"])
+        rendered = caught.value.render()
+        assert legacy.name in rendered
+        assert "Step 3" in rendered
+        assert "current format" in rendered
+
+    def test_a_join_refusal_carries_the_reason_the_join_gave(
+        self, canned: dict[str, Path], tmp_path: Path
+    ) -> None:
+        """The contract translates the refusal rather than replacing it: the
+        row at fault and what to do about it are the join's to say, and a
+        wrapper that dropped them would name a file and nothing in it."""
+        target = _without_the_first_row(canned["vendor_list"], tmp_path)
+        with pytest.raises(StageContractError) as caught:
+            assert_vendor_list(target, em2=canned["em2"])
+        assert caught.value.context["join refusal"] == "E-JOIN-010"
+        assert "vendor stage" in caught.value.render()

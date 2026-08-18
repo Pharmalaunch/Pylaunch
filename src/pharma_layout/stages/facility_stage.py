@@ -35,8 +35,15 @@ def run(inputs: FacilityInputs, out_dir: Path, config: ResolvedConfig) -> Facili
     from pharma_layout.pipeline import RunContext, generate  # noqa: PLC0415
 
     assert_em2(inputs.em2)
-    if inputs.vendor_list is not None:
-        assert_vendor_list(inputs.vendor_list)
+    # The matrix goes in too: the columns alone cannot say whether these two
+    # files are of each other, and a pair that is not joins to nothing in
+    # silence. What comes back is the route that matched them, which travels out
+    # with the result rather than being inferred by whoever reads a price.
+    route = (
+        assert_vendor_list(inputs.vendor_list, em2=inputs.em2)
+        if inputs.vendor_list is not None
+        else ""
+    )
     out_dir.mkdir(parents=True, exist_ok=True)
 
     context = RunContext.build(
@@ -59,4 +66,5 @@ def run(inputs: FacilityInputs, out_dir: Path, config: ResolvedConfig) -> Facili
         rooms=result.model.counts.rooms,
         corridors=result.model.counts.corridors,
         blocking=tuple(r.gate_id for r in result.validation.blocking),
+        join_route=route,
     )

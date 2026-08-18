@@ -14,8 +14,8 @@ different libraries:
 * ``Equipment_Matrix_2.xlsx`` is read by :func:`matrix.combine.combine` with
   openpyxl for group 2, and by :mod:`ingest.sources` with pandas for group 3 --
   the latter carrying its own copies of the tab names, prefix-matched.
-* ``Vendor_List.xlsx`` is read by ``ingest.sources._vendor_rows`` for group 3
-  and by ``tiers.source._vendor_rows`` for the tier model.
+* ``Vendor_List.xlsx`` is read by :mod:`ingest.vendorlist` for group 3 and by
+  :mod:`tiers.vendorlist` for the tier model.
 
 A replacement for either producing group must satisfy *both* of its consumers,
 so the assertion is over the union of what both need. This module sits last in
@@ -28,6 +28,16 @@ rest, so a missing column produces no error and no rows. That silence is the
 failure this exists to convert into a sentence. What is required here is what
 the join needs to match on and what the downstream actually consumes; extra
 columns are always welcome.
+
+**The join is a route, not a column list.** Neither reader matches a vendor row
+to a matrix line any more: both hand what they read to
+:func:`model.vendorjoin.build_vendor_index`, which matches by the ``Line ID``
+both files carry where they carry it, and by row position cross-checked against
+the fields §4.3 copies where they do not. So the columns named below are a floor
+-- what a file needs before either route can begin -- and whether the two files
+actually *are* of each other is a question only the two of them together can
+answer. :func:`assert_vendor_list` asks it, by running that same join, whenever
+it is handed the matrix as well.
 """
 
 from __future__ import annotations
@@ -49,6 +59,9 @@ from pharma_layout.matrix.combine import (
     SOURCE_TABS,
     SUMMARY_TAB,
 )
+from pharma_layout.model.lineid import LINE_ID_HEADER
+from pharma_layout.model.vendorjoin import JoinAmbiguous, build_vendor_index, vendor_row
+from pharma_layout.text import norm
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from pharma_layout.model.dim import DimFormatter
@@ -80,11 +93,18 @@ EM2_TABS: Final[tuple[str, ...]] = (COMBINED_TAB, FULL_TAB, SUMMARY_TAB)
 #: What identifies a row now that §4.3 no longer puts a drug on it. A row here
 #: is a machine, not a drug -- the same machine serving three products is one
 #: row -- so nothing on the row itself says which demand it was sized against;
-#: only the matrix line it was copied from does. ``sequence number`` carries
-#: that line, and ``option``/``manufacturing process name`` narrow it to the
-#: operation this row prices. A vendor list missing any of these joins to
-#: nothing -- silently, in both readers -- which is the defect this contract
-#: exists to name.
+#: only the matrix line it was copied from does.
+#:
+#: These are the fields the *fallback* route reads, which is what makes them the
+#: floor: :data:`~pharma_layout.model.lineid.LINE_ID_HEADER` is what the join
+#: prefers, and requiring it here would refuse every file written before it
+#: existed -- files that match perfectly well by row position cross-checked
+#: against these. A file carrying neither is matchable by no route at all, and
+#: both readers answer that with no rows rather than with an error, which is the
+#: defect this contract exists to name. ``Equipment Category`` completes that
+#: fallback key and is deliberately not demanded here: the join reads it only on
+#: the route that needs it, and names it there when a file taking that route
+#: lacks it.
 VENDOR_JOIN_COLUMNS: Final[tuple[str, ...]] = (
     "sequence number",
     "option",
@@ -100,6 +120,11 @@ VENDOR_PAYLOAD_COLUMNS: Final[tuple[str, ...]] = (
     "equipment cost (inr)",
     "choice",
 )
+
+#: Row 1 is the header, so the first row of data is the second row of the sheet.
+#: Counted the way both vendor readers count it, so a refusal raised from here
+#: names the same row a refusal raised from the run itself would.
+_FIRST_DATA_ROW: Final = 2
 
 
 # ------------------------------------------------------------------ records
@@ -210,6 +235,12 @@ class FacilityResult:
     rooms: int
     corridors: int
     blocking: tuple[str, ...] = field(default_factory=tuple)
+    #: Which route matched the Vendor List to the matrix -- the stated identity
+    #: or, for a file carrying none, row position cross-checked against
+    #: content. A reader deciding whether to trust a price should not have to
+    #: infer how the row reached it. Empty where the run had no Vendor List, and
+    #: so matched nothing.
+    join_route: str = ""
 
 
 # --------------------------------------------------------------- validators
@@ -270,20 +301,29 @@ def assert_em2(path: Path) -> None:
     )
 
 
-def assert_vendor_list(path: Path) -> None:
-    """The Vendor List carries the join keys and the fields downstream reads.
+def assert_vendor_list(path: Path, *, em2: Path | None = None) -> str:
+    """The Vendor List carries the join keys, the payload, and joins.
 
     Both readers are tolerant -- an unrecognised header is skipped, and a
     missing one yields no rows rather than an error. So a vendor list without
     ``Sequence Number`` produces a facility with no vendor data and no
     complaint, which is the outcome this turns into a sentence.
+
+    ``em2`` is optional because a caller may legitimately have only this file
+    -- but where both are to hand the join is checked here rather than
+    discovered three stages later as a facility with every vendor field blank.
+
+    Answers which route matched the two files, ``"line id"`` or ``"position"``,
+    so a caller can report it. Empty where no matrix was given: nothing was
+    matched, and naming a route would state a fact this run does not have.
     """
     header = _header(path, "the Vendor List")
     folded = {cell.strip().casefold() for cell in header}
 
     for group, code, why in (
-        (VENDOR_JOIN_COLUMNS, "E-STG-004", "Both vendor readers match rows on these; "
-         "without them the join silently yields nothing."),
+        (VENDOR_JOIN_COLUMNS, "E-STG-004", "A file stating no 'Line ID' is matched to "
+         "the matrix on these; without them neither route can match it, and both readers "
+         "report that as a file holding no rows."),
         (VENDOR_PAYLOAD_COLUMNS, "E-STG-005", "These are what the facility and the "
          "options report read off a matched row."),
     ):
@@ -292,10 +332,69 @@ def assert_vendor_list(path: Path) -> None:
             raise StageContractError(
                 code,
                 f"{path.name} has no {', '.join(repr(name) for name in missing)} column.",
-                remediation=f"{why} Produce the file with `pharmalayout vendors <matrix> "
-                "--out <dir>`, or add the column.",
+                remediation=f"{why} Step 3 produces this file: re-running it with "
+                f"`pharmalayout vendors <matrix> --out <dir>` writes {path.name} in the "
+                "current format. Or add the column.",
                 context={"path": str(path), "headers": ", ".join(header)},
             )
+
+    return "" if em2 is None else _assert_joins(path, em2)
+
+
+def _assert_joins(path: Path, em2: Path) -> str:
+    """Match the two files the way the run will, and answer the route that did.
+
+    The matrix goes through its own contract first, because this reads the
+    combined tab off it: a workbook that is not a Step 2 output should say so as
+    itself rather than arrive here as a join with no columns to read.
+
+    Every way the two files can fail to match raises, and each one is a refusal
+    rather than a warning. There is no such thing as a partial answer here -- a
+    Vendor List that cannot be matched is not a matrix of unpriced machines, and
+    downgrading one to the other is exactly the silence this module exists to
+    end.
+    """
+    assert_em2(em2)
+    at, lines = _combined_lines(em2)
+    try:
+        index = build_vendor_index(_vendor_rows(path), lines, combined_at=at)
+    except JoinAmbiguous as refusal:
+        raise _cannot_join(path, em2, refusal) from refusal
+    return index.route
+
+
+def _cannot_join(path: Path, em2: Path, refusal: JoinAmbiguous) -> StageContractError:
+    """The join's refusal, restated as the stage's, naming both files.
+
+    The join is handed rows and knows no filenames, so the two paths are added
+    here -- a user running several vendor files against one matrix learns which
+    of them is at fault only if somebody who knows the paths says so. Its own
+    message and remediation are carried through rather than replaced: the row at
+    fault and the fix for that particular fault are the join's to state, and a
+    wrapper that dropped them would name a file and nothing in it.
+
+    What this adds is the sentence the join cannot say, because it does not know
+    where a Vendor List comes from: Step 3 writes one, and re-running Step 3
+    against this matrix writes one in the current format.
+    """
+    advice = refusal.remediation
+    rewrite = (
+        f"Step 3 produces the Vendor List: re-running it with `pharmalayout vendors "
+        f"{em2} --out <dir>` writes {path.name} in the current format, carrying the "
+        f"{LINE_ID_HEADER!r} that matches a row to its matrix line without depending on "
+        f"row order."
+    )
+    return StageContractError(
+        "E-STG-010",
+        f"{path.name} cannot be matched to {em2.name}: {refusal.message}",
+        remediation=rewrite if advice is None else f"{rewrite} {advice}",
+        context={
+            **refusal.context,
+            "vendor list": str(path),
+            "matrix": str(em2),
+            "join refusal": refusal.code,
+        },
+    )
 
 
 # ---------------------------------------------------------------- internals
@@ -346,6 +445,72 @@ def _header(path: Path, what: str) -> tuple[str, ...]:
             context={"path": str(path)},
         )
     return tuple("" if cell is None else str(cell) for cell in first)
+
+
+def _vendor_rows(path: Path) -> tuple[dict[str, str], ...]:
+    """Every data row of the Vendor List, by header text, as the join reads them.
+
+    Headers are kept as the file spelled them, unstripped: a file carrying both
+    ``Option`` and ``Option `` carries one column spelled twice, and
+    :func:`~pharma_layout.model.vendorjoin.vendor_row` is what decides whether
+    the two agree rather than letting column order decide it. A blank row is
+    dropped and the survivors are numbered by their position among the rows that
+    survived -- what both readers do, so a refusal from here names the row a
+    refusal from the run would name.
+    """
+    workbook = load_workbook(path, data_only=True, read_only=True)
+    stream = workbook.worksheets[0].iter_rows(values_only=True)
+    first = next(stream, None)
+    named = {
+        position: str(cell)
+        for position, cell in enumerate(() if first is None else first)
+        if norm(cell)
+    }
+
+    rows: list[dict[str, str]] = []
+    for line in stream:
+        cells = [
+            (name, norm(line[position]))
+            for position, name in named.items()
+            if position < len(line)
+        ]
+        if any(text for _, text in cells):
+            rows.append(vendor_row(cells, number=len(rows) + _FIRST_DATA_ROW))
+    workbook.close()
+    return tuple(rows)
+
+
+def _combined_lines(path: Path) -> tuple[dict[str, int], tuple[tuple[str, ...], ...]]:
+    """The combined tab as cells, with where each header sits.
+
+    Not as this module's fields: the join resolves its columns by header text
+    (§3.3) and reads ones no field map has a name for, so reading through a map
+    would drop them silently.
+
+    Short rows are padded out to the header. The run reads this tab through
+    pandas, whose frame is rectangular by construction, so a file that joins
+    there must join here -- refusing one because two spreadsheet libraries
+    disagree about trailing blanks would be a refusal about nothing. The tab is
+    found by lowercase prefix, which is how group 3 finds it, and it is known to
+    exist because :func:`assert_em2` has already said so.
+    """
+    workbook = load_workbook(path, data_only=True, read_only=True)
+    title = next(
+        name for name in workbook.sheetnames if name.strip().casefold().startswith(COMBINED_SHEET)
+    )
+    stream = workbook[title].iter_rows(values_only=True)
+    first = next(stream, None)
+    header = () if first is None else tuple(norm(cell) for cell in first)
+    at = {text: position for position, text in enumerate(header) if text}
+
+    lines: list[tuple[str, ...]] = []
+    for row in stream:
+        line = tuple(norm(cell) for cell in row)
+        if not any(line):
+            continue
+        lines.append(line + ("",) * (len(header) - len(line)))
+    workbook.close()
+    return at, tuple(lines)
 
 
 def _assert_columns(
