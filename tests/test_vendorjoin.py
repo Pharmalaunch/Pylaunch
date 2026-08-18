@@ -39,6 +39,7 @@ def _punctuated(row: dict[str, str]) -> dict[str, str]:
 
 _ONE = ("1", "Filling", "Aseptic Filling", "Filling Line", "FLC-2000", "10")
 _TWO = ("1", "Packing", "Case Packing", "Case Packer", "CP-9", "20")
+_THREE = ("1", "Coating", "Film Coating", "Coater", "CT-3", "30")
 
 #: A second machine of _ONE's category, serving _ONE's operation at _ONE's
 #: sequence. Everything §4.3 copies to the Vendor List is identical; only the
@@ -114,6 +115,42 @@ class TestJoiningByLineId:
         )
         assert index.for_record(*_ONE[:5], choice=1)["Equipment Model Name"] == "model-1"
         assert index.for_record(*_ONE[:5], choice=2)["Equipment Model Name"] == "model-2"
+
+    def test_a_line_priced_at_one_choice_and_not_the_other_is_refused(self) -> None:
+        """Otherwise `for_record(line, choice=2)` answers `None` for a line that
+        *does* have a vendor row -- the one thing `None` may not mean. Row order
+        cannot say it here the way it does on the position route, so §5's
+        pairing is checked directly.
+
+        This is also the shape a row count would have caught -- four rows
+        against three lines -- and it names the line rather than the total."""
+        rows = _combined(_ONE, _TWO, _THREE)
+        ids = [r[_AT[LINE_ID_HEADER]] for r in rows]
+        with pytest.raises(JoinAmbiguous) as caught:
+            build_vendor_index(
+                [_vendor("10", "1", "Aseptic Filling", "Filling Line", 1, ids[0]),
+                 _vendor("10", "1", "Aseptic Filling", "Filling Line", 2, ids[0]),
+                 _vendor("20", "1", "Case Packing", "Case Packer", 1, ids[1]),
+                 _vendor("30", "1", "Film Coating", "Coater", 1, ids[2])],
+                rows, combined_at=_AT,
+            )
+        assert caught.value.code == "E-JOIN-010"
+        assert ids[1] in caught.value.message
+        assert caught.value.context["missing"] == 2
+
+    def test_a_line_the_file_never_prices_is_the_absence_none_means(self) -> None:
+        """The pairing check refuses a *half*-priced line, not an unpriced one.
+        A line no row mentions is exactly what `for_record` answers `None` for,
+        and refusing it would make `None` unreachable rather than unambiguous."""
+        rows = _combined(_ONE, _TWO)
+        ids = [r[_AT[LINE_ID_HEADER]] for r in rows]
+        index = build_vendor_index(
+            [_vendor("10", "1", "Aseptic Filling", "Filling Line", 1, ids[0]),
+             _vendor("10", "1", "Aseptic Filling", "Filling Line", 2, ids[0])],
+            rows, combined_at=_AT,
+        )
+        assert index.for_record(*_ONE[:5], choice=1)["Equipment Model Name"] == "model-1"
+        assert index.for_record(*_TWO[:5], choice=1) is None
 
     def test_a_choice_a_workbook_round_tripped_still_reads(self) -> None:
         """Step 3 writes the integer 1; a round-trip through Excel hands back
@@ -289,6 +326,53 @@ class TestTheFallback:
         assert index.route == "position"
         assert index.for_record(*_TWO[:5], choice=1)["Equipment Model Name"] == "model-1"
 
+    def test_a_vendor_column_that_is_absent_is_not_a_blank_cell(self) -> None:
+        """The matrix side refuses a column it cannot resolve; the vendor side
+        has to say the same thing the same way. Told the cell is blank, a
+        reader goes looking for a blank cell -- and the supplied Vendor List
+        carries no `Sequence Number` column at all."""
+        rows = _combined(_ONE)
+        without = [
+            {header: value
+             for header, value in _vendor("10", "1", "Aseptic Filling",
+                                          "Filling Line", choice).items()
+             if header != "Sequence Number"}
+            for choice in (1, 2)
+        ]
+        with pytest.raises(JoinAmbiguous) as caught:
+            build_vendor_index(without, rows, combined_at=_AT)
+        assert caught.value.code == "E-JOIN-012"
+        assert "Sequence Number" in caught.value.message
+
+    def test_columns_of_one_name_that_disagree_are_refused(self) -> None:
+        """The supplied Vendor List really does carry both `Option` and
+        `Option `. Tolerant matching makes them one column, and reading
+        whichever came first would settle that by a file order nobody chose."""
+        rows = _combined(_ONE)
+        with pytest.raises(JoinAmbiguous) as caught:
+            build_vendor_index(
+                [{**_vendor("10", "1", "Aseptic Filling", "Filling Line", choice),
+                  "Option ": "2"} for choice in (1, 2)],
+                rows, combined_at=_AT,
+            )
+        assert caught.value.code == "E-JOIN-013"
+        assert "Option" in caught.value.message
+        assert "'1'" in caught.value.message
+        assert "'2'" in caught.value.message
+
+    def test_columns_of_one_name_that_agree_still_resolve(self) -> None:
+        """Refusing every collision would refuse a file that works today: the
+        supplied Vendor List's two `Option` columns agree on all 188 rows, and
+        reading either is right."""
+        rows = _combined(_ONE)
+        index = build_vendor_index(
+            [{**_vendor("10", "1", "Aseptic Filling", "Filling Line", choice),
+              "Option ": "1"} for choice in (1, 2)],
+            rows, combined_at=_AT,
+        )
+        assert index.route == "position"
+        assert index.for_record(*_ONE[:5], choice=2)["Equipment Model Name"] == "model-2"
+
     def test_a_combined_line_too_short_for_its_columns_is_refused(self) -> None:
         """A line that stops before the column layout does cannot be read, and
         reading its absent cells as blank is what makes two machines one."""
@@ -312,6 +396,24 @@ def test_an_unmatched_record_answers_none_rather_than_guessing() -> None:
         rows, combined_at=_AT,
     )
     assert index.for_record("9", "Nowhere", "Nothing", "None", "Nil", choice=1) is None
+
+
+@pytest.mark.parametrize("choice", [0, 3, -1])
+def test_a_rank_that_does_not_exist_raises_rather_than_answering_none(choice: int) -> None:
+    """`None` says the Vendor List holds no row for this line. For a rank §5
+    never writes it would be saying something else entirely in the same word,
+    and a caller reading `None` cannot tell which was meant."""
+    rows = _combined(_ONE)
+    line = rows[0][_AT[LINE_ID_HEADER]]
+    index = build_vendor_index(
+        [_vendor("10", "1", "Aseptic Filling", "Filling Line", 1, line),
+         _vendor("10", "1", "Aseptic Filling", "Filling Line", 2, line)],
+        rows, combined_at=_AT,
+    )
+    with pytest.raises(JoinAmbiguous) as caught:
+        index.for_record(*_ONE[:5], choice=choice)
+    assert caught.value.code == "E-JOIN-011"
+    assert repr(choice) in caught.value.message
 
 
 def test_the_index_cannot_be_edited_once_it_is_built() -> None:

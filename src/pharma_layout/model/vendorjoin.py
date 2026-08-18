@@ -16,14 +16,17 @@ vendor rows per combined row in order, cross-checked against the four fields
 re-sorted Vendor List matched anyway prices one machine as another, silently,
 and a facility built from it looks finished.
 
-**``None`` means one thing here.** :meth:`VendorIndex.for_record` answers
-``None`` where the Vendor List holds no row for the line asked about, and for
-nothing else. A duplicated line, a Choice that will not read, a column that
-will not resolve, a pairing position cannot corroborate, a file priced against
-another matrix -- each of those raises while the index is being built, so none
-of them can reach a caller wearing the same face as an absent machine. That is
-this module's whole contract: a caller can act on ``None`` precisely because it
-cannot also mean "something was wrong and was passed over".
+**``None`` means one thing here, with no exceptions.**
+:meth:`VendorIndex.for_record` answers ``None`` where the Vendor List holds no
+row for the line asked about, and for nothing else. A duplicated line, a line
+priced at one rank and not the other, a Choice that will not read, a column
+that is absent rather than blank, two columns of one name that disagree, a
+header that will not resolve, a pairing position cannot corroborate, a file
+priced against another matrix -- each of those raises while the index is being
+built. A rank that does not exist raises at the lookup. That is this module's
+whole contract, and Tasks 6 and 7 rest on it: a caller can act on ``None``
+precisely because it cannot also mean "something was wrong and was passed
+over".
 """
 
 from __future__ import annotations
@@ -83,7 +86,12 @@ _VENDOR_KEY_COLUMNS: Final = (
 
 
 class JoinAmbiguous(PharmaLayoutError):
-    """E-JOIN-*: a Vendor List cannot be matched to the matrix beside it."""
+    """E-JOIN-*: a Vendor List cannot be matched to the matrix beside it.
+
+    Raised while the index is built, and once at lookup: asking for a rank §5
+    does not write is the one question this index answers with a refusal rather
+    than with ``None``, since ``None`` is already spoken for.
+    """
 
     exit_code = 2
 
@@ -115,11 +123,23 @@ class VendorIndex:
     ) -> dict[str, str] | None:
         """The vendor row pricing this record's machine at this choice.
 
-        ``None`` where the Vendor List holds no such line, which is ordinary:
-        an option the file was not built for, or a machine added to the matrix
-        since. That is the only thing it means -- every other way this join can
-        go wrong raised before the index existed. Never a guess.
+        ``None`` where the Vendor List holds no row for this line, which is
+        ordinary: a machine the file was not priced for, or one added to the
+        matrix since. That is the only thing it means, without exception --
+        every other way this join can go wrong raised before the index existed,
+        and a rank §5 does not write raises here rather than joining the queue
+        of things ``None`` might have meant.
         """
+        if choice not in _CHOICES:
+            raise JoinAmbiguous(
+                "E-JOIN-011",
+                f"There is no choice {choice!r} to look up: §5 ranks exactly two records "
+                f"per line, 1 and 2.",
+                remediation="Ask for choice 1 or 2. Answering `None` here would say the "
+                "Vendor List holds no row for this line, which is a different fact and "
+                "one this index cannot support.",
+                context={"choice": choice, "choices": ", ".join(str(c) for c in _CHOICES)},
+            )
         line = self.by_line.get(line_id(option, stage, operation, category, equipment_name))
         return None if line is None else line.get(choice)
 
@@ -143,7 +163,8 @@ def build_vendor_index(
     certainty. It never returns an index it is unsure of, because a caller
     cannot tell a wrong price from a right one.
     """
-    if vendor_rows and all(_stated_id(row) for row in vendor_rows):
+    stated = [_stated_id(row, number) for number, row in enumerate(vendor_rows, _FIRST_DATA_ROW)]
+    if stated and all(stated):
         return VendorIndex(
             by_line=_read_only(_by_stated_id(vendor_rows, combined_rows, combined_at=combined_at)),
             route=BY_LINE_ID,
@@ -174,7 +195,7 @@ def _by_stated_id(
     table: dict[str, dict[int, dict[str, str]]] = {}
     filed: dict[tuple[str, int], int] = {}
     for number, row in enumerate(vendor_rows, start=_FIRST_DATA_ROW):
-        identity = _stated_id(row)
+        identity = _stated_id(row, number)
         if identity not in known:
             raise JoinAmbiguous(
                 "E-JOIN-008",
@@ -187,7 +208,53 @@ def _by_stated_id(
             )
         choice = _choice_of(row, number)
         _place(table, filed, row, identity=identity, choice=choice, number=number)
+    _refuse_half_priced_lines(table, filed)
     return table
+
+
+def _refuse_half_priced_lines(
+    table: Mapping[str, Mapping[int, dict[str, str]]],
+    filed: Mapping[tuple[str, int], int],
+) -> None:
+    """§5's pairing, on the route that cannot read it off row order.
+
+    The position route takes the two ranked records from consecutive rows and
+    refuses where they do not alternate. The line-id route takes them from
+    anywhere in the file, so without this nothing notices a line priced at one
+    rank and not the other -- and ``for_record(line, choice=2)`` would answer
+    ``None`` for a line that does have a vendor row. That is the one thing
+    ``None`` may not mean.
+
+    This stands in for §4.1's row count on this route rather than repeating it,
+    and says more than a count could. Every stated id must already name a
+    combined line, and no line may be filled twice at one rank, so a file
+    holding any number of rows other than two per line it prices must leave
+    some line short of a rank or fill one twice: it is caught here or by
+    ``E-JOIN-004``, each naming the line at fault where a count would name only
+    a total. What it deliberately does *not* require is that the file price
+    every line of the matrix -- a line no row mentions is the absence
+    ``for_record`` answers ``None`` for, which is the contract rather than a
+    hole in it.
+    """
+    for identity, choices in table.items():
+        missing = [choice for choice in _CHOICES if choice not in choices]
+        if missing:
+            held = next(choice for choice in _CHOICES if choice in choices)
+            raise JoinAmbiguous(
+                "E-JOIN-010",
+                f"Line {identity} is priced at choice {held} (vendor row "
+                f"{filed[identity, held]}) but not at choice {missing[0]}.",
+                remediation="§5 writes both ranked records for every line it prices. A "
+                "line holding one of them cannot answer for the other, and reporting "
+                "that as no vendor row at all would hide a half-written file. Re-run the "
+                "vendor stage against this matrix.",
+                context={
+                    "line id": identity,
+                    "priced at": held,
+                    "missing": missing[0],
+                    "row": filed[identity, held],
+                },
+            )
 
 
 def _by_position(
@@ -222,7 +289,7 @@ def _by_position(
         for offset in range(_CHOICES_PER_LINE):
             row = vendor_rows[_CHOICES_PER_LINE * position + offset]
             number = _CHOICES_PER_LINE * position + offset + _FIRST_DATA_ROW
-            found = _vendor_key(row)
+            found = _vendor_key(row, number)
             if found != stated:
                 raise JoinAmbiguous(
                     "E-JOIN-002",
@@ -324,7 +391,7 @@ def _choice_of(row: Mapping[str, str], number: int) -> int:
     Vendor List rather than a row to pass over: filed under whatever it says,
     it sits where no caller will ask for it, which reads the same way.
     """
-    stated = _field(row, _CHOICE_COLUMN)
+    stated = _field(row, _CHOICE_COLUMN, number)
     choice = _as_choice(stated)
     if choice is None:
         raise JoinAmbiguous(
@@ -351,15 +418,21 @@ def _as_choice(text: str) -> int | None:
     return whole if whole in _CHOICES else None
 
 
-def _stated_id(row: Mapping[str, str]) -> str:
-    """The line identity this vendor row claims, or empty where it claims none."""
-    return _field(row, LINE_ID_HEADER)
+def _stated_id(row: Mapping[str, str], number: int) -> str:
+    """The line identity this vendor row claims, or empty where it claims none.
+
+    The one column whose absence is not a refusal: a file written before the
+    identity existed carries none, and that is what sends it down the position
+    route. Two of them that disagree is still a refusal.
+    """
+    cells = _matching(row, LINE_ID_HEADER)
+    return _agreed(cells, LINE_ID_HEADER, number) if cells else ""
 
 
-def _vendor_key(row: Mapping[str, str]) -> tuple[str, str, str, str]:
+def _vendor_key(row: Mapping[str, str], number: int) -> tuple[str, str, str, str]:
     """§4.3's four copied fields, as this row spells them."""
     sequence, option, operation, category = (
-        _field(row, column) for column in _VENDOR_KEY_COLUMNS
+        _field(row, column, number) for column in _VENDOR_KEY_COLUMNS
     )
     return fallback_key(sequence, option, operation, category)
 
@@ -436,20 +509,68 @@ def _at(source: Sequence[object], positions: Mapping[str, int], name: str) -> st
     return _text(source[positions[name]])
 
 
-def _field(row: Mapping[str, str], name: str) -> str:
+def _field(row: Mapping[str, str], name: str, number: int) -> str:
     """One vendor cell by header text, resolved the way §3.3 resolves headers.
 
     The combined side arrives already resolved, as ``combined_at``; this side
     arrives spelled however the file's header row spelled it, so the same
-    tolerance has to be applied here rather than assumed of the caller. Absent
-    reads as empty -- and every caller of this refuses on empty rather than
-    passing the row over.
+    tolerance has to be applied here rather than assumed of the caller.
+
+    A column that is not there is refused rather than read as an empty cell,
+    for the reason :func:`_column_positions` refuses one on the matrix side: a
+    reader told the cell is blank goes looking for a blank cell. The supplied
+    Vendor List carries no ``Sequence Number``, and "the vendor list says
+    ``('', ...)``" describes that badly.
+    """
+    cells = _matching(row, name)
+    if not cells:
+        raise JoinAmbiguous(
+            "E-JOIN-012",
+            f"The Vendor List carries no {name!r} column: vendor row {number} has "
+            f"{', '.join(repr(header) for header in row)}.",
+            remediation="§4.3 fixes the columns a Vendor List carries, and the join "
+            "reads this one by name. Add the column or correct its spelling -- reading "
+            "an absent column as a blank cell would report the file as merely empty "
+            "there, which is a different fault with a different fix.",
+            context={"row": number, "column": name},
+        )
+    return _agreed(cells, name, number)
+
+
+def _matching(row: Mapping[str, str], name: str) -> list[str]:
+    """Every cell of this row whose header resolves to ``name``, trimmed.
+
+    Usually one. The supplied Vendor List carries both ``Option`` and
+    ``Option `` -- one column, spelled twice -- and tolerant matching is what
+    makes them the same column rather than two.
     """
     wanted = _header_key(name)
-    for header, value in row.items():
-        if _header_key(header) == wanted:
-            return _text(value)
-    return ""
+    return [_text(value) for header, value in row.items() if _header_key(header) == wanted]
+
+
+def _agreed(cells: list[str], name: str, number: int) -> str:
+    """The value columns of one name state, or a refusal where they differ.
+
+    Refusing every collision would refuse a file that works today: the supplied
+    Vendor List's two ``Option`` columns agree on all of its rows, and taking
+    either is right. Taking whichever comes first *when they differ* is the
+    part that is not right -- it resolves an ambiguity silently, by a file
+    order nobody chose, in the same breath the rest of this module spends
+    refusing to do exactly that.
+    """
+    first = cells[0]
+    odd = next((cell for cell in cells[1:] if cell != first), None)
+    if odd is not None:
+        raise JoinAmbiguous(
+            "E-JOIN-013",
+            f"Vendor row {number} carries {len(cells)} columns that all read as {name!r}, "
+            f"and they do not agree: {first!r} and {odd!r}.",
+            remediation="Two columns of one name are the same column as far as §3.3's "
+            "header matching is concerned, so which of them is read would be decided by "
+            "file order. Remove or rename one, or make them agree.",
+            context={"row": number, "column": name, "values": f"{first!r}, {odd!r}"},
+        )
+    return first
 
 
 def _header_key(text: str) -> str:
