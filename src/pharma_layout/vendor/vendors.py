@@ -1,4 +1,4 @@
-"""Stage 5 -- the vendor list and the equipment-count formula (Step 3).
+"""Step 3 -- the vendor list and the equipment-count formula.
 
 Two rows per combined-tab row, one per ranked choice, fourteen columns. Half of
 each row is copied, half is calculated, and a handful of fields come from a

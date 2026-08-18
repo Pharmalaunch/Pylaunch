@@ -1,4 +1,4 @@
-"""Stage 4 -- the three-tab combined workbook (Step 2).
+"""Step 2 -- the three-tab combined workbook.
 
 One Equipment Matrix in, one workbook out with exactly three tabs: the matrix
 with shareable equipment collapsed onto single rows, a faithful full copy, and
@@ -14,7 +14,7 @@ counts drugs.
 
 **Descriptors are joined positionally, and that alignment is load-bearing.**
 Drug Name, Ingredient, Strength and Dosage Form are written one entry per member
-in the same member order, so entry *i* of each names the same drug. Stage 5
+in the same member order, so entry *i* of each names the same drug. Step 3
 splits these cells back apart to work out whose volumes a shared machine must
 carry; a join that reordered one column would silently size a machine against
 the wrong drug's demand.

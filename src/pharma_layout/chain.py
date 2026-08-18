@@ -4,11 +4,11 @@ Six stages, and until now the only place their order was written down was a
 README code block and whatever the operator typed:
 
     matrix    -> Equipment Matrix 1   (Step 1: drugs list expanded)
-    combine   -> Equipment Matrix 2   (Stage 4: grouped, three tabs)
-    vendors   -> Vendor List          (Stage 5: the sizing formula + the cache)
-    generate  -> the facility         (Stage 7: four files)
-    plan      -> twelve documents     (Stage 8)
-    sop       -> the SOP set          (Stage 6)
+    combine   -> Equipment Matrix 2   (Step 2: grouped, three tabs)
+    vendors   -> Vendor List          (Step 3: the sizing formula + the cache)
+    generate  -> the facility         (the registers, the plan, the schematics)
+    plan      -> twelve documents     (the planning set)
+    sop       -> the SOP set          (Step 4's manual)
 
 **One definition, because two would disagree.** The command line chained these
 by shell; a second front end chaining them again in its own code would be a
@@ -95,7 +95,7 @@ _ENTRY_LABELS: Final[dict[Entry, str]] = {
 
 #: Both predicates are borrowed rather than restated. A file this module calls a
 #: matrix is exactly a file :func:`combine` can open, and one it calls combined
-#: is exactly one Stage 7's reader treats as three sources -- restating either
+#: is exactly one Step 5's reader treats as three sources -- restating either
 #: set here produced a workbook the two halves disagreed about, which is how
 #: this comment came to be written.
 
@@ -154,7 +154,7 @@ def entry_of(path: Path) -> Entry:
     """Which starting point this workbook is.
 
     Sheet names, in one pass, deciding between three shapes. A Step 2 workbook
-    carries both of Stage 4's tabs; an Equipment Matrix carries one; anything
+    carries both of its own tabs; an Equipment Matrix carries one; anything
     else with rows is a drugs list, which is the shape with no reserved tab name
     at all and therefore the one that has to be inferred last.
     """
@@ -188,14 +188,14 @@ def chain_refusal(matrix: Path) -> str:
     """Why the chain cannot run on this workbook, or empty where it can.
 
     **Every stage that can refuse for a column is asked here, and nowhere
-    else.** Stage 7 draws from a flat thirteen-column sheet; Stage 4 needs the
-    forty-two Step 1 writes, because grouping is defined by Option, Stage,
-    Operation, Category and Name, and a sheet with no Option column has no
-    tiers to group within; Stage 5 then needs five more for its cache key.
+    else.** The facility stage draws from a flat thirteen-column sheet; Step 2
+    needs the forty-two Step 1 writes, because grouping is defined by Option,
+    Stage, Operation, Category and Name, and a sheet with no Option column has
+    no tiers to group within; Step 3 then needs five more for its cache key.
 
     A caller asking "can I offer the whole package?" must not answer it by
     listing those stages itself. The first version of that question lived in
-    the app and asked only Stage 4, so a workbook with an Option column and no
+    the app and asked only Step 2, so a workbook with an Option column and no
     Equipment Function passed the check and failed two stages later, having
     already written half a package. A stage that grows a requirement now has one
     place to be added to, next to the code that runs it.
@@ -313,7 +313,7 @@ def _workbooks(
     operating_hours: int,
     on_stage: Callable[[Stage], None] | None,
 ) -> tuple[Path | None, Path, int, int]:
-    """Stages 1 and 4 -- whichever of them this input does not stand past.
+    """Step 1 and Step 2 -- whichever of them this input does not stand past.
 
     Returns the two paths and the two counts. The counts are returned rather
     than left to be read back out of the stage report's sentence: a caller
@@ -372,7 +372,7 @@ def _vendors(
     on_stage: Callable[[Stage], None] | None,
     on_lookup: Callable[[int, int], None] | None,
 ) -> tuple[Path, FillReport | None, tuple[str, ...], tuple[Path, ...], Path | None, int, int]:
-    """Stage 5 -- fill what was asked for, then size and write the list.
+    """Step 3 -- fill what was asked for, then size and write the list.
 
     Returns the list, the fill report, the unanswered keys, the enriched copies
     and the two counts -- everything a caller could want, rather than a subset
@@ -501,7 +501,7 @@ def _documents(
     gate: bool,
     on_stage: Callable[[Stage], None] | None,
 ) -> tuple[str, ...]:
-    """Stages 7, 8 and 6 -- the facility, the planning set and the SOP set.
+    """The facility, the planning set and the SOP set -- Step 4's manual is the last of the three.
 
     Deferred imports, matching the command line's: these pull in the document
     writers, and a caller that only wanted :func:`entry_of` should not pay for
