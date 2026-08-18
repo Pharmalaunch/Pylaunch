@@ -686,6 +686,56 @@ class TestEquipmentRegister:
 # test still passes. The model is one source; these are the joins across it.
 
 
+class TestHiddenColumns:
+    """A column written but not displayed.
+
+    The join identity has to sit on the row it identifies -- a sidecar file or
+    a lookup keyed by row number breaks the moment somebody sorts the sheet,
+    and breaks silently. Hidden keeps it on the row while leaving the file
+    looking like the columns the specifications list.
+    """
+
+    def test_a_hidden_column_is_written_and_readable(self, tmp_path: Path) -> None:
+        from openpyxl import load_workbook  # noqa: PLC0415
+
+        from pharma_layout.report.xlsx import Sheet, workbook_of, write_workbook  # noqa: PLC0415
+
+        path = write_workbook(
+            workbook_of((Sheet("T", ("A", "Line ID"), [["v", "abc123"]], hidden=("Line ID",)),)),
+            tmp_path / "h.xlsx",
+        )
+        book = load_workbook(path)
+        sheet = book["T"]
+        assert sheet.cell(row=2, column=2).value == "abc123"
+        assert sheet.column_dimensions["B"].hidden is True
+        assert sheet.column_dimensions["A"].hidden is False
+        book.close()
+
+    def test_hiding_a_column_that_is_not_there_is_a_writer_defect(self) -> None:
+        """Silently ignoring it would hide nothing and say nothing, which is
+        how a column meant to be invisible ends up on a customer's screen."""
+        from pharma_layout.errors import ReportError  # noqa: PLC0415
+        from pharma_layout.report.xlsx import Sheet, workbook_of  # noqa: PLC0415
+
+        with pytest.raises(ReportError) as caught:
+            workbook_of((Sheet("T", ("A",), [["v"]], hidden=("Nope",)),))
+        assert caught.value.code == "E-RPT-002"
+
+    def test_hiding_changes_nothing_about_determinism(self) -> None:
+        from pharma_layout.report.xlsx import (  # noqa: PLC0415
+            Sheet,
+            serialize_workbook,
+            workbook_of,
+        )
+
+        def build() -> bytes:
+            return serialize_workbook(
+                workbook_of((Sheet("T", ("A", "B"), [["x", "y"]], hidden=("B",)),))
+            )
+
+        assert build() == build()
+
+
 class TestCrossFileConsistency:
     def _room_register(self, run: RunResult) -> dict[str, str]:
         """The emitted Room Register, read back from disk: {Room_ID: dimension}."""

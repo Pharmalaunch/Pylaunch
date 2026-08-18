@@ -24,6 +24,7 @@ from typing import Final
 
 from openpyxl import Workbook
 from openpyxl.styles import Font
+from openpyxl.utils import get_column_letter
 
 from pharma_layout.errors import ReportError
 from pharma_layout.report.ooxml import EPOCH_DT, normalize_zip
@@ -44,11 +45,17 @@ class Sheet:
     ``rows`` is a sequence of rows, each a sequence of cell values in the same
     order as ``columns``. Values are written as text unless they are integers,
     which stay numeric so a spreadsheet sums them rather than concatenating.
+
+    ``hidden`` names columns that are written but not displayed. A value a
+    reader needs and a person does not: the join identity is on the row it
+    identifies, where it cannot be separated from it, without appearing in a
+    file somebody opens expecting the columns their specification lists.
     """
 
     title: str
     columns: Sequence[str]
     rows: Sequence[Sequence[object]]
+    hidden: Sequence[str] = ()
 
 
 def workbook_of(sheets: Iterable[Sheet]) -> Workbook:
@@ -76,6 +83,19 @@ def workbook_of(sheets: Iterable[Sheet]) -> Workbook:
         ws.freeze_panes = "A2"
         for row in sheet.rows:
             ws.append([_cell(value) for value in row])
+        for name in sheet.hidden:
+            if name not in sheet.columns:
+                raise ReportError(
+                    "E-RPT-002",
+                    f"Sheet {sheet.title!r} cannot hide {name!r}: it has no such column.",
+                    remediation="This is a writer defect. Hiding a column that is not "
+                    "there hides nothing and reports nothing, which is how a column "
+                    "meant to be invisible reaches a reader's screen.",
+                    context={"sheet": sheet.title, "columns": ", ".join(sheet.columns)},
+                )
+            ws.column_dimensions[
+                get_column_letter(list(sheet.columns).index(name) + 1)
+            ].hidden = True
     if default is not None:
         wb.remove(default)
     return wb
@@ -89,9 +109,10 @@ def serialize_workbook(wb: Workbook) -> bytes:
     return normalize_zip(raw.getvalue())
 
 
-def write_workbook(wb: Workbook, path: Path) -> None:
+def write_workbook(wb: Workbook, path: Path) -> Path:
     """Serialise deterministically and write to ``path``."""
     path.write_bytes(serialize_workbook(wb))
+    return path
 
 
 # ----------------------------------------------------------------- internals
