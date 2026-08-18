@@ -165,6 +165,6 @@ class TestTheContractsDoNotDriftBelowTheirReaders:
         assert required <= written, sorted(required - written)
 
     def test_the_payload_columns_are_what_the_downstream_reads(self) -> None:
-        from pharma_layout.tiers.source import _VENDOR_COLUMNS  # noqa: PLC0415
+        from pharma_layout.tiers.vendorlist import _COLUMNS  # noqa: PLC0415
 
-        assert set(VENDOR_PAYLOAD_COLUMNS) <= set(_VENDOR_COLUMNS)
+        assert set(VENDOR_PAYLOAD_COLUMNS) <= set(_COLUMNS)

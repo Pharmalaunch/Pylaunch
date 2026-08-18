@@ -14,11 +14,13 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
+from openpyxl import load_workbook
 
 from pharma_layout.config.loader import load_config
 from pharma_layout.matrix.build import build, read_drugs
 from pharma_layout.matrix.combine import combine, write_combined
 from pharma_layout.matrix.workbook import write_matrix
+from pharma_layout.model.lineid import LINE_ID_HEADER, line_id
 from pharma_layout.model.throughput import (
     AGGREGATE,
     BULK,
@@ -27,6 +29,7 @@ from pharma_layout.model.throughput import (
     classify_unit,
     is_comparable,
 )
+from pharma_layout.model.vendorjoin import JoinAmbiguous
 from pharma_layout.plan.model import parse_quantity
 from pharma_layout.tiers.maco import BATCH, PDE, build_maco
 from pharma_layout.tiers.model import build_tier_model, section_letter
@@ -301,6 +304,74 @@ class TestTheComparisonCriteria:
                     assert line.utilisation_percent is None
 
 
+class TestTheTierModelJoinsWithoutADrugName:
+    """The options report compares three tiers of machine. A Vendor List that no
+    longer names drugs must still reach the machines it prices.
+
+    §4.3 puts no drug on a Vendor List row -- a row there is a machine, and the
+    same machine serving three products carries none of their names -- so what
+    identifies it is the line identity Step 2 stamps and Step 3 copies. Every
+    member of a shared machine recomputes that identity and arrives at the one
+    row pricing the machine they share, which a sequence number cannot do: §6.3
+    gives a combined row its *first* member's.
+    """
+
+    def test_a_revised_vendor_list_reaches_its_lines(self, source) -> None:
+        assert source.vendors, "the tier model read no vendor rows"
+        assert source.choices() == ("1", "2")
+        unpriced = [
+            (row.index, choice)
+            for row in source.rows
+            for choice in source.choices()
+            if source.vendor_for(row, choice) is None
+        ]
+        assert not unpriced, f"{len(unpriced)} record(s) found no vendor row: {unpriced[:5]}"
+
+    def test_every_member_of_a_shared_machine_reaches_the_same_row(self, source) -> None:
+        """The defect this replaces, stated as the case that exposed it.
+
+        A machine two drugs share is one combined line carrying the first
+        member's sequence number, so the second member asked about a line the
+        Vendor List never wrote down and was reported as unpriced -- a machine
+        with a model and a price on one row of the report and blanks on the
+        next.
+        """
+        members: dict[tuple[str, ...], list] = {}
+        for row in source.rows:
+            members.setdefault(
+                (row.option, row.stage, row.operation, row.equipment_category,
+                 row.equipment_name),
+                [],
+            ).append(row)
+        shared = [rows for rows in members.values() if len({r.sequence for r in rows}) > 1]
+        assert shared, "the fixture holds no shared machine whose members differ on sequence"
+        for rows in shared:
+            priced = {source.vendor_for(row, "1") for row in rows}
+            assert None not in priced
+            assert len(priced) == 1, "one machine, two prices"
+
+    def test_a_half_priced_line_is_refused_and_not_read_as_an_absence(
+        self, inputs: tuple[Path, Path], tmp_path: Path
+    ) -> None:
+        """A file missing one of §5's two ranked records is a broken file.
+
+        Reported as "no vendor row for this line" it would read as a machine
+        nobody priced, which is an ordinary state of affairs with a different
+        fix. The refusal has to travel out of the reader intact, carrying the
+        path of the file it is about -- the join is handed rows and knows no
+        filename.
+        """
+        two_tab, vendor = inputs
+        short = tmp_path / "half.xlsx"
+        book = load_workbook(vendor)
+        book.worksheets[0].delete_rows(book.worksheets[0].max_row)
+        book.save(short)
+        with pytest.raises(JoinAmbiguous) as refusal:
+            read_source(two_tab, short)
+        assert refusal.value.code == "E-JOIN-010"
+        assert refusal.value.context["vendor list"] == str(short)
+
+
 class TestAgainstAVendorListWithRealFigures:
     """The empty-cache fixture above exercises the absent path; this one the
     present path, with figures chosen so each of the three fixed defects would
@@ -358,7 +429,7 @@ def _daily(row) -> Decimal | None:
 
 
 def _vendor_rows(rows) -> list[dict[str, object]]:
-    """Two ranked choices per record, with figures chosen to be unmistakable.
+    """Two ranked choices per priced *line*, with figures chosen to be unmistakable.
 
     Choice 1: 500 vials/hour, three units, a million rupees each, rate-limited.
     Choice 2: the same stated rate, two units, four hundred thousand each, and
@@ -367,9 +438,20 @@ def _vendor_rows(rows) -> list[dict[str, object]]:
 
     The rate and unit are written as their own columns, which is the whole
     point: the capacity display beside them is prose, and nothing reads it.
+
+    Per line and not per record, because §4.3's output is a list of machines:
+    the records this is built from are the master tab's, so several of them
+    share one machine and would otherwise price it several times over. One row
+    per line per rank is what §5 writes, and the ``Line ID`` beside it is what
+    every one of those records matches back on.
     """
     built: list[dict[str, object]] = []
     for row in rows:
+        identity = line_id(
+            row.option, row.stage, row.operation, row.equipment_category, row.equipment_name
+        )
+        if any(one[LINE_ID_HEADER] == identity for one in built):
+            continue
         for choice, qty, cost, limited in (("1", 3, 1_000_000, "Yes"), ("2", 2, 400_000, "No")):
             built.append(
                 {
@@ -389,6 +471,7 @@ def _vendor_rows(rows) -> list[dict[str, object]]:
                     "Equipment Function": row.equipment_function,
                     "Rate Limited": limited,
                     "Notes": "",
+                    LINE_ID_HEADER: identity,
                 }
             )
     return built
