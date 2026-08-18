@@ -39,7 +39,14 @@ from typing import Final
 from pharma_layout.errors import PharmaLayoutError
 from pharma_layout.model.lineid import LINE_ID_HEADER, fallback_key, line_id
 
-__all__ = ["BY_LINE_ID", "BY_POSITION", "JoinAmbiguous", "VendorIndex", "build_vendor_index"]
+__all__ = [
+    "BY_LINE_ID",
+    "BY_POSITION",
+    "JoinAmbiguous",
+    "VendorIndex",
+    "build_vendor_index",
+    "vendor_row",
+]
 
 BY_LINE_ID: Final = "line id"
 BY_POSITION: Final = "position"
@@ -535,6 +542,30 @@ def _field(row: Mapping[str, str], name: str, number: int) -> str:
             context={"row": number, "column": name},
         )
     return _agreed(cells, name, number)
+
+
+def vendor_row(cells: Sequence[tuple[str, str]], *, number: int) -> dict[str, str]:
+    """One vendor row by header text, refusing a column the file spells twice over.
+
+    Both readers call this. One reads its cells through pandas and one through
+    openpyxl, but by the time a row is a list of (header, cell) pairs nothing in
+    it knows which -- so this is not the place the two file readers differ, and
+    a copy in each of them was a copy of a refusal's *wording*, which is the
+    thing that drifts. One reader would then refuse a file the other accepted.
+
+    It sits here because the refusal is this module's. Two headers spelled byte
+    for byte alike are one key of the mapping :func:`build_vendor_index` is
+    handed, so they collapse before it can see them -- by whichever the reader's
+    own column order put first, which is exactly what the rest of this module
+    spends its time refusing to do. Collapsing them here puts them through
+    :func:`_agreed`, the same check and the same sentence the pair spelled
+    *differently* gets -- ``Option`` beside ``Option `` -- rather than a second
+    wording of it.
+    """
+    grouped: dict[str, list[str]] = {}
+    for name, text in cells:
+        grouped.setdefault(name, []).append(text)
+    return {name: _agreed(values, name, number) for name, values in grouped.items()}
 
 
 def _matching(row: Mapping[str, str], name: str) -> list[str]:

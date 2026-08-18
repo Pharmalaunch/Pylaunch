@@ -32,7 +32,7 @@ from typing import Final
 from openpyxl import load_workbook
 
 from pharma_layout.errors import MatrixError
-from pharma_layout.model.vendorjoin import JoinAmbiguous
+from pharma_layout.model.vendorjoin import vendor_row
 from pharma_layout.text import parse_quantity
 
 __all__ = ["VendorRow", "rank", "read_vendor_list", "record"]
@@ -157,35 +157,8 @@ def read_vendor_list(path: Path) -> tuple[dict[str, str], ...]:
             if position < len(values)
         ]
         if any(text for _, text in cells):
-            rows.append(_one_row(cells, number=len(rows) + _FIRST_DATA_ROW))
+            rows.append(vendor_row(cells, number=len(rows) + _FIRST_DATA_ROW))
     return tuple(rows)
-
-
-def _one_row(cells: list[tuple[str, str]], *, number: int) -> dict[str, str]:
-    """One vendor row by header text, refusing a column the file spells twice over.
-
-    `model.vendorjoin` makes this refusal for two columns spelled *differently*
-    but resolving alike -- ``Option`` beside ``Option `` -- because those are
-    two keys of the mapping it is handed. Two headers spelled byte for byte
-    alike are one key before it ever sees them, so the same refusal is made
-    here, on the same terms: where they agree either value is right and the
-    first is taken; where they disagree the value read would be chosen by
-    column order and presented as the only one there was.
-    """
-    values: dict[str, str] = {}
-    for name, text in cells:
-        first = values.setdefault(name, text)
-        if first != text:
-            raise JoinAmbiguous(
-                "E-JOIN-013",
-                f"Vendor row {number} carries two columns spelled {name!r}, and they do "
-                f"not agree: {first!r} and {text!r}.",
-                remediation="Two columns of one name are the same column as far as §3.3's "
-                "header matching is concerned, so which of them is read would be decided "
-                "by file order. Remove or rename one, or make them agree.",
-                context={"row": number, "column": name, "values": f"{first!r}, {text!r}"},
-            )
-    return values
 
 
 def record(values: Mapping[str, str]) -> VendorRow:

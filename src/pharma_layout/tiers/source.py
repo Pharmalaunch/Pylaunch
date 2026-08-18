@@ -136,7 +136,13 @@ class Source:
     #: The Vendor List indexed by line identity, or ``None`` where the run was
     #: given no Vendor List at all -- which is not the same as one that priced
     #: nothing, and the report says so rather than reporting a cost of zero.
-    prices: VendorIndex | None = None
+    #:
+    #: Required, with no default, though ``None`` is a legitimate value for it.
+    #: A default would make "no Vendor List at all" the silent fallback for a
+    #: caller who forgot the field, and that fallback answers ``None`` to every
+    #: lookup -- the one thing ``None`` is allowed to mean here. Stating it is
+    #: cheap; arriving at it by omission is not.
+    prices: VendorIndex | None
 
     @property
     def options(self) -> tuple[str, ...]:
@@ -191,7 +197,18 @@ class Source:
         return None if found is None else record(found)
 
     def choices(self) -> tuple[str, ...]:
-        """The ranked choices the Vendor List actually carries."""
+        """The ranked choices the Vendor List actually carries.
+
+        Read off every row of the file rather than off the rows that resolved,
+        and it can be: `model.vendorjoin` asks ``_choice_of`` of every row on
+        both routes and refuses anything that is not one of §5's two
+        (``E-JOIN-005``), so no row surviving :func:`read_source` can put a rank
+        here that §5 does not write. A stray row appended to the file is caught
+        before that -- with a ``Line ID`` it must name a line of this matrix and
+        must not fill a rank twice (``E-JOIN-008``, ``E-JOIN-004``); without
+        one it sends the file down the position route, where §4.1's count no
+        longer holds (``E-JOIN-001``).
+        """
         return tuple(sorted({v.choice.strip() for v in self.vendors if v.choice.strip()}))
 
 
@@ -223,7 +240,9 @@ def read_source(matrix: Path, vendor_list: Path | None = None) -> Source:
             context={"path": str(matrix)},
         )
     if vendor_list is None:
-        return Source(matrix_path=matrix, vendor_path=None, rows=rows, vendors=())
+        return Source(
+            matrix_path=matrix, vendor_path=None, rows=rows, vendors=(), prices=None
+        )
     priced = read_vendor_list(vendor_list)
     try:
         prices = build_vendor_index(

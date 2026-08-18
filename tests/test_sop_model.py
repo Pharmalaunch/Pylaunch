@@ -371,6 +371,29 @@ class TestTheTierModelJoinsWithoutADrugName:
         assert refusal.value.code == "E-JOIN-010"
         assert refusal.value.context["vendor list"] == str(short)
 
+    def test_a_stray_row_cannot_add_a_rank_the_comparison_table_prints(
+        self, inputs: tuple[Path, Path], tmp_path: Path
+    ) -> None:
+        """`choices()` reads every row of the file, so what guards it is the join.
+
+        The options report prints one CAPEX column per rank `choices()` names.
+        A row appended to the Vendor List stating a third one would add a column
+        comparing nothing -- but every row is asked its rank while the index is
+        built, and §5 writes exactly two.
+        """
+        two_tab, vendor = inputs
+        strayed = tmp_path / "stray.xlsx"
+        book = load_workbook(vendor)
+        sheet = book.worksheets[0]
+        headers = [cell.value for cell in sheet[1]]
+        last = dict(zip(headers, [cell.value for cell in sheet[sheet.max_row]], strict=True))
+        last["Choice"] = 3
+        sheet.append([last.get(header, "") for header in headers])
+        book.save(strayed)
+        with pytest.raises(JoinAmbiguous) as refusal:
+            read_source(two_tab, strayed)
+        assert refusal.value.code == "E-JOIN-005"
+
 
 class TestAgainstAVendorListWithRealFigures:
     """The empty-cache fixture above exercises the absent path; this one the

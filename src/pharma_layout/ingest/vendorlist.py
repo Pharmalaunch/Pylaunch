@@ -33,7 +33,12 @@ from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.errors import IngestError
 from pharma_layout.ingest.headers import columns_by_position
 from pharma_layout.ingest.workbook import RawRow
-from pharma_layout.model.vendorjoin import JoinAmbiguous, VendorIndex, build_vendor_index
+from pharma_layout.model.vendorjoin import (
+    JoinAmbiguous,
+    VendorIndex,
+    build_vendor_index,
+    vendor_row,
+)
 from pharma_layout.text import norm
 
 __all__ = ["Priced", "price"]
@@ -153,39 +158,11 @@ def _read(
             if position < len(raw)
         ]
         if any(text for _, text in cells):
-            rows.append(_one_row(cells, number=len(rows) + _FIRST_DATA_ROW))
+            rows.append(vendor_row(cells, number=len(rows) + _FIRST_DATA_ROW))
     fields = {
         headers[position]: field for position, field in columns.items() if position in headers
     }
     return tuple(rows), fields
-
-
-def _one_row(cells: list[tuple[str, str]], *, number: int) -> dict[str, str]:
-    """One vendor row by header text, refusing a column the file spells twice over.
-
-    :func:`build_vendor_index` refuses two columns of one name whose values
-    disagree (``E-JOIN-013``), and that check reaches the ones spelled
-    *differently* -- ``Option`` beside ``Option `` -- because they are two keys
-    of the mapping it is handed. Two headers spelled byte for byte alike are
-    one key before it ever sees them, so the same refusal is made here, where
-    the collapse happens, on the same terms: where they agree either value is
-    right and the first is taken; where they disagree the value read would be
-    chosen by column order and presented as the only one there was.
-    """
-    values: dict[str, str] = {}
-    for name, text in cells:
-        first = values.setdefault(name, text)
-        if first != text:
-            raise JoinAmbiguous(
-                "E-JOIN-013",
-                f"Vendor row {number} carries two columns spelled {name!r}, and they do "
-                f"not agree: {first!r} and {text!r}.",
-                remediation="Two columns of one name are the same column as far as "
-                "§3.3's header matching is concerned, so which of them is read would be "
-                "decided by file order. Remove or rename one, or make them agree.",
-                context={"row": number, "column": name, "values": f"{first!r}, {text!r}"},
-            )
-    return values
 
 
 def _enrichment(row: Mapping[str, str], fields: Mapping[str, str]) -> dict[str, str]:
