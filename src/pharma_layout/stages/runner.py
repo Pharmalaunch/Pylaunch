@@ -50,6 +50,8 @@ from pharma_layout.chain import (
     EM2_NAME,
     FACILITY_DIR,
     VENDOR_LIST_NAME,
+    Entry,
+    entry_of,
 )
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.errors import StageInputMissing
@@ -204,6 +206,7 @@ def run_selected(
 
     produced: dict[str, Path] = {}
     stale: list[Staleness] = []
+    given_em2 = _source_if_combined(request.source)
     matrix: MatrixResult | None = None
     vendor: VendorResult | None = None
     facility: FacilityResult | None = None
@@ -236,7 +239,7 @@ def run_selected(
         elif stage is StageId.VENDOR:
             em2 = _resolve(
                 "the Step 2 workbook",
-                explicit=request.em2,
+                explicit=request.em2 or given_em2,
                 produced=produced,
                 out_dir=out_dir,
                 filename=EM2_NAME,
@@ -264,7 +267,7 @@ def run_selected(
         else:
             em2 = _resolve(
                 "the Step 2 workbook",
-                explicit=request.em2,
+                explicit=request.em2 or given_em2,
                 produced=produced,
                 out_dir=out_dir,
                 filename=EM2_NAME,
@@ -309,6 +312,25 @@ def run_selected(
 
 
 # ---------------------------------------------------------------- resolution
+
+
+def _source_if_combined(source: Path | None) -> Path | None:
+    """The source, when the source is itself the Step 2 workbook.
+
+    A run that starts from a Step 2 workbook already skips Step 1, because
+    :func:`entry_of` recognises the shape. The vendor and facility groups read
+    that same workbook, so a caller who supplied it has already named the file
+    they need -- and asking them to name it twice is how ``--only facility``
+    came to refuse the very workbook it was handed and tell the reader to go
+    and produce it.
+
+    Read from the file's tabs, never from its name or the caller's intent: a
+    drugs list offered as the source is still a drugs list, and still belongs
+    at Step 1.
+    """
+    if source is None or not source.is_file():
+        return None
+    return source if entry_of(source) is Entry.COMBINED else None
 
 
 def _resolve(

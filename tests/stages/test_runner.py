@@ -191,3 +191,63 @@ class TestTheManifest:
         )
         assert outcome.vendor is not None
         assert outcome.stale == ()
+
+
+class TestASuppliedStepTwoWorkbookIsTheOneTheLaterGroupsWant:
+    """A caller who hands over a Step 2 workbook has named the file the vendor
+    and facility groups read. Taking it only as ``source`` -- the thing Step 1
+    expands -- made ``--only facility`` refuse the very workbook it was asked
+    to draw, and tell the reader to go and produce it.
+    """
+
+    def test_facility_alone_draws_the_workbook_it_was_given(
+        self, canned: dict[str, Path], config: ResolvedConfig, tmp_path: Path
+    ) -> None:
+        out = tmp_path / "facility-only"
+        outcome = run_selected(
+            {StageId.FACILITY},
+            StageRequest(source=canned["em2"], option=_OPTION),
+            out,
+            config,
+        )
+        assert outcome.facility is not None, "the facility group did not run"
+        assert outcome.facility.artifacts, "the facility group wrote nothing"
+
+    def test_vendors_alone_price_the_workbook_they_were_given(
+        self, canned: dict[str, Path], config: ResolvedConfig, tmp_path: Path
+    ) -> None:
+        out = tmp_path / "vendor-only"
+        outcome = run_selected(
+            {StageId.VENDOR}, StageRequest(source=canned["em2"]), out, config
+        )
+        assert outcome.vendor is not None, "the vendor group did not run"
+        assert outcome.vendor.vendor_list.is_file()
+
+    def test_an_explicit_em2_still_outranks_the_source(
+        self, canned: dict[str, Path], config: ResolvedConfig, tmp_path: Path
+    ) -> None:
+        """The ladder's first rung stays the first rung: a path named outright
+        wins over one inferred from the source's shape."""
+        out = tmp_path / "explicit-wins"
+        outcome = run_selected(
+            {StageId.FACILITY},
+            StageRequest(source=canned["drugs"], em2=canned["em2"], option=_OPTION),
+            out,
+            config,
+        )
+        assert outcome.facility is not None
+
+    def test_a_drugs_list_is_still_not_a_step_two_workbook(
+        self, canned: dict[str, Path], config: ResolvedConfig, tmp_path: Path
+    ) -> None:
+        """The inference reads the file's shape, not the caller's hope: a drugs
+        list named as the source must still send the reader to Step 1."""
+        out = tmp_path / "drugs-only"
+        with pytest.raises(StageInputMissing) as caught:
+            run_selected(
+                {StageId.FACILITY},
+                StageRequest(source=canned["drugs"], option=_OPTION),
+                out,
+                config,
+            )
+        assert caught.value.code == "E-STG-102"
