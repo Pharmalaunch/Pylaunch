@@ -57,7 +57,6 @@ from pharma_layout.matrix.combine import (
     FULL_TAB,
     KEY_COLUMNS,
     SEQUENCE_COLUMN,
-    SOURCE_TABS,
     SUMMARY_TAB,
 )
 from pharma_layout.model.lineid import LINE_ID_HEADER
@@ -615,7 +614,3 @@ def _assert_columns(
             context={"path": str(path), "sheet": sheet, "headers": ", ".join(header)},
         )
 
-
-def entry_tabs() -> tuple[str, ...]:
-    """The tab names a flat Equipment Matrix may carry, for a caller's message."""
-    return SOURCE_TABS

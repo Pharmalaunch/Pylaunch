@@ -28,11 +28,11 @@ __all__ = ["run"]
 
 def run(inputs: VendorInputs, out_dir: Path, config: ResolvedConfig) -> VendorResult:
     """Size the matrix, write the list, and overlay what the cache can answer."""
-    from pharma_layout.chain import StageReport, _vendors  # noqa: PLC0415
+    from pharma_layout.chain import CACHE_NAME, StageReport, _vendors  # noqa: PLC0415
 
     assert_em2(inputs.em2)
     out_dir.mkdir(parents=True, exist_ok=True)
-    cache_path = inputs.cache if inputs.cache is not None else out_dir / "vendor_cache.json"
+    cache_path = inputs.cache if inputs.cache is not None else out_dir / CACHE_NAME
 
     reports: list[StageReport] = []
     vendor_list, fill, unanswered, enriched, report, rows, answered = _vendors(

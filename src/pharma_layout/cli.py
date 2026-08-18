@@ -49,7 +49,7 @@ from pharma_layout.model.enums import GateStatus
 from pharma_layout.model.vendorjoin import BY_POSITION
 from pharma_layout.selfcheck import check, required
 from pharma_layout.stages.contracts import assert_vendor_list
-from pharma_layout.stages.runner import ORDER, VENDOR_LIST_NAME, StageId
+from pharma_layout.stages.runner import FACILITY_DIR, ORDER, VENDOR_LIST_NAME, StageId
 from pharma_layout.vendor.filler import (
     SEARCH_MARK,
     TRANSPORTS,
@@ -929,7 +929,7 @@ def _cmd_plan(args: argparse.Namespace) -> int:
     # It is genuinely produced -- the twelve documents are built from the model
     # it was written from -- but it is the *input* set, and a reader opening a
     # planning package should find twelve documents there, not sixteen.
-    facility_dir = args.out / "facility"
+    facility_dir = args.out / FACILITY_DIR
     ctx = RunContext.build(
         cfg,
         facility_dir,

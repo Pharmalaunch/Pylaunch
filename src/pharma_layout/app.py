@@ -283,7 +283,7 @@ class _Handler(BaseHTTPRequestHandler):
             self.session.sheets.pop(token, None)
             self.session.reviewable.pop(token, None)
             self.session.runs.pop(token, None)
-            self.session.caches[token] = out / "vendor_cache.json"
+            self.session.caches[token] = out / CACHE_NAME
 
         try:
             entry = entry_of(source)
@@ -1194,12 +1194,12 @@ def _normalised(source: Path, entry: Entry, out: Path) -> tuple[Path, bool]:
     """
     matrix = source
     if entry is Entry.DRUGS:
-        matrix = write_matrix(build_matrix(read_drugs(source)), out / "Equipment_Matrix_1.xlsx")
+        matrix = write_matrix(build_matrix(read_drugs(source)), out / EM1_NAME)
     if chain_refusal(matrix):
         return matrix, False
     if entry is Entry.COMBINED:
         return source, True
-    return write_combined(combine(matrix), out / "Equipment_Matrix_2.xlsx"), True
+    return write_combined(combine(matrix), out / EM2_NAME), True
 
 
 def _cache_of(path: Path) -> VendorCache:
