@@ -33,6 +33,7 @@ from typing import Any, Final
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.errors import MatrixError
 from pharma_layout.matrix.combine import DELIMITER, Combined
+from pharma_layout.model.lineid import LINE_ID_HEADER
 from pharma_layout.model.throughput import is_comparable
 from pharma_layout.report.xlsx import Sheet, serialize_workbook, workbook_of
 
@@ -113,6 +114,10 @@ COLUMNS: Final[tuple[str, ...]] = (
     # sized at five needs both the 50 kg/hr it is sold as and the 3,000 units an
     # hour that was divided into the demand, or the figure cannot be argued with.
     "Production Units (per hour)",
+    # Past everything §4.3 names and hidden in the written file. The join
+    # identity has to sit on the row it identifies; a lookup kept anywhere else
+    # breaks the first time somebody sorts this sheet, and breaks silently.
+    LINE_ID_HEADER,
 )
 
 #: The first eighteen of :data:`COLUMNS` plus Notes -- what §4.3 fixes, and
@@ -592,6 +597,7 @@ def _record(
         "Rated Throughput (per hour)": _throughput(model),
         "Throughput Unit": model.throughput_unit if model and model.throughput_unit else "",
         "Production Units (per hour)": _converted(model),
+        LINE_ID_HEADER: _cell(row, index, LINE_ID_HEADER),
     }
 
 
@@ -678,6 +684,7 @@ def write_vendor_list(rows: list[dict[str, object]], path: Path) -> Path:
         title="Vendor List",
         columns=COLUMNS,
         rows=[[row.get(column, "") for column in COLUMNS] for row in rows],
+        hidden=(LINE_ID_HEADER,),
     )
     path.write_bytes(serialize_workbook(workbook_of((sheet,))))
     return path

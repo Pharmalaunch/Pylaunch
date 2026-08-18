@@ -23,6 +23,7 @@ from pharma_layout.config.loader import load_config
 from pharma_layout.matrix.build import build, read_drugs
 from pharma_layout.matrix.combine import combine
 from pharma_layout.matrix.workbook import write_matrix
+from pharma_layout.model.lineid import LINE_ID_HEADER
 from pharma_layout.vendor.vendors import (
     CHOICES,
     COLUMNS,
@@ -69,6 +70,13 @@ def _model(
 @pytest.fixture
 def combined(drugs_list: Path, tmp_path: Path):
     return combine(write_matrix(build(read_drugs(drugs_list)), tmp_path / "em1.xlsx"))
+
+
+@pytest.fixture
+def cache() -> VendorCache:
+    """An empty cache -- the tests that need one care about the join, not the
+    lookup, and an empty cache still writes every row §5 requires."""
+    return VendorCache()
 
 
 @pytest.fixture
@@ -345,6 +353,7 @@ class TestTheOutputShape:
             "Rated Throughput (per hour)",
             "Throughput Unit",
             "Production Units (per hour)",
+            LINE_ID_HEADER,
         )
 
     def test_rate_limited_says_yes_no_or_nothing_at_all(self, combined) -> None:
@@ -414,3 +423,41 @@ class TestDeterminism:
         assert [row["Number of Equipment Required"] for row in base] != [
             row["Number of Equipment Required"] for row in wide
         ]
+
+
+class TestTheLineIdReachesTheVendorList:
+    def test_both_choices_of_a_line_carry_that_line_s_id(
+        self, combined, cache
+    ) -> None:
+        """Copied verbatim in section 4.3's sense. The two choices price one
+        machine, so they name one line."""
+        at = {name: position for position, name in enumerate(combined.columns)}
+        rows, _flags = build_vendor_list(combined, cache, config=CONFIG)
+        assert len(rows) == 2 * len(combined.combined_rows)
+        for position, source in enumerate(combined.combined_rows):
+            for offset in (0, 1):
+                assert rows[2 * position + offset][LINE_ID_HEADER] == (
+                    source[at[LINE_ID_HEADER]]
+                )
+
+    def test_the_column_is_hidden_in_the_written_file(
+        self, combined, cache, tmp_path: Path
+    ) -> None:
+        from openpyxl import load_workbook  # noqa: PLC0415
+
+        rows, _flags = build_vendor_list(combined, cache, config=CONFIG)
+        path = write_vendor_list(rows, tmp_path / "vendors.xlsx")
+        book = load_workbook(path)
+        sheet = book["Vendor List"]
+        headers = [str(c.value) for c in sheet[1]]
+        letter = chr(ord("A") + headers.index(LINE_ID_HEADER))
+        assert sheet.column_dimensions[letter].hidden is True
+        book.close()
+
+    def test_the_nineteen_specified_columns_come_first_and_unchanged(self) -> None:
+        """Section 4.3 fixes a to r then Notes. Everything this package adds
+        sits past them, so a file conforming to Table 3 exactly still reads."""
+        assert len(SPEC_COLUMNS) == 19
+        assert COLUMNS[:19] == SPEC_COLUMNS
+        assert SPEC_COLUMNS[0] == "Sequence Number"
+        assert SPEC_COLUMNS[-1] == "Notes"
