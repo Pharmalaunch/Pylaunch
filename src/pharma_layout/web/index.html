@@ -364,6 +364,11 @@
   .pick > label b { font-weight:700; min-width:14ch; }
   .pick > label span { color:var(--soft); font-size:11.5px; }
   .pick > label:hover b { color:var(--accent); }
+  /* A section this file already satisfies. Dimmed and unclickable, but still
+     on the page: a row that vanishes reads as a feature withdrawn, where a
+     dimmed one with its reason beside it reads as an answer. */
+  .pick > label.satisfied { opacity:.55; cursor:default; }
+  .pick > label.satisfied:hover b { color:inherit; }
   .pick input { accent-color:var(--accent); cursor:pointer; }
   .pick .hint { display:block; margin:8px 0 2px; }
   .stale { color:var(--warn); font-size:12px; margin:0 0 12px; padding:8px 12px;
@@ -778,6 +783,10 @@ function showPicker() {
   step(1);
   $('pickBox').hidden = false;
   drop.hidden = true;
+  // Worded for the file in hand before the panel is looked at, not after. The
+  // sections describe their own work, and a Step 2 workbook has already done
+  // the first one's.
+  markSectionsFor(offer && offer.entry);
   markPicks();
 }
 
@@ -1880,9 +1889,41 @@ $('zipAll').addEventListener('click', () => { window.location.href = '/bundle?gr
    them is those three and nothing after them. */
 const PICKS = [['pickMatrix', 'matrix'], ['pickVendor', 'vendor'], ['pickFacility', 'facility']];
 
+/* What the reader supplied, so the sections can describe their own work
+   truthfully. A Step 2 workbook already IS the equipment matrix, so offering
+   to build one is offering to rewrite the file they just handed over -- and
+   ticking it changes nothing about what comes out. */
+let entryKind = 'drugs';
+
+const SECTION_WORDING = {
+  drugs:    ['Matrix 1 and 2, from the drugs list', false],
+  matrix:   ['Matrix 2, from the matrix you supplied', false],
+  combined: ['Already supplied \u2014 you uploaded a Step 2 workbook', true],
+};
+
+/* The matrix section, worded for the file in hand. Disabled rather than
+   hidden: a reader who ticked it last time should see why it is not on offer
+   now, not find the row missing and wonder what else changed. */
+function markSectionsFor(entry) {
+  entryKind = entry || 'drugs';
+  const [wording, satisfied] = SECTION_WORDING[entryKind] || SECTION_WORDING.drugs;
+  const box = $('pickMatrix');
+  const row = box.closest('label');
+  row.querySelector('span').textContent = wording;
+  box.disabled = satisfied;
+  // Restored, not merely re-enabled. Unticking on a Step 2 workbook and then
+  // leaving it unticked when the next upload is a drugs list would drop Step 1
+  // without saying so -- the reader would get no Equipment Matrix and no line
+  // in the summary explaining where it went.
+  box.checked = !satisfied;
+  row.classList.toggle('satisfied', satisfied);
+  markPicks();
+}
+
 function picked() {
-  const on = PICKS.filter(([id]) => $(id).checked).map(([, name]) => name);
-  return on.length === PICKS.length ? null : on;
+  const offered = PICKS.filter(([id]) => !$(id).disabled);
+  const on = offered.filter(([id]) => $(id).checked).map(([, name]) => name);
+  return on.length === offered.length ? null : on;
 }
 
 /* What the button will do, said before it is pressed. A run that quietly
@@ -1893,7 +1934,11 @@ function markPicks() {
   if (on === null) {
     btn.textContent = 'Generate the floor plan';
     btn.disabled = false;
-    note.textContent = 'All three: the whole package, planning documents and SOPs included.';
+    // "All three" is a lie when a Step 2 workbook has already satisfied one of
+    // them and only two are on offer. Count what is actually offered.
+    const offered = PICKS.filter(([id]) => !$(id).disabled).length;
+    note.textContent = (offered === PICKS.length ? 'All three' : 'Everything this file can build')
+      + ': the whole package, planning documents and SOPs included.';
     return;
   }
   btn.disabled = on.length === 0;
