@@ -46,6 +46,7 @@ from pharma_layout.matrix.combine import combine, group_sizes, write_combined
 from pharma_layout.matrix.tiers import TIERS
 from pharma_layout.matrix.workbook import write_matrix
 from pharma_layout.model.enums import GateStatus
+from pharma_layout.model.vendorjoin import BY_POSITION
 from pharma_layout.selfcheck import check, required
 from pharma_layout.stages.runner import ORDER, VENDOR_LIST_NAME, StageId
 from pharma_layout.vendor.filler import (
@@ -1100,6 +1101,17 @@ def _cmd_run_subset(args: argparse.Namespace, selected: frozenset[StageId]) -> i
     print(f"\n{len(outcome.artifacts)} artifact(s) in {args.out}:")
     for path in outcome.artifacts:
         print(f"  {path.relative_to(args.out) if args.out in path.parents else path.name}")
+
+    # Which route matched the Vendor List to the matrix is a fact about the
+    # prices in the package, not an implementation detail: the position route
+    # is matched on row order, so it is the one that refuses a re-sorted file
+    # rather than pricing one machine as another. A reader deciding whether to
+    # trust a figure should be told which one answered rather than assume.
+    if outcome.facility is not None and outcome.facility.join_route:
+        route = outcome.facility.join_route
+        how = " (row order, cross-checked against the four fields Step 3 copies)"
+        note = how if route == BY_POSITION else ""
+        print(f"\nthe Vendor List matched the matrix by {route}{note}.")
 
     for entry in outcome.stale:
         print(f"\nstale: {entry.message}", file=sys.stderr)

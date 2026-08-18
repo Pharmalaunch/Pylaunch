@@ -73,6 +73,9 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 __all__ = [
     "COMBINED_COLUMNS",
     "EM2_TABS",
+    "MAKE_EM2",
+    "MAKE_VENDOR_LIST",
+    "REMEDIATION_COMMANDS",
     "VENDOR_JOIN_COLUMNS",
     "VENDOR_PAYLOAD_COLUMNS",
     "FacilityInputs",
@@ -85,6 +88,30 @@ __all__ = [
     "assert_source_workbook",
     "assert_vendor_list",
 ]
+
+#: The command that writes the Step 2 workbook, and the one that writes the
+#: Vendor List. Named constants rather than a phrase inside each sentence,
+#: because a command spelled in prose drifts away from the parser in silence and
+#: nothing fails but the reader's afternoon: this module advised
+#: ``vendors <matrix> --out <dir>`` for a while, which the parser answers with
+#: "the following arguments are required: --cache", and promised it would write
+#: back the file the reader named when ``--out DIR`` writes ``Vendor_List.xlsx``.
+#: A refusal whose advice does not run costs more than one that gives none -- the
+#: time to try it, and the confidence to trust the next one.
+#:
+#: ``tests/stages/test_contracts.py`` parses every one of these with the real
+#: parser, and refuses a command spelled anywhere else in this module.
+MAKE_EM2: Final = "pharmalayout run <input> --out <dir> --only matrix"
+MAKE_VENDOR_LIST: Final = (
+    "pharmalayout vendors <matrix> --cache <dir>/vendor_cache.json --out <dir>"
+)
+
+#: Every command a refusal from this module can print. The test parses this.
+REMEDIATION_COMMANDS: Final[tuple[str, ...]] = (MAKE_EM2, MAKE_VENDOR_LIST)
+
+#: The placeholder :data:`MAKE_VENDOR_LIST` leaves for the matrix, so a refusal
+#: that knows the real path can put it in without spelling the command twice.
+_MATRIX_PLACEHOLDER: Final = "<matrix>"
 
 #: The three tabs a Step 2 workbook carries. Group 2 finds them by exact name
 #: (:data:`matrix.combine.SOURCE_TABS`) and group 3 by lowercase prefix
@@ -133,11 +160,21 @@ VENDOR_JOIN_COLUMNS: Final[tuple[str, ...]] = (
 #: What the downstream reads off a matched row. Absent, the facility is built
 #: and the report written with every vendor field blank -- a package that looks
 #: finished and states nothing.
+#:
+#: ``Number of Equipment Required`` is here for a worse reason than the others.
+#: :func:`tiers.vendorlist.record` reads it as ``int(... or 1)``, and
+#: :mod:`tiers.model` prefers any non-zero vendor quantity over the matrix's own
+#: count -- so a file without the column does not produce a blank, it produces
+#: *one machine per line*, and that number reaches a cost schedule with nothing
+#: marking it as invented. A blank is visible; a plausible wrong figure is not.
+#: The test beside this asks the reader what it makes up from an empty row rather
+#: than trusting this list to have thought of it.
 VENDOR_PAYLOAD_COLUMNS: Final[tuple[str, ...]] = (
     "equipment model name",
     "equipment manufacturer",
     "equipment cost (inr)",
     "choice",
+    "number of equipment required",
 )
 
 #: Row 1 is the header, so the first row of data is the second row of the sheet.
@@ -292,8 +329,8 @@ def assert_em2(path: Path) -> None:
             "E-STG-001",
             f"{path.name} is not a Step 2 workbook: it has no "
             f"{', '.join(repr(tab) for tab in missing_tabs)} tab.",
-            remediation="Group 2 and group 3 both read this file. Produce it with "
-            "`pharmalayout matrix <drugs> --out <dir>`, or supply a workbook carrying "
+            remediation=f"Group 2 and group 3 both read this file. Produce it with "
+            f"`{MAKE_EM2}`, or supply a workbook carrying "
             f"all three of {', '.join(repr(tab) for tab in EM2_TABS)}.",
             context={"path": str(path), "tabs_present": ", ".join(sorted(names))},
         )
@@ -345,7 +382,8 @@ def assert_vendor_list(path: Path, *, em2: Path | None = None) -> str:
          "the matrix on these; without them neither route can match it, and both readers "
          "report that as a file holding no rows."),
         (VENDOR_PAYLOAD_COLUMNS, "E-STG-005", "These are what the facility and the "
-         "options report read off a matched row."),
+         "options report read off a matched row, and one of them the tier model "
+         "silently replaces with 1 rather than leaving blank."),
     ):
         missing = [name for name in group if name not in folded]
         if missing:
@@ -353,8 +391,8 @@ def assert_vendor_list(path: Path, *, em2: Path | None = None) -> str:
                 code,
                 f"{path.name} has no {', '.join(repr(name) for name in missing)} column.",
                 remediation=f"{why} Step 3 produces this file: re-running it with "
-                f"`pharmalayout vendors <matrix> --out <dir>` writes {path.name} in the "
-                "current format. Or add the column.",
+                f"`{MAKE_VENDOR_LIST}` writes a Vendor_List.xlsx in the current format. "
+                "Or add the column.",
                 context={"path": str(path), "headers": ", ".join(header)},
             )
 
@@ -395,14 +433,17 @@ def _cannot_join(path: Path, em2: Path, refusal: JoinAmbiguous) -> StageContract
 
     What this adds is the sentence the join cannot say, because it does not know
     where a Vendor List comes from: Step 3 writes one, and re-running Step 3
-    against this matrix writes one in the current format.
+    against this matrix writes one in the current format. The command is
+    :data:`MAKE_VENDOR_LIST` with the matrix this refusal is about substituted
+    for its placeholder -- spelling it a second time here is how it came to name
+    a flag the parser does not have.
     """
     advice = refusal.remediation
     rewrite = (
-        f"Step 3 produces the Vendor List: re-running it with `pharmalayout vendors "
-        f"{em2} --out <dir>` writes {path.name} in the current format, carrying the "
-        f"{LINE_ID_HEADER!r} that matches a row to its matrix line without depending on "
-        f"row order."
+        f"Step 3 produces the Vendor List: re-running it with "
+        f"`{MAKE_VENDOR_LIST.replace(_MATRIX_PLACEHOLDER, str(em2))}` writes a "
+        f"Vendor_List.xlsx in the current format, carrying the {LINE_ID_HEADER!r} that "
+        f"matches a row to its matrix line without depending on row order."
     )
     return StageContractError(
         "E-STG-010",
@@ -477,26 +518,34 @@ def _vendor_rows(path: Path) -> tuple[dict[str, str], ...]:
     dropped and the survivors are numbered by their position among the rows that
     survived -- what both readers do, so a refusal from here names the row a
     refusal from the run would name.
+
+    Closed in a ``finally`` because the refusal is the likely exit, not the
+    unlikely one: :func:`vendor_row` raises on two columns of one name that
+    disagree, and the whole point of this function is to reach that. A read-only
+    workbook holds a zip handle, and leaving it open on the path this module
+    exists to take would lock the file on Windows.
     """
     workbook = load_workbook(path, data_only=True, read_only=True)
-    stream = workbook.worksheets[0].iter_rows(values_only=True)
-    first = next(stream, None)
-    named = {
-        position: str(cell)
-        for position, cell in enumerate(() if first is None else first)
-        if norm(cell)
-    }
+    try:
+        stream = workbook.worksheets[0].iter_rows(values_only=True)
+        first = next(stream, None)
+        named = {
+            position: str(cell)
+            for position, cell in enumerate(() if first is None else first)
+            if norm(cell)
+        }
 
-    rows: list[dict[str, str]] = []
-    for line in stream:
-        cells = [
-            (name, norm(line[position]))
-            for position, name in named.items()
-            if position < len(line)
-        ]
-        if any(text for _, text in cells):
-            rows.append(vendor_row(cells, number=len(rows) + _FIRST_DATA_ROW))
-    workbook.close()
+        rows: list[dict[str, str]] = []
+        for line in stream:
+            cells = [
+                (name, norm(line[position]))
+                for position, name in named.items()
+                if position < len(line)
+            ]
+            if any(text for _, text in cells):
+                rows.append(vendor_row(cells, number=len(rows) + _FIRST_DATA_ROW))
+    finally:
+        workbook.close()
     return tuple(rows)
 
 
@@ -515,27 +564,38 @@ def _combined_lines(path: Path) -> tuple[dict[str, int], tuple[tuple[str, ...], 
     exist because :func:`assert_em2` has already said so.
     """
     workbook = load_workbook(path, data_only=True, read_only=True)
-    title = next(
-        name for name in workbook.sheetnames if name.strip().casefold().startswith(COMBINED_SHEET)
-    )
-    stream = workbook[title].iter_rows(values_only=True)
-    first = next(stream, None)
-    header = () if first is None else tuple(norm(cell) for cell in first)
-    at = {text: position for position, text in enumerate(header) if text}
+    try:
+        title = next(
+            name
+            for name in workbook.sheetnames
+            if name.strip().casefold().startswith(COMBINED_SHEET)
+        )
+        stream = workbook[title].iter_rows(values_only=True)
+        first = next(stream, None)
+        header = () if first is None else tuple(norm(cell) for cell in first)
+        at = {text: position for position, text in enumerate(header) if text}
 
-    lines: list[tuple[str, ...]] = []
-    for row in stream:
-        line = tuple(norm(cell) for cell in row)
-        if not any(line):
-            continue
-        lines.append(line + ("",) * (len(header) - len(line)))
-    workbook.close()
+        lines: list[tuple[str, ...]] = []
+        for row in stream:
+            line = tuple(norm(cell) for cell in row)
+            if not any(line):
+                continue
+            lines.append(line + ("",) * (len(header) - len(line)))
+    finally:
+        workbook.close()
     return at, tuple(lines)
 
 
 def _assert_columns(
     path: Path, *, sheet: str, required: tuple[str, ...], code: str, why: str
 ) -> None:
+    """One sheet of the Step 2 workbook carries the columns named.
+
+    The remediation names :data:`MAKE_EM2` because this is only ever asked about
+    a tab of that workbook. It used to name the Step 1 command, which writes the
+    flat Equipment Matrix and no tabs at all -- a reader who ran it got a file
+    that fails this same check.
+    """
     workbook = load_workbook(path, data_only=True, read_only=True)
     first = next(workbook[sheet].iter_rows(values_only=True), None)
     workbook.close()
@@ -547,8 +607,7 @@ def _assert_columns(
             code,
             f"{path.name} sheet {sheet!r} has no "
             f"{', '.join(repr(name) for name in missing)} column.",
-            remediation=f"{why} Produce the file with `pharmalayout matrix <drugs> "
-            "--out <dir>`, or add the column.",
+            remediation=f"{why} Produce the file with `{MAKE_EM2}`, or add the column.",
             context={"path": str(path), "sheet": sheet, "headers": ", ".join(header)},
         )
 

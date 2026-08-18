@@ -8,6 +8,7 @@ has to be at least as strict as what both downstream readers actually read.
 
 from __future__ import annotations
 
+import shlex
 import shutil
 from pathlib import Path
 
@@ -19,9 +20,12 @@ from pharma_layout.ingest.sources import COMBINED_SHEET, MASTER_SHEET
 from pharma_layout.matrix.combine import COMBINED_TAB, FULL_TAB, SUMMARY_TAB
 from pharma_layout.model.lineid import LINE_ID_HEADER
 from pharma_layout.model.vendorjoin import BY_LINE_ID, BY_POSITION
+from pharma_layout.stages import contracts
 from pharma_layout.stages.contracts import (
     COMBINED_COLUMNS,
     EM2_TABS,
+    MAKE_VENDOR_LIST,
+    REMEDIATION_COMMANDS,
     VENDOR_JOIN_COLUMNS,
     VENDOR_PAYLOAD_COLUMNS,
     assert_em2,
@@ -216,14 +220,50 @@ class TestTheContractsDoNotDriftBelowTheirReaders:
         assert reads <= required, sorted(reads - required)
 
     def test_the_line_id_is_the_one_column_deliberately_not_required(self) -> None:
-        """The exemption, stated so it cannot be mistaken for the same oversight.
+        """The exemption, stated on both sides so it cannot be mistaken for the
+        same oversight.
 
         The join prefers the identity and does not need it: a file carrying none
-        takes the position route. Requiring it here would refuse every Vendor
-        List written before it existed, including the supplied ones.
+        takes the position route. Requiring it would refuse every Vendor List
+        written before it existed, and every matrix that predates the column --
+        which is why neither contract asks for it.
         """
         required = set(VENDOR_JOIN_COLUMNS) | set(VENDOR_PAYLOAD_COLUMNS)
         assert LINE_ID_HEADER.strip().casefold() not in required
+        assert LINE_ID_HEADER.strip().casefold() not in {
+            name.strip().casefold() for name in COMBINED_COLUMNS
+        }
+
+    def test_no_column_the_tier_reader_invents_a_value_for_is_optional(self) -> None:
+        """Asked of the reader rather than assumed of the list.
+
+        A column this contract does not demand usually reads downstream as a
+        blank, which is visible. One does not: `tiers.vendorlist.record`
+        substitutes 1 for a missing quantity and `tiers.model` prefers any
+        non-zero vendor quantity over the matrix's own count, so a file omitting
+        it prices every line at one machine and nothing marks the figure as
+        invented -- a plausible wrong number in a cost schedule, which is worse
+        than a blank.
+
+        So this builds a record from an empty row and asks which fields came
+        back holding something nobody supplied. A second field growing a default
+        fails here rather than in a report.
+        """
+        from dataclasses import fields  # noqa: PLC0415
+
+        from pharma_layout.tiers.vendorlist import _COLUMNS, record  # noqa: PLC0415
+
+        blank = record({})
+        invented = {
+            field.name
+            for field in fields(blank)
+            if getattr(blank, field.name) not in ("", 0, None)
+        }
+        assert invented, "the probe found no substituted field; has record() changed shape?"
+
+        columns = {header for header, field in _COLUMNS.items() if field in invented}
+        required = set(VENDOR_JOIN_COLUMNS) | set(VENDOR_PAYLOAD_COLUMNS)
+        assert columns <= required, sorted(columns - required)
 
     def test_every_combined_column_the_join_reads_is_required(self) -> None:
         """The same invariant on the matrix side of the join.
@@ -270,15 +310,6 @@ class TestTheVendorListCanBeJoined:
         target = _copy(canned["vendor_list"], tmp_path)
         _rename_header(target, LINE_ID_HEADER, "Was the line id")
         assert assert_vendor_list(target, em2=canned["em2"]) == BY_POSITION
-
-    def test_the_supplied_files_join(self) -> None:
-        """The files this change was made for. They carry no Line ID, so they
-        take the fallback route -- and it has to work."""
-        em2 = Path("/Users/heytherevibin/Downloads/Step2-Equipment_Matrix__2.xlsx")
-        vendor = Path("/Users/heytherevibin/Downloads/Step - 3 Vendor_List.xlsx")
-        if not (em2.is_file() and vendor.is_file()):
-            pytest.skip("the supplied files are not on this machine")
-        assert_vendor_list(vendor, em2=em2)
 
     def test_a_vendor_list_of_the_wrong_length_is_refused(
         self, canned: dict[str, Path], tmp_path: Path
@@ -344,25 +375,6 @@ class TestTheRefusalIsActionable:
         assert "Step 3" in rendered
         assert "current format" in rendered
 
-    def test_the_supplied_step_three_output_is_told_the_same(
-        self, canned: dict[str, Path]
-    ) -> None:
-        """The real file, not a simulation of it. Skipped where the supplied
-        artifacts are not checked out beside the source."""
-        legacy = (
-            Path(__file__).resolve().parents[2]
-            / "artifacts_phase0_3"
-            / "03_PHASE3_Vendor_List.xlsx"
-        )
-        if not legacy.is_file():
-            pytest.skip("the supplied Step 3 output is not on this machine")
-        with pytest.raises(StageContractError) as caught:
-            assert_vendor_list(legacy, em2=canned["em2"])
-        rendered = caught.value.render()
-        assert legacy.name in rendered
-        assert "Step 3" in rendered
-        assert "current format" in rendered
-
     def test_a_join_refusal_carries_the_reason_the_join_gave(
         self, canned: dict[str, Path], tmp_path: Path
     ) -> None:
@@ -374,3 +386,45 @@ class TestTheRefusalIsActionable:
             assert_vendor_list(target, em2=canned["em2"])
         assert caught.value.context["join refusal"] == "E-JOIN-010"
         assert "vendor stage" in caught.value.render()
+
+
+class TestTheAdviceARefusalGivesCanBeRun:
+    """A command spelled in prose drifts away from the parser in silence.
+
+    This module told readers to run `vendors <matrix> --out <dir>` for a while.
+    The parser answers "the following arguments are required: --cache", so the
+    one sentence that was supposed to turn a refusal into a fix cost the reader
+    the time to try it and the confidence to trust the next one. Nothing failed
+    but their afternoon, which is why it survived review twice.
+    """
+
+    @pytest.mark.parametrize("command", REMEDIATION_COMMANDS)
+    def test_it_parses_under_the_real_parser(self, command: str) -> None:
+        """Not a hand-kept list of flags: the parser itself is asked."""
+        from pharma_layout.cli import build_parser  # noqa: PLC0415
+
+        build_parser().parse_args(shlex.split(command)[1:])
+
+    def test_the_placeholder_survives_being_filled_in(self) -> None:
+        """`_cannot_join` substitutes the real matrix path for the placeholder,
+        so what a reader is handed is the template with one word replaced --
+        which has to parse too."""
+        from pharma_layout.cli import build_parser  # noqa: PLC0415
+
+        filled = MAKE_VENDOR_LIST.replace("<matrix>", "/tmp/Equipment_Matrix_2.xlsx")
+        assert "<matrix>" not in filled
+        build_parser().parse_args(shlex.split(filled)[1:])
+
+    def test_no_command_is_spelled_outside_that_list(self) -> None:
+        """The part that stops this recurring.
+
+        Parsing the constants proves the constants are right; it says nothing
+        about a sentence that spells its own command. Counting every mention in
+        the module against the list is what makes a new one impossible to add
+        without this test seeing it.
+        """
+        source = Path(contracts.__file__).read_text(encoding="utf-8")
+        assert source.count("pharmalayout ") == len(REMEDIATION_COMMANDS), (
+            "a command is spelled somewhere other than REMEDIATION_COMMANDS, "
+            "so nothing checks that it runs"
+        )
