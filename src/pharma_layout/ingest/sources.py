@@ -31,11 +31,12 @@ the others would ask about a line the Vendor List never wrote down.
 
 :mod:`pharma_layout.model.vendorjoin` owns that match, including the fallback
 for a file predating the identity and the refusals for a file that cannot be
-matched at all. This module's part is to hand it the two files in the shapes it
-reads them in -- the Vendor List by its own header text, the combined tab as
-cells and header positions -- and to write what comes back into the record. A
-refusal from it travels out of here untouched: a Vendor List that cannot be
-matched is not a matrix of unpriced machines.
+matched at all, and :mod:`pharma_layout.ingest.vendorlist` is what reads the
+Vendor List into the shape it matches on. What stays here is the two tabs of the
+Step 2 workbook and the priority order that merges them: this module hands the
+join the combined tab as cells and header positions, and writes what comes back
+into the record. A refusal travels out of here untouched -- a Vendor List that
+cannot be matched is not a matrix of unpriced machines.
 
 Everything here produces the same :class:`RawTable` the single-sheet reader
 produces, so nothing downstream of ingest knows or cares how many files the run
@@ -53,9 +54,9 @@ import pandas as pd
 
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.errors import IngestError
-from pharma_layout.ingest.headers import build_field_specs, resolve_headers
+from pharma_layout.ingest.headers import columns_by_position
+from pharma_layout.ingest.vendorlist import Priced, price
 from pharma_layout.ingest.workbook import RawRow, RawTable, read_matrix
-from pharma_layout.model.vendorjoin import VendorIndex, build_vendor_index
 from pharma_layout.text import norm
 
 __all__ = ["COMBINED_SHEET", "MASTER_SHEET", "has_source_tabs", "read_sources"]
@@ -71,19 +72,6 @@ MATCH_FIELDS: Final = ("drug", "ingredient", "option", "operation")
 
 #: The delimiter Step 2 joins members with, and Step 5 splits them back on.
 DELIMITER: Final = ";"
-
-#: Vendor-list headers that differ from the matrix's own spelling. Step 3 names
-#: its operation column "Manufacturing Process Name", which is mapped here
-#: rather than taught to the shared alias table -- every other source is read
-#: through that table and should not carry a spelling only one file family uses.
-_VENDOR_ALIASES: Final[dict[str, str]] = {
-    "manufacturing process name": "operation",
-    "manufacturing operation": "operation",
-}
-
-#: §5 ranks two records per line. Which one a run reads is a parameter beside
-#: the option, and an unstated one is the best of them.
-_DEFAULT_CHOICE: Final = 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,30 +98,6 @@ class _CombinedTab:
     at: Mapping[str, int]
     cells: tuple[tuple[str, ...], ...]
     rows: tuple[dict[str, str], ...]
-
-
-@dataclass(frozen=True, slots=True)
-class _VendorList:
-    """The Vendor List, under both files' names for the same columns.
-
-    ``rows`` are keyed by the file's own header text, because that is what
-    :func:`build_vendor_index` resolves by name and it must be able to tell a
-    column that is absent from one that is blank. ``fields`` says which
-    canonical field each of those headers enriches, because that is what a
-    record is written in.
-    """
-
-    rows: tuple[dict[str, str], ...]
-    fields: Mapping[str, str]
-
-
-@dataclass(frozen=True, slots=True)
-class _Priced:
-    """A Vendor List indexed by line identity, ready to enrich a record."""
-
-    index: VendorIndex
-    fields: Mapping[str, str]
-    choice: int
 
 
 def _head(text: str | None) -> str:
@@ -171,41 +135,6 @@ def _key(row: RawRow) -> Key:
         option=_exact(row.get("option")),
         operation=_exact(row.get("operation")),
     )
-
-
-def _vendor_choice(stated: str | None) -> int:
-    """Which of §5's two ranked records this run reads, as a rank.
-
-    The parameter arrives as free text from the command line and the index is
-    asked in numbers. "1.0" is the same rank as "1" -- a workbook round-trip
-    writes it that way -- and anything that is not a whole number names no rank
-    at all. That is a mistyped flag rather than a file to read half of, so it is
-    refused here; a rank that is whole but outside §5's two is refused by the
-    index, which is where that fact lives.
-    """
-    text = norm(stated)
-    if not text:
-        return _DEFAULT_CHOICE
-    rank = _as_rank(text)
-    if rank is None:
-        raise IngestError(
-            "E-ING-021",
-            f"--vendor-choice {text!r} names no ranked record.",
-            remediation="§5 ranks exactly two records per line, numbered 1 and 2. Pass "
-            "one of those: a choice that will not read cannot select a price, and "
-            "reading none would report every machine as one the Vendor List never held.",
-            context={"vendor choice": text},
-        )
-    return rank
-
-
-def _as_rank(text: str) -> int | None:
-    """``1``, ``1.0``, ``" 2 "`` -- and nothing else. ``None`` where it will not read."""
-    try:
-        value = float(text)
-    except ValueError:
-        return None
-    return int(value) if value.is_integer() else None
 
 
 def _aligned(value: str, position: int) -> str:
@@ -256,8 +185,8 @@ def _read_combined(path: Path, sheet: str, config: ResolvedConfig) -> _CombinedT
     if frame.empty:
         return _CombinedTab(at={}, cells=(), rows=())
     header = list(frame.iloc[0])
-    at = {str(cell).strip(): position for position, cell in enumerate(header) if norm(cell)}
-    columns = _canonical_columns(header, config)
+    at = {norm(cell): position for position, cell in enumerate(header) if norm(cell)}
+    columns = columns_by_position(header, config)
 
     cells: list[tuple[str, ...]] = []
     rows: list[dict[str, str]] = []
@@ -274,69 +203,6 @@ def _read_combined(path: Path, sheet: str, config: ResolvedConfig) -> _CombinedT
             }
         )
     return _CombinedTab(at=at, cells=tuple(cells), rows=tuple(rows))
-
-
-def _read_vendor(path: Path, config: ResolvedConfig) -> _VendorList:
-    """Every row of the Vendor List, at every ranked choice.
-
-    Unfiltered on purpose: §5 writes both ranked records for every line it
-    prices, and an index built from half of them would find every line
-    half-priced. The run's choice is applied at the lookup instead.
-
-    Every row carries every column the header row names, blank cells included.
-    :func:`build_vendor_index` distinguishes a column that is absent from one
-    that is empty -- they are different faults with different fixes -- so a row
-    that had simply omitted its blanks would report the file as missing the
-    column. The headers are kept as the file spelled them, unstripped, because
-    a file carrying both ``Option`` and ``Option `` carries one column spelled
-    twice and the join is what decides whether they agree.
-    """
-    frame = pd.read_excel(path, sheet_name=0, header=None, dtype=str)
-    if frame.empty:
-        return _VendorList(rows=(), fields={})
-    header = list(frame.iloc[0])
-    headers = {position: str(cell) for position, cell in enumerate(header) if norm(cell)}
-    columns = _canonical_columns(header, config, aliases=_VENDOR_ALIASES)
-
-    rows: list[dict[str, str]] = []
-    for _, raw in frame.iloc[1:].iterrows():
-        values = {
-            name: norm(raw.iloc[position])
-            for position, name in headers.items()
-            if position < len(raw)
-        }
-        if any(values.values()):
-            rows.append(values)
-    fields = {
-        headers[position]: field for position, field in columns.items() if position in headers
-    }
-    return _VendorList(rows=tuple(rows), fields=fields)
-
-
-def _canonical_columns(
-    header: list[object],
-    config: ResolvedConfig,
-    *,
-    aliases: Mapping[str, str] | None = None,
-) -> dict[int, str]:
-    """Which canonical field each column of a header row states, if any.
-
-    Resolved by header text through the shared alias table, plus whatever
-    spellings only this one file family uses.
-    """
-    text = {position: str(cell).strip() for position, cell in enumerate(header)}
-    field_map = resolve_headers(header, build_field_specs(config))
-    columns = {
-        position: name
-        for name, source in field_map.resolved
-        for position, spelling in text.items()
-        if spelling == source
-    }
-    for position, spelling in text.items():
-        alias = (aliases or {}).get(spelling.casefold())
-        if alias is not None:
-            columns[position] = alias
-    return columns
 
 
 def _index_combined(rows: Sequence[dict[str, str]]) -> dict[Key, tuple[dict[str, str], int]]:
@@ -392,7 +258,15 @@ def read_sources(
     )
     combined = _index_combined(tab.rows)
     priced = (
-        _price(vendor_list, tab, config, vendor_choice) if vendor_list is not None else None
+        price(
+            vendor_list,
+            tab.cells,
+            combined_at=tab.at,
+            config=config,
+            choice=vendor_choice,
+        )
+        if vendor_list is not None
+        else None
     )
 
     merged = tuple(
@@ -410,34 +284,11 @@ def read_sources(
     )
 
 
-def _price(
-    vendor_list: Path,
-    tab: _CombinedTab,
-    config: ResolvedConfig,
-    vendor_choice: str | None,
-) -> _Priced:
-    """The Vendor List indexed against this matrix, or a refusal.
-
-    Nothing is caught here. Every way this join can fail raises with a code
-    naming the row or line at fault, and turning one of those back into "no
-    vendor row for this line" is the one thing the index's ``None`` may not
-    mean -- it would report a Vendor List that cannot be matched as a matrix of
-    machines nobody priced, and a facility built from that looks finished.
-    """
-    choice = _vendor_choice(vendor_choice)
-    vendor = _read_vendor(vendor_list, config)
-    return _Priced(
-        index=build_vendor_index(vendor.rows, tab.cells, combined_at=tab.at),
-        fields=vendor.fields,
-        choice=choice,
-    )
-
-
 def _resolve(
     row: RawRow,
     *,
     combined: dict[Key, tuple[dict[str, str], int]],
-    priced: _Priced | None,
+    priced: Priced | None,
 ) -> RawRow:
     """§5c -- one record's fields, taken from the first source that has each.
 
@@ -449,7 +300,7 @@ def _resolve(
     names a drug at all.
     """
     values = dict(row.values)
-    for match in (combined.get(_key(row)), _vendor_match(row, priced)):
+    for match in (combined.get(_key(row)), priced.match(row) if priced else None):
         if not match:
             continue
         source, position = match
@@ -458,38 +309,3 @@ def _resolve(
             if text:
                 values[field] = text
     return RawRow(index=row.index, values=tuple(values.items()))
-
-
-def _vendor_match(row: RawRow, priced: _Priced | None) -> tuple[dict[str, str], int] | None:
-    """The vendor row pricing this record's machine, as fields it can take.
-
-    Position 0, unlike a combined match: §4.3 collapsed the constituent drugs
-    before the Vendor List was written, so a row there stands for one machine
-    and has no members to align a token against.
-    """
-    if priced is None:
-        return None
-    found = priced.index.for_record(
-        row.get("option"),
-        row.get("stage"),
-        row.get("operation"),
-        row.get("equipment_category"),
-        row.get("equipment_name"),
-        choice=priced.choice,
-    )
-    return None if found is None else (_enrichment(found, priced.fields), 0)
-
-
-def _enrichment(row: Mapping[str, str], fields: Mapping[str, str]) -> dict[str, str]:
-    """One vendor row as the canonical fields it states.
-
-    First spelling wins where a file spells one column twice, which is the
-    file's own column order rather than a dictionary's -- and where the two
-    disagree the join has already refused the file.
-    """
-    values: dict[str, str] = {}
-    for header, text in row.items():
-        field = fields.get(header)
-        if field is not None and text:
-            values.setdefault(field, text)
-    return values

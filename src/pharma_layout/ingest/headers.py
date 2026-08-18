@@ -23,7 +23,7 @@ difference between a usable tool and one that needs its author present.
 from __future__ import annotations
 
 import difflib
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from pharma_layout.config.resolved import ResolvedConfig
@@ -31,7 +31,13 @@ from pharma_layout.digest import digest_of
 from pharma_layout.errors import IngestError
 from pharma_layout.text import norm, slug
 
-__all__ = ["FieldMap", "FieldSpec", "build_field_specs", "resolve_headers"]
+__all__ = [
+    "FieldMap",
+    "FieldSpec",
+    "build_field_specs",
+    "columns_by_position",
+    "resolve_headers",
+]
 
 _SUGGESTION_CUTOFF = 0.55
 
@@ -82,6 +88,46 @@ class FieldMap:
         carrying a list of known workbooks.
         """
         return digest_of(sorted(self.field_names), length=8)
+
+
+def columns_by_position(
+    header: Sequence[object],
+    config: ResolvedConfig,
+    *,
+    aliases: Mapping[str, str] | None = None,
+) -> dict[int, str]:
+    """Which canonical field each column of a header row states, if any.
+
+    :func:`resolve_headers` answers "which header satisfies this field", which
+    is the wrong shape for a reader walking cells: it has a position and wants
+    a field name. This turns one into the other, and is the only place that
+    conversion is done -- both readings of a Step 2 workbook and the Vendor
+    List's own reading share it, so a header that resolves for one resolves for
+    all three.
+
+    ``aliases`` maps a header spelling to a canonical field directly, for the
+    spellings only one file family uses and which the shared alias table --
+    every other source is read through it -- should not have to carry.
+
+    Both sides are compared after :func:`norm`, because that is what
+    :func:`resolve_headers` resolved its own side to. Comparing merely-stripped
+    text against it meant a header needing normalisation -- a double space, a
+    non-breaking space -- resolved in the field map and then matched no
+    position, so its column silently stopped being read.
+    """
+    text = {position: norm(cell) for position, cell in enumerate(header)}
+    field_map = resolve_headers(header, build_field_specs(config))
+    columns = {
+        position: name
+        for name, source in field_map.resolved
+        for position, spelling in text.items()
+        if spelling == source
+    }
+    for position, spelling in text.items():
+        alias = (aliases or {}).get(spelling.casefold())
+        if alias is not None:
+            columns[position] = alias
+    return columns
 
 
 def build_field_specs(config: ResolvedConfig) -> tuple[FieldSpec, ...]:

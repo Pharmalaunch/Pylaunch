@@ -25,6 +25,20 @@ class TestTheLineId:
         assert line_id("  1 - Premium  ", "Filling", "Aseptic Filling",
                        "Filling Line", "FLC-2000 ") == line_id(*_LINE)
 
+    def test_inner_space_does_not_change_it_either(self) -> None:
+        """The id used to be computed from whatever text each caller happened
+        to hand over -- `matrix.combine` stamped it from stripped cells, the
+        facility's reader recomputed it from normalised ones -- so one double
+        space anywhere in the five gave a line two ids, and the Vendor List
+        built from the stamp was refused as priced against another file."""
+        assert line_id("1 - Premium", "Filling", "Aseptic  Filling",
+                       "Filling Line", "FLC-2000") == line_id(*_LINE)
+
+    def test_a_non_breaking_space_is_a_space(self) -> None:
+        """The same fault wearing a character nobody can see in a diff."""
+        assert line_id("1 - Premium", "Filling", "Aseptic\u00a0Filling",
+                       "Filling Line", "FLC-2000") == line_id(*_LINE)
+
     def test_case_does_change_it(self) -> None:
         """§5 is case-sensitive after trimming. Folding here would merge two
         lines the grouping rule keeps apart, and the id would then name a

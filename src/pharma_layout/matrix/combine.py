@@ -34,7 +34,7 @@ from typing import Final
 from openpyxl import load_workbook
 
 from pharma_layout.errors import MatrixError
-from pharma_layout.model.lineid import LINE_ID_HEADER, line_id
+from pharma_layout.model.lineid import LINE_ID_HEADER, canonical, line_id
 from pharma_layout.report.xlsx import Sheet, serialize_workbook, workbook_of
 
 __all__ = [
@@ -220,9 +220,13 @@ def combine(path: Path) -> Combined:
     drug_at = _index(columns, "Drug Name", path)
     ingredient_at = _index(columns, "Ingredient", path)
 
+    # §4's key is spelled by `canonical`, the same function `line_id` digests,
+    # so grouping and identity cannot disagree. Spelling it any other way here
+    # would let two rows share a group and carry different ids, or sit in two
+    # groups under one id -- either way naming a group that does not exist.
     groups: dict[tuple[str, ...], list[tuple[object, ...]]] = {}
     for row in rows:
-        key = tuple(_text(row[position]) if position < len(row) else "" for position in key_at)
+        key = tuple(canonical(row[position]) if position < len(row) else "" for position in key_at)
         groups.setdefault(key, []).append(row)
 
     combined_rows = tuple(
@@ -286,16 +290,22 @@ def _merge(
     positionally aligned with each other even when two members happen to share
     a strength.
 
-    Two columns stand outside that: the sequence, which takes the first
-    member's value alone whether or not the others agree, and ``type``, which
-    is derived rather than carried. The line id, last, is derived too -- from
-    the group's own key, in the order :data:`KEY_COLUMNS` and `line_id` share.
+    Three sets of columns stand outside that. The sequence takes the first
+    member's value alone whether or not the others agree, and ``type`` is
+    derived rather than carried. The five key columns take the first member's
+    too: they are what the group is *defined* by, so every member spells them
+    alike -- alike to :func:`canonical`, which is not always byte for byte, and
+    joining ``"Filling  Line ; Filling Line"`` into the cell the id is
+    recomputed from would put the line beyond its own stamp. The line id, last,
+    is derived from the group's own key, in the order :data:`KEY_COLUMNS` and
+    `line_id` share.
     """
+    key_positions = frozenset(key_at)
     merged: list[object] = []
     for position in range(len(module_one)):
         if position == sequence_at:
             continue
-        if len(members) == 1:
+        if len(members) == 1 or position in key_positions:
             merged.append(_cell(members[0], position))
             continue
         values = [_text(_cell(member, position)) for member in members]

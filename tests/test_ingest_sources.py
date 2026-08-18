@@ -45,28 +45,37 @@ def two_tab(flat: Path, tmp_path: Path) -> Path:
     return write_combined(combine(flat), tmp_path / "em2.xlsx")
 
 
-def _vendor_list(path: Path, rows: list[dict[str, str]]) -> Path:
+_VENDOR_COLUMNS = [
+    "Sequence Number",
+    "Option",
+    "Choice",
+    "Manufacturing Process Name",
+    "Equipment Model Name",
+    "Equipment Category",
+    LINE_ID_HEADER,
+]
+
+
+def _vendor_list(
+    path: Path, rows: list[dict[str, str]], *, extra: list[str] | None = None
+) -> Path:
     """A Vendor List in Step 3's column shape.
 
     No drug column: §4.3 puts none on a Vendor List row, because a row there is
     a machine and the same machine serving three products carries none of their
     names. What identifies it is the line identity Step 2 stamps and Step 3
     copies, which every member of a shared machine recomputes alike.
+
+    ``extra`` appends further columns by name, so a test can give the file a
+    second column of a name it already carries.
     """
     book = Workbook()
     sheet = book.active
-    columns = [
-        "Sequence Number",
-        "Option",
-        "Choice",
-        "Manufacturing Process Name",
-        "Equipment Model Name",
-        "Equipment Category",
-        LINE_ID_HEADER,
-    ]
+    columns = _VENDOR_COLUMNS + (extra or [])
     sheet.append(columns)
     for row in rows:
-        sheet.append([row.get(column, "") for column in columns])
+        sheet.append([row.get(f"{column}#{position}", row.get(column, ""))
+                      for position, column in enumerate(columns)])
     book.save(path)
     return path
 
@@ -379,17 +388,24 @@ class TestJoiningWithoutADrugName:
             )
         assert caught.value.code == "E-JOIN-008"
 
-    def test_a_blank_line_id_column_falls_back_to_matching_by_position(
-        self, two_tab: Path, tmp_path: Path, config
+    @pytest.mark.parametrize("stamped", [0, 1, "half"])
+    def test_a_file_not_stamped_throughout_falls_back_to_matching_by_position(
+        self, two_tab: Path, tmp_path: Path, config, stamped: int | str
     ) -> None:
         """A Vendor List written before the identity existed states none, and
         pandas hands a blank cell over as the float NaN -- whose text is "nan",
         three characters long and true. Read that way every row states an
         identity, the file takes the line-id route and is refused as foreign.
-        A blank id is an absent one, and absent falls back to position."""
+
+        The half-stamped file is the shape that actually decides between the
+        fallback and that refusal, and the one a half-migrated file has: the
+        route is taken only for a file *every* row of which states an id, so
+        one blank cell sends the whole file back to position."""
         rows = _priced_rows(two_tab)
-        for row in rows:
-            row[LINE_ID_HEADER] = ""
+        keep = len(rows) // 2 if stamped == "half" else int(stamped)
+        for position, row in enumerate(rows):
+            if position >= keep:
+                row[LINE_ID_HEADER] = ""
             row["Equipment Model Name"] = "MATCHED-BY-POSITION"
         vendor = _vendor_list(tmp_path / "v.xlsx", rows)
         merged = read_sources(
@@ -397,6 +413,58 @@ class TestJoiningWithoutADrugName:
         )
         assert merged.rows, "the master named no records"
         assert all(r.get("equipment_model") == "MATCHED-BY-POSITION" for r in merged.rows)
+
+    def test_two_columns_of_one_name_that_disagree_are_refused(
+        self, two_tab: Path, tmp_path: Path, config
+    ) -> None:
+        """A file spelling one column twice states two answers where the join
+        reads one, and which is read would be decided by column order. §3.3's
+        header matching sees the differently-spelled pair -- `Option` beside
+        `Option ` -- and refuses those; a pair spelled byte for byte alike is
+        one key in the mapping the join is handed, so it is refused where the
+        two collapse into one instead."""
+        rows = _priced_rows(two_tab)
+        for row in rows:
+            row["Equipment Model Name"] = "FIRST-COLUMN"
+            row["Equipment Model Name#7"] = "SECOND-COLUMN"
+        vendor = _vendor_list(tmp_path / "v.xlsx", rows, extra=["Equipment Model Name"])
+        with pytest.raises(JoinAmbiguous) as caught:
+            read_sources(
+                two_tab, config, option=_OPTION, vendor_list=vendor, vendor_choice="1"
+            )
+        assert caught.value.code == "E-JOIN-013"
+        assert caught.value.context["row"] == 2
+
+    def test_two_columns_of_one_name_that_agree_are_read_once(
+        self, two_tab: Path, tmp_path: Path, config
+    ) -> None:
+        """The other half of the same terms: where they agree either value is
+        right, and refusing would refuse a file that works."""
+        rows = _priced_rows(two_tab)
+        for row in rows:
+            row["Equipment Model Name"] = "ONE-ANSWER"
+            row["Equipment Model Name#7"] = "ONE-ANSWER"
+        vendor = _vendor_list(tmp_path / "v.xlsx", rows, extra=["Equipment Model Name"])
+        merged = read_sources(
+            two_tab, config, option=_OPTION, vendor_list=vendor, vendor_choice="1"
+        )
+        assert all(r.get("equipment_model") == "ONE-ANSWER" for r in merged.rows)
+
+    def test_a_refusal_names_the_vendor_list_it_is_about(
+        self, two_tab: Path, tmp_path: Path, config
+    ) -> None:
+        """The join is handed rows and knows no filename. A user running
+        several vendor files against one matrix needs to be told which row of
+        which file is at fault."""
+        rows = _priced_rows(two_tab)
+        for row in rows:
+            row[LINE_ID_HEADER] = "0123456789ab"
+        vendor = _vendor_list(tmp_path / "v.xlsx", rows)
+        with pytest.raises(JoinAmbiguous) as caught:
+            read_sources(
+                two_tab, config, option=_OPTION, vendor_list=vendor, vendor_choice="1"
+            )
+        assert caught.value.context["vendor list"] == str(vendor)
 
 
 class TestNothingDownstreamNotices:

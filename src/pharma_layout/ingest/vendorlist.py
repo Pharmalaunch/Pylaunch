@@ -1,0 +1,240 @@
+"""The Vendor List side of the facility read (Step 5 §5).
+
+A Vendor List row names no drug -- §4.3 puts none on one, because a row there
+is a machine and the same machine serving three products carries none of their
+names. What identifies it is the line identity Step 2 stamps and Step 3 copies,
+and :mod:`pharma_layout.model.vendorjoin` owns the matching of one to the other:
+by that identity where the file states it, by row position cross-checked against
+the four fields §4.3 copies where it does not, and a refusal naming the row at
+fault wherever neither can be done with certainty.
+
+What lives here is everything between the file and that join: reading the sheet
+into the shape the join reads by name, turning the run's ``--vendor-choice``
+into one of §5's two ranks, and turning a matched row back into the canonical
+fields a record is written in.
+
+**Nothing here handles a refusal.** ``VendorIndex.for_record`` answers ``None``
+for one thing only -- the Vendor List holds no row for this line -- and a caller
+can act on that precisely because it cannot also mean "something was wrong and
+was passed over". Every refusal leaves this module as it arrived, with one
+sentence added: the path of the file it is about, which the join is never told.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Final
+
+import pandas as pd
+
+from pharma_layout.config.resolved import ResolvedConfig
+from pharma_layout.errors import IngestError
+from pharma_layout.ingest.headers import columns_by_position
+from pharma_layout.ingest.workbook import RawRow
+from pharma_layout.model.vendorjoin import JoinAmbiguous, VendorIndex, build_vendor_index
+from pharma_layout.text import norm
+
+__all__ = ["Priced", "price"]
+
+#: Vendor-list headers that differ from the matrix's own spelling. Step 3 names
+#: its operation column "Manufacturing Process Name", which is mapped here
+#: rather than taught to the shared alias table -- every other source is read
+#: through that table and should not carry a spelling only one file family uses.
+_ALIASES: Final[dict[str, str]] = {
+    "manufacturing process name": "operation",
+    "manufacturing operation": "operation",
+}
+
+#: §5 ranks two records per line. Which one a run reads is a parameter beside
+#: the option, and an unstated one is the best of them.
+_DEFAULT_CHOICE: Final = 1
+
+#: Row 1 is the header, so the first row of data is the second row of the sheet.
+#: The number `model.vendorjoin` reports a vendor row by, counted its way, so
+#: two refusals about one row name it the same.
+_FIRST_DATA_ROW: Final = 2
+
+
+@dataclass(frozen=True, slots=True)
+class Priced:
+    """A Vendor List indexed by line identity, ready to enrich a record."""
+
+    index: VendorIndex
+    #: the file's own header text -> the canonical field that header enriches
+    fields: Mapping[str, str]
+    choice: int
+
+    def match(self, row: RawRow) -> tuple[dict[str, str], int] | None:
+        """The vendor row pricing this record's machine, as fields it can take.
+
+        Position 0, unlike a combined-tab match: §4.3 collapsed the constituent
+        drugs before the Vendor List was written, so a row there stands for one
+        machine and has no members to align a token against.
+        """
+        found = self.index.for_record(
+            row.get("option"),
+            row.get("stage"),
+            row.get("operation"),
+            row.get("equipment_category"),
+            row.get("equipment_name"),
+            choice=self.choice,
+        )
+        return None if found is None else (_enrichment(found, self.fields), 0)
+
+
+def price(
+    path: Path,
+    combined_cells: Sequence[Sequence[str]],
+    *,
+    combined_at: Mapping[str, int],
+    config: ResolvedConfig,
+    choice: str | None,
+) -> Priced:
+    """The Vendor List at ``path`` indexed against this matrix, or a refusal.
+
+    Nothing is *handled* here. Every way this join can fail raises with a code
+    naming the row or line at fault, and turning one of those back into "no
+    vendor row for this line" is the one thing the index's ``None`` may not
+    mean -- it would report a Vendor List that cannot be matched as a matrix of
+    machines nobody priced, and a facility built from that looks finished.
+
+    The one thing done to a refusal on its way out is to write the file's path
+    into it. The join is handed rows and knows no filename, and a user running
+    several vendor files against one matrix is told which row of which file is
+    at fault only if somebody who knows the path says so. The exception is
+    re-raised as it stands: same type, same code, same traceback.
+    """
+    rank = _rank(choice)
+    try:
+        rows, fields = _read(path, config)
+        index = build_vendor_index(rows, combined_cells, combined_at=combined_at)
+    except JoinAmbiguous as refusal:
+        refusal.context.setdefault("vendor list", str(path))
+        raise
+    return Priced(index=index, fields=fields, choice=rank)
+
+
+def _read(
+    path: Path, config: ResolvedConfig
+) -> tuple[tuple[dict[str, str], ...], Mapping[str, str]]:
+    """Every row of the Vendor List, at every ranked choice, and what each column means.
+
+    Unfiltered on purpose: §5 writes both ranked records for every line it
+    prices, and an index built from half of them would find every line
+    half-priced. The run's choice is applied at the lookup instead.
+
+    Every row carries every column the header row names, blank cells included.
+    :func:`build_vendor_index` distinguishes a column that is absent from one
+    that is empty -- they are different faults with different fixes -- so a row
+    that had simply omitted its blanks would report the file as missing the
+    column. The headers are kept as the file spelled them, unstripped, because
+    a file carrying both ``Option`` and ``Option `` carries one column spelled
+    twice and the join is what decides whether they agree.
+
+    ``norm`` is what turns pandas' NaN into the blank it stands for. A blank
+    ``Line ID`` read as the string ``"nan"`` would look like a stated identity,
+    and one blank cell would send a whole file down the line-id route to be
+    refused as foreign instead of falling back to position.
+    """
+    frame = pd.read_excel(path, sheet_name=0, header=None, dtype=str)
+    if frame.empty:
+        return (), {}
+    header = list(frame.iloc[0])
+    headers = {position: str(cell) for position, cell in enumerate(header) if norm(cell)}
+    columns = columns_by_position(header, config, aliases=_ALIASES)
+
+    rows: list[dict[str, str]] = []
+    for _, raw in frame.iloc[1:].iterrows():
+        cells = [
+            (name, norm(raw.iloc[position]))
+            for position, name in headers.items()
+            if position < len(raw)
+        ]
+        if any(text for _, text in cells):
+            rows.append(_one_row(cells, number=len(rows) + _FIRST_DATA_ROW))
+    fields = {
+        headers[position]: field for position, field in columns.items() if position in headers
+    }
+    return tuple(rows), fields
+
+
+def _one_row(cells: list[tuple[str, str]], *, number: int) -> dict[str, str]:
+    """One vendor row by header text, refusing a column the file spells twice over.
+
+    :func:`build_vendor_index` refuses two columns of one name whose values
+    disagree (``E-JOIN-013``), and that check reaches the ones spelled
+    *differently* -- ``Option`` beside ``Option `` -- because they are two keys
+    of the mapping it is handed. Two headers spelled byte for byte alike are
+    one key before it ever sees them, so the same refusal is made here, where
+    the collapse happens, on the same terms: where they agree either value is
+    right and the first is taken; where they disagree the value read would be
+    chosen by column order and presented as the only one there was.
+    """
+    values: dict[str, str] = {}
+    for name, text in cells:
+        first = values.setdefault(name, text)
+        if first != text:
+            raise JoinAmbiguous(
+                "E-JOIN-013",
+                f"Vendor row {number} carries two columns spelled {name!r}, and they do "
+                f"not agree: {first!r} and {text!r}.",
+                remediation="Two columns of one name are the same column as far as "
+                "§3.3's header matching is concerned, so which of them is read would be "
+                "decided by file order. Remove or rename one, or make them agree.",
+                context={"row": number, "column": name, "values": f"{first!r}, {text!r}"},
+            )
+    return values
+
+
+def _enrichment(row: Mapping[str, str], fields: Mapping[str, str]) -> dict[str, str]:
+    """One vendor row as the canonical fields it states.
+
+    First spelling wins where a file spells one column twice under two
+    spellings -- ``Option`` beside ``Option `` -- which is the file's own
+    column order rather than a dictionary's. Where those two disagree over a
+    column the join reads, it has already refused the file; where the two
+    spellings are byte-identical, :func:`_one_row` has.
+    """
+    values: dict[str, str] = {}
+    for header, text in row.items():
+        field = fields.get(header)
+        if field is not None and text:
+            values.setdefault(field, text)
+    return values
+
+
+def _rank(stated: str | None) -> int:
+    """Which of §5's two ranked records this run reads, as a rank.
+
+    The parameter arrives as free text from the command line and the index is
+    asked in numbers. "1.0" is the same rank as "1" -- a workbook round-trip
+    writes it that way -- and anything that is not a whole number names no rank
+    at all. That is a mistyped flag rather than a file to read half of, so it is
+    refused here; a rank that is whole but outside §5's two is refused by the
+    index, which is where that fact lives.
+    """
+    text = norm(stated)
+    if not text:
+        return _DEFAULT_CHOICE
+    rank = _as_rank(text)
+    if rank is None:
+        raise IngestError(
+            "E-ING-021",
+            f"--vendor-choice {text!r} names no ranked record.",
+            remediation="§5 ranks exactly two records per line, numbered 1 and 2. Pass "
+            "one of those: a choice that will not read cannot select a price, and "
+            "reading none would report every machine as one the Vendor List never held.",
+            context={"vendor choice": text},
+        )
+    return rank
+
+
+def _as_rank(text: str) -> int | None:
+    """``1``, ``1.0``, ``" 2 "`` -- and nothing else. ``None`` where it will not read."""
+    try:
+        value = float(text)
+    except ValueError:
+        return None
+    return int(value) if value.is_integer() else None

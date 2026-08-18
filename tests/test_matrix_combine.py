@@ -181,6 +181,72 @@ class TestTheCombiningRule:
             ) in minted
 
 
+class TestTheGroupingAndTheIdentityAgree:
+    """§4's key and the line identity have to answer alike about one cell.
+
+    They are two spellings of one question -- "is this the same machine?" --
+    and the file carries the identity's answer while the reader recomputes it.
+    A form that grouped two rows together but stamped them with different ids,
+    or kept two rows apart under one id, would name a group that does not
+    exist; the second shape is what a Vendor List is then refused over, as
+    "priced against another file".
+    """
+
+    def _matrix(self, tmp_path: Path, first: str, second: str) -> Path:
+        """Two rows alike in everything but how one key cell spells a space."""
+        book = Workbook()
+        sheet = book.active
+        sheet.title = "Equipment Matrix"
+        columns = [
+            "Drug Name", "Ingredient", "Strength", "Option (1/2/3)", "Dosage Form",
+            "Manufacturing Stage", "Manufacturing Operation",
+            "Detailed Process Description", "Process Sequence Number",
+            "Equipment Category", "Equipment Name", "Equipment Model Name",
+            "Equipment Manufacturer", "Equipment Function", "Equipment Capacity",
+            "Number of Equipment Required",
+        ]
+        sheet.append(columns)
+        for drug, operation in (("Alpha", first), ("Beta", second)):
+            sheet.append([
+                drug, f"{drug} API", "10 mg", "1 - Premium", "Tablet",
+                "Filling", operation, "Fills it", 10,
+                "Filling Line", "FLC-2000", "", "", "", "", 1,
+            ])
+        path = tmp_path / f"pair-{len(first)}-{len(second)}.xlsx"
+        book.save(path)
+        return path
+
+    def _lines(self, path: Path) -> list[str]:
+        from pharma_layout.model.lineid import LINE_ID_HEADER  # noqa: PLC0415
+
+        result = combine(path)
+        at = {name: position for position, name in enumerate(result.columns)}
+        return [str(row[at[LINE_ID_HEADER]]) for row in result.combined_rows]
+
+    @pytest.mark.parametrize(
+        ("first", "second"),
+        [
+            ("Aseptic Filling", "Aseptic  Filling"),
+            ("Aseptic Filling", "Aseptic\u00a0Filling"),
+            ("Aseptic Filling", " Aseptic Filling "),
+        ],
+    )
+    def test_one_group_under_one_id_where_the_spelling_is_only_whitespace(
+        self, tmp_path: Path, first: str, second: str
+    ) -> None:
+        assert self._lines(self._matrix(tmp_path, first, second)) == self._lines(
+            self._matrix(tmp_path, first, first)
+        )
+
+    def test_two_groups_under_two_ids_where_the_spelling_is_not(
+        self, tmp_path: Path
+    ) -> None:
+        """The other half of the same claim. Case is not whitespace, and §5 is
+        case-sensitive -- so these stay two machines and must stay two ids."""
+        lines = self._lines(self._matrix(tmp_path, "Aseptic Filling", "aseptic filling"))
+        assert len(lines) == len(set(lines)) == 2
+
+
 class TestAgainstTheTrackedMatrix:
     def test_our_matrix_and_the_reference_group_identically(
         self, combined, tracked_matrix: Path
