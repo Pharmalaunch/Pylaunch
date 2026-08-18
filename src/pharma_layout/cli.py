@@ -48,6 +48,7 @@ from pharma_layout.matrix.workbook import write_matrix
 from pharma_layout.model.enums import GateStatus
 from pharma_layout.model.vendorjoin import BY_POSITION
 from pharma_layout.selfcheck import check, required
+from pharma_layout.stages.contracts import assert_vendor_list
 from pharma_layout.stages.runner import ORDER, VENDOR_LIST_NAME, StageId
 from pharma_layout.vendor.filler import (
     SEARCH_MARK,
@@ -642,6 +643,31 @@ _PENDING: dict[str, str] = {
 }
 
 
+def _assert_vendor_list_if_given(args: argparse.Namespace) -> None:
+    """The Vendor List contract, on the two commands that take one directly.
+
+    ``run`` and the local app reach the facility through
+    :mod:`pharma_layout.stages`, which puts every input through its contract
+    first. ``generate`` and ``sop`` take a ``--vendor-list`` and go straight to
+    their readers, so a file the contract would have named and explained
+    instead surfaced as the join's own refusal -- accurate, and silent about
+    what produces a Vendor List or what rewrites one. Pointing ``generate`` at
+    the Vendor List this repository shipped before §4.3 dropped the drug from a
+    row printed ``E-JOIN-012 ... carries no 'Sequence Number' column`` and left
+    the reader to work out the rest; through ``run`` the same file is refused
+    naming Step 3 and the command that regenerates it.
+
+    The matrix is deliberately not passed. What this adds is the column check,
+    which is what the legacy file fails and which needs no second workbook;
+    ``generate`` also accepts a flat single-sheet matrix that
+    :func:`assert_em2` would refuse, so asking for the join here would refuse a
+    pair the command legitimately runs on.
+    """
+    vendor_list: Path | None = getattr(args, "vendor_list", None)
+    if vendor_list is not None:
+        assert_vendor_list(vendor_list)
+
+
 def _cmd_generate(args: argparse.Namespace) -> int:
     """Run the pipeline and print a run summary.
 
@@ -661,6 +687,7 @@ def _cmd_generate(args: argparse.Namespace) -> int:
             context={"path": str(matrix)},
         )
 
+    _assert_vendor_list_if_given(args)
     cfg = _resolve(args, project_dir=matrix.parent)
     ctx = RunContext.build(
         cfg,
@@ -969,6 +996,7 @@ def _cmd_sop(args: argparse.Namespace) -> int:
             context={"path": str(matrix)},
         )
 
+    _assert_vendor_list_if_given(args)
     cfg = _resolve(args, project_dir=matrix.parent)
     package = build_sop_package(
         matrix,

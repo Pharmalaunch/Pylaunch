@@ -44,6 +44,13 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Final
 
+from pharma_layout.chain import (
+    CACHE_NAME,
+    EM1_NAME,
+    EM2_NAME,
+    FACILITY_DIR,
+    VENDOR_LIST_NAME,
+)
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.errors import StageInputMissing
 from pharma_layout.stages import facility_stage, matrix_stage, vendor_stage
@@ -58,7 +65,12 @@ from pharma_layout.stages.contracts import (
 from pharma_layout.vendor.filler import Transport
 
 __all__ = [
+    "CACHE_NAME",
+    "EM1_NAME",
+    "EM2_NAME",
+    "FACILITY_DIR",
     "MANIFEST_NAME",
+    "VENDOR_LIST_NAME",
     "RunOutcome",
     "StageId",
     "StageRequest",
@@ -70,14 +82,12 @@ __all__ = [
 #: rather than being part of what the run delivers.
 MANIFEST_NAME: Final = "run_manifest.json"
 
-#: Where each group leaves its output, relative to the run directory. Read both
-#: when chaining and when resolving a previous run's leftovers, so the two
-#: cannot disagree about where a file should be.
-EM1_NAME: Final = "Equipment_Matrix_1.xlsx"
-EM2_NAME: Final = "Equipment_Matrix_2.xlsx"
-VENDOR_LIST_NAME: Final = "Vendor_List.xlsx"
-CACHE_NAME: Final = "vendor_cache.json"
-FACILITY_DIR: Final = "facility"
+#: Where each group leaves its output is :mod:`pharma_layout.chain`'s to say,
+#: and is re-exported here because this is where a caller resolving a previous
+#: run's leftovers looks for it. Held there rather than here because the chain
+#: writes the same five paths and cannot import this module: two spellings of
+#: one filename present as a stage reporting its input was never produced while
+#: the file sits in the directory under the other name.
 
 
 class StageId(StrEnum):

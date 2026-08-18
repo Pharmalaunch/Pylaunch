@@ -301,6 +301,45 @@ class TestTheChainIsReachableFromTheCommandLine:
         assert code == EXIT_CLEAN
         assert named.is_file()
 
+    @pytest.mark.parametrize("command", ["generate", "sop"])
+    def test_a_vendor_list_taken_directly_goes_through_its_contract(
+        self, command: str, drugs_list: Path, tmp_path: Path, capsys
+    ) -> None:
+        """`run` and the app reach the facility through `stages`, which checks
+        every input at the door. These two take a `--vendor-list` and hand it
+        straight to their readers, so a file predating §4.3's format surfaced as
+        the join's own refusal -- true, and silent about what produces a Vendor
+        List or what rewrites one. The refusal has to be the same one either
+        way, because which command a reader typed says nothing about their file.
+        """
+        em1, em2 = tmp_path / "em1.xlsx", tmp_path / "em2.xlsx"
+        vendors = tmp_path / "vendors.xlsx"
+        assert main(["matrix", str(drugs_list), "--out", str(em1)]) == EXIT_CLEAN
+        assert main(["combine", str(em1), "--out", str(em2)]) == EXIT_CLEAN
+        assert main(
+            ["vendors", str(em2), "--cache", str(tmp_path / "c.json"), "--out", str(vendors)]
+        ) == EXIT_CLEAN
+
+        # What the supplied file looks like: §4.3 dropped the drug from a vendor
+        # row and put Sequence Number where it stood, so a file written before
+        # that carries the one and not the other.
+        book = load_workbook(vendors)
+        for cell in book.worksheets[0][1]:
+            if str(cell.value).strip().casefold() == "sequence number":
+                cell.value = "Drug Name"
+        book.save(vendors)
+
+        capsys.readouterr()
+        assert main([
+            command, str(em2), "--out", str(tmp_path / "o"),
+            "--option", "1 - Premium", "--vendor-list", str(vendors),
+        ]) != EXIT_CLEAN
+        printed = capsys.readouterr().err
+        assert "E-STG-004" in printed
+        assert vendors.name in printed
+        assert "Step 3" in printed
+        assert "current format" in printed
+
     @pytest.mark.parametrize(
         ("command", "code"), [("matrix", "E-MTX-005"), ("combine", "E-MTX-025")]
     )

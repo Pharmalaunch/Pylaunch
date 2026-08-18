@@ -368,6 +368,10 @@
   .pick .hint { display:block; margin:8px 0 2px; }
   .stale { color:var(--warn); font-size:12px; margin:0 0 12px; padding:8px 12px;
            background:var(--warn-bg); border-radius:8px; }
+  /* How the Vendor List was matched to the matrix is a statement, not a
+     warning: it is true of every good run. Muted rather than coloured, so the
+     stale box above it keeps the one alarming style on this screen. */
+  .route { color:var(--muted); font-size:12px; margin:0 0 12px; }
 
   .bar { flex:0 0 auto; display:flex; gap:10px; align-items:center; flex-wrap:wrap;
          padding:14px 0 18px; border-top:1px solid var(--line); margin-top:14px; }
@@ -644,6 +648,7 @@
       </div>
     </div>
     <p class="stale" id="staleBox" hidden></p>
+    <p class="route" id="routeBox" hidden></p>
     <table class="stages" id="stages" hidden><tbody id="stageRows"></tbody></table>
     <div class="everything" id="everything" hidden>
       <button class="go" id="zipAll">Download everything (.zip)</button>
@@ -2011,6 +2016,22 @@ function show(data) {
   staleBox.textContent = stale.length
     ? stale.join('  ') + '  Rebuild that section to bring it back in step.'
     : '';
+
+  // Which route matched the Vendor List to the matrix is a fact about the
+  // prices in these files, not an implementation detail. The position route is
+  // matched on row order, so it is the one that would refuse a re-sorted file
+  // rather than price one machine as another -- somebody deciding whether to
+  // trust a cost should be told which one answered rather than assume. The
+  // terminal says the same thing; this screen is the other front end, and its
+  // reader never sees the terminal.
+  //
+  // The sentence arrives written. Deciding it here would mean spelling the
+  // route names in this file, and a route renamed in Python would leave the
+  // page quietly describing the wrong one.
+  const routeNote = data.join_route_note || '';
+  const routeBox = $('routeBox');
+  routeBox.hidden = !routeNote;
+  routeBox.textContent = routeNote;
 
   $('log').textContent = (data.log || []).join('\n');
   $('log').closest('details').hidden = !(data.log || []).length;

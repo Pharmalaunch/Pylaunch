@@ -46,7 +46,7 @@ difficulty-to-clean criterion a match on every one of them.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -309,8 +309,3 @@ def _row(index: int, values: Mapping[str, object]) -> Row:
         regulatory=text("Regulatory References"),
         notes=text("Engineering Notes"),
     )
-
-
-def distinct(values: Iterable[str]) -> tuple[str, ...]:
-    """Every distinct non-blank value, sorted -- the package's one dedupe."""
-    return tuple(sorted({value.strip() for value in values if value and value.strip()}))

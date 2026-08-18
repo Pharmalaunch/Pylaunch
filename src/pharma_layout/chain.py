@@ -61,6 +61,11 @@ from pharma_layout.vendor.vendors import (
 )
 
 __all__ = [
+    "CACHE_NAME",
+    "EM1_NAME",
+    "EM2_NAME",
+    "FACILITY_DIR",
+    "VENDOR_LIST_NAME",
     "ChainResult",
     "Entry",
     "Stage",
@@ -69,6 +74,21 @@ __all__ = [
     "entry_of",
     "run_chain",
 ]
+
+#: Where each group leaves its output, relative to the run directory. Two front
+#: ends write these and one resolver looks for them: this module writes them
+#: while chaining, and :mod:`pharma_layout.stages.runner` both writes them and
+#: hunts a previous run's leftovers for them. Spelled once here, at the lowest
+#: point both can reach -- ``stages`` imports this module and not the reverse --
+#: because a second spelling in either is how the two come to disagree about
+#: where a file is, and the way that failure presents is a stage reporting that
+#: the file it needs was never produced while it sits in the directory under
+#: another name.
+EM1_NAME: Final = "Equipment_Matrix_1.xlsx"
+EM2_NAME: Final = "Equipment_Matrix_2.xlsx"
+VENDOR_LIST_NAME: Final = "Vendor_List.xlsx"
+CACHE_NAME: Final = "vendor_cache.json"
+FACILITY_DIR: Final = "facility"
 
 
 class Entry(Enum):
@@ -246,7 +266,7 @@ def run_chain(
     assert_source_workbook(source)
     entry = entry_of(source)
     out_dir.mkdir(parents=True, exist_ok=True)
-    cache_path = cache if cache is not None else out_dir / "vendor_cache.json"
+    cache_path = cache if cache is not None else out_dir / CACHE_NAME
 
     reports: list[StageReport] = []
     matrix_path, combined_path, _processed, _groups = _workbooks(
@@ -325,7 +345,7 @@ def _workbooks(
         _announce(on_stage, Stage.MATRIX)
         drugs = read_drugs(source)
         plan = build_matrix(drugs, operating_hours=operating_hours)
-        matrix_path = out_dir / "Equipment_Matrix_1.xlsx"
+        matrix_path = out_dir / EM1_NAME
         write_matrix(plan, matrix_path, operating_hours=operating_hours)
         reports.append(
             StageReport(
@@ -343,7 +363,7 @@ def _workbooks(
     _announce(on_stage, Stage.COMBINE)
     readable = matrix_path if matrix_path is not None else source
     result = combine(readable)
-    combined_path = out_dir / "Equipment_Matrix_2.xlsx"
+    combined_path = out_dir / EM2_NAME
     write_combined(result, combined_path)
     reports.append(
         StageReport(
@@ -403,7 +423,7 @@ def _vendors(
         working_days=working_days,
         operating_hours=operating_hours,
     )
-    vendor_path = out_dir / "Vendor_List.xlsx"
+    vendor_path = out_dir / VENDOR_LIST_NAME
     write_vendor_list(rows, vendor_path)
 
     # Vendor-enriched copies of Matrix 1 and 2, beside the originals rather
@@ -521,7 +541,7 @@ def _documents(
             option=option,
             vendor_choice=vendor_choice,
         ),
-        out_dir / "facility",
+        out_dir / FACILITY_DIR,
         config,
     )
     blocking = list(facility.blocking)

@@ -61,7 +61,12 @@ from pharma_layout.matrix.combine import (
     SUMMARY_TAB,
 )
 from pharma_layout.model.lineid import LINE_ID_HEADER
-from pharma_layout.model.vendorjoin import JoinAmbiguous, build_vendor_index, vendor_row
+from pharma_layout.model.vendorjoin import (
+    VENDOR_KEY_COLUMNS,
+    JoinAmbiguous,
+    build_vendor_index,
+    vendor_row,
+)
 from pharma_layout.text import norm
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -143,18 +148,17 @@ COMBINED_COLUMNS: Final[tuple[str, ...]] = (*KEY_COLUMNS, SEQUENCE_COLUMN)
 #: with no rows rather than with an error, which is the defect this contract
 #: exists to name.
 #:
-#: The whole of it, and checked as such. This list stood one column short of what
-#: the join reads for a while, which meant a Vendor List with no
-#: ``Equipment Category`` was certified here and then refused by the join -- a
-#: contract that certifies a file its own consumer cannot read is worse than no
-#: contract. ``tests/stages/test_contracts.py`` now derives the requirement from
-#: :mod:`model.vendorjoin`'s own constants rather than pinning these strings, so
-#: the next column that join reads cannot slip past this list.
-VENDOR_JOIN_COLUMNS: Final[tuple[str, ...]] = (
-    "sequence number",
-    "option",
-    "manufacturing process name",
-    "equipment category",
+#: The whole of it, and taken from the join rather than restated. This list stood
+#: one column short of what the join reads for a while, which meant a Vendor List
+#: with no ``Equipment Category`` was certified here and then refused by the join
+#: -- a contract that certifies a file its own consumer cannot read is worse than
+#: no contract. It was then four literals held in step by a test, while the
+#: combined-tab half below is derived from ``matrix.combine``'s own constants and
+#: cannot drift at all; deriving both from their reader's own names is what makes
+#: the two halves the same kind of promise. Folded here because a header is
+#: matched folded, and named there as §4.3 spells it.
+VENDOR_JOIN_COLUMNS: Final[tuple[str, ...]] = tuple(
+    name.strip().casefold() for name in VENDOR_KEY_COLUMNS
 )
 
 #: What the downstream reads off a matched row. Absent, the facility is built

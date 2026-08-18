@@ -124,6 +124,38 @@ def post(port: int, body: bytes, filename: str) -> tuple[int, dict]:
     return run(port, prepared["token"])
 
 
+class TestThePageIsToldHowTheVendorListWasMatched:
+    """The spec asks the *run* to report which route resolved the join.
+
+    The terminal prints it. This screen is the other front end, and the person
+    it was built for never opens a terminal -- so a facility priced by row order
+    would reach them as a set of costs with nothing saying row order was
+    load-bearing.
+    """
+
+    def test_the_sentence_names_the_route_that_answered(self) -> None:
+        from pharma_layout.app import _join_route_note  # noqa: PLC0415
+        from pharma_layout.model.vendorjoin import BY_LINE_ID, BY_POSITION  # noqa: PLC0415
+
+        assert BY_LINE_ID in _join_route_note(BY_LINE_ID)
+        assert "row order" in _join_route_note(BY_POSITION)
+
+    def test_a_run_with_no_vendor_list_states_no_route(self) -> None:
+        """Nothing was matched, so naming a route would state a fact this run
+        does not have -- and the page hides the line rather than showing an
+        empty one."""
+        from pharma_layout.app import _join_route_note  # noqa: PLC0415
+
+        assert _join_route_note("") == ""
+
+    def test_the_page_reads_the_written_sentence_and_not_the_route_name(self) -> None:
+        """Deciding the wording in the page would mean spelling the two route
+        names there, and a route renamed in Python would leave the page quietly
+        describing the wrong one."""
+        assert "join_route_note" in PAGE
+        assert "'position'" not in PAGE, "the page spells a route name of its own"
+
+
 class TestPage:
     def test_the_page_is_self_contained(self) -> None:
         """No CDN, no external font, no remote anything.

@@ -103,10 +103,11 @@ class Combined:
 
     Two column lists, because the two tabs no longer carry the same one.
     ``columns`` is the combined tab's -- sequence first, then the other
-    fifteen, then ``type`` -- and ``source_columns`` is the input's own, which
-    the full copy reproduces unchanged. Keeping one for both was possible while
-    the combined tab was a prefix of the input; it stopped being true the
-    moment a column moved and a derived one was added.
+    fifteen, then ``type``, then the hidden ``Line ID`` -- and
+    ``source_columns`` is the input's own, which the full copy reproduces
+    unchanged. Keeping one for both was possible while the combined tab was a
+    prefix of the input; it stopped being true the moment a column moved and two
+    derived ones were added.
     """
 
     columns: tuple[str, ...]
@@ -259,6 +260,10 @@ def combine(path: Path) -> Combined:
 
 def _combined_columns(columns: tuple[str, ...]) -> tuple[str, ...]:
     """§6.1 -- sequence first, the other fifteen in input order, then ``type``.
+
+    Then :data:`~pharma_layout.model.lineid.LINE_ID_HEADER`, which §6.1 does not
+    name: it is this package's own, written last and hidden in the file, and it
+    is what a Vendor List row is matched back to this line by.
 
     Built from the input's own header text rather than from a list here, so a
     matrix that spells a column differently keeps its spelling in the output --

@@ -206,16 +206,17 @@ class TestTheContractsDoNotDriftBelowTheirReaders:
         a column short of its own reader -- which is exactly what it was: the
         join read 'Equipment Category' off a vendor row and the contract did not
         ask for it, so a replacement Step 3 could omit it, be certified here, and
-        fail in the join. Deriving the requirement from `model.vendorjoin`'s own
-        constants means the next column added there breaks this test instead of
-        quietly escaping the contract.
+        fail in the join. `VENDOR_JOIN_COLUMNS` is now `VENDOR_KEY_COLUMNS`
+        itself, folded, so that half can no longer drift at all; what this still
+        has teeth on is `CHOICE_COLUMN`, which the join reads and which the
+        *payload* list is what covers.
         """
         from pharma_layout.model.vendorjoin import (  # noqa: PLC0415
-            _CHOICE_COLUMN,
-            _VENDOR_KEY_COLUMNS,
+            CHOICE_COLUMN,
+            VENDOR_KEY_COLUMNS,
         )
 
-        reads = {name.strip().casefold() for name in (*_VENDOR_KEY_COLUMNS, _CHOICE_COLUMN)}
+        reads = {name.strip().casefold() for name in (*VENDOR_KEY_COLUMNS, CHOICE_COLUMN)}
         required = set(VENDOR_JOIN_COLUMNS) | set(VENDOR_PAYLOAD_COLUMNS)
         assert reads <= required, sorted(reads - required)
 

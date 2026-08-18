@@ -1,9 +1,8 @@
 """The identity one combined-matrix line carries from Step 2 to Step 3.
 
 Step 3's output names no drug -- §4.3 reads Drug Name and Ingredient off the
-matrix to size a shared machine and does not emit them -- so a vendor row can
-no longer be matched back to a matrix record by the drug it belongs to. This is
-what replaces that.
+matrix to size a shared machine and does not emit them -- so nothing on a vendor
+row says which matrix record it was priced from. This is what does.
 
 **Derived, not counted.** The id is a digest of the five columns §4 uses to say
 "one machine". A counter would renumber every line below an insertion, which is

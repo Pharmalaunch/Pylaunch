@@ -69,10 +69,20 @@ from pharma_layout.matrix.build import read_drugs
 from pharma_layout.matrix.combine import combine, write_combined
 from pharma_layout.matrix.workbook import write_matrix
 from pharma_layout.model.entities import ProvenanceNote
+from pharma_layout.model.vendorjoin import BY_POSITION
 from pharma_layout.naming import artifact_name, name_token
 from pharma_layout.pipeline import RunContext, derive, extract, generate, normalize
 from pharma_layout.report.bundle import bundle
-from pharma_layout.stages.runner import RunOutcome, StageId, StageRequest, run_selected
+from pharma_layout.stages.runner import (
+    CACHE_NAME,
+    EM1_NAME,
+    EM2_NAME,
+    VENDOR_LIST_NAME,
+    RunOutcome,
+    StageId,
+    StageRequest,
+    run_selected,
+)
 from pharma_layout.validate.gate import registry
 from pharma_layout.vendor.filler import (
     SEARCH_MARK,
@@ -836,6 +846,9 @@ class _Handler(BaseHTTPRequestHandler):
             "headline": _stage_headline(outcome),
             "stale": [entry.message for entry in outcome.stale],
             "join_route": outcome.facility.join_route if outcome.facility else "",
+            "join_route_note": _join_route_note(
+                outcome.facility.join_route if outcome.facility else ""
+            ),
             "blocking": blocking,
             "unanswered": len(outcome.vendor.unanswered) if outcome.vendor else 0,
         }
@@ -1407,6 +1420,30 @@ def _stage_headline(outcome: RunOutcome) -> str:
     return f"{', '.join(ran)} rebuilt {written} file(s); everything else was left as it was."
 
 
+def _join_route_note(route: str) -> str:
+    """How the Vendor List reached the matrix, for a reader of the page.
+
+    The spec asks the run to report which route resolved the join, so that "it
+    matched positionally" is a stated fact rather than an assumption. The
+    terminal says it; this is the other front end, and the person it was built
+    for never opens a terminal.
+
+    Written here rather than in the page because the two route names are
+    Python's -- ``model.vendorjoin`` owns them -- and a page comparing against
+    its own copy of one would keep describing whichever route was renamed.
+    Empty where the run had no Vendor List: nothing was matched, and naming a
+    route would state a fact this run does not have.
+    """
+    if not route:
+        return ""
+    if route == BY_POSITION:
+        return (
+            "The vendor list was matched to the matrix by row order, cross-checked "
+            "against the four fields Step 3 copies onto every row."
+        )
+    return f"The vendor list was matched to the matrix by the {route} each row carries."
+
+
 def _group_panel(
     result: ChainResult, groups: Mapping[str, tuple[Path, ...]]
 ) -> list[dict[str, Any]]:
@@ -1530,10 +1567,10 @@ def _label_for(name: str, config: ResolvedConfig) -> str:
         artifact_name(config, "validation", ".json"): "Validation",
         artifact_name(config, "options", ".docx"): "Equipment options report",
         artifact_name(config, "volume0", ".docx"): "SOP Volume 0 -- master manual",
-        "Equipment_Matrix_1.xlsx": "Equipment Matrix 1",
-        "Equipment_Matrix_2.xlsx": "Equipment Matrix 2",
-        "Vendor_List.xlsx": "Vendor list",
-        "vendor_cache.json": "Vendor lookup cache",
+        EM1_NAME: "Equipment Matrix 1",
+        EM2_NAME: "Equipment Matrix 2",
+        VENDOR_LIST_NAME: "Vendor list",
+        CACHE_NAME: "Vendor lookup cache",
     }
     from pharma_layout.plan.orchestrator import MODULE_STEMS  # noqa: PLC0415
 

@@ -42,6 +42,8 @@ from pharma_layout.model.lineid import LINE_ID_HEADER, fallback_key, line_id
 __all__ = [
     "BY_LINE_ID",
     "BY_POSITION",
+    "CHOICE_COLUMN",
+    "VENDOR_KEY_COLUMNS",
     "JoinAmbiguous",
     "VendorIndex",
     "build_vendor_index",
@@ -60,7 +62,16 @@ _CHOICES_PER_LINE: Final = len(_CHOICES)
 _FIRST_DATA_ROW: Final = 2
 
 #: The vendor column stating which of §5's two ranked records a row is.
-_CHOICE_COLUMN: Final = "Choice"
+#:
+#: Exported, with :data:`VENDOR_KEY_COLUMNS`, because the contract that admits a
+#: Vendor List has to require every column this module reads off one. Kept
+#: private, those two lists were restated as literals in ``stages.contracts``
+#: and held in step by a test -- while the combined-tab half of the same
+#: contract derives its list from ``matrix.combine``'s own constants and cannot
+#: drift at all. One half of a contract that cannot drift and one that can is
+#: not a contract with a test; it is a contract with a gap the test happens to
+#: be watching.
+CHOICE_COLUMN: Final = "Choice"
 
 #: What a header the combined tab does not carry resolves to. A position rather
 #: than ``None``, so a caller who supplies a negative one is unresolved too.
@@ -84,7 +95,8 @@ _MATRIX_KEY_COLUMNS: Final = (
 )
 
 #: §4.3's four copied fields as the Vendor List spells them, same order.
-_VENDOR_KEY_COLUMNS: Final = (
+#: Exported for the reason given beside :data:`CHOICE_COLUMN`.
+VENDOR_KEY_COLUMNS: Final = (
     "Sequence Number",
     "Option",
     "Manufacturing Process Name",
@@ -398,7 +410,7 @@ def _choice_of(row: Mapping[str, str], number: int) -> int:
     Vendor List rather than a row to pass over: filed under whatever it says,
     it sits where no caller will ask for it, which reads the same way.
     """
-    stated = _field(row, _CHOICE_COLUMN, number)
+    stated = _field(row, CHOICE_COLUMN, number)
     choice = _as_choice(stated)
     if choice is None:
         raise JoinAmbiguous(
@@ -439,7 +451,7 @@ def _stated_id(row: Mapping[str, str], number: int) -> str:
 def _vendor_key(row: Mapping[str, str], number: int) -> tuple[str, str, str, str]:
     """§4.3's four copied fields, as this row spells them."""
     sequence, option, operation, category = (
-        _field(row, column, number) for column in _VENDOR_KEY_COLUMNS
+        _field(row, column, number) for column in VENDOR_KEY_COLUMNS
     )
     return fallback_key(sequence, option, operation, category)
 
@@ -561,6 +573,16 @@ def vendor_row(cells: Sequence[tuple[str, str]], *, number: int) -> dict[str, st
     :func:`_agreed`, the same check and the same sentence the pair spelled
     *differently* gets -- ``Option`` beside ``Option `` -- rather than a second
     wording of it.
+
+    **Every column, not only the ones something reads.** Two ``Reviewer
+    Comment`` columns that disagree refuse a file whose join and whose
+    enrichment would both have been fine. That is over-refusal, and it is meant:
+    narrowing it means asking a reader's field map which columns matter, the two
+    readers hold different maps, and the same file would then be refused by one
+    and accepted by the other -- the drift this function was consolidated to
+    end. What the refusal says is that one name carries two answers, which is
+    true of a column nobody reads, and a file carrying one has been hand-edited
+    or concatenated.
     """
     grouped: dict[str, list[str]] = {}
     for name, text in cells:
@@ -597,8 +619,9 @@ def _agreed(cells: list[str], name: str, number: int) -> str:
             f"Vendor row {number} carries {len(cells)} columns that all read as {name!r}, "
             f"and they do not agree: {first!r} and {odd!r}.",
             remediation="Two columns of one name are the same column as far as §3.3's "
-            "header matching is concerned, so which of them is read would be decided by "
-            "file order. Remove or rename one, or make them agree.",
+            "header matching is concerned, so the name carries two values where it can "
+            "state one, and any reader resolving it takes whichever the file put first. "
+            "Remove or rename one, or make them agree.",
             context={"row": number, "column": name, "values": f"{first!r}, {odd!r}"},
         )
     return first

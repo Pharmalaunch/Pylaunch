@@ -172,7 +172,8 @@ def _enrichment(row: Mapping[str, str], fields: Mapping[str, str]) -> dict[str, 
     spellings -- ``Option`` beside ``Option `` -- which is the file's own
     column order rather than a dictionary's. Where those two disagree over a
     column the join reads, it has already refused the file; where the two
-    spellings are byte-identical, :func:`_one_row` has.
+    spellings are byte-identical,
+    :func:`~pharma_layout.model.vendorjoin.vendor_row` has.
     """
     values: dict[str, str] = {}
     for header, text in row.items():
