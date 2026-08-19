@@ -1,0 +1,15 @@
+{
+  "id": "session-1786986238900",
+  "startedAt": "2026-08-17T17:03:58.900Z",
+  "cwd": "/Users/heytherevibin/Downloads/Code/pylaunch",
+  "context": {},
+  "metrics": {
+    "edits": 0,
+    "commands": 0,
+    "tasks": 0,
+    "errors": 0
+  },
+  "restoredAt": "2026-08-17T17:04:00.042Z",
+  "endedAt": "2026-08-17T17:04:01.932Z",
+  "duration": 3033
+}

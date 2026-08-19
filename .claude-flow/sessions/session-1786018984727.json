@@ -1,0 +1,21 @@
+{
+  "id": "session-1786018984727",
+  "startedAt": "2026-08-06T12:23:04.727Z",
+  "cwd": "/Users/heytherevibin/Downloads/Code/pylaunch",
+  "context": {
+    "lastMatchedPatterns": [
+      "insight-1786013154983-zohz",
+      "insight-1786013154983-1gxo"
+    ]
+  },
+  "metrics": {
+    "edits": 14,
+    "commands": 0,
+    "tasks": 0,
+    "errors": 0
+  },
+  "updatedAt": "2026-08-06T13:44:58.755Z",
+  "restoredAt": "2026-08-06T14:32:54.587Z",
+  "endedAt": "2026-08-06T14:32:57.589Z",
+  "duration": 7792862
+}

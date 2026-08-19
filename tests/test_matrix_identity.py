@@ -294,3 +294,26 @@ class TestStableIdentity:
         ]
         assert len(assign_identity(rows, _ORDER)) == 2
         assert len(assign_identity(rows, _ORDER, sip_by_position={0: "No"})) == 1
+
+
+class TestNoneAndZeroHandling:
+    def test_equipment_base_with_none_name_returns_empty(self) -> None:
+        """Equipment Name as None should map to empty string, never 'None'.
+
+        This pins the behaviour to prevent regression of the str(x or "")
+        idiom, which silently discarded data in an earlier version of this tool.
+        """
+        row = (None, "Fully Automated")
+        assert equipment_base(row, _NAME_INDEX) == ""
+
+    def test_sequence_with_integer_zero_is_zero(self) -> None:
+        """Process Sequence Number as integer 0 should map to 0, not "".
+
+        This is the key difference from the old str(x or "") idiom: 0 is falsy,
+        so that idiom would map it to "", losing the sequence information.
+        The new _text() helper correctly preserves 0 as "0".
+        """
+        row = _ordered_row(**{"Process Sequence Number": 0})
+        found = assign_identity([row], _ORDER)
+        assert found[0].sequence == 1
+        assert found[0].rid == "ER-0001"

@@ -1,0 +1,535 @@
+{
+  "counts": {
+    "buildings": 1,
+    "corridors": 5,
+    "drugs": 2,
+    "equipment_items": 49,
+    "room_rows": 8,
+    "rooms": 43,
+    "sheets": 1,
+    "source_rows": 49
+  },
+  "drugs": [
+    "Artesunate - powder - intravenous 110 mg/vial",
+    "PANTOPRAZOLE SODIUM. Intravenous injection 40 mg"
+  ],
+  "input_digest": "d7550c041e00e86e",
+  "lookup_digest": "2d26de3b6c832bcc",
+  "lookup_version": "LUT v2.0",
+  "numbering_scheme": "flat",
+  "open_items": 10,
+  "option_selected": "1 - Premium",
+  "rooms": [
+    {
+      "confidence": "DERIVED",
+      "id": "R-01",
+      "kind": "MATRIX",
+      "name": "Goods Receipt & Verification",
+      "shared": true,
+      "sids": [
+        "EM-0001",
+        "EM-0024"
+      ],
+      "zone": "Warehouse",
+      "zone_class": "Unclassified / CNC"
+    },
+    {
+      "confidence": "DERIVED",
+      "id": "R-02",
+      "kind": "MATRIX",
+      "name": "Quarantine Storage",
+      "shared": true,
+      "sids": [
+        "EM-0002",
+        "EM-0025"
+      ],
+      "zone": "Warehouse",
+      "zone_class": "Unclassified / CNC"
+    },
+    {
+      "confidence": "ASSUMED",
+      "id": "R-03",
+      "kind": "CHANGE",
+      "name": "Change Room (Unclassified / CNC to Grade B)",
+      "shared": false,
+      "sids": [],
+      "zone": "Change Rooms",
+      "zone_class": "Unclassified / CNC"
+    },
+    {
+      "confidence": "DERIVED",
+      "id": "R-04",
+      "kind": "MATRIX",
+      "name": "Raw Material / API Sampling",
+      "shared": true,
+      "sids": [
+        "EM-0003",
+        "EM-0026"
+      ],
+      "zone": "Sampling & Dispensing",
+      "zone_class": "Grade B"
+    },
+    {
+      "confidence": "DERIVED",
+      "id": "R-05",
+      "kind": "MATRIX",
+      "name": "Dispensing",
+      "shared": true,
+      "sids": [
+        "EM-0004",
+        "EM-0027"
+      ],
+      "zone": "Sampling & Dispensing",
+      "zone_class": "Grade B"
+    },
+    {
+      "confidence": "DERIVED",
+      "id": "R-06",
+      "kind": "MATRIX",
+      "name": "Verification Weighing",
+      "shared": true,
+      "sids": [
+        "EM-0005",
+        "EM-0028"
+      ],
+      "zone": "Sampling & Dispensing",
+      "zone_class": "Grade B"
+    },
+    {
+      "confidence": "DERIVED",
+      "id": "R-07",
+      "kind": "MATRIX",
+      "name": "Compounding / Solution Preparation",
+      "shared": false,
+      "sids": [
+        "EM-0029"
+      ],
+      "zone": "Core Aseptic Processing",
+      "zone_class": "Grade B"
+    },
+    {
+      "confidence": "DERIVED",
+      "id": "R-08",
+      "kind": "MATRIX",
+      "name": "Sterile Powder Blending / Sizing",
+      "shared": false,
+      "sids": [
+        "EM-0006"
+      ],
+      "zone": "Core Aseptic Processing",
+      "zone_class": "Grade B"
+    },
+    {
+      "confidence": "DERIVED",
+      "id": "R-09",
+      "kind": "MATRIX",
+      "name": "Prefiltration (Bioburden Reduction)",
+      "shared": false,
+      "sids": [
+        "EM-0030"
+      ],
+      "zone": "Core Aseptic Processing",
+      "zone_class": "Grade B"
+    },
+    {
+      "confidence": "DERIVED",
+      "id": "R-10",
+      "kind": "MATRIX",
+      "name": "Sterile Powder Transfer / Bioburden Control",
+      "shared": false,
+      "sids": [
+        "EM-0007"
+      ],
+      "zone": "Core Aseptic Processing",
+      "zone_class": "Grade B"
+    },
+    {
+      "confidence": "DERIVED",
+      "id": "R-11",
+      "kind": "MATRIX",
+      "name": "Bulk Hold",
+      "shared": true,
+      "sids": [
+        "EM-0008",
+        "EM-0032"
+      ],
+      "zone": "Core Aseptic Processing",
+      "zone_class": "Grade B"
+    },
+    {
+      "confidence": "DERIVED",
+      "id": "R-12",
+      "kind": "MATRIX",
+      "name": "Sterilizing Filtration",
+      "shared": false,
+      "sids": [
+        "EM-0031"
+      ],
+      "zone": "Core Aseptic Processing",
+      "zone_class": "Grade B"
+    },
+    {
+      "confidence": "DERIVED",
+      "id": "R-13",
+      "kind": "MATRIX",
+      "name": "Bulk Transfer to Filling Suite",
+      "shared": true,
+      "sids": [
+        "EM-0009",
+        "EM-0033"
+      ],
+      "zone": "Core Aseptic Processing",
+      "zone_class": "Grade B"
+    },
+    {
+      "confidence": "ASSUMED",
+      "id": "R-14",
+      "kind": "CHANGE",
+      "name": "Change Room (Grade B to Grade A)",
+      "shared": false,
+      "sids": [],
+      "zone": "Change Rooms",
+      "zone_class": "Grade B"
+    },
+    {
+      "confidence": "DERIVED",
+      "id": "R-15",
+      "kind": "MATRIX",
+      "name": "Vial Washing",
+      "shared": true,
+      "sids": [
+        "EM-0010",
+        "EM-0034"
+      ],
+      "zone": "Core Aseptic Processing",
+      "zone_class": "Grade A"
+    },
+    {
+      "confidence": "DERIVED",
+      "id": "R-16",
+      "kind": "MATRIX",
+      "name": "Depyrogenation",
+      "shared": true,
+      "sids": [
+        "EM-0011",
+        "EM-0035"
+      ],
+      "zone": "Core Aseptic Processing",
+      "zone_class": "Grade A"
+    },
+    {
+      "confidence": "ASSUMED",
+      "id": "R-17",
+      "kind": "MATRIX",
+      "name": "Aseptic Powder Filling",
+      "shared": false,
+      "sids": [
+        "EM-0012"
+      ],
+      "zone": "Core Aseptic Processing",
+      "zone_class": "Grade B"
+    },
+    {
+      "confidence": "ASSUMED",
+      "id": "R-18",
+      "kind": "MATRIX",
+      "name": "Aseptic Liquid Filling",
+      "shared": false,
+      "sids": [
+        "EM-0036"
+      ],
+      "zone": "Core Aseptic Processing",
+      "zone_class": "Grade B"
+    },
+    {
+      "confidence": "DERIVED",
+      "id": "R-19",
+      "kind": "MATRIX",
+      "name": "Full Stoppering (single-stage)",
+      "shared": false,
+      "sids": [
+        "EM-0013"
+      ],
+      "zone": "Core Aseptic Processing",
+      "zone_class": "Grade B"
+    },
+    {
+      "confidence": "DERIVED",
+      "id": "R-20",
+      "kind": "MATRIX",
+      "name": "Capping / Crimping",
+      "shared": true,
+      "sids": [
+        "EM-0014",
+        "EM-0040"
+      ],
+      "zone": "Core Aseptic Processing",
+      "zone_class": "Grade B"
+    },
+    {
+      "confidence": "DERIVED",
+      "id": "R-21",
+      "kind": "MATRIX",
+      "name": "Partial Stoppering (Pre-Lyophilization)",
+      "shared": false,
+      "sids": [
+        "EM-0037"
+      ],
+      "zone": "Core Aseptic Processing",
+      "zone_class": "Grade B"
+    },
+    {
+      "confidence": "ASSUMED",
+      "id": "R-22",
+      "kind": "MATRIX",
+      "name": "Lyophilization",
+      "shared": false,
+      "sids": [
+        "EM-0038"
+      ],
+      "zone": "Core Aseptic Processing",
+      "zone_class": "Grade B"
+    },
+    {
+      "confidence": "DERIVED",
+      "id": "R-23",
+      "kind": "MATRIX",
+      "name": "Full Stoppering (Post-Lyophilization)",
+      "shared": false,
+      "sids": [
+        "EM-0039"
+      ],
+      "zone": "Core Aseptic Processing",
+      "zone_class": "Grade B"
+    },
+    {
+      "confidence": "ASSUMED",
+      "id": "R-24",
+      "kind": "CHANGE",
+      "name": "Change Room (Grade D to Grade B)",
+      "shared": false,
+      "sids": [],
+      "zone": "Change Rooms",
+      "zone_class": "Grade D"
+    },
+    {
+      "confidence": "DERIVED",
+      "id": "R-25",
+      "kind": "MATRIX",
+      "name": "Container Closure Integrity Testing (CCIT)",
+      "shared": true,
+      "sids": [
+        "EM-0015",
+        "EM-0041"
+      ],
+      "zone": "Inspection & Primary Packaging",
+      "zone_class": "Grade D"
+    },
+    {
+      "confidence": "DERIVED",
+      "id": "R-26",
+      "kind": "MATRIX",
+      "name": "Quality/Defect Inspection (Container Closure Integrity Check)",
+      "shared": true,
+      "sids": [
+        "EM-0016",
+        "EM-0042"
+      ],
+      "zone": "Inspection & Primary Packaging",
+      "zone_class": "Grade D"
+    },
+    {
+      "confidence": "ASSUMED",
+      "id": "R-27",
+      "kind": "CHANGE",
+      "name": "Change Room (Unclassified / CNC to Grade D)",
+      "shared": false,
+      "sids": [],
+      "zone": "Change Rooms",
+      "zone_class": "Unclassified / CNC"
+    },
+    {
+      "confidence": "DERIVED",
+      "id": "R-28",
+      "kind": "MATRIX",
+      "name": "Labeling",
+      "shared": true,
+      "sids": [
+        "EM-0017",
+        "EM-0043"
+      ],
+      "zone": "Inspection & Primary Packaging",
+      "zone_class": "Unclassified / CNC"
+    },
+    {
+      "confidence": "DERIVED",
+      "id": "R-29",
+      "kind": "MATRIX",
+      "name": "Primary Pack (Cartoning)",
+      "shared": true,
+      "sids": [
+        "EM-0018",
+        "EM-0044"
+      ],
+      "zone": "Inspection & Primary Packaging",
+      "zone_class": "Unclassified / CNC"
+    },
+    {
+      "confidence": "DERIVED",
+      "id": "R-30",
+      "kind": "MATRIX",
+      "name": "Case Packing",
+      "shared": true,
+      "sids": [
+        "EM-0019",
+        "EM-0045"
+      ],
+      "zone": "Secondary Packaging",
+      "zone_class": "Unclassified / CNC"
+    },
+    {
+      "confidence": "DERIVED",
+      "id": "R-31",
+      "kind": "MATRIX",
+      "name": "Palletization",
+      "shared": true,
+      "sids": [
+        "EM-0020",
+        "EM-0046"
+      ],
+      "zone": "Secondary Packaging",
+      "zone_class": "Unclassified / CNC"
+    },
+    {
+      "confidence": "DERIVED",
+      "id": "R-32",
+      "kind": "MATRIX",
+      "name": "Finished Goods Quarantine",
+      "shared": true,
+      "sids": [
+        "EM-0021",
+        "EM-0047"
+      ],
+      "zone": "Finished Goods & Dispatch",
+      "zone_class": "Unclassified / CNC"
+    },
+    {
+      "confidence": "DERIVED",
+      "id": "R-33",
+      "kind": "MATRIX",
+      "name": "QC Release",
+      "shared": true,
+      "sids": [
+        "EM-0022",
+        "EM-0048"
+      ],
+      "zone": "Finished Goods & Dispatch",
+      "zone_class": "Unclassified / CNC"
+    },
+    {
+      "confidence": "DERIVED",
+      "id": "R-34",
+      "kind": "MATRIX",
+      "name": "Controlled Storage (Post-Release)",
+      "shared": true,
+      "sids": [
+        "EM-0023",
+        "EM-0049"
+      ],
+      "zone": "Finished Goods & Dispatch",
+      "zone_class": "Unclassified / CNC"
+    },
+    {
+      "confidence": "ASSUMED",
+      "id": "R-35",
+      "kind": "DISPATCH",
+      "name": "Internal Dispatch",
+      "shared": false,
+      "sids": [],
+      "zone": "Finished Goods & Dispatch",
+      "zone_class": "Unclassified / CNC"
+    },
+    {
+      "confidence": "ASSUMED",
+      "id": "R-36",
+      "kind": "QC_SUPPORT",
+      "name": "QC Chemical Laboratory",
+      "shared": false,
+      "sids": [],
+      "zone": "Quality Control",
+      "zone_class": "Unclassified / CNC"
+    },
+    {
+      "confidence": "ASSUMED",
+      "id": "R-37",
+      "kind": "QC_SUPPORT",
+      "name": "QC Microbiology Laboratory",
+      "shared": false,
+      "sids": [],
+      "zone": "Quality Control",
+      "zone_class": "Unclassified / CNC"
+    },
+    {
+      "confidence": "ASSUMED",
+      "id": "R-38",
+      "kind": "QC_SUPPORT",
+      "name": "Environmental Monitoring & Sample Storage",
+      "shared": false,
+      "sids": [],
+      "zone": "Quality Control",
+      "zone_class": "Unclassified / CNC"
+    },
+    {
+      "confidence": "ASSUMED",
+      "id": "R-39",
+      "kind": "UTILITY_SUPPORT",
+      "name": "HVAC / AHU Plant Room",
+      "shared": false,
+      "sids": [],
+      "zone": "Utilities",
+      "zone_class": "Unclassified / CNC"
+    },
+    {
+      "confidence": "ASSUMED",
+      "id": "R-40",
+      "kind": "UTILITY_SUPPORT",
+      "name": "Electrical Room",
+      "shared": false,
+      "sids": [],
+      "zone": "Utilities",
+      "zone_class": "Unclassified / CNC"
+    },
+    {
+      "confidence": "ASSUMED",
+      "id": "R-41",
+      "kind": "UTILITY_SUPPORT",
+      "name": "WFI Generation & Storage",
+      "shared": false,
+      "sids": [],
+      "zone": "Utilities",
+      "zone_class": "Unclassified / CNC"
+    },
+    {
+      "confidence": "ASSUMED",
+      "id": "R-42",
+      "kind": "UTILITY_SUPPORT",
+      "name": "Purified Water Generation & Storage",
+      "shared": false,
+      "sids": [],
+      "zone": "Utilities",
+      "zone_class": "Unclassified / CNC"
+    },
+    {
+      "confidence": "ASSUMED",
+      "id": "R-43",
+      "kind": "UTILITY_SUPPORT",
+      "name": "Compressed Air / Nitrogen Utility Room",
+      "shared": false,
+      "sids": [],
+      "zone": "Utilities",
+      "zone_class": "Unclassified / CNC"
+    }
+  ],
+  "sharing_policy": "permissive-shared",
+  "spec_version": "Room-driven Layout Block Diagram, sections 1-25, rev 2026-07-30"
+}

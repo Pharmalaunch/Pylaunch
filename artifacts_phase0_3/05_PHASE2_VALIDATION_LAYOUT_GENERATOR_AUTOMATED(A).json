@@ -1,0 +1,743 @@
+{
+  "blocking_failures": [],
+  "counts": {
+    "BLOCKED": 0,
+    "FAIL": 0,
+    "NOT_APPLICABLE": 2,
+    "PASS": 24
+  },
+  "results": [
+    {
+      "evidence": [
+        {
+          "expected": "43",
+          "metric": "rooms_tested",
+          "observed": "43",
+          "subjects": []
+        },
+        {
+          "expected": "0",
+          "metric": "overlapping_pairs",
+          "observed": "0",
+          "subjects": []
+        }
+      ],
+      "gate_id": "G01_ROOM_LAYOUT",
+      "narrative": "Spatial test over 43 room rectangles returned 0 intersections.",
+      "severity": "blocking",
+      "spec_ref": "§19, §20.1, §25b",
+      "status": "PASS",
+      "title": "Room Layout (zero overlap)"
+    },
+    {
+      "evidence": [
+        {
+          "expected": "228",
+          "metric": "segments_tested",
+          "observed": "228",
+          "subjects": []
+        },
+        {
+          "expected": "52",
+          "metric": "obstacles",
+          "observed": "52",
+          "subjects": []
+        },
+        {
+          "expected": "0",
+          "metric": "intersections",
+          "observed": "0",
+          "subjects": []
+        }
+      ],
+      "gate_id": "G02_ROUTE_BOUNDARY_OVERLAP",
+      "narrative": "228 line segments were tested against 52 room cards, site boxes and shutters; 0 pass through one.",
+      "severity": "blocking",
+      "spec_ref": "§7b, §7g, §8b, §20",
+      "status": "PASS",
+      "title": "Route / Boundary Overlap"
+    },
+    {
+      "evidence": [
+        {
+          "expected": "43",
+          "metric": "rooms",
+          "observed": "43",
+          "subjects": []
+        },
+        {
+          "expected": "0",
+          "metric": "without",
+          "observed": "0",
+          "subjects": []
+        },
+        {
+          "expected": "0",
+          "metric": "wrong_edge",
+          "observed": "0",
+          "subjects": []
+        }
+      ],
+      "gate_id": "G05_DOOR_COVERAGE",
+      "narrative": "43 rooms each carry one corridor door; 0 have none and 0 open onto the wall shared with the neighbouring row.",
+      "severity": "blocking",
+      "spec_ref": "§7e, §20",
+      "status": "PASS",
+      "title": "Room-to-Corridor Door Coverage"
+    },
+    {
+      "evidence": [
+        {
+          "expected": "8",
+          "metric": "room_rows",
+          "observed": "8",
+          "subjects": []
+        },
+        {
+          "expected": "5",
+          "metric": "corridors",
+          "observed": "5",
+          "subjects": []
+        },
+        {
+          "expected": "5",
+          "metric": "expected",
+          "observed": "5",
+          "subjects": []
+        },
+        {
+          "expected": "contiguous from 1",
+          "metric": "numbering",
+          "observed": "contiguous from 1",
+          "subjects": []
+        }
+      ],
+      "gate_id": "G07_CORRIDOR_SEQUENCING",
+      "narrative": "8 Room Rows produced 5 corridor bands, numbered contiguous from 1; the insertion rule requires 5.",
+      "severity": "blocking",
+      "spec_ref": "§7d, §8c, §8d, §20",
+      "status": "PASS",
+      "title": "Corridor Sequencing"
+    },
+    {
+      "evidence": [
+        {
+          "expected": "2",
+          "metric": "roles_detected",
+          "observed": "2",
+          "subjects": []
+        },
+        {
+          "expected": "2",
+          "metric": "shutters_drawn",
+          "observed": "2",
+          "subjects": []
+        },
+        {
+          "expected": "0",
+          "metric": "undrawn",
+          "observed": "0",
+          "subjects": []
+        },
+        {
+          "expected": "0",
+          "metric": "interior",
+          "observed": "0",
+          "subjects": []
+        }
+      ],
+      "gate_id": "G09_EXTERIOR_SHUTTER",
+      "narrative": "2 exterior roles were detected and 2 carry a shutter; 0 are recorded without one and 0 sit off the outer wall.",
+      "severity": "blocking",
+      "spec_ref": "§7h, §8e, §20",
+      "status": "PASS",
+      "title": "Exterior Access & Shutter"
+    },
+    {
+      "evidence": [
+        {
+          "expected": "30",
+          "metric": "traced_rooms",
+          "observed": "30",
+          "subjects": []
+        },
+        {
+          "expected": "0",
+          "metric": "untraceable_rooms",
+          "observed": "0",
+          "subjects": []
+        }
+      ],
+      "gate_id": "G11_TRACEABILITY",
+      "narrative": "30 rooms carry a source record; 0 are untraceable and unlabelled.",
+      "severity": "blocking",
+      "spec_ref": "§20.11, §22",
+      "status": "PASS",
+      "title": "Traceability"
+    },
+    {
+      "evidence": [
+        {
+          "expected": "2",
+          "metric": "drugs",
+          "observed": "2",
+          "subjects": []
+        },
+        {
+          "expected": "49",
+          "metric": "source_rows",
+          "observed": "49",
+          "subjects": []
+        },
+        {
+          "expected": "43",
+          "metric": "rooms",
+          "observed": "43",
+          "subjects": []
+        },
+        {
+          "expected": "permissive-shared",
+          "metric": "sharing_policy",
+          "observed": "permissive-shared",
+          "subjects": []
+        },
+        {
+          "expected": "0",
+          "metric": "rooms_dedicated_per_product",
+          "observed": "0",
+          "subjects": []
+        },
+        {
+          "expected": "0",
+          "metric": "dedications_without_a_reason",
+          "observed": "0",
+          "subjects": []
+        },
+        {
+          "expected": "1",
+          "metric": "buildings",
+          "observed": "1",
+          "subjects": []
+        },
+        {
+          "expected": "1",
+          "metric": "sheets",
+          "observed": "1",
+          "subjects": []
+        },
+        {
+          "expected": "True",
+          "metric": "rooms_within_limit",
+          "observed": "True",
+          "subjects": []
+        },
+        {
+          "expected": "True",
+          "metric": "sheets_within_limit",
+          "observed": "True",
+          "subjects": []
+        }
+      ],
+      "gate_id": "G13_SCALE_PERFORMANCE",
+      "narrative": "2 product(s), 49 source rows -> 43 rooms (0 dedicated per product under permissive-shared), 1 building(s), 1 sheet(s).",
+      "severity": "advisory",
+      "spec_ref": "§20.13, §25b, §12",
+      "status": "PASS",
+      "title": "Scale / performance"
+    },
+    {
+      "evidence": [],
+      "gate_id": "G15_WATERMARK_COVERAGE",
+      "narrative": "Nothing in this run was subject to this check.",
+      "severity": "blocking",
+      "spec_ref": "§20.15, §13a",
+      "status": "NOT_APPLICABLE",
+      "title": "Equipment Watermark Coverage"
+    },
+    {
+      "evidence": [
+        {
+          "expected": "43",
+          "metric": "foreground_elements",
+          "observed": "43",
+          "subjects": []
+        },
+        {
+          "expected": "0",
+          "metric": "below_watermark",
+          "observed": "0",
+          "subjects": []
+        }
+      ],
+      "gate_id": "G16_WATERMARK_LEGIBILITY",
+      "narrative": "43 foreground elements all render above the watermark layer.",
+      "severity": "blocking",
+      "spec_ref": "§20.16, §13a",
+      "status": "PASS",
+      "title": "Watermark Legibility"
+    },
+    {
+      "evidence": [
+        {
+          "expected": "43",
+          "metric": "dimensions_compared",
+          "observed": "43",
+          "subjects": []
+        },
+        {
+          "expected": "0",
+          "metric": "mismatches",
+          "observed": "0",
+          "subjects": []
+        },
+        {
+          "expected": "0",
+          "metric": "rooms_without_a_dimension_tag",
+          "observed": "0",
+          "subjects": []
+        }
+      ],
+      "gate_id": "G17_DIMENSION_CONSISTENCY",
+      "narrative": "43 dimension strings on the drawing match the register character for character; 0 differ.",
+      "severity": "blocking",
+      "spec_ref": "§20.17, §13a, §13c",
+      "status": "PASS",
+      "title": "Room / Equipment Dimension Consistency"
+    },
+    {
+      "evidence": [
+        {
+          "expected": "47",
+          "metric": "keyed_conventions",
+          "observed": "47",
+          "subjects": []
+        },
+        {
+          "expected": "81",
+          "metric": "legend_samples_drawn",
+          "observed": "81",
+          "subjects": []
+        },
+        {
+          "expected": "0",
+          "metric": "site_parcels_without_a_pictogram",
+          "observed": "0",
+          "subjects": []
+        },
+        {
+          "expected": "0",
+          "metric": "keys_for_nothing_on_the_sheet",
+          "observed": "0",
+          "subjects": []
+        }
+      ],
+      "gate_id": "G18_LEGEND_CORRESPONDENCE",
+      "narrative": "47 keyed convention(s); every one is drawn on the sheet and every pictogram drawn is keyed.",
+      "severity": "blocking",
+      "spec_ref": "§20.18, §18c, §13a",
+      "status": "PASS",
+      "title": "Legend / Drawing Correspondence"
+    },
+    {
+      "evidence": [
+        {
+          "expected": "43",
+          "metric": "cards",
+          "observed": "43",
+          "subjects": []
+        },
+        {
+          "expected": "267",
+          "metric": "glyphs_checked",
+          "observed": "267",
+          "subjects": []
+        },
+        {
+          "expected": "0",
+          "metric": "escaped",
+          "observed": "0",
+          "subjects": []
+        }
+      ],
+      "gate_id": "G19_CARD_CONTAINMENT",
+      "narrative": "267 glyph(s) across 43 card(s) sit inside the card that drew them; 0 do not.",
+      "severity": "blocking",
+      "spec_ref": "§13a, §7f, §20",
+      "status": "PASS",
+      "title": "Card Containment"
+    },
+    {
+      "evidence": [
+        {
+          "expected": "1",
+          "metric": "sheets_checked",
+          "observed": "1",
+          "subjects": []
+        },
+        {
+          "expected": "0",
+          "metric": "missing_furniture",
+          "observed": "0",
+          "subjects": []
+        }
+      ],
+      "gate_id": "G20_ILLUSTRATED_PRESENTATION",
+      "narrative": "All 1 sheet(s) carry the banner, north arrow and scale bar.",
+      "severity": "blocking",
+      "spec_ref": "§20.20, §7f",
+      "status": "PASS",
+      "title": "Illustrated Presentation Completeness"
+    },
+    {
+      "evidence": [
+        {
+          "expected": "34",
+          "metric": "material_legs",
+          "observed": "34",
+          "subjects": []
+        },
+        {
+          "expected": "34",
+          "metric": "personnel_legs",
+          "observed": "34",
+          "subjects": []
+        },
+        {
+          "expected": "0",
+          "metric": "missing_traces",
+          "observed": "0",
+          "subjects": []
+        },
+        {
+          "expected": "0",
+          "metric": "shared_endpoints",
+          "observed": "0",
+          "subjects": []
+        }
+      ],
+      "gate_id": "G21_FLOW_OVERLAY",
+      "narrative": "34 material legs and 34 personnel legs are drawn as discrete arrows; 0 required trace(s) are absent and 0 legs fail to distinguish their exit from their entry.",
+      "severity": "blocking",
+      "spec_ref": "§7g, §20",
+      "status": "PASS",
+      "title": "Flow Overlay Routing"
+    },
+    {
+      "evidence": [
+        {
+          "expected": "43",
+          "metric": "rooms",
+          "observed": "43",
+          "subjects": []
+        },
+        {
+          "expected": "16",
+          "metric": "runs",
+          "observed": "16",
+          "subjects": []
+        },
+        {
+          "expected": "0",
+          "metric": "unlabelled",
+          "observed": "0",
+          "subjects": []
+        },
+        {
+          "expected": "0",
+          "metric": "runs_not_drawn",
+          "observed": "0",
+          "subjects": []
+        },
+        {
+          "expected": "0",
+          "metric": "zone_disagreements",
+          "observed": "0",
+          "subjects": []
+        },
+        {
+          "expected": "0",
+          "metric": "rooms_outside_their_header",
+          "observed": "0",
+          "subjects": []
+        }
+      ],
+      "gate_id": "G22_ZONE_RUN_COVERAGE",
+      "narrative": "Every one of 43 room(s) has its process zone stated on the sheet, across 16 zone run(s); 0 do not.",
+      "severity": "blocking",
+      "spec_ref": "§13a, §7d, §20",
+      "status": "PASS",
+      "title": "Zone Run Coverage"
+    },
+    {
+      "evidence": [],
+      "gate_id": "G23_SCHEDULE_CONTAINMENT",
+      "narrative": "Nothing in this run was subject to this check.",
+      "severity": "blocking",
+      "spec_ref": "§13a, §13b, §20",
+      "status": "NOT_APPLICABLE",
+      "title": "Equipment Schedule Containment"
+    },
+    {
+      "evidence": [
+        {
+          "expected": "8",
+          "metric": "rows",
+          "observed": "8",
+          "subjects": []
+        },
+        {
+          "expected": "7",
+          "metric": "widest",
+          "observed": "7",
+          "subjects": []
+        },
+        {
+          "expected": "10",
+          "metric": "cap",
+          "observed": "10",
+          "subjects": []
+        },
+        {
+          "expected": "0",
+          "metric": "over_cap",
+          "observed": "0",
+          "subjects": []
+        }
+      ],
+      "gate_id": "G24_ROW_OCCUPANCY",
+      "narrative": "8 Room Rows hold at most 7 rooms against a cap of 10; 0 exceed it.",
+      "severity": "blocking",
+      "spec_ref": "§7d, §20",
+      "status": "PASS",
+      "title": "Row Occupancy"
+    },
+    {
+      "evidence": [
+        {
+          "expected": "16",
+          "metric": "runs_checked",
+          "observed": "16",
+          "subjects": []
+        },
+        {
+          "expected": "0",
+          "metric": "escaped",
+          "observed": "0",
+          "subjects": []
+        },
+        {
+          "expected": "0",
+          "metric": "collisions",
+          "observed": "0",
+          "subjects": []
+        }
+      ],
+      "gate_id": "G25_HEADER_CONTAINMENT",
+      "narrative": "16 zone-run header(s) hold their own type; 0 run(s) leave the band and 0 pair(s) overprint.",
+      "severity": "blocking",
+      "spec_ref": "§13a, §7f, §20",
+      "status": "PASS",
+      "title": "Zone Run Header Containment"
+    },
+    {
+      "evidence": [
+        {
+          "expected": "1",
+          "metric": "planned",
+          "observed": "1",
+          "subjects": []
+        },
+        {
+          "expected": "1",
+          "metric": "drawn",
+          "observed": "1",
+          "subjects": []
+        },
+        {
+          "expected": "0",
+          "metric": "undelivered",
+          "observed": "0",
+          "subjects": []
+        }
+      ],
+      "gate_id": "G26_SHEET_SET_DELIVERY",
+      "narrative": "The plan calls for 1 sheet(s) and 1 were drawn; 0 are missing from File 2.",
+      "severity": "blocking",
+      "spec_ref": "§18a, §20",
+      "status": "PASS",
+      "title": "Sheet Set Delivery"
+    },
+    {
+      "evidence": [
+        {
+          "expected": "43",
+          "metric": "cards",
+          "observed": "43",
+          "subjects": []
+        },
+        {
+          "expected": "0",
+          "metric": "withheld_fields_drawn",
+          "observed": "0",
+          "subjects": []
+        }
+      ],
+      "gate_id": "G27_CARD_CONTENT_RESTRICTION",
+      "narrative": "Every one of 43 four-field card(s) draws only its permitted fields; 0 draw a field withheld to the registers.",
+      "severity": "blocking",
+      "spec_ref": "§16, §13a",
+      "status": "PASS",
+      "title": "Card Content Restriction"
+    },
+    {
+      "evidence": [
+        {
+          "expected": "34",
+          "metric": "legs",
+          "observed": "34",
+          "subjects": []
+        },
+        {
+          "expected": "0",
+          "metric": "gaps_in_the_trace",
+          "observed": "0",
+          "subjects": []
+        },
+        {
+          "expected": "0",
+          "metric": "change_rooms_skipped",
+          "observed": "0",
+          "subjects": []
+        }
+      ],
+      "gate_id": "G28_PERSONNEL_FLOW_CONTINUITY",
+      "narrative": "The personnel trace runs 34 connected leg(s) with no gap in the path and no change room skipped.",
+      "severity": "blocking",
+      "spec_ref": "§11, §18",
+      "status": "PASS",
+      "title": "Personnel Flow Continuity"
+    },
+    {
+      "evidence": [
+        {
+          "expected": "43",
+          "metric": "cards",
+          "observed": "43",
+          "subjects": []
+        },
+        {
+          "expected": "0",
+          "metric": "colour_only",
+          "observed": "0",
+          "subjects": []
+        }
+      ],
+      "gate_id": "G29_ZONE_CLASS_DUAL_ENCODING",
+      "narrative": "Every one of 43 card(s) states its Zone Class as a fill colour and as text; 0 state it by colour alone.",
+      "severity": "blocking",
+      "spec_ref": "§16, §18c",
+      "status": "PASS",
+      "title": "Zone Class Dual-Encoding"
+    },
+    {
+      "evidence": [
+        {
+          "expected": "2",
+          "metric": "panels",
+          "observed": "2",
+          "subjects": []
+        },
+        {
+          "expected": "0",
+          "metric": "off_grid",
+          "observed": "0",
+          "subjects": []
+        }
+      ],
+      "gate_id": "G30_PANEL_WIDTH_FIDELITY",
+      "narrative": "The site panels span the room-grid width on all 2 row(s); 0 do not.",
+      "severity": "blocking",
+      "spec_ref": "§8b, §20",
+      "status": "PASS",
+      "title": "Panel Width Fidelity"
+    },
+    {
+      "evidence": [
+        {
+          "expected": "30",
+          "metric": "equipped_rooms",
+          "observed": "30",
+          "subjects": []
+        },
+        {
+          "expected": "0",
+          "metric": "too_narrow",
+          "observed": "0",
+          "subjects": []
+        },
+        {
+          "expected": "0",
+          "metric": "wider_than_the_wall",
+          "observed": "0",
+          "subjects": []
+        },
+        {
+          "expected": "0",
+          "metric": "rooms_without_a_door",
+          "observed": "0",
+          "subjects": []
+        }
+      ],
+      "gate_id": "G31_DOOR_INGRESS",
+      "narrative": "Each of 30 equipped room(s) has a corridor door wide enough for its equipment and narrow enough for the wall it hangs on; 0 are too narrow, 0 do not fit their wall, and 0 room(s) carry no door dimension at all.",
+      "severity": "blocking",
+      "spec_ref": "§13a, §13c",
+      "status": "PASS",
+      "title": "Door Ingress Feasibility"
+    },
+    {
+      "evidence": [
+        {
+          "expected": "30",
+          "metric": "equipped_rooms",
+          "observed": "30",
+          "subjects": []
+        },
+        {
+          "expected": "0",
+          "metric": "does_not_fit",
+          "observed": "0",
+          "subjects": []
+        }
+      ],
+      "gate_id": "G32_EQUIPMENT_CONTAINMENT",
+      "narrative": "Each of 30 equipped room(s) is large enough to hold every machine assigned to it; 0 machine(s) are larger than the room they are in.",
+      "severity": "blocking",
+      "spec_ref": "§13c",
+      "status": "PASS",
+      "title": "Equipment Containment"
+    },
+    {
+      "evidence": [
+        {
+          "expected": "5",
+          "metric": "line_items",
+          "observed": "5",
+          "subjects": []
+        },
+        {
+          "expected": "0",
+          "metric": "discrepancies",
+          "observed": "0",
+          "subjects": []
+        }
+      ],
+      "gate_id": "G33_AREA_PROGRAMME",
+      "narrative": "The area programme's 5 line items sum to the stated Building Gross Area, the site figures reconcile, and the plot derivation matches the parcel it describes; 0 do not.",
+      "severity": "blocking",
+      "spec_ref": "§17a, §17b, §17c",
+      "status": "PASS",
+      "title": "Area Programme Arithmetic"
+    }
+  ]
+}

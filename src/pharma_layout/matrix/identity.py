@@ -51,9 +51,14 @@ GMP_FIELDS: Final = (
 )
 
 
+def _text(cell: object) -> str:
+    """A cell as trimmed text. `None` is empty, never the string 'None'."""
+    return "" if cell is None else str(cell).strip()
+
+
 def _fold(value: object) -> str:
     """§1's comparison normalisation: trim, collapse runs, case-fold."""
-    return " ".join(str("" if value is None else value).split()).casefold()
+    return " ".join(_text(value).split()).casefold()
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,8 +126,8 @@ def equipment_base(row: tuple[object, ...], index: Mapping[str, int]) -> str:
     "Manual" against "Manually Operated ..." -- is not the tier wording and
     must not be stripped, or real letters come off a real machine's name.
     """
-    name = " ".join(str(row[index["Equipment Name"]] or "").split())
-    level = " ".join(str(row[index["Automation Level"]] or "").split())
+    name = " ".join(_text(row[index["Equipment Name"]]).split())
+    level = " ".join(_text(row[index["Automation Level"]]).split())
     if level and name.casefold().startswith(level.casefold()):
         rest = name[len(level):]
         if not rest or rest[0].isspace():
@@ -206,7 +211,7 @@ class Requirement:
 
 def _sequence_of(row: tuple[object, ...], index: Mapping[str, int]) -> int:
     """The row's process step, or 0 where it does not state one."""
-    text = str(row[index["Process Sequence Number"]] or "").strip()
+    text = _text(row[index["Process Sequence Number"]])
     return int(text) if text.isdigit() else 0
 
 

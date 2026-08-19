@@ -1,0 +1,3292 @@
+{
+  "bulk hold vessel|bulk hold|bulk hold within the intermediate holding stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|1 - premium": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Bulk Hold Vessel",
+      "equipment_function": "Bulk Hold within the Intermediate Holding stage.",
+      "manufacturing_operation": "Bulk Hold",
+      "option_tier": "1 - Premium"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 26000000,
+        "equipment_model_name": "Flexsafe RM Single-Use Mixing & Hold System (Palletank platform)",
+        "manufacturer": "Sartorius Stedim Biotech",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "3,000 L bulk hold (supports ~60,000-100,000 vial fills/batch)",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      },
+      {
+        "approx_cost_inr": 18500000,
+        "equipment_model_name": "GEA Pharma Systems Hygienic Mobile Bulk Hold Tank (Stainless Steel, Jacketed)",
+        "manufacturer": "GEA Group",
+        "market_rating": 4.4,
+        "rank": 2,
+        "rated_capacity_display": "3,000 L bulk hold (supports ~60,000-100,000 vial fills/batch)",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "bulk hold vessel|bulk hold|bulk hold within the intermediate holding stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|2 - budget": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Bulk Hold Vessel",
+      "equipment_function": "Bulk Hold within the Intermediate Holding stage.",
+      "manufacturing_operation": "Bulk Hold",
+      "option_tier": "2 - Budget"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 3800000,
+        "equipment_model_name": "Walker T316L Sanitary Jacketed Process Tank",
+        "manufacturer": "Walker Stainless Equipment Co. (Middleby)",
+        "market_rating": 4.5,
+        "rank": 1,
+        "rated_capacity_display": "1,000 L bulk hold (per batch)",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      },
+      {
+        "approx_cost_inr": 3200000,
+        "equipment_model_name": "Mueller HP Series Jacketed Storage Tank",
+        "manufacturer": "Paul Mueller Company",
+        "market_rating": 4.3,
+        "rank": 2,
+        "rated_capacity_display": "1,000 L bulk hold (per batch)",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "bulk hold vessel|bulk hold|bulk hold within the intermediate holding stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|3 - lowest-cost": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Bulk Hold Vessel",
+      "equipment_function": "Bulk Hold within the Intermediate Holding stage.",
+      "manufacturing_operation": "Bulk Hold",
+      "option_tier": "3 - Lowest-cost"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 6500000,
+        "equipment_model_name": "Walker Sanitary Process Tank (Jacketed Bulk Hold Vessel)",
+        "manufacturer": "Walker Stainless Equipment Co. (a Middleby brand)",
+        "market_rating": 4.5,
+        "rank": 1,
+        "rated_capacity_display": "1,000 L batch hold capacity",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      },
+      {
+        "approx_cost_inr": 5800000,
+        "equipment_model_name": "Mueller ProCon Series Sanitary Process Tank",
+        "manufacturer": "Paul Mueller Company",
+        "market_rating": 4.3,
+        "rank": 2,
+        "rated_capacity_display": "1,000 L batch hold capacity",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "bulk transfer system|bulk transfer to filling suite|bulk transfer to filling suite within the transfer stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|1 - premium": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Bulk Transfer System",
+      "equipment_function": "Bulk Transfer to Filling Suite within the Transfer stage.",
+      "manufacturing_operation": "Bulk Transfer to Filling Suite",
+      "option_tier": "1 - Premium"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 9800000,
+        "equipment_model_name": "Quantim SU Series (Single-Use Pump System)",
+        "manufacturer": "Levitronix LLC",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "up to 3,600 L/hr bulk transfer rate",
+        "rated_throughput_per_hour": 3600,
+        "throughput_limited": true,
+        "throughput_unit": "liters"
+      },
+      {
+        "approx_cost_inr": 7400000,
+        "equipment_model_name": "BioPure Single-Use Pump Platform (with 730Du/730Di drive)",
+        "manufacturer": "Watson-Marlow Fluid Technology Group",
+        "market_rating": 4.5,
+        "rank": 2,
+        "rated_capacity_display": "up to 2,800 L/hr bulk transfer rate",
+        "rated_throughput_per_hour": 2800,
+        "throughput_limited": true,
+        "throughput_unit": "liters"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "bulk transfer system|bulk transfer to filling suite|bulk transfer to filling suite within the transfer stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|2 - budget": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Bulk Transfer System",
+      "equipment_function": "Bulk Transfer to Filling Suite within the Transfer stage.",
+      "manufacturing_operation": "Bulk Transfer to Filling Suite",
+      "option_tier": "2 - Budget"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 1800000,
+        "equipment_model_name": "730Du Series (Bredel/Qdos hose-pump bulk transfer skid)",
+        "manufacturer": "Watson-Marlow Fluid Technology Group",
+        "market_rating": 4.5,
+        "rank": 1,
+        "rated_capacity_display": "up to ~2,000 L/hr bulk solution transfer",
+        "rated_throughput_per_hour": 2000,
+        "throughput_limited": true,
+        "throughput_unit": "liters"
+      },
+      {
+        "approx_cost_inr": 1300000,
+        "equipment_model_name": "LKH Series Sanitary Centrifugal Pump (CIP/SIP transfer skid)",
+        "manufacturer": "Alfa Laval",
+        "market_rating": 4.3,
+        "rank": 2,
+        "rated_capacity_display": "up to ~12,000 L/hr bulk solution transfer",
+        "rated_throughput_per_hour": 12000,
+        "throughput_limited": true,
+        "throughput_unit": "liters"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "bulk transfer system|bulk transfer to filling suite|bulk transfer to filling suite within the transfer stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|3 - lowest-cost": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Bulk Transfer System",
+      "equipment_function": "Bulk Transfer to Filling Suite within the Transfer stage.",
+      "manufacturing_operation": "Bulk Transfer to Filling Suite",
+      "option_tier": "3 - Lowest-cost"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 1850000,
+        "equipment_model_name": "Palletank for Flexel 3D Palletank System (with Flexel 3D single-use bags)",
+        "manufacturer": "Sartorius Stedim Biotech",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "500-1,000 L single-use bulk batch transfer",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      },
+      {
+        "approx_cost_inr": 1550000,
+        "equipment_model_name": "HyClone Single-Use Bulk Container (S.U.B.-lite/BioProcess Container) System",
+        "manufacturer": "Thermo Fisher Scientific",
+        "market_rating": 4.5,
+        "rank": 2,
+        "rated_capacity_display": "200-1,000 L single-use bulk batch transfer",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "capping / crimping machine|capping / crimping|capping / crimping within the closure stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|1 - premium": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Capping / Crimping Machine",
+      "equipment_function": "Capping / Crimping within the Closure stage.",
+      "manufacturing_operation": "Capping / Crimping",
+      "option_tier": "1 - Premium"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 37500000,
+        "equipment_model_name": "KSK 510",
+        "manufacturer": "Groninger & Co. KG",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "up to 24,000 vials/hour (~350 vials/min)",
+        "rated_throughput_per_hour": 21000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 33000000,
+        "equipment_model_name": "VVC 610",
+        "manufacturer": "Bausch+Ströbel Maschinenfabrik Ilshofen GmbH+Co. KG",
+        "market_rating": 4.5,
+        "rank": 2,
+        "rated_capacity_display": "up to 18,000 vials/hour (~300 vials/min)",
+        "rated_throughput_per_hour": 18000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "capping / crimping machine|capping / crimping|capping / crimping within the closure stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|2 - budget": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Capping / Crimping Machine",
+      "equipment_function": "Capping / Crimping within the Closure stage.",
+      "manufacturing_operation": "Capping / Crimping",
+      "option_tier": "2 - Budget"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 15000000,
+        "equipment_model_name": "VCM Series Automatic Vial Capping Machine",
+        "manufacturer": "Cozzoli Machine Company",
+        "market_rating": 4.3,
+        "rank": 1,
+        "rated_capacity_display": "12,000 vials/hour (~96,000/8hr shift)",
+        "rated_throughput_per_hour": 12000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 18500000,
+        "equipment_model_name": "ACM (Automatic Capping Machine) V6",
+        "manufacturer": "IMA Life",
+        "market_rating": 4.1,
+        "rank": 2,
+        "rated_capacity_display": "9,000-15,000 vials/hour",
+        "rated_throughput_per_hour": 10000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "capping / crimping machine|capping / crimping|capping / crimping within the closure stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|3 - lowest-cost": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Capping / Crimping Machine",
+      "equipment_function": "Capping / Crimping within the Closure stage.",
+      "manufacturing_operation": "Capping / Crimping",
+      "option_tier": "3 - Lowest-cost"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 15000000,
+        "equipment_model_name": "KSK 100 Rotary Capping/Crimping Machine",
+        "manufacturer": "Groninger & Co. KG",
+        "market_rating": 4.5,
+        "rank": 1,
+        "rated_capacity_display": "up to 150 vials/min (~9,000 vials/hr)",
+        "rated_throughput_per_hour": 9000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 12500000,
+        "equipment_model_name": "Alcap Automatic Vial Capping/Crimping Machine",
+        "manufacturer": "IMA Life (IMA S.p.A.)",
+        "market_rating": 4.3,
+        "rank": 2,
+        "rated_capacity_display": "up to 120 vials/min (~7,200 vials/hr)",
+        "rated_throughput_per_hour": 7200,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "cartoning machine|primary pack (cartoning)|primary pack (cartoning) within the primary packaging stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|1 - premium": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Cartoning Machine",
+      "equipment_function": "Primary Pack (Cartoning) within the Primary Packaging stage.",
+      "manufacturing_operation": "Primary Pack (Cartoning)",
+      "option_tier": "1 - Premium"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 52000000,
+        "equipment_model_name": "C 3204",
+        "manufacturer": "Uhlmann Pac-Systeme GmbH & Co. KG",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "up to 300 cartons/min (≈18,000 cartons/hr)",
+        "rated_throughput_per_hour": 18000,
+        "throughput_limited": true,
+        "throughput_unit": "cartons"
+      },
+      {
+        "approx_cost_inr": 39000000,
+        "equipment_model_name": "MA 380",
+        "manufacturer": "Marchesini Group S.p.A.",
+        "market_rating": 4.4,
+        "rank": 2,
+        "rated_capacity_display": "up to 200 cartons/min (≈12,000 cartons/hr)",
+        "rated_throughput_per_hour": 12000,
+        "throughput_limited": true,
+        "throughput_unit": "cartons"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "cartoning machine|primary pack (cartoning)|primary pack (cartoning) within the primary packaging stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|2 - budget": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Cartoning Machine",
+      "equipment_function": "Primary Pack (Cartoning) within the Primary Packaging stage.",
+      "manufacturing_operation": "Primary Pack (Cartoning)",
+      "option_tier": "2 - Budget"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 18000000,
+        "equipment_model_name": "C60",
+        "manufacturer": "IMA S.p.A. (IMA Pharma)",
+        "market_rating": 4.5,
+        "rank": 1,
+        "rated_capacity_display": "60 cartons/min (~86,400 cartons/day)",
+        "rated_throughput_per_hour": 3600,
+        "throughput_limited": true,
+        "throughput_unit": "cartons"
+      },
+      {
+        "approx_cost_inr": 5500000,
+        "equipment_model_name": "Cartomatic CCM-120",
+        "manufacturer": "Cadmach Machinery Co. Pvt. Ltd.",
+        "market_rating": 4.1,
+        "rank": 2,
+        "rated_capacity_display": "120 cartons/min (~172,800 cartons/day)",
+        "rated_throughput_per_hour": 7200,
+        "throughput_limited": true,
+        "throughput_unit": "cartons"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "cartoning machine|primary pack (cartoning)|primary pack (cartoning) within the primary packaging stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|3 - lowest-cost": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Cartoning Machine",
+      "equipment_function": "Primary Pack (Cartoning) within the Primary Packaging stage.",
+      "manufacturing_operation": "Primary Pack (Cartoning)",
+      "option_tier": "3 - Lowest-cost"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 15000000,
+        "equipment_model_name": "Cartomax C60",
+        "manufacturer": "ACG (Associated Capsules Group), India",
+        "market_rating": 4.3,
+        "rank": 1,
+        "rated_capacity_display": "60 cartons/min (~57,600 cartons per 16-hr shift)",
+        "rated_throughput_per_hour": 3600,
+        "throughput_limited": true,
+        "throughput_unit": "cartons"
+      },
+      {
+        "approx_cost_inr": 27000000,
+        "equipment_model_name": "IMA Safe C10",
+        "manufacturer": "IMA S.p.A., Italy",
+        "market_rating": 4.6,
+        "rank": 2,
+        "rated_capacity_display": "100 cartons/min (~96,000 cartons per 16-hr shift)",
+        "rated_throughput_per_hour": 6000,
+        "throughput_limited": true,
+        "throughput_unit": "cartons"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "case packer|case packing|case packing within the secondary packaging stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|1 - premium": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Case Packer",
+      "equipment_function": "Case Packing within the Secondary Packaging stage.",
+      "manufacturing_operation": "Case Packing",
+      "option_tier": "1 - Premium"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 37500000,
+        "equipment_model_name": "Serpac C200",
+        "manufacturer": "Bosch Packaging Technology (Serpac)",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "up to 4,800 units/hr (≈ 96,000 units/day)",
+        "rated_throughput_per_hour": 4800,
+        "throughput_limited": true,
+        "throughput_unit": "units"
+      },
+      {
+        "approx_cost_inr": 28000000,
+        "equipment_model_name": "Econocorp Sprint Case Packer",
+        "manufacturer": "Econocorp Inc.",
+        "market_rating": 4.4,
+        "rank": 2,
+        "rated_capacity_display": "up to 3,600 units/hr (≈ 72,000 units/day)",
+        "rated_throughput_per_hour": 3600,
+        "throughput_limited": true,
+        "throughput_unit": "units"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "case packer|case packing|case packing within the secondary packaging stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|2 - budget": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Case Packer",
+      "equipment_function": "Case Packing within the Secondary Packaging stage.",
+      "manufacturing_operation": "Case Packing",
+      "option_tier": "2 - Budget"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 5800000,
+        "equipment_model_name": "WF20 Case Packer",
+        "manufacturer": "Wexxar Bel (ProMach)",
+        "market_rating": 4.4,
+        "rank": 1,
+        "rated_capacity_display": "~500 cases/hour (semi-automatic top/wrap-load)",
+        "rated_throughput_per_hour": 500,
+        "throughput_limited": true,
+        "throughput_unit": "cases"
+      },
+      {
+        "approx_cost_inr": 6500000,
+        "equipment_model_name": "SwiftyPack Case Packer",
+        "manufacturer": "Econocorp Inc.",
+        "market_rating": 4.1,
+        "rank": 2,
+        "rated_capacity_display": "~600-720 cases/hour (semi-automatic pick-and-place)",
+        "rated_throughput_per_hour": 650,
+        "throughput_limited": true,
+        "throughput_unit": "cases"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "case packer|case packing|case packing within the secondary packaging stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|3 - lowest-cost": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Case Packer",
+      "equipment_function": "Case Packing within the Secondary Packaging stage.",
+      "manufacturing_operation": "Case Packing",
+      "option_tier": "3 - Lowest-cost"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 5800000,
+        "equipment_model_name": "Bel PW/PA Series Semi-Automatic Case Packer",
+        "manufacturer": "Wexxar Bel (ProMach)",
+        "market_rating": 4.4,
+        "rank": 1,
+        "rated_capacity_display": "~10 cases/min (≈480,000 units/day at 100 units/case)",
+        "rated_throughput_per_hour": 600,
+        "throughput_limited": true,
+        "throughput_unit": "cases"
+      },
+      {
+        "approx_cost_inr": 6900000,
+        "equipment_model_name": "Duo Case Packer",
+        "manufacturer": "Econocorp Inc.",
+        "market_rating": 4.2,
+        "rank": 2,
+        "rated_capacity_display": "~12 cases/min (≈576,000 units/day at 100 units/case)",
+        "rated_throughput_per_hour": 720,
+        "throughput_limited": true,
+        "throughput_unit": "cases"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "ccit system|container closure integrity testing (ccit)|container closure integrity testing (ccit) within the inspection/testing stage.|sterile parenteral -- liquid-fill-and-lyophilize sub-path|2 - budget": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "CCIT System",
+      "equipment_function": "Container Closure Integrity Testing (CCIT) within the Inspection/Testing stage.",
+      "manufacturing_operation": "Container Closure Integrity Testing (CCIT)",
+      "option_tier": "2 - Budget"
+    },
+    "fetched": "2026-08-06",
+    "models": [
+      {
+        "approx_cost_inr": 4200000,
+        "equipment_model_name": "VeriPac 455",
+        "manufacturer": "PTI (Packaging Technologies & Inspection)",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "~100 vials/hour (AQL sample testing, vacuum decay per ASTM F2338)",
+        "rated_throughput_per_hour": 100,
+        "throughput_limited": false,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 3300000,
+        "equipment_model_name": "HVLD (High Voltage Leak Detection) System",
+        "manufacturer": "Bosch Packaging Technology (Seidenader)",
+        "market_rating": 4.3,
+        "rank": 2,
+        "rated_capacity_display": "~300 vials/hour (at-line sample testing)",
+        "rated_throughput_per_hour": 300,
+        "throughput_limited": false,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "ccit system|container closure integrity testing (ccit)|container closure integrity testing (ccit) within the inspection/testing stage.|sterile parenteral -- liquid-fill-and-lyophilize sub-path|3 - lowest-cost": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "CCIT System",
+      "equipment_function": "Container Closure Integrity Testing (CCIT) within the Inspection/Testing stage.",
+      "manufacturing_operation": "Container Closure Integrity Testing (CCIT)",
+      "option_tier": "3 - Lowest-cost"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 18500000,
+        "equipment_model_name": "VeriPac 8500 Automated Vacuum Decay CCIT System",
+        "manufacturer": "PTI - Packaging Technologies & Inspection",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "24,000 vials/day",
+        "rated_throughput_per_hour": 1000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 14500000,
+        "equipment_model_name": "Wilco AG HVLD Inline Leak Detection System",
+        "manufacturer": "Wilco AG",
+        "market_rating": 4.3,
+        "rank": 2,
+        "rated_capacity_display": "20,000 vials/day",
+        "rated_throughput_per_hour": 833,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "ccit system|container closure integrity testing (ccit)|container closure integrity testing (ccit) within the inspection/testing stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|1 - premium": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "CCIT System",
+      "equipment_function": "Container Closure Integrity Testing (CCIT) within the Inspection/Testing stage.",
+      "manufacturing_operation": "Container Closure Integrity Testing (CCIT)",
+      "option_tier": "1 - Premium"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 65000000,
+        "equipment_model_name": "AMI (Automated Manufacturing Inspection) HVLD System",
+        "manufacturer": "PTI - Packaging Technologies & Inspection LLC",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "up to 400 vials/min (≈ 57,600,000 vials/day at full line speed)",
+        "rated_throughput_per_hour": 24000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 48000000,
+        "equipment_model_name": "Vacuum Decay Leak Detection System (Leak Master TT series)",
+        "manufacturer": "Wilco AG",
+        "market_rating": 4.4,
+        "rank": 2,
+        "rated_capacity_display": "up to 300 vials/min (≈ 43,200,000 vials/day at full line speed)",
+        "rated_throughput_per_hour": 18000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "ccit system|container closure integrity testing (ccit)|container closure integrity testing (ccit) within the inspection/testing stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|2 - budget": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization)",
+      "equipment_category": "CCIT System",
+      "equipment_function": "Container Closure Integrity Testing (CCIT) within the Inspection/Testing stage.",
+      "manufacturing_operation": "Container Closure Integrity Testing (CCIT)",
+      "option_tier": "2 - Budget"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 18000000,
+        "equipment_model_name": "VeriPac 8500",
+        "manufacturer": "PTI - Packaging Technologies & Inspection",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "up to 3,600 vials/hour (automated vacuum decay CCIT)",
+        "rated_throughput_per_hour": 3600,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 9500000,
+        "equipment_model_name": "HVLD Inline System (TT-A1 series)",
+        "manufacturer": "Nikka Densok Co., Ltd.",
+        "market_rating": 4.3,
+        "rank": 2,
+        "rated_capacity_display": "up to 24,000 vials/hour (inline high-voltage leak detection)",
+        "rated_throughput_per_hour": 24000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "ccit system|container closure integrity testing (ccit)|container closure integrity testing (ccit) within the inspection/testing stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|3 - lowest-cost": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization)",
+      "equipment_category": "CCIT System",
+      "equipment_function": "Container Closure Integrity Testing (CCIT) within the Inspection/Testing stage.",
+      "manufacturing_operation": "Container Closure Integrity Testing (CCIT)",
+      "option_tier": "3 - Lowest-cost"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 6500000,
+        "equipment_model_name": "VeriPac 455 Auto",
+        "manufacturer": "PTI - Packaging Technologies & Inspection, LLC (USA)",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "Batch vacuum-decay test, up to ~40-50 vials per chamber cycle (~3-5 min/cycle); used for statistical sampling, not 100% inline testing",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      },
+      {
+        "approx_cost_inr": 15600000,
+        "equipment_model_name": "FMS-1400 (Frequency Modulation Spectroscopy Headspace Analyzer)",
+        "manufacturer": "Lighthouse Instruments (Netherlands/USA)",
+        "market_rating": 4.5,
+        "rank": 2,
+        "rated_capacity_display": "Non-destructive single-vial headspace scan, ~2-5 seconds/vial in at-line/QC sampling use",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "compounding vessel|compounding / solution preparation|compounding / solution preparation within the preparation stage.|sterile parenteral -- liquid-fill-and-lyophilize sub-path|1 - premium": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Compounding Vessel",
+      "equipment_function": "Compounding / Solution Preparation within the Preparation stage.",
+      "manufacturing_operation": "Compounding / Solution Preparation",
+      "option_tier": "1 - Premium"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 24500000,
+        "equipment_model_name": "GEA Buck Systems Compounding & Formulation Vessel (CIP/SIP Skid)",
+        "manufacturer": "GEA Pharma Systems (GEA Group)",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "1,500 L/batch, automated CIP/SIP, ~4-6 hr cycle",
+        "rated_throughput_per_hour": 300,
+        "throughput_limited": true,
+        "throughput_unit": "liters"
+      },
+      {
+        "approx_cost_inr": 17500000,
+        "equipment_model_name": "SS Compounding Vessel System (GMP jacketed SS316L, CIP/SIP)",
+        "manufacturer": "SS Engineers & Consultants Pvt. Ltd. (a GMM Pfaudler company)",
+        "market_rating": 4.3,
+        "rank": 2,
+        "rated_capacity_display": "1,500 L/batch, automated CIP/SIP, ~4-6 hr cycle",
+        "rated_throughput_per_hour": 280,
+        "throughput_limited": true,
+        "throughput_unit": "liters"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "compounding vessel|compounding / solution preparation|compounding / solution preparation within the preparation stage.|sterile parenteral -- liquid-fill-and-lyophilize sub-path|2 - budget": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Compounding Vessel",
+      "equipment_function": "Compounding / Solution Preparation within the Preparation stage.",
+      "manufacturing_operation": "Compounding / Solution Preparation",
+      "option_tier": "2 - Budget"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 1800000,
+        "equipment_model_name": "Compounding Vessel (SS316L Jacketed, 1000L)",
+        "manufacturer": "GMM Pfaudler Ltd.",
+        "market_rating": 4.3,
+        "rank": 1,
+        "rated_capacity_display": "1,000 L batch (~1-2 batches/day)",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      },
+      {
+        "approx_cost_inr": 4200000,
+        "equipment_model_name": "DCI Compounding/Mixing Vessel (SS316L Jacketed, 1000L)",
+        "manufacturer": "DCI Inc. (SPX FLOW)",
+        "market_rating": 4.5,
+        "rank": 2,
+        "rated_capacity_display": "1,000 L batch (~1-2 batches/day)",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "compounding vessel|compounding / solution preparation|compounding / solution preparation within the preparation stage.|sterile parenteral -- liquid-fill-and-lyophilize sub-path|3 - lowest-cost": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Compounding Vessel",
+      "equipment_function": "Compounding / Solution Preparation within the Preparation stage.",
+      "manufacturing_operation": "Compounding / Solution Preparation",
+      "option_tier": "3 - Lowest-cost"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 4800000,
+        "equipment_model_name": "Sanitary Compounding/Process Vessel (SS316L, jacketed, CIP/SIP-capable, bottom-mounted agitator)",
+        "manufacturer": "Walker Stainless Equipment Co. (Paul Mueller Company)",
+        "market_rating": 4.4,
+        "rank": 1,
+        "rated_capacity_display": "1,000 L per batch (~3 batches/day supports ~16,700 vials/day)",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      },
+      {
+        "approx_cost_inr": 3600000,
+        "equipment_model_name": "Compounding/Mixing Vessel, SS316L jacketed with CIP",
+        "manufacturer": "INOXPA S.A.U.",
+        "market_rating": 4.2,
+        "rank": 2,
+        "rated_capacity_display": "1,000 L per batch (~3 batches/day supports ~16,700 vials/day)",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "container closure integrity tester|quality/defect inspection (container closure integrity check)|quality/defect inspection (container closure integrity check) within the inspection/testing stage.|sterile parenteral -- liquid-fill-and-lyophilize sub-path|2 - budget": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Container Closure Integrity Tester",
+      "equipment_function": "Quality/Defect Inspection (Container Closure Integrity Check) within the Inspection/Testing stage.",
+      "manufacturing_operation": "Quality/Defect Inspection (Container Closure Integrity Check)",
+      "option_tier": "2 - Budget"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 4200000,
+        "equipment_model_name": "VeriPac 455",
+        "manufacturer": "PTI - Packaging Technologies & Inspection, LLC",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "Multi-chamber vacuum decay tester, up to 8 vials/cycle (at-line batch/AQL sampling)",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      },
+      {
+        "approx_cost_inr": 5000000,
+        "equipment_model_name": "AMS 210 CCI",
+        "manufacturer": "Wilco AG",
+        "market_rating": 4.4,
+        "rank": 2,
+        "rated_capacity_display": "Single/multi-chamber vacuum decay tester (at-line batch/AQL sampling)",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "container closure integrity tester|quality/defect inspection (container closure integrity check)|quality/defect inspection (container closure integrity check) within the inspection/testing stage.|sterile parenteral -- liquid-fill-and-lyophilize sub-path|3 - lowest-cost": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Container Closure Integrity Tester",
+      "equipment_function": "Quality/Defect Inspection (Container Closure Integrity Check) within the Inspection/Testing stage.",
+      "manufacturing_operation": "Quality/Defect Inspection (Container Closure Integrity Check)",
+      "option_tier": "3 - Lowest-cost"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 6500000,
+        "equipment_model_name": "VeriPac 455 Auto",
+        "manufacturer": "PTI - Packaging Technologies & Inspection, LLC",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "~600 vials/hour (batch vacuum-decay sampling mode)",
+        "rated_throughput_per_hour": 600,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 5200000,
+        "equipment_model_name": "Wilco AMS Pro-Line Vacuum Decay Leak Tester",
+        "manufacturer": "Wilco AG",
+        "market_rating": 4.3,
+        "rank": 2,
+        "rated_capacity_display": "~500 vials/hour (batch vacuum-decay sampling mode)",
+        "rated_throughput_per_hour": 500,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "container closure integrity tester|quality/defect inspection (container closure integrity check)|quality/defect inspection (container closure integrity check) within the inspection/testing stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|1 - premium": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Container Closure Integrity Tester",
+      "equipment_function": "Quality/Defect Inspection (Container Closure Integrity Check) within the Inspection/Testing stage.",
+      "manufacturing_operation": "Quality/Defect Inspection (Container Closure Integrity Check)",
+      "option_tier": "1 - Premium"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 23000000,
+        "equipment_model_name": "FMS-Lyo (Frequency Modulation Spectroscopy System)",
+        "manufacturer": "Lighthouse Instruments",
+        "market_rating": 4.7,
+        "rank": 1,
+        "rated_capacity_display": "7,200 vials/hour (single-head laser headspace analysis)",
+        "rated_throughput_per_hour": 7200,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 19000000,
+        "equipment_model_name": "VeriPac 455 EX",
+        "manufacturer": "PTI - Packaging Technologies & Inspection",
+        "market_rating": 4.6,
+        "rank": 2,
+        "rated_capacity_display": "3,600 vials/hour (automated vacuum-decay test cycles, ASTM F2338)",
+        "rated_throughput_per_hour": 3600,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "container closure integrity tester|quality/defect inspection (container closure integrity check)|quality/defect inspection (container closure integrity check) within the inspection/testing stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|2 - budget": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization)",
+      "equipment_category": "Container Closure Integrity Tester",
+      "equipment_function": "Quality/Defect Inspection (Container Closure Integrity Check) within the Inspection/Testing stage.",
+      "manufacturing_operation": "Quality/Defect Inspection (Container Closure Integrity Check)",
+      "option_tier": "2 - Budget"
+    },
+    "fetched": "2026-08-06",
+    "models": [
+      {
+        "approx_cost_inr": 4150000,
+        "equipment_model_name": "VeriPac 455",
+        "manufacturer": "PTI (Packaging Technologies & Inspection, LLC)",
+        "market_rating": 4.5,
+        "rank": 1,
+        "rated_capacity_display": "~300 vials/hour (vacuum-decay chamber batch, sample/at-line testing)",
+        "rated_throughput_per_hour": 300,
+        "throughput_limited": false,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 5000000,
+        "equipment_model_name": "Sensor Q",
+        "manufacturer": "Bonfiglioli Engineering",
+        "market_rating": 4.4,
+        "rank": 2,
+        "rated_capacity_display": "~600 vials/hour (High Voltage Leak Detection, at-line/semi-automated sample testing)",
+        "rated_throughput_per_hour": 600,
+        "throughput_limited": false,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "container closure integrity tester|quality/defect inspection (container closure integrity check)|quality/defect inspection (container closure integrity check) within the inspection/testing stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|3 - lowest-cost": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization)",
+      "equipment_category": "Container Closure Integrity Tester",
+      "equipment_function": "Quality/Defect Inspection (Container Closure Integrity Check) within the Inspection/Testing stage.",
+      "manufacturing_operation": "Quality/Defect Inspection (Container Closure Integrity Check)",
+      "option_tier": "3 - Lowest-cost"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 3200000,
+        "equipment_model_name": "VeriPac 325",
+        "manufacturer": "PTI (Packaging Technologies & Inspection)",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "Non-destructive sample testing, ~20-30 units/hour (single-chamber vacuum decay, ASTM F2338)",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      },
+      {
+        "approx_cost_inr": 2700000,
+        "equipment_model_name": "Integritest 3",
+        "manufacturer": "Sepha Group",
+        "market_rating": 4.3,
+        "rank": 2,
+        "rated_capacity_display": "Non-destructive sample testing, ~15-25 units/hour (single-chamber vacuum decay)",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "controlled storage (cold room / warehouse)|controlled storage (post-release)|controlled storage (post-release) within the finished goods quarantine/release/storage stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|1 - premium": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Controlled Storage (Cold Room / Warehouse)",
+      "equipment_function": "Controlled Storage (Post-Release) within the Finished Goods Quarantine/Release/Storage stage.",
+      "manufacturing_operation": "Controlled Storage (Post-Release)",
+      "option_tier": "1 - Premium"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 28000000,
+        "equipment_model_name": "Walk-In Cold Room (WIC) Series",
+        "manufacturer": "B Medical Systems S.à r.l.",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "~600 m³ GMP/WHO-PQS cold storage volume (finished-goods warehouse scale)",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      },
+      {
+        "approx_cost_inr": 22000000,
+        "equipment_model_name": "Walk-In Cold Room (WIC) Modular System",
+        "manufacturer": "Dulas Ltd",
+        "market_rating": 4.4,
+        "rank": 2,
+        "rated_capacity_display": "~450 m³ GMP-compliant cold storage volume (finished-goods warehouse scale)",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "controlled storage (cold room / warehouse)|controlled storage (post-release)|controlled storage (post-release) within the finished goods quarantine/release/storage stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|2 - budget": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Controlled Storage (Cold Room / Warehouse)",
+      "equipment_function": "Controlled Storage (Post-Release) within the Finished Goods Quarantine/Release/Storage stage.",
+      "manufacturing_operation": "Controlled Storage (Post-Release)",
+      "option_tier": "2 - Budget"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 24000000,
+        "equipment_model_name": "IsoTherm Modular Cold Storage Room System",
+        "manufacturer": "Bally Refrigerated Boxes (Bally IsoTherm)",
+        "market_rating": 4.4,
+        "rank": 1,
+        "rated_capacity_display": "~1,500 pallet positions (approx. 2,000 m3 validated 2-8C/15-25C storage)",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      },
+      {
+        "approx_cost_inr": 11500000,
+        "equipment_model_name": "PUF Panel Modular Cold Room (Walk-In Cold Storage)",
+        "manufacturer": "Blue Star Limited",
+        "market_rating": 4.1,
+        "rank": 2,
+        "rated_capacity_display": "~1,200 pallet positions (approx. 1,600 m3 validated 2-8C/15-25C storage)",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "controlled storage (cold room / warehouse)|controlled storage (post-release)|controlled storage (post-release) within the finished goods quarantine/release/storage stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|3 - lowest-cost": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Controlled Storage (Cold Room / Warehouse)",
+      "equipment_function": "Controlled Storage (Post-Release) within the Finished Goods Quarantine/Release/Storage stage.",
+      "manufacturing_operation": "Controlled Storage (Post-Release)",
+      "option_tier": "3 - Lowest-cost"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 18500000,
+        "equipment_model_name": "IWALK Modular Walk-In Cold Room",
+        "manufacturer": "Bally Refrigerated Boxes (Bally Group)",
+        "market_rating": 4.5,
+        "rank": 1,
+        "rated_capacity_display": "~600 pallet positions, 2-8°C / 15-25°C zones",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      },
+      {
+        "approx_cost_inr": 9800000,
+        "equipment_model_name": "Movirack Selective Pallet Racking System",
+        "manufacturer": "Mecalux",
+        "market_rating": 4.4,
+        "rank": 2,
+        "rated_capacity_display": "~500 pallet positions, GMP warehouse storage",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "depyrogenation tunnel|depyrogenation|depyrogenation within the primary container preparation stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|1 - premium": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Depyrogenation Tunnel",
+      "equipment_function": "Depyrogenation within the Primary Container Preparation stage.",
+      "manufacturing_operation": "Depyrogenation",
+      "option_tier": "1 - Premium"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 180000000,
+        "equipment_model_name": "DTL Depyrogenation Tunnel",
+        "manufacturer": "Syntegon Technology GmbH (formerly Bosch Packaging Technology)",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "36,000 vials/hour",
+        "rated_throughput_per_hour": 36000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 150000000,
+        "equipment_model_name": "IMA Life Depyrogenation Tunnel",
+        "manufacturer": "IMA S.p.A. (IMA Life division)",
+        "market_rating": 4.4,
+        "rank": 2,
+        "rated_capacity_display": "24,000 vials/hour",
+        "rated_throughput_per_hour": 24000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "depyrogenation tunnel|depyrogenation|depyrogenation within the primary container preparation stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|2 - budget": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Depyrogenation Tunnel",
+      "equipment_function": "Depyrogenation within the Primary Container Preparation stage.",
+      "manufacturing_operation": "Depyrogenation",
+      "option_tier": "2 - Budget"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 18000000,
+        "equipment_model_name": "Dry Heat Sterilization & Depyrogenation Tunnel (DHT Series)",
+        "manufacturer": "Klenzaids Engineers Pvt. Ltd.",
+        "market_rating": 4.3,
+        "rank": 1,
+        "rated_capacity_display": "50,000 vials/day",
+        "rated_throughput_per_hour": 3000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 15500000,
+        "equipment_model_name": "Laminar Air Flow Dry Heat Depyrogenation Tunnel",
+        "manufacturer": "SVAM Group",
+        "market_rating": 4.1,
+        "rank": 2,
+        "rated_capacity_display": "45,000 vials/day",
+        "rated_throughput_per_hour": 2800,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "depyrogenation tunnel|depyrogenation|depyrogenation within the primary container preparation stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|3 - lowest-cost": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Depyrogenation Tunnel",
+      "equipment_function": "Depyrogenation within the Primary Container Preparation stage.",
+      "manufacturing_operation": "Depyrogenation",
+      "option_tier": "3 - Lowest-cost"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 21000000,
+        "equipment_model_name": "RLD Series Depyrogenation Tunnel",
+        "manufacturer": "Tofflon Science and Technology Co., Ltd.",
+        "market_rating": 4.3,
+        "rank": 1,
+        "rated_capacity_display": "20,000 vials/hour",
+        "rated_throughput_per_hour": 20000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 17500000,
+        "equipment_model_name": "DHT Series Dry Heat Sterilization (Depyrogenation) Tunnel",
+        "manufacturer": "Klenzaids Contamination Controls Pvt. Ltd.",
+        "market_rating": 4.1,
+        "rank": 2,
+        "rated_capacity_display": "18,000 vials/hour",
+        "rated_throughput_per_hour": 18000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "dispensing booth|dispensing|dispensing within the dispensing stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|1 - premium": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Dispensing Booth",
+      "equipment_function": "Dispensing within the Dispensing stage.",
+      "manufacturing_operation": "Dispensing",
+      "option_tier": "1 - Premium"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 4200000,
+        "equipment_model_name": "Ultimate Downflow Dispensing Booth",
+        "manufacturer": "Envair Engineering Ltd (UK)",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "Single/dual-operator batch dispensing booth (not unit-rate limited)",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      },
+      {
+        "approx_cost_inr": 2800000,
+        "equipment_model_name": "Klenzaids Advanced Dispensing Booth",
+        "manufacturer": "Klenzaids Engineers Pvt. Ltd (India)",
+        "market_rating": 4.3,
+        "rank": 2,
+        "rated_capacity_display": "Single/dual-operator batch dispensing booth (not unit-rate limited)",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "dispensing booth|dispensing|dispensing within the dispensing stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|2 - budget": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Dispensing Booth",
+      "equipment_function": "Dispensing within the Dispensing stage.",
+      "manufacturing_operation": "Dispensing",
+      "option_tier": "2 - Budget"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 1200000,
+        "equipment_model_name": "Dispensing Booth (Vertical Laminar Downflow, SS316)",
+        "manufacturer": "Gansons Limited",
+        "market_rating": 4.3,
+        "rank": 1,
+        "rated_capacity_display": "Single-operator downflow dispensing booth, batch/manual weighing",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      },
+      {
+        "approx_cost_inr": 950000,
+        "equipment_model_name": "Dispensing cum Sampling Booth (SS304/316 Downflow)",
+        "manufacturer": "Aircon Corporation Pvt Ltd",
+        "market_rating": 4.1,
+        "rank": 2,
+        "rated_capacity_display": "Single-operator downflow dispensing booth, batch/manual weighing",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "dispensing booth|dispensing|dispensing within the dispensing stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|3 - lowest-cost": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Dispensing Booth",
+      "equipment_function": "Dispensing within the Dispensing stage.",
+      "manufacturing_operation": "Dispensing",
+      "option_tier": "3 - Lowest-cost"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 1800000,
+        "equipment_model_name": "Dispensing Booth (Vertical Laminar Downflow, Standard Range)",
+        "manufacturer": "Envair (Extract Technology)",
+        "market_rating": 4.4,
+        "rank": 1,
+        "rated_capacity_display": "Not production-rate-limited (manual/operator-paced dispensing)",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      },
+      {
+        "approx_cost_inr": 2200000,
+        "equipment_model_name": "Down-Flow Booth (DFB Series)",
+        "manufacturer": "Powder Systems Limited (PSL)",
+        "market_rating": 4.3,
+        "rank": 2,
+        "rated_capacity_display": "Not production-rate-limited (manual/operator-paced dispensing)",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "fg quarantine storage system|finished goods quarantine|finished goods quarantine within the finished goods quarantine/release/storage stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|1 - premium": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "FG Quarantine Storage System",
+      "equipment_function": "Finished Goods Quarantine within the Finished Goods Quarantine/Release/Storage stage.",
+      "manufacturing_operation": "Finished Goods Quarantine",
+      "option_tier": "1 - Premium"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 130000000,
+        "equipment_model_name": "Schaefer Miniload (SCM) AS/RS",
+        "manufacturer": "SSI Schaefer",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "~40,000-60,000 tote/pallet storage locations, sized for 50,000 units/day FG quarantine flow",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      },
+      {
+        "approx_cost_inr": 55000000,
+        "equipment_model_name": "Kardex Remstar Shuttle XP",
+        "manufacturer": "Kardex Group",
+        "market_rating": 4.5,
+        "rank": 2,
+        "rated_capacity_display": "Multi-unit VLM/shuttle bank, ~20,000-30,000 tote storage locations for commercial-scale FG quarantine",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "fg quarantine storage system|finished goods quarantine|finished goods quarantine within the finished goods quarantine/release/storage stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|2 - budget": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "FG Quarantine Storage System",
+      "equipment_function": "Finished Goods Quarantine within the Finished Goods Quarantine/Release/Storage stage.",
+      "manufacturing_operation": "Finished Goods Quarantine",
+      "option_tier": "2 - Budget"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 18500000,
+        "equipment_model_name": "Selective Pallet Racking System with Easy WMS (Quarantine/Release Zone Control)",
+        "manufacturer": "Mecalux S.A.",
+        "market_rating": 4.5,
+        "rank": 1,
+        "rated_capacity_display": "12,000 pallet positions",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      },
+      {
+        "approx_cost_inr": 20200000,
+        "equipment_model_name": "PR600 Pallet Racking System with WAMAS Quarantine Zone Management",
+        "manufacturer": "SSI Schäfer",
+        "market_rating": 4.4,
+        "rank": 2,
+        "rated_capacity_display": "11,500 pallet positions",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "fg quarantine storage system|finished goods quarantine|finished goods quarantine within the finished goods quarantine/release/storage stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|3 - lowest-cost": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "FG Quarantine Storage System",
+      "equipment_function": "Finished Goods Quarantine within the Finished Goods Quarantine/Release/Storage stage.",
+      "manufacturing_operation": "Finished Goods Quarantine",
+      "option_tier": "3 - Lowest-cost"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 12500000,
+        "equipment_model_name": "Selective Pallet Racking (SPR) System",
+        "manufacturer": "Mecalux S.A.",
+        "market_rating": 4.5,
+        "rank": 1,
+        "rated_capacity_display": "approx. 2,200 pallet positions, GMP-segregated quarantine bays",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      },
+      {
+        "approx_cost_inr": 10800000,
+        "equipment_model_name": "PR600 Pallet Racking System",
+        "manufacturer": "SSI Schäfer",
+        "market_rating": 4.4,
+        "rank": 2,
+        "rated_capacity_display": "approx. 1,900 pallet positions, GMP-segregated quarantine bays",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "labeling line|labeling|labeling within the primary packaging stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|1 - premium": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Labeling Line",
+      "equipment_function": "Labeling within the Primary Packaging stage.",
+      "manufacturing_operation": "Labeling",
+      "option_tier": "1 - Premium"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 32000000,
+        "equipment_model_name": "HERMA 400 (452 series wrap-around/self-adhesive labeler)",
+        "manufacturer": "HERMA GmbH (Germany)",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "up to 400 vials/min (≈192,000 vials/day at single-shift utilization)",
+        "rated_throughput_per_hour": 24000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 26000000,
+        "equipment_model_name": "P.E. Labellers Sprint 300 (modular self-adhesive labeling system)",
+        "manufacturer": "P.E. Labellers S.p.A. (Italy)",
+        "market_rating": 4.4,
+        "rank": 2,
+        "rated_capacity_display": "up to 300 vials/min (≈144,000 vials/day at single-shift utilization)",
+        "rated_throughput_per_hour": 18000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "labeling line|labeling|labeling within the primary packaging stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|2 - budget": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Labeling Line",
+      "equipment_function": "Labeling within the Primary Packaging stage.",
+      "manufacturing_operation": "Labeling",
+      "option_tier": "2 - Budget"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 16500000,
+        "equipment_model_name": "Herma 400",
+        "manufacturer": "Herma GmbH & Co. KG",
+        "market_rating": 4.5,
+        "rank": 1,
+        "rated_capacity_display": "~12,000 vials/hour (approx. 1,50,000+ vials/day on a two-shift run)",
+        "rated_throughput_per_hour": 12000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 12000000,
+        "equipment_model_name": "Sprint 20",
+        "manufacturer": "P.E. Labellers S.p.A.",
+        "market_rating": 4.3,
+        "rank": 2,
+        "rated_capacity_display": "~9,000 vials/hour (approx. 1,10,000+ vials/day on a two-shift run)",
+        "rated_throughput_per_hour": 9000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "labeling line|labeling|labeling within the primary packaging stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|3 - lowest-cost": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Labeling Line",
+      "equipment_function": "Labeling within the Primary Packaging stage.",
+      "manufacturing_operation": "Labeling",
+      "option_tier": "3 - Lowest-cost"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 18000000,
+        "equipment_model_name": "Herma 400 (452)",
+        "manufacturer": "Herma GmbH",
+        "market_rating": 4.5,
+        "rank": 1,
+        "rated_capacity_display": "up to 12,000 vials/hour",
+        "rated_throughput_per_hour": 12000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 14000000,
+        "equipment_model_name": "Sallam",
+        "manufacturer": "P.E. Labellers S.p.A.",
+        "market_rating": 4.3,
+        "rank": 2,
+        "rated_capacity_display": "up to 9,000 vials/hour",
+        "rated_throughput_per_hour": 9000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "liquid filling line|aseptic liquid filling|aseptic liquid filling within the primary process step stage.|sterile parenteral -- liquid-fill-and-lyophilize sub-path|1 - premium": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Liquid Filling Line",
+      "equipment_function": "Aseptic Liquid Filling within the Primary Process Step stage.",
+      "manufacturing_operation": "Aseptic Liquid Filling",
+      "option_tier": "1 - Premium"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 350000000,
+        "equipment_model_name": "VarioSys Aseptic Filling Line",
+        "manufacturer": "Bausch+Ströbel Maschinenfabrik Ilshofen GmbH+Co. KG",
+        "market_rating": 4.7,
+        "rank": 1,
+        "rated_capacity_display": "12,000 vials/hour",
+        "rated_throughput_per_hour": 12000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 320000000,
+        "equipment_model_name": "Optima FS Aseptic Filling Line",
+        "manufacturer": "Optima Pharma (Optima Packaging Group GmbH)",
+        "market_rating": 4.5,
+        "rank": 2,
+        "rated_capacity_display": "10,000 vials/hour",
+        "rated_throughput_per_hour": 10000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "liquid filling line|aseptic liquid filling|aseptic liquid filling within the primary process step stage.|sterile parenteral -- liquid-fill-and-lyophilize sub-path|2 - budget": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Liquid Filling Line",
+      "equipment_function": "Aseptic Liquid Filling within the Primary Process Step stage.",
+      "manufacturing_operation": "Aseptic Liquid Filling",
+      "option_tier": "2 - Budget"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 180000000,
+        "equipment_model_name": "VarioSys Vial Filling Line",
+        "manufacturer": "Bausch+Ströbel",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "6,000 vials/hour (~96,000 vials/day)",
+        "rated_throughput_per_hour": 6000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 45000000,
+        "equipment_model_name": "GFK Series Automatic Vial Filling & Stoppering Machine",
+        "manufacturer": "Truking Technology",
+        "market_rating": 4.2,
+        "rank": 2,
+        "rated_capacity_display": "3,600 vials/hour (~57,600 vials/day)",
+        "rated_throughput_per_hour": 3600,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "liquid filling line|aseptic liquid filling|aseptic liquid filling within the primary process step stage.|sterile parenteral -- liquid-fill-and-lyophilize sub-path|3 - lowest-cost": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Liquid Filling Line",
+      "equipment_function": "Aseptic Liquid Filling within the Primary Process Step stage.",
+      "manufacturing_operation": "Aseptic Liquid Filling",
+      "option_tier": "3 - Lowest-cost"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 75000000,
+        "equipment_model_name": "VFVM 2020",
+        "manufacturer": "Bausch+Ströbel",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "~6,000 vials/hour (144,000/day at full run)",
+        "rated_throughput_per_hour": 6000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 18000000,
+        "equipment_model_name": "CM2500 Aseptic Filling System",
+        "manufacturer": "Cozzoli Machine Company",
+        "market_rating": 4.2,
+        "rank": 2,
+        "rated_capacity_display": "~2,000 vials/hour (multi-shift to cover daily target)",
+        "rated_throughput_per_hour": 2000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "lyophilizer|lyophilization|lyophilization within the primary process step stage.|sterile parenteral -- liquid-fill-and-lyophilize sub-path|1 - premium": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Lyophilizer",
+      "equipment_function": "Lyophilization within the Primary Process Step stage.",
+      "manufacturing_operation": "Lyophilization",
+      "option_tier": "1 - Premium"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 398000000,
+        "equipment_model_name": "LyoBeta 200",
+        "manufacturer": "Telstar (Azbil Group)",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "~20,000 vials/batch (~1 batch/day, 20 m² shelf area)",
+        "rated_throughput_per_hour": 700,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 431000000,
+        "equipment_model_name": "GENESIS Production Freeze Dryer",
+        "manufacturer": "IMA Life",
+        "market_rating": 4.4,
+        "rank": 2,
+        "rated_capacity_display": "~18,000 vials/batch (~1 batch/day, ~18 m² shelf area)",
+        "rated_throughput_per_hour": 650,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "lyophilizer|lyophilization|lyophilization within the primary process step stage.|sterile parenteral -- liquid-fill-and-lyophilize sub-path|2 - budget": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Lyophilizer",
+      "equipment_function": "Lyophilization within the Primary Process Step stage.",
+      "manufacturing_operation": "Lyophilization",
+      "option_tier": "2 - Budget"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 95000000,
+        "equipment_model_name": "LyoBeta 35",
+        "manufacturer": "Telstar (Azbil Telstar)",
+        "market_rating": 4.3,
+        "rank": 1,
+        "rated_capacity_display": "~80,000 vials/batch (~35 m² shelf area, ~30 hr cycle)",
+        "rated_throughput_per_hour": 2600,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 68000000,
+        "equipment_model_name": "Lyovac FCM 20",
+        "manufacturer": "GEA Group",
+        "market_rating": 4.1,
+        "rank": 2,
+        "rated_capacity_display": "~45,000 vials/batch (~20 m² shelf area, ~30 hr cycle)",
+        "rated_throughput_per_hour": 1500,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "lyophilizer|lyophilization|lyophilization within the primary process step stage.|sterile parenteral -- liquid-fill-and-lyophilize sub-path|3 - lowest-cost": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Lyophilizer",
+      "equipment_function": "Lyophilization within the Primary Process Step stage.",
+      "manufacturing_operation": "Lyophilization",
+      "option_tier": "3 - Lowest-cost"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 270000000,
+        "equipment_model_name": "Lyovac GT4",
+        "manufacturer": "GEA Pharma Systems",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "~24,000 vials/day (2R vials, ~40h cycle, 24 m² shelf area)",
+        "rated_throughput_per_hour": 1000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 235000000,
+        "equipment_model_name": "LyoBeta 35",
+        "manufacturer": "Telstar (Azbil Group)",
+        "market_rating": 4.4,
+        "rank": 2,
+        "rated_capacity_display": "~20,000 vials/day (2R vials, ~42h cycle, 35 m² shelf area)",
+        "rated_throughput_per_hour": 833,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "material receipt & verification system|goods receipt & verification|goods receipt & verification within the raw material receipt stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|1 - premium": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Material Receipt & Verification System",
+      "equipment_function": "Goods Receipt & Verification within the Raw Material Receipt stage.",
+      "manufacturing_operation": "Goods Receipt & Verification",
+      "option_tier": "1 - Premium"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 22000000,
+        "equipment_model_name": "cleanBoxx",
+        "manufacturer": "Skan AG",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "Up to 500 material containers/batches per day",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      },
+      {
+        "approx_cost_inr": 15000000,
+        "equipment_model_name": "DPTE-BetaBag Alpha/Beta Rapid Transfer Port System",
+        "manufacturer": "Getinge (La Calhène)",
+        "market_rating": 4.5,
+        "rank": 2,
+        "rated_capacity_display": "Up to 400 material containers/batches per day",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "material receipt & verification system|goods receipt & verification|goods receipt & verification within the raw material receipt stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|2 - budget": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Material Receipt & Verification System",
+      "equipment_function": "Goods Receipt & Verification within the Raw Material Receipt stage.",
+      "manufacturing_operation": "Goods Receipt & Verification",
+      "option_tier": "2 - Budget"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 2800000,
+        "equipment_model_name": "TruScan RM",
+        "manufacturer": "Thermo Fisher Scientific",
+        "market_rating": 4.5,
+        "rank": 1,
+        "rated_capacity_display": "Not rate-limited; handheld verification per incoming container/lot",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      },
+      {
+        "approx_cost_inr": 2200000,
+        "equipment_model_name": "MATRIX-F Duo",
+        "manufacturer": "Bruker Optics",
+        "market_rating": 4.3,
+        "rank": 2,
+        "rated_capacity_display": "Not rate-limited; benchtop FT-NIR verification per incoming container/lot",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "material receipt & verification system|goods receipt & verification|goods receipt & verification within the raw material receipt stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|3 - lowest-cost": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Material Receipt & Verification System",
+      "equipment_function": "Goods Receipt & Verification within the Raw Material Receipt stage.",
+      "manufacturing_operation": "Goods Receipt & Verification",
+      "option_tier": "3 - Lowest-cost"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 380000,
+        "equipment_model_name": "IND780",
+        "manufacturer": "Mettler-Toledo",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "Weigh capacity up to 300 kg; supports full incoming-goods verification flow for a 50,000 units/day line",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      },
+      {
+        "approx_cost_inr": 195000,
+        "equipment_model_name": "MC9300",
+        "manufacturer": "Zebra Technologies",
+        "market_rating": 4.4,
+        "rank": 2,
+        "rated_capacity_display": "Handheld barcode/RFID scanner for goods-in ID verification against ERP/WMS; not batch-size limited",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "palletizer|palletization|palletization within the secondary packaging stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|1 - premium": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Palletizer",
+      "equipment_function": "Palletization within the Secondary Packaging stage.",
+      "manufacturing_operation": "Palletization",
+      "option_tier": "1 - Premium"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 18000000,
+        "equipment_model_name": "IRB 660",
+        "manufacturer": "ABB Robotics",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "up to ~2,190 cases/hour (~45,000-50,000 cases/day)",
+        "rated_throughput_per_hour": 2190,
+        "throughput_limited": true,
+        "throughput_unit": "cases"
+      },
+      {
+        "approx_cost_inr": 15500000,
+        "equipment_model_name": "M-410iC/185",
+        "manufacturer": "FANUC",
+        "market_rating": 4.5,
+        "rank": 2,
+        "rated_capacity_display": "up to ~2,000 cases/hour (~40,000-48,000 cases/day)",
+        "rated_throughput_per_hour": 2000,
+        "throughput_limited": true,
+        "throughput_unit": "cases"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "palletizer|palletization|palletization within the secondary packaging stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|2 - budget": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Palletizer",
+      "equipment_function": "Palletization within the Secondary Packaging stage.",
+      "manufacturing_operation": "Palletization",
+      "option_tier": "2 - Budget"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 16500000,
+        "equipment_model_name": "RA Series Low-Level Palletizer",
+        "manufacturer": "Columbia Machine, Inc.",
+        "market_rating": 4.3,
+        "rank": 1,
+        "rated_capacity_display": "up to 800 cases/hour (~19,200 cases/day)",
+        "rated_throughput_per_hour": 800,
+        "throughput_limited": true,
+        "throughput_unit": "cases"
+      },
+      {
+        "approx_cost_inr": 13500000,
+        "equipment_model_name": "BP-300 Low-Level Palletizer",
+        "manufacturer": "Brenton Engineering (Pro Mach)",
+        "market_rating": 4.1,
+        "rank": 2,
+        "rated_capacity_display": "up to 600 cases/hour (~14,400 cases/day)",
+        "rated_throughput_per_hour": 600,
+        "throughput_limited": true,
+        "throughput_unit": "cases"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "palletizer|palletization|palletization within the secondary packaging stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|3 - lowest-cost": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Palletizer",
+      "equipment_function": "Palletization within the Secondary Packaging stage.",
+      "manufacturing_operation": "Palletization",
+      "option_tier": "3 - Lowest-cost"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 6200000,
+        "equipment_model_name": "WLP-100 Semi-Automatic Low-Level Palletizer",
+        "manufacturer": "Wulftec International",
+        "market_rating": 4.4,
+        "rank": 1,
+        "rated_capacity_display": "up to 12 cases/min (~17,000 cases/day)",
+        "rated_throughput_per_hour": 720,
+        "throughput_limited": true,
+        "throughput_unit": "cases"
+      },
+      {
+        "approx_cost_inr": 5600000,
+        "equipment_model_name": "BP Series Low-Level Palletizer",
+        "manufacturer": "Brenton (ProMach)",
+        "market_rating": 4.1,
+        "rank": 2,
+        "rated_capacity_display": "up to 10 cases/min (~14,000 cases/day)",
+        "rated_throughput_per_hour": 600,
+        "throughput_limited": true,
+        "throughput_unit": "cases"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "partial stoppering unit|partial stoppering (pre-lyophilization)|partial stoppering (pre-lyophilization) within the closure stage.|sterile parenteral -- liquid-fill-and-lyophilize sub-path|1 - premium": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Partial Stoppering Unit",
+      "equipment_function": "Partial Stoppering (Pre-Lyophilization) within the Closure stage.",
+      "manufacturing_operation": "Partial Stoppering (Pre-Lyophilization)",
+      "option_tier": "1 - Premium"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 185000000,
+        "equipment_model_name": "VarioSys (Vial Closing/Partial Stoppering Module)",
+        "manufacturer": "Bausch+Ströbel Maschinenfabrik Ilshofen GmbH+Co. KG",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "~18,000 vials/hour",
+        "rated_throughput_per_hour": 18000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 155000000,
+        "equipment_model_name": "FXS Fill and Finish System (integrated pre-stoppering station)",
+        "manufacturer": "Syntegon Technology GmbH (formerly Bosch Packaging Technology)",
+        "market_rating": 4.5,
+        "rank": 2,
+        "rated_capacity_display": "~15,000 vials/hour",
+        "rated_throughput_per_hour": 15000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "partial stoppering unit|partial stoppering (pre-lyophilization)|partial stoppering (pre-lyophilization) within the closure stage.|sterile parenteral -- liquid-fill-and-lyophilize sub-path|2 - budget": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Partial Stoppering Unit",
+      "equipment_function": "Partial Stoppering (Pre-Lyophilization) within the Closure stage.",
+      "manufacturing_operation": "Partial Stoppering (Pre-Lyophilization)",
+      "option_tier": "2 - Budget"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 4500000,
+        "equipment_model_name": "CS-100 Series Semi-Automatic Vial Stoppering Machine",
+        "manufacturer": "Cozzoli Machine Company",
+        "market_rating": 4.2,
+        "rank": 1,
+        "rated_capacity_display": "6,000 vials/hour",
+        "rated_throughput_per_hour": 6000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 3200000,
+        "equipment_model_name": "GXS Series Partial Stoppering Machine",
+        "manufacturer": "Tofflon Science and Technology",
+        "market_rating": 4.0,
+        "rank": 2,
+        "rated_capacity_display": "4,000 vials/hour",
+        "rated_throughput_per_hour": 4000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "partial stoppering unit|partial stoppering (pre-lyophilization)|partial stoppering (pre-lyophilization) within the closure stage.|sterile parenteral -- liquid-fill-and-lyophilize sub-path|3 - lowest-cost": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Partial Stoppering Unit",
+      "equipment_function": "Partial Stoppering (Pre-Lyophilization) within the Closure stage.",
+      "manufacturing_operation": "Partial Stoppering (Pre-Lyophilization)",
+      "option_tier": "3 - Lowest-cost"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 22000000,
+        "equipment_model_name": "VSU (Vial Stoppering Unit)",
+        "manufacturer": "Bausch+Ströbel Maschinenfabrik Ilshofen GmbH+Co.KG",
+        "market_rating": 4.5,
+        "rank": 1,
+        "rated_capacity_display": "18,000 vials/day (at economical semi-auto setpoint)",
+        "rated_throughput_per_hour": 900,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 14500000,
+        "equipment_model_name": "VS-Series Semi-Automatic Vial Stoppering Machine",
+        "manufacturer": "Cozzoli Machine Company",
+        "market_rating": 4.2,
+        "rank": 2,
+        "rated_capacity_display": "17,000 vials/day",
+        "rated_throughput_per_hour": 720,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "powder blending / sizing unit|sterile powder blending / sizing|sterile powder blending / sizing within the preparation stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|1 - premium": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization)",
+      "equipment_category": "Powder Blending / Sizing Unit",
+      "equipment_function": "Sterile Powder Blending / Sizing within the Preparation stage.",
+      "manufacturing_operation": "Sterile Powder Blending / Sizing",
+      "option_tier": "1 - Premium"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 45000000,
+        "equipment_model_name": "GMS Sterile Powder Blending System",
+        "manufacturer": "Gericke AG",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "1,000 L batch (~600 kg/hr equivalent)",
+        "rated_throughput_per_hour": 600,
+        "throughput_limited": true,
+        "throughput_unit": "kg"
+      },
+      {
+        "approx_cost_inr": 38000000,
+        "equipment_model_name": "IBC Blending System with Cone Valve Technology",
+        "manufacturer": "Matcon (Coperion K-Tron)",
+        "market_rating": 4.5,
+        "rank": 2,
+        "rated_capacity_display": "1,250 L IBC batch (~500 kg/hr equivalent)",
+        "rated_throughput_per_hour": 500,
+        "throughput_limited": true,
+        "throughput_unit": "kg"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "powder blending / sizing unit|sterile powder blending / sizing|sterile powder blending / sizing within the preparation stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|2 - budget": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization)",
+      "equipment_category": "Powder Blending / Sizing Unit",
+      "equipment_function": "Sterile Powder Blending / Sizing within the Preparation stage.",
+      "manufacturing_operation": "Sterile Powder Blending / Sizing",
+      "option_tier": "2 - Budget"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 4800000,
+        "equipment_model_name": "Comil U10",
+        "manufacturer": "Quadro Engineering (a Univercells Technologies company)",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "~800 kg/hr sizing throughput (sized for ~10M units/yr sterile fill line)",
+        "rated_throughput_per_hour": 800,
+        "throughput_limited": true,
+        "throughput_unit": "kg"
+      },
+      {
+        "approx_cost_inr": 3200000,
+        "equipment_model_name": "Ribbon Blender (Sanitary Series, 50 cu ft)",
+        "manufacturer": "Charles Ross & Son Company",
+        "market_rating": 4.4,
+        "rank": 2,
+        "rated_capacity_display": "~500 kg batch, ~650 kg/hr equivalent throughput",
+        "rated_throughput_per_hour": 650,
+        "throughput_limited": true,
+        "throughput_unit": "kg"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "powder blending / sizing unit|sterile powder blending / sizing|sterile powder blending / sizing within the preparation stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|3 - lowest-cost": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization)",
+      "equipment_category": "Powder Blending / Sizing Unit",
+      "equipment_function": "Sterile Powder Blending / Sizing within the Preparation stage.",
+      "manufacturing_operation": "Sterile Powder Blending / Sizing",
+      "option_tier": "3 - Lowest-cost"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 9500000,
+        "equipment_model_name": "Bin Blender BBS 300",
+        "manufacturer": "L.B. Bohle",
+        "market_rating": 4.5,
+        "rank": 1,
+        "rated_capacity_display": "300 L (approx. 150-200 kg) per batch, ~20-30 min cycle",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      },
+      {
+        "approx_cost_inr": 6200000,
+        "equipment_model_name": "Comil U10",
+        "manufacturer": "Quadro Engineering (Duravant)",
+        "market_rating": 4.4,
+        "rank": 2,
+        "rated_capacity_display": "up to 1,200 kg/hr (screen and product dependent)",
+        "rated_throughput_per_hour": 1200,
+        "throughput_limited": false,
+        "throughput_unit": "kg"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "powder filling line|aseptic powder filling|aseptic powder filling within the primary process step stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|1 - premium": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization)",
+      "equipment_category": "Powder Filling Line",
+      "equipment_function": "Aseptic Powder Filling within the Primary Process Step stage.",
+      "manufacturing_operation": "Aseptic Powder Filling",
+      "option_tier": "1 - Premium"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 420000000,
+        "equipment_model_name": "VFVM (Vario Filling and Closing Machine) – Powder Filling Configuration",
+        "manufacturer": "Bausch+Ströbel Maschinenfabrik Ilshofen GmbH+Co.KG",
+        "market_rating": 4.7,
+        "rank": 1,
+        "rated_capacity_display": "up to 6,000 vials/hour (~40,000+ vials per 8-hr shift)",
+        "rated_throughput_per_hour": 6000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 390000000,
+        "equipment_model_name": "FXS Series Aseptic Filling and Closing System – Powder Dosing Module",
+        "manufacturer": "Syntegon Technology GmbH (formerly Bosch Packaging Technology)",
+        "market_rating": 4.5,
+        "rank": 2,
+        "rated_capacity_display": "up to 4,800 vials/hour (~35,000 vials per 8-hr shift)",
+        "rated_throughput_per_hour": 4800,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "powder filling line|aseptic powder filling|aseptic powder filling within the primary process step stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|2 - budget": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization)",
+      "equipment_category": "Powder Filling Line",
+      "equipment_function": "Aseptic Powder Filling within the Primary Process Step stage.",
+      "manufacturing_operation": "Aseptic Powder Filling",
+      "option_tier": "2 - Budget"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 32000000,
+        "equipment_model_name": "AFG Series Aseptic Powder Filling Line",
+        "manufacturer": "Truking Technology (Changsha Truking Machinery Co., Ltd.)",
+        "market_rating": 4.1,
+        "rank": 1,
+        "rated_capacity_display": "36,000-42,000 vials/day",
+        "rated_throughput_per_hour": 2000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 48000000,
+        "equipment_model_name": "RIA 4090 CV Powder Filling Machine",
+        "manufacturer": "Romaco Macofar (Romaco Group)",
+        "market_rating": 4.4,
+        "rank": 2,
+        "rated_capacity_display": "30,000-38,400 vials/day",
+        "rated_throughput_per_hour": 1600,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "powder filling line|aseptic powder filling|aseptic powder filling within the primary process step stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|3 - lowest-cost": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization)",
+      "equipment_category": "Powder Filling Line",
+      "equipment_function": "Aseptic Powder Filling within the Primary Process Step stage.",
+      "manufacturing_operation": "Aseptic Powder Filling",
+      "option_tier": "3 - Lowest-cost"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 58000000,
+        "equipment_model_name": "FXP",
+        "manufacturer": "Syntegon Technology (formerly Bosch Packaging)",
+        "market_rating": 4.5,
+        "rank": 1,
+        "rated_capacity_display": "~40,000 vials/day (2-shift operation)",
+        "rated_throughput_per_hour": 3000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 33000000,
+        "equipment_model_name": "CM20 Aseptic Filling & Stoppering Machine",
+        "manufacturer": "Cozzoli Machine Company",
+        "market_rating": 4.1,
+        "rank": 2,
+        "rated_capacity_display": "~28,800 vials/day (24-hr operation)",
+        "rated_throughput_per_hour": 1200,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "powder transfer system|sterile powder transfer / bioburden control|sterile powder transfer / bioburden control within the filtration stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|1 - premium": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization)",
+      "equipment_category": "Powder Transfer System",
+      "equipment_function": "Sterile Powder Transfer / Bioburden Control within the Filtration stage.",
+      "manufacturing_operation": "Sterile Powder Transfer / Bioburden Control",
+      "option_tier": "1 - Premium"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 32000000,
+        "equipment_model_name": "AseptiSafe Split Butterfly Valve Transfer System",
+        "manufacturer": "ChargePoint Technology",
+        "market_rating": 4.7,
+        "rank": 1,
+        "rated_capacity_display": "35,000 vials/day",
+        "rated_throughput_per_hour": 2200,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 28500000,
+        "equipment_model_name": "Buck Aseptic Powder Transfer System (Split Valve)",
+        "manufacturer": "GEA Group",
+        "market_rating": 4.5,
+        "rank": 2,
+        "rated_capacity_display": "32,000 vials/day",
+        "rated_throughput_per_hour": 2000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "powder transfer system|sterile powder transfer / bioburden control|sterile powder transfer / bioburden control within the filtration stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|2 - budget": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization)",
+      "equipment_category": "Powder Transfer System",
+      "equipment_function": "Sterile Powder Transfer / Bioburden Control within the Filtration stage.",
+      "manufacturing_operation": "Sterile Powder Transfer / Bioburden Control",
+      "option_tier": "2 - Budget"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 5500000,
+        "equipment_model_name": "AseptiSafe Aseptic Split Butterfly Valve",
+        "manufacturer": "ChargePoint Technology",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "~400-500 kg/hr sterile powder transfer (150mm valve, active/passive pair)",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      },
+      {
+        "approx_cost_inr": 4300000,
+        "equipment_model_name": "GEA Buck PTS Split Valve System",
+        "manufacturer": "GEA Group (GEA Buck Systems)",
+        "market_rating": 4.3,
+        "rank": 2,
+        "rated_capacity_display": "~300-450 kg/hr sterile powder transfer (comparable valve sizing)",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "powder transfer system|sterile powder transfer / bioburden control|sterile powder transfer / bioburden control within the filtration stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|3 - lowest-cost": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization)",
+      "equipment_category": "Powder Transfer System",
+      "equipment_function": "Sterile Powder Transfer / Bioburden Control within the Filtration stage.",
+      "manufacturing_operation": "Sterile Powder Transfer / Bioburden Control",
+      "option_tier": "3 - Lowest-cost"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 4500000,
+        "equipment_model_name": "AseptiSafe Split Butterfly Valve (SBV)",
+        "manufacturer": "ChargePoint Technology",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "Sized to line rate; supports commercial fill lines up to ~50,000 units/day",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      },
+      {
+        "approx_cost_inr": 3200000,
+        "equipment_model_name": "DPTE-BetaBag Alpha/Beta Transfer System",
+        "manufacturer": "Getinge (La Calhene)",
+        "market_rating": 4.4,
+        "rank": 2,
+        "rated_capacity_display": "Sized to line rate; supports commercial fill lines up to ~40,000 units/day",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "prefiltration skid|prefiltration (bioburden reduction)|prefiltration (bioburden reduction) within the filtration stage.|sterile parenteral -- liquid-fill-and-lyophilize sub-path|1 - premium": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Prefiltration Skid",
+      "equipment_function": "Prefiltration (Bioburden Reduction) within the Filtration stage.",
+      "manufacturing_operation": "Prefiltration (Bioburden Reduction)",
+      "option_tier": "1 - Premium"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 18500000,
+        "equipment_model_name": "Sartoconcept Single-Use Prefiltration Skid",
+        "manufacturer": "Sartorius Stedim Biotech",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "2,000 L/hr (bulk bioburden-reduction stage)",
+        "rated_throughput_per_hour": 2000,
+        "throughput_limited": true,
+        "throughput_unit": "L"
+      },
+      {
+        "approx_cost_inr": 16200000,
+        "equipment_model_name": "Allegro Single-Use Prefiltration Skid",
+        "manufacturer": "Pall Corporation (Danaher)",
+        "market_rating": 4.5,
+        "rank": 2,
+        "rated_capacity_display": "1,800 L/hr (bulk bioburden-reduction stage)",
+        "rated_throughput_per_hour": 1800,
+        "throughput_limited": true,
+        "throughput_unit": "L"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "prefiltration skid|prefiltration (bioburden reduction)|prefiltration (bioburden reduction) within the filtration stage.|sterile parenteral -- liquid-fill-and-lyophilize sub-path|2 - budget": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Prefiltration Skid",
+      "equipment_function": "Prefiltration (Bioburden Reduction) within the Filtration stage.",
+      "manufacturing_operation": "Prefiltration (Bioburden Reduction)",
+      "option_tier": "2 - Budget"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 7800000,
+        "equipment_model_name": "Profile II Filter Housing Skid",
+        "manufacturer": "Pall Corporation (Danaher)",
+        "market_rating": 4.5,
+        "rank": 1,
+        "rated_capacity_display": "1,500 L/hr bulk prefiltration (supports ~16,600 vials/day)",
+        "rated_throughput_per_hour": 1500,
+        "throughput_limited": true,
+        "throughput_unit": "liters"
+      },
+      {
+        "approx_cost_inr": 6200000,
+        "equipment_model_name": "Sartoclean GF Skid System",
+        "manufacturer": "Sartorius Stedim Biotech",
+        "market_rating": 4.3,
+        "rank": 2,
+        "rated_capacity_display": "1,200 L/hr bulk prefiltration (supports ~16,600 vials/day)",
+        "rated_throughput_per_hour": 1200,
+        "throughput_limited": true,
+        "throughput_unit": "liters"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "prefiltration skid|prefiltration (bioburden reduction)|prefiltration (bioburden reduction) within the filtration stage.|sterile parenteral -- liquid-fill-and-lyophilize sub-path|3 - lowest-cost": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Prefiltration Skid",
+      "equipment_function": "Prefiltration (Bioburden Reduction) within the Filtration stage.",
+      "manufacturing_operation": "Prefiltration (Bioburden Reduction)",
+      "option_tier": "3 - Lowest-cost"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 4200000,
+        "equipment_model_name": "Profile II Filter Housing Skid (SUPRAdisc II Series)",
+        "manufacturer": "Pall Corporation",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "18,000-20,000 L/day (supports ~16,666 vials/day fill line)",
+        "rated_throughput_per_hour": 800,
+        "throughput_limited": true,
+        "throughput_unit": "liters"
+      },
+      {
+        "approx_cost_inr": 3900000,
+        "equipment_model_name": "Sartoclear Dynamics G3 Prefiltration Skid (Sartopore 2 housings)",
+        "manufacturer": "Sartorius Stedim Biotech",
+        "market_rating": 4.5,
+        "rank": 2,
+        "rated_capacity_display": "16,000-19,000 L/day (supports ~16,666 vials/day fill line)",
+        "rated_throughput_per_hour": 750,
+        "throughput_limited": true,
+        "throughput_unit": "liters"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "qc release documentation system|qc release|qc release within the finished goods quarantine/release/storage stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|1 - premium": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "QC Release Documentation System",
+      "equipment_function": "QC Release within the Finished Goods Quarantine/Release/Storage stage.",
+      "manufacturing_operation": "QC Release",
+      "option_tier": "1 - Premium"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 180000000,
+        "equipment_model_name": "PAS-X MES (with Manufacturing Intelligence / Electronic Batch Review module)",
+        "manufacturer": "Körber Pharma (Werum IT Solutions)",
+        "market_rating": 4.7,
+        "rank": 1,
+        "rated_capacity_display": "Site-wide electronic batch record review/release, not unit-rate limited",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      },
+      {
+        "approx_cost_inr": 150000000,
+        "equipment_model_name": "Opcenter Execution Pharma (formerly SIMATIC IT eBR)",
+        "manufacturer": "Siemens Digital Industries Software",
+        "market_rating": 4.4,
+        "rank": 2,
+        "rated_capacity_display": "Site-wide electronic batch record review/release, not unit-rate limited",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "qc release documentation system|qc release|qc release within the finished goods quarantine/release/storage stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|2 - budget": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "QC Release Documentation System",
+      "equipment_function": "QC Release within the Finished Goods Quarantine/Release/Storage stage.",
+      "manufacturing_operation": "QC Release",
+      "option_tier": "2 - Budget"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 950000,
+        "equipment_model_name": "Qualio eQMS",
+        "manufacturer": "Qualio",
+        "market_rating": 4.5,
+        "rank": 1,
+        "rated_capacity_display": "Unlimited batches/SKUs - cloud-based QC release workflow, scales to plant throughput",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      },
+      {
+        "approx_cost_inr": 830000,
+        "equipment_model_name": "QT9 QMS",
+        "manufacturer": "QT9 Software",
+        "market_rating": 4.3,
+        "rank": 2,
+        "rated_capacity_display": "Unlimited batches/SKUs - on-premise/cloud QMS document control and release module",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "qc release documentation system|qc release|qc release within the finished goods quarantine/release/storage stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|3 - lowest-cost": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "QC Release Documentation System",
+      "equipment_function": "QC Release within the Finished Goods Quarantine/Release/Storage stage.",
+      "manufacturing_operation": "QC Release",
+      "option_tier": "3 - Lowest-cost"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 2500000,
+        "equipment_model_name": "Qualio QMS",
+        "manufacturer": "Qualio Inc.",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "Unlimited batch/lot releases (cloud SaaS platform)",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      },
+      {
+        "approx_cost_inr": 1800000,
+        "equipment_model_name": "QT9 QMS",
+        "manufacturer": "QT9 Software, Inc.",
+        "market_rating": 4.5,
+        "rank": 2,
+        "rated_capacity_display": "Unlimited batch/lot releases (cloud SaaS platform)",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "quarantine storage system|quarantine storage|quarantine storage within the quarantine stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|1 - premium": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Quarantine Storage System",
+      "equipment_function": "Quarantine Storage within the Quarantine stage.",
+      "manufacturing_operation": "Quarantine Storage",
+      "option_tier": "1 - Premium"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 22000000,
+        "equipment_model_name": "Shuttle XP",
+        "manufacturer": "Kardex Remstar (Kardex Group)",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "up to 30,000+ tote/bin storage locations per bank, GMP/21 CFR Part 11-ready with WMS/ERP integration",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      },
+      {
+        "approx_cost_inr": 55000000,
+        "equipment_model_name": "SSI Miniload AS/RS",
+        "manufacturer": "SSI Schäfer",
+        "market_rating": 4.5,
+        "rank": 2,
+        "rated_capacity_display": "40,000+ pallet/tote positions, multi-zone quarantine/released/rejected segregation with automated crane retrieval",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "quarantine storage system|quarantine storage|quarantine storage within the quarantine stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|2 - budget": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Quarantine Storage System",
+      "equipment_function": "Quarantine Storage within the Quarantine stage.",
+      "manufacturing_operation": "Quarantine Storage",
+      "option_tier": "2 - Budget"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 1850000,
+        "equipment_model_name": "Selective Pallet Racking System (APR series)",
+        "manufacturer": "Mecalux",
+        "market_rating": 4.3,
+        "rank": 1,
+        "rated_capacity_display": "600 pallet positions (~350,000 vials held)",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      },
+      {
+        "approx_cost_inr": 2150000,
+        "equipment_model_name": "R 3000 Pallet Racking System",
+        "manufacturer": "SSI SCHAEFER",
+        "market_rating": 4.4,
+        "rank": 2,
+        "rated_capacity_display": "650 pallet positions (~380,000 vials held)",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "quarantine storage system|quarantine storage|quarantine storage within the quarantine stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|3 - lowest-cost": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Quarantine Storage System",
+      "equipment_function": "Quarantine Storage within the Quarantine stage.",
+      "manufacturing_operation": "Quarantine Storage",
+      "option_tier": "3 - Lowest-cost"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 2200000,
+        "equipment_model_name": "Selective Pallet Racking System (APR)",
+        "manufacturer": "Mecalux",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "~600 pallet positions",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      },
+      {
+        "approx_cost_inr": 950000,
+        "equipment_model_name": "Super Erecta Stainless Steel Wire Shelving System",
+        "manufacturer": "InterMetro Industries (Metro)",
+        "market_rating": 4.5,
+        "rank": 2,
+        "rated_capacity_display": "~450 tote/carton positions",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "sampling booth|raw material / api sampling|raw material / api sampling within the sampling stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|1 - premium": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Sampling Booth",
+      "equipment_function": "Raw Material / API Sampling within the Sampling stage.",
+      "manufacturing_operation": "Raw Material / API Sampling",
+      "option_tier": "1 - Premium"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 18000000,
+        "equipment_model_name": "Down-Flow Sampling Booth (DFB Series)",
+        "manufacturer": "Extract Technology (Bühler Group)",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "Sized for full raw-material/API intake supporting a 50,000 units/day commercial line (batch sampling, not line-rate limited)",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      },
+      {
+        "approx_cost_inr": 11000000,
+        "equipment_model_name": "Airstream Pharmaceutical Sampling Booth",
+        "manufacturer": "Esco Pharma (Esco Lifesciences Group)",
+        "market_rating": 4.4,
+        "rank": 2,
+        "rated_capacity_display": "Sized for full raw-material/API intake supporting a 50,000 units/day commercial line (batch sampling, not line-rate limited)",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "sampling booth|raw material / api sampling|raw material / api sampling within the sampling stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|2 - budget": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Sampling Booth",
+      "equipment_function": "Raw Material / API Sampling within the Sampling stage.",
+      "manufacturing_operation": "Raw Material / API Sampling",
+      "option_tier": "2 - Budget"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 1350000,
+        "equipment_model_name": "Endurance Downflow Booth",
+        "manufacturer": "Envair (Envair Technology Ltd, UK)",
+        "market_rating": 4.4,
+        "rank": 1,
+        "rated_capacity_display": "N/A - batch sampling booth, not line-rate limited",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      },
+      {
+        "approx_cost_inr": 950000,
+        "equipment_model_name": "Klenzaids Powder Sampling Booth (Downflow type)",
+        "manufacturer": "Klenzaids Contamination Controls Pvt. Ltd. (India)",
+        "market_rating": 4.1,
+        "rank": 2,
+        "rated_capacity_display": "N/A - batch sampling booth, not line-rate limited",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "sampling booth|raw material / api sampling|raw material / api sampling within the sampling stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|3 - lowest-cost": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Sampling Booth",
+      "equipment_function": "Raw Material / API Sampling within the Sampling stage.",
+      "manufacturing_operation": "Raw Material / API Sampling",
+      "option_tier": "3 - Lowest-cost"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 2200000,
+        "equipment_model_name": "Downflow Booth (DFB Series)",
+        "manufacturer": "Extract Technology (Azbil Telstar)",
+        "market_rating": 4.5,
+        "rank": 1,
+        "rated_capacity_display": "1 operator station, ~40-60 containers/shift",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      },
+      {
+        "approx_cost_inr": 1850000,
+        "equipment_model_name": "Dominant Downflow Booth",
+        "manufacturer": "Envair",
+        "market_rating": 4.3,
+        "rank": 2,
+        "rated_capacity_display": "1 operator station, ~40-60 containers/shift",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "sterilizing filtration skid|sterilizing filtration|sterilizing filtration within the filtration stage.|sterile parenteral -- liquid-fill-and-lyophilize sub-path|1 - premium": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Sterilizing Filtration Skid",
+      "equipment_function": "Sterilizing Filtration within the Filtration stage.",
+      "manufacturing_operation": "Sterilizing Filtration",
+      "option_tier": "1 - Premium"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 24500000,
+        "equipment_model_name": "Sartopore 2 XLM Sterilizing-Grade Filtration Skid (with Sartocheck 5 Plus integrity tester)",
+        "manufacturer": "Sartorius Stedim Biotech",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "up to 500 L/hr sterile filtration flow (supports ~50,000 vials/day equivalent)",
+        "rated_throughput_per_hour": 3000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 22800000,
+        "equipment_model_name": "Kleenpak Sterilizing-Grade Filtration Skid with Supor EKV Membrane (Palltronic Flowstar IV integrity testing)",
+        "manufacturer": "Pall Corporation (Danaher)",
+        "market_rating": 4.5,
+        "rank": 2,
+        "rated_capacity_display": "up to 450 L/hr sterile filtration flow (supports ~45,000 vials/day equivalent)",
+        "rated_throughput_per_hour": 2800,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "sterilizing filtration skid|sterilizing filtration|sterilizing filtration within the filtration stage.|sterile parenteral -- liquid-fill-and-lyophilize sub-path|2 - budget": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Sterilizing Filtration Skid",
+      "equipment_function": "Sterilizing Filtration within the Filtration stage.",
+      "manufacturing_operation": "Sterilizing Filtration",
+      "option_tier": "2 - Budget"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 5800000,
+        "equipment_model_name": "Sartopore 2 XLM Sterilizing-Grade Filtration Skid",
+        "manufacturer": "Sartorius Stedim Biotech",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "900 L/hr bulk solution",
+        "rated_throughput_per_hour": 900,
+        "throughput_limited": true,
+        "throughput_unit": "liters"
+      },
+      {
+        "approx_cost_inr": 5200000,
+        "equipment_model_name": "Kleenpak Nova Sterilizing Grade Filtration Skid",
+        "manufacturer": "Pall Corporation",
+        "market_rating": 4.4,
+        "rank": 2,
+        "rated_capacity_display": "750 L/hr bulk solution",
+        "rated_throughput_per_hour": 750,
+        "throughput_limited": true,
+        "throughput_unit": "liters"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "sterilizing filtration skid|sterilizing filtration|sterilizing filtration within the filtration stage.|sterile parenteral -- liquid-fill-and-lyophilize sub-path|3 - lowest-cost": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Sterilizing Filtration Skid",
+      "equipment_function": "Sterilizing Filtration within the Filtration stage.",
+      "manufacturing_operation": "Sterilizing Filtration",
+      "option_tier": "3 - Lowest-cost"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 2800000,
+        "equipment_model_name": "Sartopore 2 XLM Sterilizing-Grade Filtration Skid",
+        "manufacturer": "Sartorius Stedim Biotech",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "600 L/hr bulk solution flow",
+        "rated_throughput_per_hour": 600,
+        "throughput_limited": true,
+        "throughput_unit": "liters"
+      },
+      {
+        "approx_cost_inr": 2500000,
+        "equipment_model_name": "Kleenpak Nova Sterilizing-Grade Filter Skid",
+        "manufacturer": "Pall Corporation",
+        "market_rating": 4.5,
+        "rank": 2,
+        "rated_capacity_display": "550 L/hr bulk solution flow",
+        "rated_throughput_per_hour": 550,
+        "throughput_limited": true,
+        "throughput_unit": "liters"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "stoppering unit|full stoppering (post-lyophilization)|full stoppering (post-lyophilization) within the closure stage.|sterile parenteral -- liquid-fill-and-lyophilize sub-path|1 - premium": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Stoppering Unit",
+      "equipment_function": "Full Stoppering (Post-Lyophilization) within the Closure stage.",
+      "manufacturing_operation": "Full Stoppering (Post-Lyophilization)",
+      "option_tier": "1 - Premium"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 32000000,
+        "equipment_model_name": "VSVR (Vacuum Stoppering Vial machine)",
+        "manufacturer": "Bausch+Ströbel Maschinenfabrik Ilshofen GmbH + Co. KG",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "18,000 vials/hour",
+        "rated_throughput_per_hour": 18000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 28000000,
+        "equipment_model_name": "GKS Automatic Stopper Setting Machine",
+        "manufacturer": "Groninger & Co. GmbH",
+        "market_rating": 4.4,
+        "rank": 2,
+        "rated_capacity_display": "15,000 vials/hour",
+        "rated_throughput_per_hour": 15000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "stoppering unit|full stoppering (post-lyophilization)|full stoppering (post-lyophilization) within the closure stage.|sterile parenteral -- liquid-fill-and-lyophilize sub-path|2 - budget": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Stoppering Unit",
+      "equipment_function": "Full Stoppering (Post-Lyophilization) within the Closure stage.",
+      "manufacturing_operation": "Full Stoppering (Post-Lyophilization)",
+      "option_tier": "2 - Budget"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 9500000,
+        "equipment_model_name": "CSM Series Automatic Vial Stoppering Machine",
+        "manufacturer": "Cozzoli Machine Company",
+        "market_rating": 4.2,
+        "rank": 1,
+        "rated_capacity_display": "20,000 vials/day",
+        "rated_throughput_per_hour": 900,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 15000000,
+        "equipment_model_name": "Automatic Stoppering Machine (AS Series)",
+        "manufacturer": "Steriline S.r.l.",
+        "market_rating": 4.4,
+        "rank": 2,
+        "rated_capacity_display": "24,000 vials/day",
+        "rated_throughput_per_hour": 1000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "stoppering unit|full stoppering (post-lyophilization)|full stoppering (post-lyophilization) within the closure stage.|sterile parenteral -- liquid-fill-and-lyophilize sub-path|3 - lowest-cost": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Stoppering Unit",
+      "equipment_function": "Full Stoppering (Post-Lyophilization) within the Closure stage.",
+      "manufacturing_operation": "Full Stoppering (Post-Lyophilization)",
+      "option_tier": "3 - Lowest-cost"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 25000000,
+        "equipment_model_name": "VVS 2020 Vacuum Vial Stoppering Machine",
+        "manufacturer": "Bausch+Ströbel",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "48,000 vials/day",
+        "rated_throughput_per_hour": 3000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 13000000,
+        "equipment_model_name": "CSM Series Automatic Stoppering Machine",
+        "manufacturer": "Cozzoli Machine Company",
+        "market_rating": 4.2,
+        "rank": 2,
+        "rated_capacity_display": "28,800 vials/day",
+        "rated_throughput_per_hour": 1800,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "stoppering unit|full stoppering (single-stage)|full stoppering (single-stage) within the closure stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|1 - premium": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization)",
+      "equipment_category": "Stoppering Unit",
+      "equipment_function": "Full Stoppering (single-stage) within the Closure stage.",
+      "manufacturing_operation": "Full Stoppering (single-stage)",
+      "option_tier": "1 - Premium"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 45000000,
+        "equipment_model_name": "VarioSys Stoppering Module",
+        "manufacturer": "Bausch+Ströbel Maschinenfabrik Ilshofen GmbH+Co.KG",
+        "market_rating": 4.7,
+        "rank": 1,
+        "rated_capacity_display": "36,000 vials/day (~1,500 vials/hr)",
+        "rated_throughput_per_hour": 1500,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 25000000,
+        "equipment_model_name": "STP Series Automatic Vial Stoppering Machine",
+        "manufacturer": "Cozzoli Machine Company",
+        "market_rating": 4.4,
+        "rank": 2,
+        "rated_capacity_display": "38,400 vials/day (~1,600–2,000 vials/hr)",
+        "rated_throughput_per_hour": 1800,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "stoppering unit|full stoppering (single-stage)|full stoppering (single-stage) within the closure stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|2 - budget": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization)",
+      "equipment_category": "Stoppering Unit",
+      "equipment_function": "Full Stoppering (single-stage) within the Closure stage.",
+      "manufacturing_operation": "Full Stoppering (single-stage)",
+      "option_tier": "2 - Budget"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 15000000,
+        "equipment_model_name": "RVS 120 Rotary Vial Stoppering Machine",
+        "manufacturer": "Romaco Macofar",
+        "market_rating": 4.3,
+        "rank": 1,
+        "rated_capacity_display": "6,000 vials/hour",
+        "rated_throughput_per_hour": 6000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 11500000,
+        "equipment_model_name": "AVSM Automatic Vial Stoppering Machine",
+        "manufacturer": "Cozzoli Machine Company",
+        "market_rating": 4.1,
+        "rank": 2,
+        "rated_capacity_display": "4,800 vials/hour",
+        "rated_throughput_per_hour": 4800,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "stoppering unit|full stoppering (single-stage)|full stoppering (single-stage) within the closure stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|3 - lowest-cost": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization)",
+      "equipment_category": "Stoppering Unit",
+      "equipment_function": "Full Stoppering (single-stage) within the Closure stage.",
+      "manufacturing_operation": "Full Stoppering (single-stage)",
+      "option_tier": "3 - Lowest-cost"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 16500000,
+        "equipment_model_name": "CVS Series Continuous Vial Stoppering Machine",
+        "manufacturer": "Cozzoli Machine Company",
+        "market_rating": 4.2,
+        "rank": 1,
+        "rated_capacity_display": "6,000 vials/hour",
+        "rated_throughput_per_hour": 6000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 13800000,
+        "equipment_model_name": "MVS Rotary Vial Stoppering Machine",
+        "manufacturer": "Romaco Macofar",
+        "market_rating": 4.0,
+        "rank": 2,
+        "rated_capacity_display": "4,800 vials/hour",
+        "rated_throughput_per_hour": 4800,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "verification weighing station|verification weighing|verification weighing within the dispensing stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|1 - premium": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Verification Weighing Station",
+      "equipment_function": "Verification Weighing within the Dispensing stage.",
+      "manufacturing_operation": "Verification Weighing",
+      "option_tier": "1 - Premium"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 1250000,
+        "equipment_model_name": "IND890 Weighing Terminal (FreeWeigh.Net-integrated dispensing verification system)",
+        "manufacturer": "Mettler-Toledo",
+        "market_rating": 4.7,
+        "rank": 1,
+        "rated_capacity_display": "Verification weighing to 0.01 g / up to 60 kg platform, full 21 CFR Part 11 audit trail",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      },
+      {
+        "approx_cost_inr": 980000,
+        "equipment_model_name": "Combics 3 Industrial Weighing Terminal (Pharma dispensing/verification line)",
+        "manufacturer": "Sartorius",
+        "market_rating": 4.5,
+        "rank": 2,
+        "rated_capacity_display": "Verification weighing to 0.01 g / up to 65 kg platform, GMP-compliant audit trail",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "verification weighing station|verification weighing|verification weighing within the dispensing stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|2 - budget": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Verification Weighing Station",
+      "equipment_function": "Verification Weighing within the Dispensing stage.",
+      "manufacturing_operation": "Verification Weighing",
+      "option_tier": "2 - Budget"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 850000,
+        "equipment_model_name": "XPR4002C Precision Balance (with IND236 terminal)",
+        "manufacturer": "Mettler-Toledo",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "4200 g capacity, 0.01 g readability, GMP-compliant verification weighing",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      },
+      {
+        "approx_cost_inr": 700000,
+        "equipment_model_name": "Cubis II MCA Precision Balance",
+        "manufacturer": "Sartorius",
+        "market_rating": 4.4,
+        "rank": 2,
+        "rated_capacity_display": "3200 g capacity, 0.01 g readability, GMP-compliant verification weighing",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "verification weighing station|verification weighing|verification weighing within the dispensing stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|3 - lowest-cost": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Verification Weighing Station",
+      "equipment_function": "Verification Weighing within the Dispensing stage.",
+      "manufacturing_operation": "Verification Weighing",
+      "option_tier": "3 - Lowest-cost"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 550000,
+        "equipment_model_name": "XPR6002S",
+        "manufacturer": "Mettler-Toledo",
+        "market_rating": 4.7,
+        "rank": 1,
+        "rated_capacity_display": "6.1 kg capacity, 0.01 g readability",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      },
+      {
+        "approx_cost_inr": 480000,
+        "equipment_model_name": "Cubis II MCA6202S",
+        "manufacturer": "Sartorius",
+        "market_rating": 4.5,
+        "rank": 2,
+        "rated_capacity_display": "6.2 kg capacity, 0.01 g readability",
+        "rated_throughput_per_hour": null,
+        "throughput_limited": false,
+        "throughput_unit": null
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "vial washing machine|vial washing|vial washing within the primary container preparation stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|1 - premium": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Vial Washing Machine",
+      "equipment_function": "Vial Washing within the Primary Container Preparation stage.",
+      "manufacturing_operation": "Vial Washing",
+      "option_tier": "1 - Premium"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 185000000,
+        "equipment_model_name": "VWK 2010",
+        "manufacturer": "Bausch+Ströbel Maschinenfabrik Ilshofen GmbH + Co. KG",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "up to 24,000 vials/hour (approx. 400 vials/min)",
+        "rated_throughput_per_hour": 24000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 152000000,
+        "equipment_model_name": "RRV 1090",
+        "manufacturer": "Syntegon Technology GmbH (formerly Bosch Packaging Technology)",
+        "market_rating": 4.4,
+        "rank": 2,
+        "rated_capacity_display": "up to 18,000 vials/hour (approx. 300 vials/min)",
+        "rated_throughput_per_hour": 18000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "vial washing machine|vial washing|vial washing within the primary container preparation stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|2 - budget": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Vial Washing Machine",
+      "equipment_function": "Vial Washing within the Primary Container Preparation stage.",
+      "manufacturing_operation": "Vial Washing",
+      "option_tier": "2 - Budget"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 9500000,
+        "equipment_model_name": "ZKQ Series Ultrasonic Rotary Vial Washing Machine",
+        "manufacturer": "Truking Technology Group Co., Ltd. (China)",
+        "market_rating": 4.2,
+        "rank": 1,
+        "rated_capacity_display": "~54,000 vials/day (150 vials/min rotary line)",
+        "rated_throughput_per_hour": 9000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 7200000,
+        "equipment_model_name": "SRVW Series Rotary Vial Washing Machine",
+        "manufacturer": "SVAM Healthcare Pvt. Ltd. (India)",
+        "market_rating": 4.0,
+        "rank": 2,
+        "rated_capacity_display": "~48,000 vials/day (100 vials/min rotary line)",
+        "rated_throughput_per_hour": 6000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  },
+  "vial washing machine|vial washing|vial washing within the primary container preparation stage.|sterile parenteral -- powder-fill sub-path (no lyophilization)|3 - lowest-cost": {
+    "asked": {
+      "dosage_form": "Sterile parenteral -- powder-fill sub-path (no lyophilization) ; Sterile parenteral -- liquid-fill-and-lyophilize sub-path",
+      "equipment_category": "Vial Washing Machine",
+      "equipment_function": "Vial Washing within the Primary Container Preparation stage.",
+      "manufacturing_operation": "Vial Washing",
+      "option_tier": "3 - Lowest-cost"
+    },
+    "fetched": "2026-08-05",
+    "models": [
+      {
+        "approx_cost_inr": 28000000,
+        "equipment_model_name": "RVF Series Rotary Vial Washing Machine",
+        "manufacturer": "Bausch+Ströbel Maschinenfabrik Ilshofen GmbH+Co.KG",
+        "market_rating": 4.6,
+        "rank": 1,
+        "rated_capacity_display": "up to 60,000 vials/day (single/double shift)",
+        "rated_throughput_per_hour": 6000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      },
+      {
+        "approx_cost_inr": 24500000,
+        "equipment_model_name": "KFW Vial Washing Machine",
+        "manufacturer": "Groninger & Co. KG",
+        "market_rating": 4.4,
+        "rank": 2,
+        "rated_capacity_display": "approx. 40,000–55,000 vials/day",
+        "rated_throughput_per_hour": 5000,
+        "throughput_limited": true,
+        "throughput_unit": "vials"
+      }
+    ],
+    "source": "claude-code-cli (sonnet)"
+  }
+}
