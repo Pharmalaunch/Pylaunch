@@ -178,6 +178,44 @@ class TestThePageIsToldHowTheVendorListWasMatched:
         assert "'position'" not in PAGE, "the page spells a route name of its own"
 
 
+class TestTheLookupRouteIsChosen:
+    """The page offers both transports, because the server has always taken both.
+
+    `_fill` reads `route` from the payload and `_transport_for` builds either
+    transport from it, but the page sent the string `'cli'` and nothing else --
+    so `/routes` would report the API route ready, in the panel, and the button
+    beside it would still shell out to Claude Code. A capability reported and
+    not reachable is worse than one not reported: it reads as a bug in the key.
+    """
+
+    def test_the_page_does_not_hardcode_the_transport(self) -> None:
+        assert "route: 'cli'" not in PAGE, (
+            "the fill body still names one transport, so the choice cannot reach it"
+        )
+
+    def test_the_page_sends_the_route_that_was_chosen(self) -> None:
+        assert "route: chosenRoute()" in PAGE
+
+    def test_a_route_is_offered_on_presence_rather_than_readiness(self) -> None:
+        """`probe_cli` reports PRESENT rather than READY unless it is asked to
+        spend a round trip confirming the sign-in, so `usable` is false for the
+        route almost everybody uses. Offering only usable routes would hide
+        Claude Code from every machine that had not paid for the check."""
+        assert "r.usable" not in PAGE, (
+            "the page gates the choice on readiness, which hides an unverified "
+            "Claude Code -- gate on availability, as the fill button does"
+        )
+        assert "!== 'absent'" in PAGE
+
+    def test_the_page_asks_the_server_which_route_can_read_the_web(self) -> None:
+        """`_fill` drops a search asked for over a transport that has no
+        browsing tool. A page deciding for itself which one that is would be a
+        second opinion about a transport it cannot see, and a wrong one shows a
+        ticked box whose answer comes back recalled."""
+        assert "can_search" in PAGE
+        assert "cannotSearch" in PAGE
+
+
 class TestPage:
     def test_the_page_is_self_contained(self) -> None:
         """No CDN, no external font, no remote anything.
@@ -1272,6 +1310,15 @@ class TestTheVendorLookup:
             assert route["detail"]
             if not route["usable"]:
                 assert route["remedy"], route["route"]
+
+    def test_each_route_states_whether_it_can_read_the_web(self, server: int) -> None:
+        """The page shows the search box and `_fill` decides the flag, so the
+        fact has to be one fact. Reported per route rather than assumed, because
+        a page that assumed it would tick a box the server then ignored."""
+        _, answer = send(server, "/routes", {"verify": False})
+        by_route = {r["route"]: r for r in answer["routes"]}
+        assert by_route["cli"]["can_search"] is True
+        assert by_route["api"]["can_search"] is False
 
     def test_a_filled_cache_means_nothing_is_asked(
         self, server: int, drugs_list: Path, tmp_path: Path

@@ -47,6 +47,7 @@ from pharma_layout.errors import MatrixError
 from pharma_layout.vendor.vendors import CHOICES, Context, VendorCache
 
 __all__ = [
+    "SEARCHING_TRANSPORTS",
     "SEARCH_MARK",
     "TRANSPORTS",
     "FillReport",
@@ -372,6 +373,15 @@ def claude_cli_transport(
 #: The two ways to answer a context, by name. The CLI route is first because it
 #: needs no key, which is the more common situation.
 TRANSPORTS: Final = ("cli", "api")
+
+#: The transports that can be asked to read the web, as opposed to recall.
+#: Claude Code carries a browsing tool and can be given ``WebSearch``; the API
+#: route as this package calls it declares no tool at all, so a search asked for
+#: over it is dropped rather than honoured. Stated once because two places need
+#: it -- the page, which shows the checkbox, and the handler, which decides the
+#: flag -- and the two disagreeing shows a ticked box whose answer comes back
+#: recalled, which is the one outcome the stamp exists to make visible.
+SEARCHING_TRANSPORTS: Final = ("cli",)
 
 
 def _parse(reply: str) -> list[dict[str, Any]]:

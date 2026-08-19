@@ -350,6 +350,13 @@
   .switch { display:flex; gap:9px; align-items:center; cursor:pointer;
             font-weight:400; font-size:12.5px; }
   .switch input { accent-color:var(--accent); width:15px; height:15px; }
+  /* Shown only where this machine has both transports, so it reads as a choice
+     between two working things rather than as a setting with a wrong answer. */
+  .routepick { display:flex; gap:14px; align-items:center; flex-wrap:wrap;
+               margin:10px 0 0; font-size:12.5px; color:var(--muted); }
+  .routepick label { display:flex; gap:6px; align-items:center; cursor:pointer; }
+  .routepick input { accent-color:var(--accent); width:15px; height:15px; }
+  .routepick input:disabled + span { opacity:.5; }
 
   /* ---- what to build ---- */
   /* Three independent sections, each reading the previous one's file. Laid out
@@ -585,6 +592,7 @@
           <button id="refillCancel" hidden>Keep the cached answers</button>
           <span class="hint" id="lookupHint"></span>
         </div>
+        <div class="routepick" id="lookupRouteBox" hidden></div>
         <label class="switch" id="searchBox" hidden>
           <input type="checkbox" id="useSearch"><span>Read the web for model numbers and prices</span>
         </label>
@@ -701,6 +709,8 @@ let chainable = false;
 let refillArmed = false;
 /* How many answers a re-fetch would replace, so the confirmation can say it. */
 let lookupTotal = 0;
+let routeInfo = [];             // what /routes last reported, in its order
+let searchReason = '';          // the server's reason for pre-setting the box
 
 const say = (kind, head, body) => {
   status.className = 'show ' + kind;
@@ -1151,6 +1161,62 @@ function lookup(d) {
   else $('lookupRoutes').textContent = '';
 }
 
+/* The transport a fill will answer over. Read from the radios where a choice
+   was offered, and otherwise the first route this machine actually has -- the
+   server takes the name and builds the transport from it, so an empty string
+   here would pick the wrong one rather than the default one. */
+function chosenRoute() {
+  const picked = document.querySelector('input[name="lookupRoute"]:checked');
+  if (picked) return picked.value;
+  const first = routeInfo.find(r => r.availability !== 'absent');
+  return first ? first.route : '';
+}
+
+/* Not every transport carries a browsing tool, and the server drops a search
+   asked for over one that does not. Which is which comes from `/routes` and is
+   not worked out here: the page cannot see a transport, and a page that guessed
+   would leave a ticked box whose answer came back recalled -- the one outcome
+   the stamp on each entry exists to make visible. */
+function cannotSearch() {
+  const route = chosenRoute();
+  const info = routeInfo.find(r => r.route === route);
+  const can = !info || info.can_search;
+  const box = $('useSearch');
+  box.disabled = !can;
+  if (!can) box.checked = false;
+  $('searchWhy').textContent = can
+    ? searchReason
+    : 'The ' + route + ' route cannot read the web, so models and prices come '
+      + 'from what the model recalls rather than from a manufacturer\'s page.';
+}
+
+/* One radio per transport this machine actually has. A choice is only shown
+   where there is one to make: a single route is used without asking, which is
+   what this page did for as long as it named only one. Built from what the
+   server reported rather than listed here, so a transport added in Python is
+   reachable from the page without the page being told about it. */
+function offerRoutes() {
+  const box = $('lookupRouteBox');
+  const offered = routeInfo.filter(r => r.availability !== 'absent');
+  box.textContent = '';
+  box.hidden = offered.length < 2;
+  if (!box.hidden) {
+    box.append(el('span', null, 'Ask via'));
+    offered.forEach((r, i) => {
+      const input = el('input');
+      input.type = 'radio';
+      input.name = 'lookupRoute';
+      input.value = r.route;
+      input.checked = i === 0;
+      input.addEventListener('change', cannotSearch);
+      const label = el('label');
+      label.append(input, el('span', null, r.route));
+      box.append(label);
+    });
+  }
+  cannotSearch();
+}
+
 /* Which lookup routes this machine has. Asked before anything is filled: the
    two ways a route fails have different remedies, and finding that out on the
    ninety-fourth context has already wasted the afternoon. */
@@ -1174,15 +1240,18 @@ async function routes(opts) {
     // itself, which would be a second opinion about a file it cannot read.
     const advice = data.search;
     $('searchBox').hidden = !advice;
-    $('searchWhy').textContent = advice ? advice.reason : '';
+    searchReason = advice ? advice.reason : '';
     if (advice) $('useSearch').checked = advice.recommended;
+    routeInfo = data.routes || [];
     let any = false;
-    for (const r of data.routes || []) {
+    for (const r of routeInfo) {
       const line = el('div', null,
         r.route + ': ' + r.detail + (r.remedy ? '  ' + r.remedy : ''));
       where.append(line);
       if (r.availability !== 'absent') any = true;
     }
+    // After the lines, so the chooser sits under the reasons it was built from.
+    offerRoutes();
     $('fillNow').disabled = !any;
     $('lookupHint').textContent = any
       ? 'Answers are written as they arrive, so this can be interrupted and resumed.'
@@ -1249,7 +1318,7 @@ async function fill(opts) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        token: prepared.token, route: 'cli', refresh: refresh,
+        token: prepared.token, route: chosenRoute(), refresh: refresh,
         search: $('useSearch').checked,
       }),
     });

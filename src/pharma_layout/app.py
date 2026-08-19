@@ -86,6 +86,7 @@ from pharma_layout.stages.runner import (
 from pharma_layout.validate.gate import registry
 from pharma_layout.vendor.filler import (
     SEARCH_MARK,
+    SEARCHING_TRANSPORTS,
     FillReport,
     Transport,
     anthropic_transport,
@@ -964,6 +965,7 @@ class _Handler(BaseHTTPRequestHandler):
                         "detail": status.detail,
                         "remedy": status.remedy,
                         "version": status.version,
+                        "can_search": status.route in SEARCHING_TRANSPORTS,
                     }
                     for status in statuses
                 ],
@@ -1026,7 +1028,9 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(HTTPStatus.OK, {"ok": True, "started": False, "pending": 0})
             return
 
-        transport, named = _transport_for(route, search=search and route == "cli")
+        transport, named = _transport_for(
+            route, search=search and route in SEARCHING_TRANSPORTS
+        )
         verb = "re-quoting" if refresh else "answering"
         started, why = self.session.jobs.start(
             token,
