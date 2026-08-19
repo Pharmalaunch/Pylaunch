@@ -178,16 +178,34 @@ def _read(path: Path) -> tuple[tuple[str, ...], list[tuple[object, ...]]]:
             remediation="The sheet needs a header row and at least one data row.",
         )
     columns = tuple(str(cell).strip() if cell is not None else "" for cell in rows[0])
-    body: list[tuple[object, ...]] = [
-        tuple(row) for row in rows[1:] if row and any(_text(cell) for cell in row)
-    ]
+    data_rows = rows[1:]
     # A Step 2 workbook read back in (`SOURCE_TABS` allows it) carries §8's own
     # Source Record ID ahead of column one of Module 1. Strip it here, before
-    # anything downstream counts to sixteen, or the id itself becomes Module
-    # 1's first column and the true sixteenth is pushed out of it.
-    if columns and _header_key(columns[0]) == _header_key(SOURCE_RECORD_ID_HEADER):
+    # the blank-row filter runs and before anything downstream counts to
+    # sixteen -- but only for the sheet that can actually carry it.
+    #
+    # Gated on `wanted`, not merely on the header text: a supplied matrix
+    # need not follow Step 1's convention (this module already says so of
+    # other columns), so an ``Equipment Matrix`` sheet whose own first column
+    # happens to fold to the same key is real data, not this module's id, and
+    # stripping it would misalign Module 1 the other way -- pulling column
+    # seventeen in instead of pushing column sixteen out.
+    #
+    # Run before the blank-row filter, not after: every row on a re-ingested
+    # `FULL_TAB` carries a non-blank id in column one, so filtering first
+    # would keep a row blank in every *original* column -- one the first
+    # pass, reading the same records without the id, would have dropped.
+    is_full_tab = wanted.strip().casefold() == FULL_TAB.casefold()
+    if (
+        is_full_tab
+        and columns
+        and _header_key(columns[0]) == _header_key(SOURCE_RECORD_ID_HEADER)
+    ):
         columns = columns[1:]
-        body = [row[1:] for row in body]
+        data_rows = [row[1:] if row else row for row in data_rows]
+    body: list[tuple[object, ...]] = [
+        tuple(row) for row in data_rows if row and any(_text(cell) for cell in row)
+    ]
     return columns, body
 
 

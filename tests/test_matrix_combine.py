@@ -26,6 +26,7 @@ from pharma_layout.matrix.combine import (
     DESCRIPTOR_COLUMNS,
     FULL_TAB,
     KEY_COLUMNS,
+    SOURCE_RECORD_ID_HEADER,
     SUMMARY_TAB,
     combine,
     sheets,
@@ -410,8 +411,79 @@ class TestTabTwoIsTheProductLevelRecord:
         assert len(ids) == len(result.all_rows)
         assert len(set(ids)) == len(ids)
 
+    def test_id_n_lands_on_row_n(self) -> None:
+        """Count, uniqueness and row 0's values all still pass if `sheets()`
+        zipped a correctly-formed but reordered id sequence against
+        `all_rows` -- `zip(..., strict=True)` makes that structurally hard to
+        write by accident, but the guarantee belongs in a test too, not only
+        in the code that happens to enforce it."""
+        result = combine(_tracked_matrix())
+        full = next(s for s in sheets(result) if s.title == FULL_TAB)
+        assert full.rows[0][0] == "SR-000001"
+        assert full.rows[10][0] == "SR-000011"
+
     def test_the_original_values_are_untouched(self) -> None:
         """§8 forbids combining, deduplicating, rewriting or normalising here."""
         result = combine(_tracked_matrix())
         full = next(s for s in sheets(result) if s.title == FULL_TAB)
         assert tuple(full.rows[0][1:]) == tuple(result.all_rows[0])
+
+
+class TestTheIdStripIsScopedToItsOwnTab:
+    """§8's Source Record ID exists only so `FULL_TAB` can be re-ingested
+    (`SOURCE_TABS`) without it counting toward Module 1. Getting the scope of
+    that concession wrong has two failure directions, and this codebase has
+    already shipped both kinds of one-condition-short match on this branch
+    (a prefix strip, two marker checks) -- so each direction gets its own
+    hand-built file rather than trusting the tracked matrix to happen to
+    exercise it.
+    """
+
+    _COLUMNS = (
+        "Option (1/2/3)", "Manufacturing Stage", "Manufacturing Operation",
+        "Equipment Category", "Equipment Name", "Process Sequence Number",
+        "Drug Name", "Ingredient",
+    )
+
+    def test_a_step_one_sheet_whose_first_column_only_resembles_the_id_keeps_it(
+        self, tmp_path: Path
+    ) -> None:
+        """A supplied matrix need not follow Step 1's convention (this
+        module's own words, of a different column) -- so a real column that
+        merely folds to 'source record id' under `_header_key` is data, not
+        this module's own id, and must survive on a sheet named 'Equipment
+        Matrix' rather than a re-ingested `FULL_TAB`. The trailing comma
+        mirrors the ``Equipment Model Name,`` case `_header_key` already
+        documents: normalisation-equal, not byte-equal."""
+        book = Workbook()
+        sheet = book.active
+        sheet.title = "Equipment Matrix"
+        header = ["Source Record ID,", *self._COLUMNS]
+        sheet.append(header)
+        sheet.append(["Not Really An Id", "1", "Stage", "Op", "Cat", "Name", 1, "Drug", "Ing"])
+        path = tmp_path / "coincidence.xlsx"
+        book.save(path)
+
+        result = combine(path)
+        assert result.source_columns[0] == "Source Record ID,"
+        assert len(result.source_columns) == len(header)
+
+    def test_a_full_tab_row_blank_in_every_original_column_is_still_dropped(
+        self, tmp_path: Path
+    ) -> None:
+        """A row a hand-edited `FULL_TAB` leaves blank everywhere except its
+        own id must be dropped exactly as Step 1's own output would be --
+        stripping the id before the blank-row filter runs, not after, or the
+        id alone keeps an otherwise-empty record alive."""
+        book = Workbook()
+        sheet = book.active
+        sheet.title = FULL_TAB
+        header = [SOURCE_RECORD_ID_HEADER, *self._COLUMNS]
+        sheet.append(header)
+        sheet.append(["SR-000001", "1", "Stage", "Op", "Cat", "Name", 1, "Drug", "Ing"])
+        sheet.append(["SR-000002", None, None, None, None, None, None, None, None])
+        path = tmp_path / "hand-edited.xlsx"
+        book.save(path)
+
+        result = combine(path)
+        assert result.processed == 1
