@@ -83,7 +83,8 @@
      rule is the same one the paths follow -- text is uppercased, values are
      not -- so the fields are left alone. */
   button { text-transform:uppercase; letter-spacing:.06em; }
-  input[type=text], input[type=search], input[type=number] { text-transform:none; letter-spacing:0; }
+  input[type=text], input[type=search], input[type=number],
+  input[type=password] { text-transform:none; letter-spacing:0; }
 
   #app { height:100dvh; display:flex; flex-direction:column; padding:0 24px; }
   body.free #app { height:auto; min-height:100dvh; padding-bottom:64px; }
@@ -357,6 +358,14 @@
   .routepick label { display:flex; gap:6px; align-items:center; cursor:pointer; }
   .routepick input { accent-color:var(--accent); width:15px; height:15px; }
   .routepick input:disabled + span { opacity:.5; }
+  /* Shown only where the API route is chosen and has no key yet, so the field
+     is absent from every run that never needed it. */
+  .keyentry { display:flex; gap:9px; align-items:center; flex-wrap:wrap;
+              margin:10px 0 0; font-size:12.5px; }
+  .keyentry input[type=password] { flex:1 1 260px; min-width:0;
+              font:12px var(--mono); padding:6px 9px; border:1px solid var(--line);
+              border-radius:7px; background:var(--card); color:var(--ink); }
+  .keyentry .note { flex:1 1 100%; color:var(--muted); font-size:12px; margin:0; }
 
   /* ---- what to build ---- */
   /* Three independent sections, each reading the previous one's file. Laid out
@@ -593,6 +602,16 @@
           <span class="hint" id="lookupHint"></span>
         </div>
         <div class="routepick" id="lookupRouteBox" hidden></div>
+        <div class="keyentry" id="apiKeyBox" hidden>
+          <input type="password" id="apiKey" autocomplete="off" spellcheck="false"
+                 placeholder="Anthropic API key">
+          <label class="switch" id="rememberBox" hidden>
+            <input type="checkbox" id="rememberKey"><span>Remember on this machine</span>
+          </label>
+          <button id="saveKey">Use this key</button>
+          <button id="forgetKey" hidden>Forget it</button>
+          <p class="note" id="keyNote"></p>
+        </div>
         <label class="switch" id="searchBox" hidden>
           <input type="checkbox" id="useSearch"><span>Read the web for model numbers and prices</span>
         </label>
@@ -711,6 +730,7 @@ let refillArmed = false;
 let lookupTotal = 0;
 let routeInfo = [];             // what /routes last reported, in its order
 let searchReason = '';          // the server's reason for pre-setting the box
+let keyStatus = null;           // whether a key is held, and whence. Never which.
 
 const say = (kind, head, body) => {
   status.className = 'show ' + kind;
@@ -1161,6 +1181,73 @@ function lookup(d) {
   else $('lookupRoutes').textContent = '';
 }
 
+/* Whether to ask for a key, and what to say about the one that is held. Shown
+   only where the API route is the chosen one and has nothing to answer with:
+   somebody filling over Claude Code is never asked for a key they do not need,
+   and somebody whose machine already has one is told where it came from rather
+   than being asked again.
+
+   `source` matters to the reader. A route that says "ready" over a key stored
+   months ago on a machine they have since handed on is a surprise waiting for
+   the invoice, so the panel names which of the three it is about to use. */
+const KEY_SOURCE = {
+  typed: 'Using the key entered on this page. It is held for this run only.',
+  remembered: 'Using the key stored in this machine\'s keychain.',
+  environment: 'Using the key in this machine\'s environment.',
+};
+
+function paintKey() {
+  const wanted = chosenRoute() === 'api';
+  const k = keyStatus || {};
+  $('apiKeyBox').hidden = !wanted;
+  if (!wanted) return;
+  // Offered only where the server said there is somewhere to put it. A tick
+  // shown without a store behind it promises something that quietly does not
+  // happen, and the person finds out on the next launch.
+  $('rememberBox').hidden = !k.can_remember;
+  $('forgetKey').hidden = !k.held;
+  $('apiKey').placeholder = k.held ? 'Replace the key' : 'Anthropic API key';
+  $('keyNote').textContent = k.held
+    ? (KEY_SOURCE[k.source] || 'A key is set.')
+      + (k.remembered ? '' : ' Nothing is written to disk.')
+    : 'Needed only for this route. It is sent to this program on this machine '
+      + 'and to nowhere else, and is not written to disk unless you ask.';
+}
+
+/* Hand the key to the server and forget it here. The field is emptied in the
+   same breath: a key left in the DOM is readable by anything that can reach the
+   page and survives every re-render until the tab is closed. */
+async function sendKey(value, remember) {
+  $('apiKey').value = '';
+  $('keyNote').textContent = 'Checking...';
+  try {
+    const res = await fetch('/api-key', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: value, remember: remember }),
+    });
+    const data = await res.json();
+    keyStatus = data.key || null;
+    // Re-asked rather than patched: whether the route is ready is the server's
+    // reading of its own state, and a page that decided it here would be a
+    // second opinion about a key it cannot see.
+    await routes();
+  } catch (err) {
+    $('keyNote').textContent = 'Could not reach the generator: ' + err;
+  }
+}
+
+$('saveKey').addEventListener('click', () => {
+  sendKey($('apiKey').value, $('rememberKey').checked);
+});
+$('forgetKey').addEventListener('click', () => {
+  $('rememberKey').checked = false;
+  sendKey('', false);
+});
+$('apiKey').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); $('saveKey').click(); }
+});
+
 /* The transport a fill will answer over. Read from the radios where a choice
    was offered, and otherwise the first route this machine actually has -- the
    server takes the name and builds the transport from it, so an empty string
@@ -1208,13 +1295,14 @@ function offerRoutes() {
       input.name = 'lookupRoute';
       input.value = r.route;
       input.checked = i === 0;
-      input.addEventListener('change', cannotSearch);
+      input.addEventListener('change', () => { cannotSearch(); paintKey(); });
       const label = el('label');
       label.append(input, el('span', null, r.route));
       box.append(label);
     });
   }
   cannotSearch();
+  paintKey();
 }
 
 /* Which lookup routes this machine has. Asked before anything is filled: the
@@ -1243,6 +1331,7 @@ async function routes(opts) {
     searchReason = advice ? advice.reason : '';
     if (advice) $('useSearch').checked = advice.recommended;
     routeInfo = data.routes || [];
+    keyStatus = data.key || null;
     let any = false;
     for (const r of routeInfo) {
       const line = el('div', null,

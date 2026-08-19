@@ -95,6 +95,7 @@ from pharma_layout.vendor.filler import (
     recommend_search,
     require_key,
 )
+from pharma_layout.vendor.keystore import KeyStatus, KeyStore
 from pharma_layout.vendor.probe import KEY_ENV, Availability, probe_api, probe_cli
 from pharma_layout.vendor.vendors import VendorCache, contexts_in, missing_contexts
 
@@ -174,6 +175,11 @@ class Session:
     #: The vendor lookup cache each upload reads. Beside the workbook, so a
     #: second run over the same input finds the answers the first one bought.
     caches: dict[str, Path] = field(default_factory=dict)
+    #: The API key for this run, if the page was given one. On the session
+    #: rather than in a module global so a second server in the same process
+    #: cannot inherit the first one's key, and never on a token: the key belongs
+    #: to the person at the machine, not to one of their uploads.
+    keys: KeyStore = field(default_factory=KeyStore)
     #: What the last completed run produced, by token, for the results panel.
     runs: dict[str, dict[str, Any]] = field(default_factory=dict)
     #: The last run's artifacts grouped by the stage that wrote them, so a
@@ -935,9 +941,10 @@ class _Handler(BaseHTTPRequestHandler):
         payload = self._payload()
         if payload is None:
             return
+        held = self.session.keys.status()
         statuses = (
             probe_cli(verify=bool(payload.get("verify"))),
-            probe_api(key_env=KEY_ENV),
+            probe_api(key_env=KEY_ENV, source=held.source, can_ask=True),
         )
         # Decided here rather than on the page, from the cache on disk. The page
         # shows it pre-set with its reason and can turn it off; what it must not
@@ -957,6 +964,7 @@ class _Handler(BaseHTTPRequestHandler):
                     "recommended": advice.use,
                     "reason": advice.reason,
                 },
+                "key": _key_json(held),
                 "routes": [
                     {
                         "route": status.route,
@@ -971,6 +979,28 @@ class _Handler(BaseHTTPRequestHandler):
                 ],
             },
         )
+
+    def _api_key(self) -> None:
+        """Take the API key the page was given, or clear the one it holds.
+
+        A POST body rather than a query string: a URL reaches the server log,
+        the browser's history and the referer header, and none of those is a
+        place for a key. The body reaches this process and no other, because
+        the server binds the loopback address.
+
+        Nothing is written to the output directory, and nothing is written
+        anywhere at all unless ``remember`` asks -- in which case it is handed
+        to the operating system's own store rather than to a file this program
+        could open by itself. The reply says whether a key is held and where it
+        came from, and never what it is.
+        """
+        payload = self._payload()
+        if payload is None:
+            return
+        self.session.keys.accept(
+            str(payload.get("key", "")), remember=bool(payload.get("remember"))
+        )
+        self._json(HTTPStatus.OK, {"ok": True, "key": _key_json(self.session.keys.status())})
 
     def _fill(self) -> None:
         """Start answering the contexts the cache does not hold.
@@ -1006,6 +1036,19 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(HTTPStatus.OK, {"ok": False, "error": f"{status.detail} {status.remedy}"})
             return
 
+        # PRESENT is as far as the probe goes for a route the page could still
+        # be given a key for, so readiness is checked here rather than inferred
+        # from availability. Said as a sentence: `require_key` raising in the
+        # handler would be a 500 against a page that did nothing wrong.
+        key = self.session.keys.resolve()
+        if route == "api" and not key:
+            self._json(
+                HTTPStatus.OK,
+                {"ok": False, "error": "No API key yet. Enter one above, or choose "
+                 "the Claude Code route, which needs none."},
+            )
+            return
+
         refresh = bool(payload.get("refresh"))
         # The page sends what the person chose. Where it sends nothing -- a
         # caller that did not ask -- the recommendation decides, so the default
@@ -1029,7 +1072,9 @@ class _Handler(BaseHTTPRequestHandler):
             return
 
         transport, named = _transport_for(
-            route, search=search and route in SEARCHING_TRANSPORTS
+            route,
+            search=search and route in SEARCHING_TRANSPORTS,
+            key=key,
         )
         verb = "re-quoting" if refresh else "answering"
         started, why = self.session.jobs.start(
@@ -1168,6 +1213,7 @@ _POST_ROUTES: Final[dict[str, Callable[[_Handler], None]]] = {
     "/review": _Handler._choose,
     "/save-config": _Handler._save_config,
     "/routes": _Handler._routes,
+    "/api-key": _Handler._api_key,
     "/fill": _Handler._fill,
     "/run": _Handler._generate,
 }
@@ -1236,7 +1282,23 @@ def _lookup_state(source: Path, cache_path: Path) -> dict[str, Any]:
     }
 
 
-def _transport_for(route: str, *, search: bool = False) -> tuple[Transport, str]:
+def _key_json(status: KeyStatus) -> dict[str, Any]:
+    """What the page may be told about the key. Whether and whence, never what.
+
+    One function because two handlers send it, and a second spelling would be a
+    second decision about which fields are safe to put on the wire.
+    """
+    return {
+        "held": status.held,
+        "source": status.source,
+        "can_remember": status.can_remember,
+        "remembered": status.remembered,
+    }
+
+
+def _transport_for(
+    route: str, *, search: bool = False, key: str | None = None
+) -> tuple[Transport, str]:
     """The route a fill answers over, and the stamp its entries carry.
 
     The stamp is what lets a reviewer tell a model estimate from a hand-entered
@@ -1245,11 +1307,7 @@ def _transport_for(route: str, *, search: bool = False) -> tuple[Transport, str]
     top-up can match the cache it is topping up.
     """
     if route == "api":
-        import os  # noqa: PLC0415 - only the API route reads the environment
-
-        return anthropic_transport(
-            _API_MODEL, require_key(os.environ.get(KEY_ENV), KEY_ENV)
-        ), _API_MODEL
+        return anthropic_transport(_API_MODEL, require_key(key, KEY_ENV)), _API_MODEL
     stamp = f"claude-code-cli ({SEARCH_MARK})" if search else "claude-code-cli"
     return claude_cli_transport(search=search), stamp
 

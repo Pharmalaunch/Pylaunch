@@ -56,6 +56,15 @@ _PING: Final = "Reply with exactly: ok"
 _VERSION_TIMEOUT: Final = 15.0
 _PING_TIMEOUT: Final = 90.0
 
+#: How each place a key can come from is worded for somebody reading the panel.
+#: A route that works still says which one, because "ready" over a key the
+#: person forgot they stored is a surprise waiting for the invoice.
+_SOURCE_DETAIL: Final = {
+    "typed": "A key was entered on this page. It is held for this run only.",
+    "remembered": "A key is stored in this machine's keychain.",
+    "environment": f"{KEY_ENV} is set.",
+}
+
 
 class Availability(Enum):
     """What a route can do right now.
@@ -138,23 +147,56 @@ def probe_cli(*, executable: str = "claude", verify: bool = False) -> RouteStatu
     )
 
 
-def probe_api(*, key_env: str) -> RouteStatus:
+def probe_api(*, key_env: str, source: str = "", can_ask: bool = False) -> RouteStatus:
     """Whether the API route has a key to use.
 
-    The variable's presence is the whole check. Calling the endpoint to find out
-    whether the key is valid would spend money to learn something the first real
-    context learns anyway, and the failure it would catch -- a wrong key -- reads
+    Presence is the whole check. Calling the endpoint to find out whether the
+    key is valid would spend money to learn something the first real context
+    learns anyway, and the failure it would catch -- a wrong key -- reads
     identically to the one reported here.
 
-    The value is never read into the status, logged or returned. A key that
-    reaches a log is a key that has to be rotated.
+    ``source`` is what a key store already resolved, where one is in play: the
+    page can hold a key that was typed into it or remembered by the machine, and
+    neither is in this process's environment. Named rather than passed as a
+    boolean because the answer is shown -- somebody looking at a route that
+    works wants to know which of the three the machine is about to use, and
+    somebody looking at one that does not needs the remedy for their own case.
+
+    ``can_ask`` says whether the caller has somewhere to put the answer. The
+    page does and the terminal does not, and the difference decides whether a
+    missing key is PRESENT or ABSENT -- see the branch below for why that is
+    not a cosmetic distinction.
+
+    The value is never read into the status, logged or returned, whichever
+    source it came from. A key that reaches a log is a key that has to be
+    rotated.
     """
+    if source:
+        return RouteStatus(
+            route="api",
+            availability=Availability.READY,
+            detail=_SOURCE_DETAIL.get(source, f"A key is set ({source})."),
+        )
     value = os.environ.get(key_env, "").strip()
     if value:
         return RouteStatus(
             route="api",
             availability=Availability.READY,
             detail=f"{key_env} is set.",
+        )
+    if can_ask:
+        # PRESENT rather than ABSENT, for the reason the two are distinguished
+        # at all: a caller that can ask for a key is one keystroke from ready,
+        # and telling it the route is unavailable sends somebody to a terminal
+        # to export a variable they could have typed where they are standing.
+        # The caller that cannot ask still gets ABSENT below, because for it
+        # the difference is not one keystroke but a restart.
+        return RouteStatus(
+            route="api",
+            availability=Availability.PRESENT,
+            detail="No API key yet.",
+            remedy="Enter one on this page, or export "
+            f"{key_env} before starting it.",
         )
     return RouteStatus(
         route="api",

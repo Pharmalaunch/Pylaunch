@@ -32,8 +32,25 @@ from pharma_layout.matrix.combine import combine
 from pharma_layout.model.enums import Confidence, GateStatus, Severity
 from pharma_layout.pipeline import RunContext, _downgrades, generate
 from pharma_layout.validate.gate import Evidence, GateResult, ValidationReport
+from pharma_layout.vendor import keystore
 from pharma_layout.vendor.vendors import contexts_in
 from tests.conftest import DEFAULT_ROWS, write_matrix
+
+
+@pytest.fixture(autouse=True)
+def _no_real_keychain(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test reads or writes the machine's own credential store.
+
+    `/routes` and `/api-key` both consult it, so without this every assertion
+    about whether a key is held would depend on whether the person running the
+    suite had ever used the feature.
+    """
+    held: dict[str, str] = {}
+    monkeypatch.setattr(keystore, "_store_available", lambda: True)
+    monkeypatch.setattr(keystore, "_store_read", lambda: held.get("key"))
+    monkeypatch.setattr(keystore, "_store_write", lambda v: held.update(key=v))
+    monkeypatch.setattr(keystore, "_store_delete", held.clear)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
 
 
 @pytest.fixture
@@ -214,6 +231,45 @@ class TestTheLookupRouteIsChosen:
         ticked box whose answer comes back recalled."""
         assert "can_search" in PAGE
         assert "cannotSearch" in PAGE
+
+
+class TestTheKeyIsAskedForButNotKept:
+    """The page can take an API key, because telling somebody to export a
+    variable is the same wall the page exists to remove. What it must not do is
+    keep one: not in a URL, not in the browser's store, not in the field after
+    it has been sent.
+    """
+
+    def test_the_field_hides_what_is_typed_into_it(self) -> None:
+        assert 'id="apiKey"' in PAGE
+        assert re.search(r'<input[^>]*id="apiKey"[^>]*type="password"', PAGE) or re.search(
+            r'<input[^>]*type="password"[^>]*id="apiKey"', PAGE
+        ), "the key field is not a password field"
+
+    def test_the_browser_is_not_asked_to_remember_it(self) -> None:
+        """Where a key is remembered is the operating system's store, decided
+        on the server. A browser autofill entry is a second copy in a third
+        place, outside anything this program can clear."""
+        assert re.search(r'<input[^>]*id="apiKey"[^>]*autocomplete="off"', PAGE) or re.search(
+            r'<input[^>]*autocomplete="off"[^>]*id="apiKey"', PAGE
+        )
+
+    def test_the_field_is_emptied_once_the_key_has_been_sent(self) -> None:
+        """A key left in the DOM is readable by anything that can reach the
+        page and survives every re-render until the tab is closed."""
+        assert "$('apiKey').value = ''" in PAGE
+
+    def test_the_key_is_sent_in_a_body_and_never_in_a_url(self) -> None:
+        """A query string reaches the server log, the browser's history and the
+        referer header."""
+        assert "'/api-key'" in PAGE
+        assert "/api-key?" not in PAGE
+
+    def test_remembering_is_offered_only_where_the_machine_can(self) -> None:
+        """`can_remember` is false where there is no OS credential store to put
+        it in. Offering the tick anyway would promise something that silently
+        did not happen, and the person would find out on the next launch."""
+        assert "can_remember" in PAGE
 
 
 class TestPage:
@@ -1310,6 +1366,79 @@ class TestTheVendorLookup:
             assert route["detail"]
             if not route["usable"]:
                 assert route["remedy"], route["route"]
+
+    def test_the_api_route_is_offered_even_with_no_key_to_use_yet(
+        self, server: int
+    ) -> None:
+        """Reported PRESENT rather than ABSENT, for the reason `Availability`
+        distinguishes them at all. The page only offers routes it was told are
+        not absent, and it only shows the key field for the API route -- so an
+        absent one is a key that can never be entered because the route that
+        needs it cannot be chosen until it has been.
+        """
+        _, answer = send(server, "/routes", {"verify": False})
+        api = next(r for r in answer["routes"] if r["route"] == "api")
+        assert api["availability"] == "present"
+        assert api["usable"] is False
+        assert "on this page" in api["remedy"]
+
+    def test_filling_over_a_keyless_api_route_is_refused_in_words(
+        self, server: int, drugs_list: Path
+    ) -> None:
+        """PRESENT means choosable, not ready. The refusal has to arrive as a
+        sentence the page can show: `require_key` raising inside the handler
+        would be a 500 against a page that did nothing wrong."""
+        _, prepared = upload(server, drugs_list.read_bytes(), drugs_list.name)
+        status, answer = send(
+            server, "/fill", {"token": prepared["token"], "route": "api"}
+        )
+        assert status == 200
+        assert answer["ok"] is False
+        assert "key" in answer["error"].lower()
+
+    def test_a_key_typed_into_the_page_makes_the_api_route_ready(
+        self, server: int
+    ) -> None:
+        """The page exists because a command line is a wall, and telling
+        somebody to export a variable before they may use the API route puts the
+        same wall one step further back."""
+        _, before = send(server, "/routes", {"verify": False})
+        api = next(r for r in before["routes"] if r["route"] == "api")
+        was_ready = api["usable"]
+
+        status, answer = send(
+            server, "/api-key", {"key": "sk-ant-typed-into-the-page", "remember": False}
+        )
+        assert status == 200 and answer["ok"]
+        assert answer["key"]["held"] is True
+        assert answer["key"]["source"] == "typed"
+
+        _, after = send(server, "/routes", {"verify": False})
+        api = next(r for r in after["routes"] if r["route"] == "api")
+        assert api["usable"] is True
+        assert api["availability"] == "ready"
+        if not was_ready:
+            assert "entered on this page" in api["detail"]
+
+    def test_no_reply_ever_carries_the_key_back(self, server: int) -> None:
+        """A reply is read by the page, kept in the browser's memory and shown
+        in any network panel left open. The page needs to know that a key is
+        held; it has never needed to know which one."""
+        secret = "sk-ant-must-never-be-echoed-anywhere"
+        _, accepted = send(server, "/api-key", {"key": secret, "remember": False})
+        _, listed = send(server, "/routes", {"verify": False})
+        assert secret not in json.dumps(accepted)
+        assert secret not in json.dumps(listed)
+
+    def test_an_empty_field_clears_the_key_rather_than_storing_one(
+        self, server: int
+    ) -> None:
+        """A field submitted empty is somebody wanting the key they had gone.
+        Storing it would leave one present, useless, and reported as ready."""
+        send(server, "/api-key", {"key": "sk-ant-to-be-cleared", "remember": False})
+        _, cleared = send(server, "/api-key", {"key": "  ", "remember": False})
+        assert cleared["key"]["held"] is False
+        assert cleared["key"]["source"] == ""
 
     def test_each_route_states_whether_it_can_read_the_web(self, server: int) -> None:
         """The page shows the search box and `_fill` decides the flag, so the
