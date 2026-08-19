@@ -3979,5 +3979,24 @@
       "bag",
       "bags"
     ]
+  },
+  "gmp_normalisation": {
+    "sip": {
+      "cycle_equipment": [
+        "autoclave",
+        "washer",
+        "dry-heat",
+        "depyrogenation tunnel"
+      ]
+    },
+    "em": {
+      "grade_a_prefixes": [
+        "grade a"
+      ],
+      "grade_a_text": "Non-viable particle monitoring continuously throughout critical processing; viable monitoring throughout critical aseptic operations using a CCS/risk-based combination of suitable methods that does not compromise Grade A conditions."
+    },
+    "hvac": {
+      "label": "DESIGN BASIS - VERIFY BY CCS/HVAC DESIGN/RECOVERY STUDY"
+    }
   }
 }

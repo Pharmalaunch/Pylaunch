@@ -2994,6 +2994,28 @@
           "description": "The Room Row number, drawn as a solid tab on the leading run header of each row. It is not a left-margin spine, and could not be: the inbound truck route has to cross the sheet's left gutter to reach Material Reception's shutter, so a full-height spine would run through the route on the rows where they meet, and widening the margin does not help because the route crosses whatever gutter there is. The left edge of a row's first header is the same place a reader's eye enters the row and is clear on every row by construction. `{n}` is the row number."
         }
       }
+    },
+    "gmp_normalisation": {
+      "type": "object",
+      "description": "Step 2 §6 -- plant-level wording rules for SIP, environmental monitoring and HVAC, read by matrix.gmp_rules. These are GMP judgements about wording, not derivations from data, so the pack -- not this schema -- is where an engineer reviews and corrects them; the schema pins the three named rule groups but leaves their contents open so a new entry does not need a schema change.",
+      "additionalProperties": false,
+      "properties": {
+        "sip": {
+          "type": "object",
+          "description": "§6.1 -- terms that mark equipment as running a sterilisation or depyrogenation cycle, which is not the same claim as an installed process circuit being sterilised in place.",
+          "additionalProperties": true
+        },
+        "em": {
+          "type": "object",
+          "description": "§6.2 -- Grade A environmental monitoring wording, stated per operation and CCS rather than reduced to a sampling frequency.",
+          "additionalProperties": true
+        },
+        "hvac": {
+          "type": "object",
+          "description": "§6.3 -- the label appended to a numeric HVAC value to mark it a design basis rather than a regulatory constant.",
+          "additionalProperties": true
+        }
+      }
     }
   }
 }
