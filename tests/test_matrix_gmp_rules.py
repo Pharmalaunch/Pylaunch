@@ -99,3 +99,64 @@ class TestControllerRulingR10:
         value, note = normalise_hvac(classification, _RULES)
         assert value == classification
         assert note == ""
+
+
+class TestControllerRulingR11:
+    r"""R11: a marker must match a whole word, not any substring.
+
+    Verified against the shipped R10 code: ``normalise_hvac("ISO 8 area, no
+    particulate control", ...)`` came back labelled DESIGN BASIS, because the
+    old check was plain containment (``marker in text``) and "particulate"
+    contains "pa" -- the config pack's marker for Pascals. That is an ISO
+    classification being marked a design basis, the precise mislabelling R10
+    was written to prevent. It does not fire against the current 147-row
+    portfolio, but it is one input away, and the same defect class --
+    substring standing in for word match -- already bit ``equipment_base``
+    earlier in this plan.
+
+    R11's fix: match each marker with word-boundary lookarounds
+    (``(?<!\w)marker(?!\w)``, case-insensitive) instead of ``in``, still
+    requiring a digit somewhere in the value. ``(?<!\w)``/``(?!\w)`` rather
+    than ``\b``, because two markers (``m3/h``, ``l/s``) end in a
+    non-word character where ``\b`` behaves inconsistently.
+    """
+
+    def test_an_ach_reading_is_labelled(self) -> None:
+        value, note = normalise_hvac("Grade D, 20 ACH", _RULES)
+        assert "DESIGN BASIS" in value
+        assert note
+
+    def test_a_pressure_reading_in_pascals_is_labelled(self) -> None:
+        value, note = normalise_hvac("15 Pa positive to corridor", _RULES)
+        assert "DESIGN BASIS" in value
+        assert note
+
+    def test_an_air_change_rate_in_m3_per_hour_is_labelled(self) -> None:
+        value, note = normalise_hvac("2400 m3/h supply", _RULES)
+        assert "DESIGN BASIS" in value
+        assert note
+
+    def test_particulate_control_wording_is_not_mistaken_for_pascals(self) -> None:
+        """The false positive this ruling exists to fix. "particulate"
+        contains the letters "pa", so a plain containment test against the
+        "pa" (Pascal) marker mislabelled this ISO classification -- which
+        does carry a digit ("ISO 8") -- as a design basis. Only a whole-word
+        marker match keeps the gate shut for it; the digit check alone could
+        never have caught this one."""
+        classification = "ISO 8 area, no particulate control"
+        value, note = normalise_hvac(classification, _RULES)
+        assert value == classification
+        assert note == ""
+
+    def test_an_iso_classification_with_no_marker_word_stays_unlabelled(self) -> None:
+        classification = "ISO 5 (Grade A) within ISO 7 (Grade B) background"
+        value, note = normalise_hvac(classification, _RULES)
+        assert value == classification
+        assert note == ""
+
+    def test_marker_wording_with_no_digit_stays_unlabelled(self) -> None:
+        """No digit anywhere in the value, so the digit check alone rules
+        this out regardless of the marker match."""
+        value, note = normalise_hvac("particulate free", _RULES)
+        assert value == "particulate free"
+        assert note == ""

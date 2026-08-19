@@ -17,6 +17,7 @@ wording rather than derivations from data.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from typing import Any
 
@@ -63,7 +64,7 @@ def normalise_em(grade: str, source: str, rules: Mapping[str, Any]) -> tuple[str
 
 
 def normalise_hvac(value: str, rules: Mapping[str, Any]) -> tuple[str, str]:
-    """§6.3 -- label a numeric HVAC planning figure as a design basis; leave a
+    r"""§6.3 -- label a numeric HVAC planning figure as a design basis; leave a
     classification alone.
 
     A Cleanroom Grade or an HVAC classification -- e.g. "ISO 5 (Grade A) within
@@ -73,9 +74,19 @@ def normalise_hvac(value: str, rules: Mapping[str, Any]) -> tuple[str, str]:
     pressure differentials and similar figures are conceptual engineering
     design bases, and only those earn the label (§6.3). A value only qualifies
     when it names one of the config pack's ``numeric_markers`` (ACH, Pa, m3/h,
-    ...) *and* contains a digit -- a marker word alone could appear inside a
-    classification's own prose. Anything else, including an empty value, is
-    returned unchanged with an empty note.
+    ...) *and* contains a digit.
+
+    **The marker match is whole-word (§6.3, R11).** A plain substring test
+    labelled "ISO 8 area, no particulate control" -- an ISO classification,
+    not a planning figure -- because "particulate" contains "pa". That is the
+    exact mislabelling R10 exists to prevent, so a marker must match a whole
+    word, not land inside a longer one. The lookarounds ``(?<!\w)`` /
+    ``(?!\w)`` are used rather than ``\b``: two markers (``m3/h``, ``l/s``)
+    end in a non-word character, where ``\b`` does not behave consistently,
+    and the lookarounds are correct for all seven.
+
+    Anything that fails either check, including an empty value, is returned
+    unchanged with an empty note.
     """
     text = str(value).strip()
     if not text:
@@ -83,10 +94,11 @@ def normalise_hvac(value: str, rules: Mapping[str, Any]) -> tuple[str, str]:
     hvac = rules.get("hvac", {})
     label = str(hvac.get("label", "")).strip()
     markers = hvac.get("numeric_markers", ())
-    folded = text.casefold()
-    is_numeric_figure = any(str(marker).casefold() in folded for marker in markers) and any(
-        char.isdigit() for char in text
-    )
-    if label and is_numeric_figure:
-        return f"{text} — {label}", _HVAC_NOTE
-    return text, ""
+    if not label or not re.search(r"\d", text):
+        return text, ""
+    if not any(
+        re.search(rf"(?<!\w){re.escape(str(marker))}(?!\w)", text, re.IGNORECASE)
+        for marker in markers
+    ):
+        return text, ""
+    return f"{text} — {label}", _HVAC_NOTE
