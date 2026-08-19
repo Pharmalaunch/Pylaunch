@@ -16,7 +16,16 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final
 
-__all__ = ["GMP_FIELDS", "GmpSignature", "equipment_base", "gmp_signature", "source_record_ids"]
+__all__ = [
+    "GMP_FIELDS",
+    "FamilyKey",
+    "GmpSignature",
+    "equipment_base",
+    "family_key",
+    "gmp_signature",
+    "group_families",
+    "source_record_ids",
+]
 
 #: The hard-GMP architecture §3 groups on, restricted to what is tier-invariant.
 #:
@@ -117,3 +126,67 @@ def equipment_base(row: tuple[object, ...], index: Mapping[str, int]) -> str:
         if not rest or rest[0].isspace():
             name = rest
     return " ".join(name.split())
+
+
+@dataclass(frozen=True, slots=True)
+class FamilyKey:
+    """What makes two source rows one plant equipment requirement.
+
+    **There is no technology term.** §3 asks for "intended process technology",
+    but EM1 has no such column and both candidates fail: `Dosage Form` is product
+    identity, which the same section forbids as a grouping key, and
+    `Detailed Process Description` is prose that varies with wording. Measured,
+    a key carrying Dosage Form produced 49 families with none shared between the
+    two drugs -- the exact outcome the plant view exists to avoid. Category, base
+    name, function and the GMP signature already express the equipment's
+    technology, and are what §3's shareability rules actually test.
+    """
+
+    category: str
+    equipment_base: str
+    function: str
+    gmp: GmpSignature
+
+
+def family_key(
+    row: tuple[object, ...],
+    index: Mapping[str, int],
+    *,
+    sip: str | None = None,
+) -> FamilyKey:
+    """The option-independent family this row belongs to."""
+    return FamilyKey(
+        category=_fold(row[index["Equipment Category"]]),
+        equipment_base=_fold(equipment_base(row, index)),
+        function=_fold(row[index["Equipment Function"]]),
+        gmp=gmp_signature(row, index, sip=sip),
+    )
+
+
+def group_families(
+    rows: Sequence[tuple[object, ...]],
+    index: Mapping[str, int],
+    *,
+    sip_by_position: Mapping[int, str] | None = None,
+) -> dict[FamilyKey, list[int]]:
+    """Row positions by family, each list in source order.
+
+    Positions rather than rows: the caller holds the rows already, and handing
+    back copies would make it possible for two readers to disagree about which
+    object a Source Record ID names.
+
+    ``sip_by_position`` carries §6.1's plant-level SIP normalisation in, keyed
+    by row position: an autoclave runs a sterilisation cycle but is not
+    sterilised-in-place, so §6.1 corrects it after the row is read. The family
+    key must group on that normalised value, or a corrected autoclave lands in
+    a different family from an identical one whose source cell needed no
+    correction. The rules that decide the correction belong to a later task
+    that owns the plant-level view, so the mapping arrives from outside rather
+    than being computed here. A position missing from the mapping, or a `None`
+    mapping, leaves the source cell standing.
+    """
+    families: dict[FamilyKey, list[int]] = {}
+    for position, row in enumerate(rows):
+        sip = None if sip_by_position is None else sip_by_position.get(position)
+        families.setdefault(family_key(row, index, sip=sip), []).append(position)
+    return families

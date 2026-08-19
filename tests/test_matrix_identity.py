@@ -11,9 +11,12 @@ import pytest
 
 from pharma_layout.matrix.identity import (
     GMP_FIELDS,
+    FamilyKey,
     GmpSignature,
     equipment_base,
+    family_key,
     gmp_signature,
+    group_families,
     source_record_ids,
 )
 
@@ -132,3 +135,78 @@ class TestTheBaseEquipmentName:
         that any test could see."""
         row = ("fully automated CIP Skid", "Fully Automated")
         assert equipment_base(row, _NAME_INDEX) == "CIP Skid"
+
+
+_COLS = (
+    "Equipment Name", "Automation Level", "Equipment Category", "Equipment Function",
+    "Dosage Form", "Drug Name", *GMP_FIELDS,
+)
+_FULL = {name: position for position, name in enumerate(_COLS)}
+
+
+def _matrix_row(**over: str) -> tuple[object, ...]:
+    values = {name: f"{name}-value" for name in _COLS}
+    values["Equipment Name"] = "Fully Automated Vial Filling System"
+    values["Automation Level"] = "Fully Automated"
+    values.update(over)
+    return tuple(values[name] for name in _COLS)
+
+
+class TestTheFamilyKey:
+    def test_three_tiers_of_one_operation_are_one_family(self) -> None:
+        rows = [
+            _matrix_row(**{"Equipment Name": f"{level} Vial Filling System",
+                           "Automation Level": level})
+            for level in ("Fully Automated", "Semi-Automated (PLC-Assisted / RABS)",
+                          "Manual (Operator-Controlled)")
+        ]
+        assert len(group_families(rows, _FULL)) == 1
+
+    def test_two_drugs_sharing_a_machine_are_one_family(self) -> None:
+        """The whole point of the plant view. Drug Name and Dosage Form are
+        product identity, which §3 forbids as grouping keys -- and measured,
+        including Dosage Form stopped every shared machine from merging."""
+        rows = [
+            _matrix_row(**{"Drug Name": "Artesunate", "Dosage Form": "Powder for Injection"}),
+            _matrix_row(**{"Drug Name": "Pantoprazole", "Dosage Form": "Liquid Injection"}),
+        ]
+        assert len(group_families(rows, _FULL)) == 1
+
+    def test_a_different_cleanroom_grade_is_a_different_family(self) -> None:
+        """§3: rows whose sterile boundary or grade differ cannot be one
+        physical requirement, however alike their names."""
+        rows = [
+            _matrix_row(**{"Cleanroom Grade": "Grade A"}),
+            _matrix_row(**{"Cleanroom Grade": "Grade C"}),
+        ]
+        assert len(group_families(rows, _FULL)) == 2
+
+    def test_a_different_contact_state_is_a_different_family(self) -> None:
+        rows = [
+            _matrix_row(**{"Contact Product? (Yes/No)": "Yes"}),
+            _matrix_row(**{"Contact Product? (Yes/No)": "No"}),
+        ]
+        assert len(group_families(rows, _FULL)) == 2
+
+    def test_grouping_returns_positions_in_source_order(self) -> None:
+        rows = [_matrix_row(), _matrix_row(**{"Cleanroom Grade": "Grade C"}), _matrix_row()]
+        groups = group_families(rows, _FULL)
+        assert sorted(groups.values(), key=len) == [[1], [0, 2]]
+
+    def test_the_key_is_hashable_and_comparable(self) -> None:
+        """It is a dict key and a sort tiebreak, so it must be both."""
+        one, two = family_key(_matrix_row(), _FULL), family_key(_matrix_row(), _FULL)
+        assert one == two
+        assert len({one, two}) == 1
+        assert isinstance(one, FamilyKey)
+
+    def test_a_normalised_sip_groups_with_an_untouched_twin(self) -> None:
+        """R1: §6.1 corrects an autoclave's SIP to No. The twin whose source
+        already said No must land in the same family, or the normalisation has
+        split the requirement it was meant to preserve."""
+        rows = [
+            _matrix_row(**{"SIP Required": "Yes"}),
+            _matrix_row(**{"SIP Required": "No"}),
+        ]
+        assert len(group_families(rows, _FULL)) == 2, "unnormalised, these differ"
+        assert len(group_families(rows, _FULL, sip_by_position={0: "No"})) == 1
