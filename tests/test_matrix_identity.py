@@ -13,6 +13,8 @@ from pharma_layout.matrix.identity import (
     GMP_FIELDS,
     FamilyKey,
     GmpSignature,
+    Requirement,
+    assign_identity,
     equipment_base,
     family_key,
     gmp_signature,
@@ -210,3 +212,80 @@ class TestTheFamilyKey:
         ]
         assert len(group_families(rows, _FULL)) == 2, "unnormalised, these differ"
         assert len(group_families(rows, _FULL, sip_by_position={0: "No"})) == 1
+
+
+_ORDER_COLS = (*_COLS, "Process Sequence Number", "Manufacturing Stage",
+               "Manufacturing Operation", "Option (1/2/3)")
+_ORDER = {name: position for position, name in enumerate(_ORDER_COLS)}
+
+
+def _ordered_row(**over: str) -> tuple[object, ...]:
+    values = {name: f"{name}-value" for name in _ORDER_COLS}
+    values["Equipment Name"] = "Fully Automated Vial Filling System"
+    values["Automation Level"] = "Fully Automated"
+    values["Process Sequence Number"] = "10"
+    values.update(over)
+    return tuple(values[name] for name in _ORDER_COLS)
+
+
+class TestStableIdentity:
+    def test_an_id_is_the_same_in_every_option(self) -> None:
+        """§4: "the same requirement remains ER-0007 in Option 1, 2 and 3"."""
+        rows = [
+            _ordered_row(**{"Option (1/2/3)": option,
+                            "Equipment Name": f"{level} Vial Filling System",
+                            "Automation Level": level})
+            for option, level in (
+                ("1 - Premium", "Fully Automated"),
+                ("2 - Budget", "Semi-Automated (PLC-Assisted / RABS)"),
+                ("3 - Lowest-cost", "Manual (Operator-Controlled)"),
+            )
+        ]
+        found = assign_identity(rows, _ORDER)
+        assert len(found) == 1
+        assert found[0].rid == "ER-0001"
+        assert len(found[0].positions) == 3
+
+    def test_ids_and_sequences_run_from_one(self) -> None:
+        rows = [_ordered_row(**{"Process Sequence Number": "20"}),
+                _ordered_row(**{"Process Sequence Number": "10",
+                                "Cleanroom Grade": "Grade A"})]
+        found = assign_identity(rows, _ORDER)
+        assert [r.sequence for r in found] == [1, 2]
+        assert [r.rid for r in found] == ["ER-0001", "ER-0002"]
+
+    def test_the_earliest_process_step_is_numbered_first(self) -> None:
+        rows = [_ordered_row(**{"Process Sequence Number": "90"}),
+                _ordered_row(**{"Process Sequence Number": "10",
+                                "Cleanroom Grade": "Grade A"})]
+        found = assign_identity(rows, _ORDER)
+        assert found[0].key.gmp.cleanroom_grade == "grade a"
+
+    def test_families_tying_on_every_stated_field_still_order_the_same_way(self) -> None:
+        """§4's order is not total: two families can tie on sequence, stage,
+        process, category and function. Without a further tiebreak their ER
+        numbers would swap between runs and every downstream join would break in
+        silence. The key itself breaks the tie."""
+        def build() -> tuple[str, ...]:
+            rows = [_ordered_row(**{"Material of Construction": moc})
+                    for moc in ("SS316L", "SS304")]
+            return tuple(r.rid for r in assign_identity(rows, _ORDER))
+
+        first = build()
+        assert len(set(first)) == 2
+        assert all(build() == first for _ in range(5))
+
+    def test_it_returns_requirements(self) -> None:
+        found = assign_identity([_ordered_row()], _ORDER)
+        assert isinstance(found[0], Requirement)
+        assert found[0].positions == (0,)
+
+    def test_a_normalised_sip_reaches_the_grouping(self) -> None:
+        """R1: the keyword exists on `group_families` and is useless unless the
+        function callers actually use forwards it."""
+        rows = [
+            _ordered_row(**{"SIP Required": "Yes"}),
+            _ordered_row(**{"SIP Required": "No"}),
+        ]
+        assert len(assign_identity(rows, _ORDER)) == 2
+        assert len(assign_identity(rows, _ORDER, sip_by_position={0: "No"})) == 1

@@ -20,6 +20,8 @@ __all__ = [
     "GMP_FIELDS",
     "FamilyKey",
     "GmpSignature",
+    "Requirement",
+    "assign_identity",
     "equipment_base",
     "family_key",
     "gmp_signature",
@@ -190,3 +192,61 @@ def group_families(
         sip = None if sip_by_position is None else sip_by_position.get(position)
         families.setdefault(family_key(row, index, sip=sip), []).append(position)
     return families
+
+
+@dataclass(frozen=True, slots=True)
+class Requirement:
+    """One plant equipment requirement, with the identity §4 keeps stable."""
+
+    sequence: int
+    rid: str
+    key: FamilyKey
+    positions: tuple[int, ...]
+
+
+def _sequence_of(row: tuple[object, ...], index: Mapping[str, int]) -> int:
+    """The row's process step, or 0 where it does not state one."""
+    text = str(row[index["Process Sequence Number"]] or "").strip()
+    return int(text) if text.isdigit() else 0
+
+
+def assign_identity(
+    rows: Sequence[tuple[object, ...]],
+    index: Mapping[str, int],
+    *,
+    sip_by_position: Mapping[int, str] | None = None,
+) -> tuple[Requirement, ...]:
+    """§4's Sequence Number and `ER-NNNN`, assigned after families are settled.
+
+    The order is §4's -- minimum source process sequence, then stage, process,
+    category, function -- with the family key appended.
+
+    **The appended key is not decoration.** §4's five fields are not a total
+    order: two families can tie on all of them and differ only in, say, material
+    of construction. Ties broken by dictionary order would renumber between runs,
+    and an Equipment Requirement ID that moves is worse than no identity at all,
+    because everything downstream joins on it and nothing would report the swap.
+
+    ``sip_by_position`` is forwarded to :func:`group_families` untouched. §6.1's
+    plant-level SIP normalisation must reach the family key, and the caller that
+    holds those rules is a later task that owns the plant-level view -- so the
+    normalised value arrives from outside rather than being computed here.
+    """
+    families = group_families(rows, index, sip_by_position=sip_by_position)
+
+    def order(item: tuple[FamilyKey, list[int]]) -> tuple[object, ...]:
+        key, positions = item
+        head = rows[positions[0]]
+        return (
+            min(_sequence_of(rows[p], index) for p in positions),
+            _fold(head[index["Manufacturing Stage"]]),
+            _fold(head[index["Manufacturing Operation"]]),
+            key.category,
+            key.function,
+            repr(key),
+        )
+
+    return tuple(
+        Requirement(sequence=n, rid=f"ER-{n:04d}", key=key, positions=tuple(positions))
+        for n, (key, positions) in enumerate(sorted(families.items(), key=order), 1)
+    )
