@@ -261,19 +261,24 @@ class TestStableIdentity:
         found = assign_identity(rows, _ORDER)
         assert found[0].key.gmp.cleanroom_grade == "grade a"
 
-    def test_families_tying_on_every_stated_field_still_order_the_same_way(self) -> None:
-        """§4's order is not total: two families can tie on sequence, stage,
-        process, category and function. Without a further tiebreak their ER
-        numbers would swap between runs and every downstream join would break in
-        silence. The key itself breaks the tie."""
-        def build() -> tuple[str, ...]:
-            rows = [_ordered_row(**{"Material of Construction": moc})
-                    for moc in ("SS316L", "SS304")]
-            return tuple(r.rid for r in assign_identity(rows, _ORDER))
+    def test_a_tie_resolves_the_same_way_whichever_row_came_first(self) -> None:
+        """§4's five stated sort fields are not a total order: two families can
+        tie on all of them and differ only in, say, Material of Construction.
+        Broken by insertion order, the same machine takes ER-0001 from one
+        workbook and ER-0002 from a re-exported copy of it, and every downstream
+        join silently follows the wrong row. The family key itself breaks the
+        tie, so the answer does not depend on which member was read first.
+        """
+        one = _ordered_row(**{"Material of Construction": "SS316L"})
+        two = _ordered_row(**{"Material of Construction": "SS304"})
 
-        first = build()
-        assert len(set(first)) == 2
-        assert all(build() == first for _ in range(5))
+        def rid_by_material(rows: list[tuple[object, ...]]) -> dict[str, str]:
+            return {r.key.gmp.material: r.rid for r in assign_identity(rows, _ORDER)}
+
+        forward = rid_by_material([one, two])
+        reversed_ = rid_by_material([two, one])
+        assert len(forward) == 2, "these must be two distinct families"
+        assert forward == reversed_
 
     def test_it_returns_requirements(self) -> None:
         found = assign_identity([_ordered_row()], _ORDER)
