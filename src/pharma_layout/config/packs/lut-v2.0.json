@@ -3996,7 +3996,8 @@
       "grade_a_text": "Non-viable particle monitoring continuously throughout critical processing; viable monitoring throughout critical aseptic operations using a CCS/risk-based combination of suitable methods that does not compromise Grade A conditions."
     },
     "hvac": {
-      "label": "DESIGN BASIS - VERIFY BY CCS/HVAC DESIGN/RECOVERY STUDY"
+      "label": "DESIGN BASIS - VERIFY BY CCS/HVAC DESIGN/RECOVERY STUDY",
+      "numeric_markers": ["ach", "air change", "pa", "pascal", "m3/h", "cfm", "l/s"]
     }
   }
 }

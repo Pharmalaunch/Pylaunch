@@ -17,7 +17,10 @@ _RULES = {
                            "processing; viable monitoring throughout critical aseptic operations "
                            "using a CCS/risk-based combination of suitable methods that does not "
                            "compromise Grade A conditions."},
-    "hvac": {"label": "DESIGN BASIS - VERIFY BY CCS/HVAC DESIGN/RECOVERY STUDY"},
+    "hvac": {
+        "label": "DESIGN BASIS - VERIFY BY CCS/HVAC DESIGN/RECOVERY STUDY",
+        "numeric_markers": ["ach", "air change", "pa", "pascal", "m3/h", "cfm", "l/s"],
+    },
 }
 
 
@@ -67,4 +70,32 @@ class TestHvacLanguage:
     def test_an_empty_value_is_left_alone(self) -> None:
         value, note = normalise_hvac("", _RULES)
         assert value == ""
+        assert note == ""
+
+
+class TestControllerRulingR10:
+    """R10: a classification (Cleanroom Grade / HVAC Classification) is a
+    regulatory requirement stated by the source, not an unverified planning
+    assumption -- labelling it DESIGN BASIS misrepresents it. Only an actual
+    numeric HVAC planning figure earns the label: the value must both name a
+    config-pack ``numeric_markers`` word and carry a digit. Before this gate,
+    every non-empty HVAC value was labelled regardless of content, which is
+    what made the Summary Tab's normalisation count meaningless (every one of
+    Tab 1's rows would carry a note).
+    """
+
+    def test_a_numeric_planning_figure_is_labelled(self) -> None:
+        """A pressure reading, not a classification -- carries a digit and a
+        config-pack marker ('pa'), so the gate opens."""
+        value, note = normalise_hvac("12 Pa positive to corridor", _RULES)
+        assert "DESIGN BASIS" in value
+        assert note
+
+    def test_an_iso_classification_is_left_unchanged(self) -> None:
+        """A real portfolio value (§6.3's own worked example): a
+        classification, not a planning figure. It must come back exactly as
+        stated, with an empty note -- the gate must stay shut for it."""
+        classification = "ISO 5 (Grade A) within ISO 7 (Grade B) background"
+        value, note = normalise_hvac(classification, _RULES)
+        assert value == classification
         assert note == ""

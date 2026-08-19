@@ -150,3 +150,60 @@ class TestControllerRulingR1:
         rows, index, sids, rules = autoclave_twins
         built = plant_rows(rows, index, sids, rules)
         assert built[0][PLANT_COLUMNS.index("SIP Required")] == "No"
+
+
+class TestUniqueJoinDeduplication:
+    """Fix round 1, Finding 1: `test_stages_and_processes_are_joined_and_
+    deduplicated` (above) never exercises `dict.fromkeys` -- `autoclave_twins`
+    has identical stage/operation across its two members, and `plant_fixture`
+    splits into three single-member Option groups, so the join's dedup step
+    could be deleted entirely and every existing test would still pass.
+
+    This fixture puts three members in one Requirement's one Option group
+    (same family key, same Option, differing only in Manufacturing Stage and
+    Manufacturing Operation), with one repeated value planted in each column,
+    so a join that skipped `dict.fromkeys` would produce a visibly longer
+    string than a join that used it.
+    """
+
+    @pytest.fixture
+    def three_stage_members(self):
+        index = {name: position for position, name in enumerate(_COLS)}
+        base = dict.fromkeys(_COLS, "shared-value")
+        base.update({
+            "Drug Name": "Artesunate", "Option (1/2/3)": "1 - Premium",
+            "Process Sequence Number": "10", "Equipment Category": "Vial Filling System",
+            "Automation Level": "Fully Automated",
+            "Equipment Name": "Fully Automated Vial Filling System",
+            "Equipment Function": "Filling",
+            "Number of Equipment Required": "1", "Daily Production": "100",
+        })
+        # Stage repeats (A, B); Operation repeats (B, C) -- one repeat per column,
+        # so each column's dedup is checked independently of the other's.
+        overrides = (
+            {"Manufacturing Stage": "Formulation", "Manufacturing Operation": "Mixing"},
+            {"Manufacturing Stage": "Formulation", "Manufacturing Operation": "Filling"},
+            {"Manufacturing Stage": "Packaging", "Manufacturing Operation": "Filling"},
+        )
+        rows = []
+        for override in overrides:
+            values = dict(base)
+            values.update(override)
+            rows.append(tuple(values[name] for name in _COLS))
+        return rows, index, source_record_ids(rows)
+
+    def test_repeated_stage_and_operation_values_collapse_to_one_entry(
+        self, three_stage_members
+    ) -> None:
+        """Fails if `_unique_join` stopped deduplicating: without
+        `dict.fromkeys`, the three-member join would read
+        "Formulation ; Formulation ; Packaging" (stage) and
+        "Mixing ; Filling ; Filling" (operation) instead of the two distinct
+        values each column actually has."""
+        rows, index, sids = three_stage_members
+        built = plant_rows(rows, index, sids, _RULES)
+        assert len(built) == 1
+        stages = built[0][PLANT_COLUMNS.index("Manufacturing Stage(s)")]
+        served = built[0][PLANT_COLUMNS.index("Manufacturing Process(es) Served")]
+        assert stages == "Formulation ; Packaging"
+        assert served == "Mixing ; Filling"

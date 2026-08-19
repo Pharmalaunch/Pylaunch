@@ -63,9 +63,30 @@ def normalise_em(grade: str, source: str, rules: Mapping[str, Any]) -> tuple[str
 
 
 def normalise_hvac(value: str, rules: Mapping[str, Any]) -> tuple[str, str]:
-    """§6.3 -- a numeric HVAC figure is a planning basis, and says so."""
+    """§6.3 -- label a numeric HVAC planning figure as a design basis; leave a
+    classification alone.
+
+    A Cleanroom Grade or an HVAC classification -- e.g. "ISO 5 (Grade A) within
+    ISO 7 (Grade B) background" -- is a regulatory/quality requirement carried
+    from source, not an assumption; labelling it DESIGN BASIS would tell a
+    reader that a stated requirement is unverified. Air-change rates, specific
+    pressure differentials and similar figures are conceptual engineering
+    design bases, and only those earn the label (§6.3). A value only qualifies
+    when it names one of the config pack's ``numeric_markers`` (ACH, Pa, m3/h,
+    ...) *and* contains a digit -- a marker word alone could appear inside a
+    classification's own prose. Anything else, including an empty value, is
+    returned unchanged with an empty note.
+    """
     text = str(value).strip()
     if not text:
         return text, ""
-    label = str(rules.get("hvac", {}).get("label", "")).strip()
-    return (f"{text} — {label}" if label else text), (_HVAC_NOTE if label else "")
+    hvac = rules.get("hvac", {})
+    label = str(hvac.get("label", "")).strip()
+    markers = hvac.get("numeric_markers", ())
+    folded = text.casefold()
+    is_numeric_figure = any(str(marker).casefold() in folded for marker in markers) and any(
+        char.isdigit() for char in text
+    )
+    if label and is_numeric_figure:
+        return f"{text} — {label}", _HVAC_NOTE
+    return text, ""
