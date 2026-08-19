@@ -22,6 +22,7 @@ reports which layer set each value.
 - [`doors`](#doors) — How the corridor-facing door into each room is dimensioned
 - [`format`](#format) — Number and text formatting
 - [`gates`](#gates) — Per-gate severity and enablement
+- [`gmp_normalisation`](#gmp_normalisation) — Step 2 §6 -- plant-level wording rules for SIP, environmental monitoring and HVAC, read by matrix.gmp_rules
 - [`icons`](#icons) — Multi-primitive vector recipes
 - [`ingest`](#ingest) — Reading and normalising the source workbook.
 - [`layout`](#layout) — Placement geometry
@@ -215,6 +216,16 @@ Per-gate severity and enablement. A blocking failure sets the exit code and stam
 
 | Key | Type | Required | Constraints | Description |
 | --- | --- | :-: | --- | --- |
+
+## gmp_normalisation
+
+Step 2 §6 -- plant-level wording rules for SIP, environmental monitoring and HVAC, read by matrix.gmp_rules. These are GMP judgements about wording, not derivations from data, so the pack -- not this schema -- is where an engineer reviews and corrects them; the schema pins the three named rule groups but leaves their contents open so a new entry does not need a schema change.
+
+| Key | Type | Required | Constraints | Description |
+| --- | --- | :-: | --- | --- |
+| `gmp_normalisation.em` | object |  |  | §6.2 -- Grade A environmental monitoring wording, stated per operation and CCS rather than reduced to a sampling frequency. |
+| `gmp_normalisation.hvac` | object |  |  | §6.3 -- the label appended to a numeric HVAC value to mark it a design basis rather than a regulatory constant. |
+| `gmp_normalisation.sip` | object |  |  | §6.1 -- terms that mark equipment as running a sterilisation or depyrogenation cycle, which is not the same claim as an installed process circuit being sterilised in place. |
 
 ## icons
 

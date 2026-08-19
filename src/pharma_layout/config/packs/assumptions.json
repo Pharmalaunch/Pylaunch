@@ -2061,6 +2061,51 @@
       "rationale": "Step 6 §21n / Output 8b: the HVAC Equipment-Selection Matrix -- the per-grade item list and three ranked vendor options for each item (AHU, terminal HEPA, supply/return fan, chilled-water chiller, desiccant dehumidifier, BMS). Declared once so the workbook's bytes do not move on which vendor answered a phone. Airlock/gowning rooms take the AIRLOCK item set whatever their grade, keyed by keyword match on the room name; every other room keys off its zone class. The catalog values (Zeco/Waves/Fabtech AHUs, Nicotra/Kruger fans, EEC/Camfil/AAF HEPA, Blue Star/Voltas/Trane chillers, Bry-Air/Munters dehumidifiers, Honeywell/Siemens/Schneider BMS) are the spec's own worked examples, concept-level, to be replaced against real quotations before procurement per the professional-responsibility statement.",
       "evidence": "Step 6 spec, Output 8b -- 08b_HVAC_Equipment_Options_Matrix (471 rows).",
       "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-230",
+      "key": "gmp_normalisation.hvac.label",
+      "tag": "CONFIRMED",
+      "spec_ref": "Step 2 §6.3",
+      "rationale": "The label appended to a numeric HVAC planning value so it reads as a design basis rather than a carried regulatory requirement, read by matrix.gmp_rules.normalise_hvac. The string is verbatim from §6.3: 'Label them DESIGN BASIS - VERIFY BY CCS/HVAC DESIGN/RECOVERY STUDY, not as universal regulatory constants.' Nothing in the pack departs from the sentence it quotes. If the label were dropped or reworded, an ACH count or a pressure differential would sit on the plant sheet indistinguishable from a Cleanroom Grade -- a stated regulatory classification -- and a reviewer would have no way to tell which of the two the figure actually was.",
+      "evidence": "Step 2 §6.3, quoted character for character.",
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-231",
+      "key": "gmp_normalisation.em.grade_a_text",
+      "tag": "CONFIRMED",
+      "spec_ref": "Step 2 §6.2",
+      "rationale": "The replacement wording matrix.gmp_rules.normalise_em substitutes for the Environmental Monitoring Requirement cell of any room whose Cleanroom Grade matches grade_a_prefixes (A-232). Lifted from §6.2's own sentence describing the Grade A plant requirement, with two mechanical edits: the leading word is capitalised because the string opens a cell rather than continuing a sentence, and the pack joins the two clauses with a semicolon where the spec's sentence uses a comma and 'with' -- the same two facts in the same order, only that connective changed. §6.2 forbids reducing this to 'a generic once-per-shift statement,' which is exactly the failure this fixed text exists to close off; a paraphrase drifting further from the quoted wording would reopen it.",
+      "evidence": "Step 2 §6.2. Spec sentence: 'non-viable particle monitoring continuously throughout critical processing, with viable monitoring throughout critical aseptic operations using a CCS/risk-based combination of suitable methods that does not compromise Grade A conditions.' The pack capitalises the opening word and joins the clauses with a semicolon in place of ', with'.",
+      "review_status": "spec_stated"
+    },
+    {
+      "id": "A-232",
+      "key": "gmp_normalisation.em.grade_a_prefixes",
+      "tag": "DERIVED",
+      "spec_ref": "Step 2 §6.2",
+      "rationale": "§6.2 states the trigger -- 'For Grade A critical aseptic exposure' -- but gives no rule for recognising a Grade A row from the Cleanroom Grade cell. This single-entry list (`grade a`) reduces that trigger to a case-folded prefix test rather than an equality test, so a composite cell such as 'Grade A (ISO 5)' still matches; no cleanroom grade in the source vocabulary begins with 'Grade A' and is not itself Grade A, so the looser test does not risk pulling in a B/C/D row. The condition is read directly off §6.2's own wording, but reducing it to a prefix test is this implementation's choice, not something the section itself states.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-233",
+      "key": "gmp_normalisation.sip.cycle_equipment",
+      "tag": "ASSUMED",
+      "spec_ref": "Step 2 §6.1",
+      "rationale": "The word list matrix.gmp_rules.normalise_sip matches against a room's Equipment Category/Name to decide the unit is running a sterilisation or depyrogenation cycle rather than being SIP equipment itself. Three of the four words -- autoclave, washer, dry-heat -- are lifted directly from §6.1: 'An autoclave, component washer/sterilizer, dry-heat oven/tunnel or similar unit that performs a sterilization/depyrogenation cycle is not automatically SIP equipment.' 'Depyrogenation tunnel' reads 'sterilization/depyrogenation cycle' together with 'oven/tunnel' as one compound term. The real gap: §6.1 says 'or similar unit,' an open class, and a fixed four-word list cannot express an open class -- a unit the section means to cover but that is not named here keeps whatever SIP Required value the source stated standing. That failure direction is deliberate: the rule only ever turns a stated Yes into No, so a miss here leaves a stated requirement in place rather than erasing one, which is why a conservative fixed list was preferred over a broader pattern that risks turning a real SIP requirement into a false No.",
+      "evidence": "Step 2 §6.1.",
+      "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-234",
+      "key": "gmp_normalisation.hvac.numeric_markers",
+      "tag": "ASSUMED",
+      "spec_ref": "Step 2 §6.3",
+      "rationale": "The unit-token list matrix.gmp_rules.normalise_hvac requires a match against before it will attach the DESIGN BASIS label (A-230) to a numeric HVAC value. §6.3 names the concept -- 'Air-change rates, specific pressure differentials and similar numeric HVAC values' -- but supplies no vocabulary; none of 'air change', 'pascal' or 'cfm' appears anywhere in the section as a matching term. This list is this implementation's own enumeration of the units such a figure is ordinarily written in. It exists because the obvious alternative -- flag any HVAC cell containing a digit -- labelled every ISO classification (e.g. 'ISO 5 (Grade A)') a design basis too, which §6.3 explicitly forbids conflating: 'Cleanroom Grade is the regulatory/quality classification requirement carried from source,' distinct from a numeric planning value. Cost if wrong: a genuine planning figure written in a unit absent from this list goes unlabelled and reads on the sheet as a carried regulatory constant rather than a design basis awaiting CCS/HVAC/recovery-study verification.",
+      "evidence": "Step 2 §6.3. No token vocabulary is given in the section; the seven markers are this implementation's own.",
+      "review_status": "pending_reviewer"
     }
   ]
 }
