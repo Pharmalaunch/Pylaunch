@@ -1,0 +1,152 @@
+"""Step 2 §7 -- Tab 1, the plant equipment purchasing driver.
+
+The assertion that matters most here is the one about what is absent. §0 says
+Tab 1 "is not a drug register", and A3 makes that testable: no product identity,
+in a column name or in a cell.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from pharma_layout.matrix.identity import GMP_FIELDS, source_record_ids
+from pharma_layout.matrix.plant import PLANT_COLUMNS, plant_rows
+
+_RULES = {
+    "sip": {"cycle_equipment": []},
+    "em": {"grade_a_prefixes": []},
+    "hvac": {"label": "DESIGN BASIS"},
+}
+
+_COLS = ("Drug Name", "Dosage Form", "Option (1/2/3)", "Manufacturing Stage",
+         "Manufacturing Operation", "Process Sequence Number", "Equipment Category",
+         "Equipment Name", "Equipment Function", "Automation Level", "PLC Required",
+         "SCADA Compatible", "Validation Requirement", "IQ/OQ/PQ Required",
+         "Calibration Requirement", "Regulatory References", "Engineering Notes",
+         "Number of Equipment Required", "Daily Production", *GMP_FIELDS)
+
+
+@pytest.fixture
+def plant_fixture():
+    index = {name: position for position, name in enumerate(_COLS)}
+    rows = []
+    for option, level in (("1 - Premium", "Fully Automated"),
+                          ("2 - Budget", "Semi-Automated (PLC-Assisted / RABS)"),
+                          ("3 - Lowest-cost", "Manual (Operator-Controlled)")):
+        values = {name: f"{name}-value" for name in _COLS}
+        values.update({
+            "Drug Name": "Artesunate", "Option (1/2/3)": option,
+            "Manufacturing Operation": "Aseptic Filling", "Process Sequence Number": "10",
+            "Equipment Category": "Vial Filling System", "Automation Level": level,
+            "Equipment Name": f"{level} Vial Filling System",
+            "Number of Equipment Required": "2", "Daily Production": "33000",
+        })
+        rows.append(tuple(values[name] for name in _COLS))
+    return rows, index, source_record_ids(rows)
+
+
+class TestTheColumnList:
+    def test_it_is_the_thirty_two_the_script_names(self) -> None:
+        assert len(PLANT_COLUMNS) == 32
+
+    def test_sequence_number_is_first(self) -> None:
+        """§7's column rule opens with it, and A3 checks it."""
+        assert PLANT_COLUMNS[0] == "Sequence Number"
+
+    def test_no_product_identity_column_exists(self) -> None:
+        banned = {"drug name", "ingredient", "strength", "dosage form"}
+        assert not {c.casefold() for c in PLANT_COLUMNS} & banned
+
+
+class TestTheRows:
+    def test_one_row_per_requirement_and_option(self, plant_fixture) -> None:
+        rows, index, sids = plant_fixture
+        built = plant_rows(rows, index, sids, _RULES)
+        assert len(built) == 3          # one family, three Options
+        assert {r[PLANT_COLUMNS.index("Equipment Requirement ID")] for r in built} == {"ER-0001"}
+
+    def test_every_row_cites_its_source_records(self, plant_fixture) -> None:
+        """§7 -- Source Record IDs are the audit link to Tab 2, and are what
+        make product identity unnecessary in Tab 1."""
+        rows, index, sids = plant_fixture
+        built = plant_rows(rows, index, sids, _RULES)
+        cited = built[0][PLANT_COLUMNS.index("Source Record IDs")]
+        assert cited.startswith("SR-")
+
+    def test_stages_and_processes_are_joined_and_deduplicated(self, plant_fixture) -> None:
+        """§7 -- unique values in process order joined by " ; ", not repeated
+        once per drug."""
+        rows, index, sids = plant_fixture
+        built = plant_rows(rows, index, sids, _RULES)
+        served = built[0][PLANT_COLUMNS.index("Manufacturing Process(es) Served")]
+        assert served.count(";") == 0   # one distinct process in the fixture
+
+    def test_capacity_status_is_one_of_the_four_values(self, plant_fixture) -> None:
+        rows, index, sids = plant_fixture
+        built = plant_rows(rows, index, sids, _RULES)
+        allowed = {
+            "CALCULATED", "VENDOR_SIZING_REQUIRED", "UNIT_BASIS_UNRESOLVED", "SCHEDULING_REQUIRED",
+        }
+        assert {r[PLANT_COLUMNS.index("Capacity Calculation Status")] for r in built} <= allowed
+
+    def test_no_cell_leaks_a_drug_name(self, plant_fixture) -> None:
+        """A3 checks cells as well as headers -- §0 forbids product identity
+        being "embedded in its equipment requirement text"."""
+        rows, index, sids = plant_fixture
+        built = plant_rows(rows, index, sids, _RULES)
+        assert not any("Artesunate" in str(cell) for row in built for cell in row)
+
+
+class TestControllerRulingR1:
+    """R1: `normalise_sip` must run BEFORE grouping, feeding `assign_identity`
+    via `sip_by_position` -- and the same normalised value must land in the
+    row's `SIP Required` cell.
+
+    The brief's own fixture sets ``cycle_equipment: []``, so `normalise_sip`
+    never fires there and R1's wiring is never actually exercised by
+    `TestTheRows`. This fixture uses a non-empty `cycle_equipment` so two rows
+    -- one whose raw SIP text needs correcting, one that already states the
+    corrected value -- are identical in every other GMP-tier field. If R1's
+    wiring is missing (sip normalised only for display, or not fed into
+    `assign_identity`), the two rows land in two different families with two
+    different Equipment Requirement IDs and are never merged; this test would
+    then see 2 built rows instead of 1, and would fail.
+    """
+
+    @pytest.fixture
+    def autoclave_twins(self):
+        index = {name: position for position, name in enumerate(_COLS)}
+        base = dict.fromkeys(_COLS, "shared-value")
+        base.update({
+            "Drug Name": "Artesunate", "Option (1/2/3)": "1 - Premium",
+            "Manufacturing Stage": "Sterilisation",
+            "Manufacturing Operation": "Terminal Sterilisation",
+            "Process Sequence Number": "10", "Equipment Category": "Autoclave",
+            "Automation Level": "Fully Automated",
+            "Equipment Name": "Fully Automated Autoclave System",
+            "Equipment Function": "Sterilisation",
+            "Number of Equipment Required": "1", "Daily Production": "100",
+        })
+        raw_yes = dict(base)
+        raw_yes["SIP Required"] = "Yes"   # needs correcting: an autoclave runs a cycle, not SIP
+        already_no = dict(base)
+        already_no["SIP Required"] = "No"  # already states the corrected value
+        rows = [
+            tuple(raw_yes[name] for name in _COLS),
+            tuple(already_no[name] for name in _COLS),
+        ]
+        rules = {"sip": {"cycle_equipment": ["autoclave"]}, "em": {"grade_a_prefixes": []},
+                 "hvac": {"label": ""}}
+        return rows, index, source_record_ids(rows), rules
+
+    def test_the_normalised_twin_and_the_already_correct_row_merge(self, autoclave_twins) -> None:
+        rows, index, sids, rules = autoclave_twins
+        built = plant_rows(rows, index, sids, rules)
+        assert len(built) == 1
+        cited = built[0][PLANT_COLUMNS.index("Source Record IDs")]
+        assert cited == "SR-000001 ; SR-000002"
+
+    def test_the_merged_row_shows_the_normalised_sip_not_the_raw_yes(self, autoclave_twins) -> None:
+        rows, index, sids, rules = autoclave_twins
+        built = plant_rows(rows, index, sids, rules)
+        assert built[0][PLANT_COLUMNS.index("SIP Required")] == "No"
