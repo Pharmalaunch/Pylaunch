@@ -34,6 +34,9 @@ scripts, with header matching normalised for case, punctuation and spacing.
 | Distinct lookup contexts at EM2 level | 94 |
 | Distinct lookup contexts at EM1 level | 147 — the 53 shared machines asked twice |
 | Hard-GMP attributes the family key needs, present in EM1 | **13 of 13** |
+| GMP fields measured tier-**varying** across all 49 triples | Validation Requirement, Automation Level, PLC, SCADA |
+| Requirement families, key including a Dosage Form technology term | 49 — **0** spanning two drugs |
+| Requirement families, key without a technology term | **30** — 19 spanning two drugs |
 
 Three findings drive the design.
 
@@ -47,6 +50,19 @@ lookup prompt requires `length_m`, `width_m`, `height_m`, `dimension_source` and
 `source_url`; none reaches the Vendor List. The tracked cache predates that
 prompt and holds nine fields of seventeen, so a refill is required regardless of
 how the cache is keyed.
+
+**The family key groups correctly only when it carries no technology term.** A
+prototype over the real 147 rows settled this before any code was written. With
+"intended process technology" sourced from Dosage Form, nothing merged across
+drugs: 49 families, none shared, because dosage form is product identity — which
+§3 forbids as a grouping key. Dropped, the key yields **30 families, 19 of them
+spanning both drugs**, independently reproducing two figures the existing pipeline
+computes by other means: 30 distinct operations, and 19 shared rooms.
+
+**Four of the fields proposed for the key vary by tier.** Validation Requirement
+varies across all 49 drug-operation triples, as do Automation Level, PLC and
+SCADA. Any of them in the key gives one plant function a different ER ID per
+Option, which §4 forbids outright.
 
 **The combine is what makes the lookup affordable.** Asking at EM1 level costs
 147 contexts against 94, and the extra 53 are exactly the shared machines — asked
@@ -90,40 +106,45 @@ Option-independent, per §3 of the Step 2 script.
 
 ```python
 @dataclass(frozen=True, slots=True)
-class GmpSignature:            # tier-invariant attributes only
+class GmpSignature:            # all ten measured tier-invariant
     contact_product: str
     material: str
     cip_required: str
     sip_required: str          # after M4 normalisation
     cleaning_method: str
-    sterile_barrier: str
-    containment: str
     cleanroom_grade: str
+    containment: str           # Differential Pressure Requirement
     environmental_monitoring: str
-    validation: str
+    utilities: str
+    hvac: str
 
 @dataclass(frozen=True, slots=True)
-class FamilyKey:
-    technology: str
+class FamilyKey:               # no technology term — see measurements
     category: str
-    equipment_base: str        # tier wording stripped
+    equipment_base: str        # Equipment Name minus the Automation Level prefix
     function: str
     gmp: GmpSignature
 ```
 
-All ten `GmpSignature` fields are EM1 columns today.
+All ten `GmpSignature` fields are EM1 columns, and all ten were measured
+tier-invariant across every drug-operation triple in the portfolio.
+`Validation Requirement` is **not** among them: it varies by tier in 49 of 49
+triples, exactly as Rule 7's CSV clause intends, so it is carried into Tab 1 as a
+column but never into the key.
 
-Two `FamilyKey` fields are not columns and need a stated derivation, or two
-readers will derive them differently:
+`equipment_base` needs a stated derivation, or two readers will derive it
+differently. Measured, `Equipment Name` has the shape
+`"{Automation Level} {Category} for {Operation}"` — so the tier wording is the
+Automation Level cell itself, and stripping it is a removal of a known prefix
+rather than a heuristic or a word list. Where the prefix is absent the name is
+used unchanged.
 
-- `technology` — there is no technology column in EM1. It is
-  `archetype.classify()`'s result for the row, which is already how Step 1
-  decides the process path, joined with `Equipment Category`. Not
-  `Detailed Process Description`, which is prose and varies with wording.
-- `equipment_base` — `Equipment Name` with tier wording removed by an explicit
-  strip-list in `lut-v2.0.json` (`family.tier_words`), not by a heuristic. A word
-  that is not on the list is part of the name. The list is reviewable and its
-  effect is testable; a heuristic is neither.
+There is no `technology` term. §3 asks for "intended process technology", but
+EM1 has no such column, and the two candidates both fail: `Dosage Form` is
+product identity, which the same section forbids as a grouping key, and
+`Detailed Process Description` is prose that varies with wording. Category, base
+name, function and the GMP signature already express the equipment's technology,
+and are what §3's shareability rules actually test.
 
 **Automation is excluded from the key.** §3 says to build the key "excluding
 purely commercial/automation tier wording" and then lists "automation/PLC/SCADA"
@@ -315,10 +336,11 @@ not weaken them.
 
 ## Risks
 
-**The family key's grouping is unmeasured.** Ten GMP attributes in the key means
-two rows differing on any one become separate families. The 94 groups could become
-130 or collapse to 40. Slice 2 measures it; no estimate here is better than a
-guess.
+**The family key's grouping is measured, on this portfolio only.** 30 families,
+19 shared, corroborated against two independently computed figures. It has been
+measured on one two-drug portfolio; a wider one may expose categories whose GMP
+signature differs in ways this input never exercises. Slice 2 re-measures against
+whatever portfolio is current.
 
 **Determinism moves rather than disappears.** Multi-turn research varies more than
 a single-shot call. "Same inputs, same bytes" survives because the cache freezes
