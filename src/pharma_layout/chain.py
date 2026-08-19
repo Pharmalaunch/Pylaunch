@@ -56,7 +56,9 @@ from pharma_layout.vendor.vendors import (
     VendorCache,
     build_vendor_list,
     contexts_in,
+    demands_for,
     missing_contexts,
+    scales_for,
     write_vendor_list,
 )
 
@@ -403,11 +405,18 @@ def _vendors(
 
     fill: FillReport | None = None
     if transport is not None:
+        # The scale travels with the question in both forms: a sentence §7.4's
+        # template reads, and the number the scale gate checks the answer
+        # against. Omitting them asked every context with "Production scale:
+        # not stated" one paragraph above the line telling the model to name
+        # equipment appropriate to the scale stated above.
         fill = fill_cache(
             contexts_in(result),
             cache_path,
             transport,
             model_name=transport_name,
+            scales=scales_for(result, working_days=working_days),
+            demands=demands_for(result, working_days=working_days),
             refresh=refresh,
             progress=on_lookup,
         )

@@ -97,7 +97,13 @@ from pharma_layout.vendor.filler import (
 )
 from pharma_layout.vendor.keystore import KeyStatus, KeyStore
 from pharma_layout.vendor.probe import KEY_ENV, Availability, probe_api, probe_cli
-from pharma_layout.vendor.vendors import VendorCache, contexts_in, missing_contexts
+from pharma_layout.vendor.vendors import (
+    VendorCache,
+    contexts_in,
+    demands_for,
+    missing_contexts,
+    scales_for,
+)
 
 __all__ = ["serve"]
 
@@ -1091,6 +1097,8 @@ class _Handler(BaseHTTPRequestHandler):
                 cache,
                 transport,
                 model_name=named,
+                scales=scales_for(result),
+                demands=demands_for(result),
                 refresh=refresh,
                 progress=report,
             ),

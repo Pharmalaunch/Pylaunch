@@ -47,6 +47,7 @@ __all__ = [
     "build_vendor_list",
     "cache_key",
     "cache_template",
+    "demands_for",
     "missing_contexts",
     "scales_for",
     "units_required",
@@ -772,13 +773,28 @@ def cache_template(contexts: list[Context]) -> str:
     return json.dumps(skeleton, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
 
 
-def scales_for(result: Combined, *, working_days: int = DEFAULT_WORKING_DAYS) -> dict[str, str]:
-    """One scale sentence per context, for the lookup prompt.
+def demands_for(
+    result: Combined, *, working_days: int = DEFAULT_WORKING_DAYS
+) -> dict[str, Decimal]:
+    """The same figure :func:`scales_for` puts into words, as a number.
 
-    Derived from the same demand `build_vendor_list` sizes against, so the
-    question asked and the arithmetic applied to the answer cannot disagree
-    about how big the plant is. A context met by several rows takes the largest,
-    because equipment has to carry the busiest line it serves.
+    Two forms of one fact, because two readers need it differently: the prompt
+    reads a sentence and the scale gate does arithmetic. Derived here rather
+    than parsed back out of the sentence -- this package has been bitten four
+    times by recovering numbers from prose written for a human, and a test now
+    greps to keep it from happening again.
+    """
+    return _largest_demand(result, working_days=working_days)
+
+
+def _largest_demand(
+    result: Combined, *, working_days: int
+) -> dict[str, Decimal]:
+    """The busiest daily volume each context has to carry.
+
+    The largest rather than the sum: a context met by several rows is one
+    machine serving all of them, and equipment has to carry the busiest line it
+    serves rather than the total of lines it might.
     """
     index = {name: position for position, name in enumerate(result.columns)}
     volumes = _volumes(result)
@@ -793,6 +809,18 @@ def scales_for(result: Combined, *, working_days: int = DEFAULT_WORKING_DAYS) ->
         )
         demand, _ = demand_for(row, index, volumes, working_days=working_days)
         largest[context.key] = max(largest.get(context.key, Decimal(0)), demand)
+    return largest
+
+
+def scales_for(result: Combined, *, working_days: int = DEFAULT_WORKING_DAYS) -> dict[str, str]:
+    """One scale sentence per context, for the lookup prompt.
+
+    Derived from the same demand `build_vendor_list` sizes against, so the
+    question asked and the arithmetic applied to the answer cannot disagree
+    about how big the plant is. A context met by several rows takes the largest,
+    because equipment has to carry the busiest line it serves.
+    """
+    largest = _largest_demand(result, working_days=working_days)
     return {
         key: (
             f"commercial line, about {int(demand):,} units per day "

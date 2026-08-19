@@ -68,7 +68,9 @@ from pharma_layout.vendor.vendors import (
     build_vendor_list,
     cache_template,
     contexts_in,
+    demands_for,
     missing_contexts,
+    scales_for,
     write_vendor_list,
 )
 
@@ -859,7 +861,13 @@ def _cmd_vendors(args: argparse.Namespace) -> int:
         transport, named = _transport(args)
         print(f"answering {len(contexts)} context(s) via {args.via}...")
         report = fill_cache(
-            contexts, args.cache, transport, model_name=named, refresh=args.refresh
+            contexts,
+            args.cache,
+            transport,
+            model_name=named,
+            scales=scales_for(result, working_days=args.working_days),
+            demands=demands_for(result, working_days=args.working_days),
+            refresh=args.refresh,
         )
         print(
             f"cache: {report.reused} reused, {report.asked} asked, {report.filled} filled, "

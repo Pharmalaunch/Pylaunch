@@ -40,6 +40,7 @@ from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Final
 
@@ -128,6 +129,32 @@ _API_VERSION: Final = "2023-06-01"
 #: ceiling too low is paid for twice and still files nothing.
 _MAX_TOKENS: Final = 8000
 _RATING_CEILING: Final = 5.0
+
+#: How many of one model a plant may need before the model is the wrong answer.
+#:
+#: §7.4 already asks for this in words -- "if meeting the stated daily volume
+#: would take more than two or three of a model, name the inline or automated
+#: system a plant of that size would actually install". Measured against a real
+#: refill, the sentence did not hold: the lookup returned a 2.5 m2 pilot
+#: lyophilizer for a commercial line and a 600 L tote for a plant's annual
+#: volume, and §8 correctly divided the demand and asked for 977 of it. The
+#: arithmetic was right and the equipment was wrong -- the same defect this
+#: package fixed once before, re-introduced the moment the lookup began reading
+#: the web, because pilot equipment is what manufacturers publish specifications
+#: for.
+#:
+#: A sentence in a prompt is a request. This is the gate.
+MAX_UNITS: Final = 3
+
+#: Hours a day the bound assumes. Deliberately the whole day, and deliberately
+#: not §8's operating hours or its OEE derating.
+#:
+#: This is not a second sizing calculation and must never become one. It asks
+#: only whether the named machine *could* meet the demand under the most
+#: favourable assumptions available -- so it fires on a machine of the wrong
+#: size and stays silent on one that is merely tight. §8 remains the only place
+#: a machine count is decided.
+_BOUND_HOURS: Final = Decimal(24)
 
 #: §7.4's template. Kept verbatim rather than paraphrased: the wording is part
 #: of the specification, and a reworded prompt is a different question.
@@ -408,6 +435,43 @@ TRANSPORTS: Final = ("cli", "api")
 SEARCHING_TRANSPORTS: Final = ("cli",)
 
 
+def _scale_refusal(records: list[dict[str, Any]], demand_per_day: Decimal | None) -> str:
+    """Why this answer names equipment of the wrong size, or "" where it does not.
+
+    Only rate-limited equipment can be judged this way. Storage, a sampling
+    booth or a QC workflow takes one unit whatever the volume, so there is no
+    count to reason about -- and a context with no stated demand is not judged
+    at all, because the gate needs a number to compare against and inventing one
+    to reject by would be worse than letting the answer through.
+    """
+    if demand_per_day is None or demand_per_day <= 0:
+        return ""
+    for record in records:
+        if not record.get("throughput_limited"):
+            continue
+        rate = record.get("production_units_per_hour") or record.get(
+            "rated_throughput_per_hour"
+        )
+        if rate is None:
+            continue
+        try:
+            per_day = Decimal(str(rate)) * _BOUND_HOURS
+        except (ArithmeticError, ValueError):
+            continue
+        if per_day <= 0:
+            continue
+        units = int(-(-demand_per_day // per_day))
+        if units > MAX_UNITS:
+            name = record.get("equipment_model_name", "the model named")
+            return (
+                f"{name!r} is rated at {rate} units an hour. Meeting the stated "
+                f"{demand_per_day:,.0f} units a day would take {units} of them even "
+                f"running {_BOUND_HOURS} hours with no derating, so it is equipment "
+                f"of the wrong scale for this line rather than a sizing question."
+            )
+    return ""
+
+
 def _parse(reply: str) -> list[dict[str, Any]]:
     """§7.3 -- read the reply as two ranked records, or refuse it.
 
@@ -446,14 +510,34 @@ def _parse(reply: str) -> list[dict[str, Any]]:
 
 
 def _ask(
-    context: Context, transport: Transport, stage: str, scale: str = ""
+    context: Context,
+    transport: Transport,
+    stage: str,
+    scale: str = "",
+    demand_per_day: Decimal | None = None,
 ) -> tuple[list[dict[str, Any]], str]:
-    """One context, retried per §7.5. Returns the models, or the last error."""
+    """One context, retried per §7.5. Returns the models, or the last error.
+
+    A reply that parses can still be refused. §7.4 asks for equipment matched to
+    the production scale, and an answer naming a machine that would take dozens
+    of units has not answered the question -- so it is retried the same way a
+    malformed reply is, with the reason appended. What the retry adds is the
+    arithmetic: the first ask states the scale in words, and the second states
+    how many machines the last answer implied.
+    """
     prompt = prompt_for(context, stage, scale)
     problem = ""
     for attempt in range(MAX_ATTEMPTS):
         try:
-            return _parse(transport(prompt)), ""
+            records = _parse(transport(prompt))
+            refusal = _scale_refusal(records, demand_per_day)
+            if not refusal:
+                return records, ""
+            problem = f"scale: {refusal}"
+            prompt = (
+                f"{prompt_for(context, stage, scale)}\n\n"
+                f"The previous answer was refused. {refusal}"
+            )
         except (
             ValueError,
             KeyError,
@@ -476,6 +560,7 @@ def fill_cache(
     model_name: str = "unknown",
     stages: dict[str, str] | None = None,
     scales: dict[str, str] | None = None,
+    demands: dict[str, Decimal] | None = None,
     refresh: bool = False,
     workers: int = DEFAULT_WORKERS,
     progress: Callable[[int, int], None] | None = None,
@@ -487,6 +572,12 @@ def fill_cache(
     changes every coordinate on the drawing. That should be something a person
     decided, not something a rerun did.
 
+    ``demands`` is the daily volume each context has to carry, and is what makes
+    the scale gate possible: ``scales`` states the production scale in words for
+    the prompt to read, and this states it as a number for the answer to be
+    checked against. A context absent from it is answered ungated, because the
+    gate needs a figure to compare with rather than one to assume.
+
     **Asked concurrently.** The contexts are independent questions -- nothing
     one answer says changes another -- and each call spends its twenty seconds
     waiting on a remote model rather than working. Asking them one at a time
@@ -497,6 +588,7 @@ def fill_cache(
     report = FillReport()
     stages = stages or {}
     scales = scales or {}
+    demands = demands or {}
     lock = threading.Lock()
 
     pending = []
@@ -509,7 +601,11 @@ def fill_cache(
 
     def answer(context: Context) -> tuple[Context, list[dict[str, Any]], str]:
         models, problem = _ask(
-            context, transport, stages.get(context.key, ""), scales.get(context.key, "")
+            context,
+            transport,
+            stages.get(context.key, ""),
+            scales.get(context.key, ""),
+            demands.get(context.key),
         )
         return context, models, problem
 

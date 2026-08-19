@@ -13,7 +13,9 @@ whatever the test says it is.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -240,6 +242,119 @@ class TestWhatItAccepts:
         assert entry["source"] == "some-model"
         assert entry["fetched"]
         assert entry["asked"]["equipment_category"] == _CONTEXT.category
+
+
+class TestTheScaleReachesTheQuestion:
+    """`scales_for` was written, exported, documented -- and called by nothing.
+
+    Every lookup this package has ever run therefore asked its question with
+    "Production scale: not stated", one paragraph above the sentence telling the
+    model to "name equipment appropriate to the production scale stated above".
+    The scale line was added to §7.4's template deliberately, to stop benchtop
+    instruments being chosen for a commercial line. It could not do that from a
+    function nobody called.
+    """
+
+    def test_the_prompt_states_the_scale_when_one_is_supplied(self, tmp_path: Path) -> None:
+        cache = tmp_path / "cache.json"
+        seen: list[str] = []
+
+        def _watch(prompt: str) -> str:
+            seen.append(prompt)
+            return _reply(_record(1), _record(2))
+
+        fill_cache([_CONTEXT], cache, _watch,
+                   scales={_CONTEXT.key: "commercial line, about 33,000 units per day"})
+        assert "33,000 units per day" in seen[0]
+        assert "not stated" not in seen[0].split("Production scale:")[1][:60]
+
+    def test_every_fill_path_supplies_it(self) -> None:
+        """A gate wired into one of three callers is a gate two runs bypass."""
+        for name in ("chain.py", "cli.py", "app.py"):
+            text = (Path("src/pharma_layout") / name).read_text(encoding="utf-8")
+            for call in re.findall(r"fill_cache\((?:[^()]|\([^()]*\))*\)", text, re.S):
+                assert "scales=" in call, f"{name}: a fill_cache call states no scale"
+                assert "demands=" in call, f"{name}: a fill_cache call states no demand"
+
+
+class TestTheScaleGate:
+    """A machine of the wrong size is a wrong answer, not a small answer.
+
+    §7.4's prompt already says it: "if meeting the stated daily volume would
+    take more than two or three of a model, name the inline or automated system
+    a plant of that size would actually install." Measured against a real
+    refill, that sentence did not hold -- the lookup returned a 2.5 m2 pilot
+    lyophilizer for a commercial line and a 600 L tote for a plant's annual
+    volume, and §8 correctly divided the demand and asked for 977 of it.
+
+    The arithmetic was right and the equipment was wrong, which is the failure
+    this package has fixed once before and re-introduced the moment the lookup
+    started reading the web -- pilot equipment being what manufacturers publish
+    specifications for. A sentence in a prompt is a request; this is the gate.
+    """
+
+    def _reply(self, rate: float) -> str:
+        return _reply(_record(1, production_units_per_hour=rate, throughput_limited=True),
+                      _record(2, production_units_per_hour=rate, throughput_limited=True))
+
+    def test_a_model_needing_hundreds_of_units_is_refused(self, tmp_path: Path) -> None:
+        """33,000 units a day against 2 an hour is 687 machines on a 24-hour day
+        with no derating. Nothing about that is a sizing question."""
+        cache = tmp_path / "cache.json"
+        report = fill_cache([_CONTEXT], cache, _always(self._reply(2.0)),
+                            demands={_CONTEXT.key: Decimal(33_000)})
+        assert report.filled == 0
+        assert report.failed and "scale" in report.failed[0][1].lower()
+
+    def test_a_model_of_the_right_size_passes(self, tmp_path: Path) -> None:
+        """6,600 an hour over a 24-hour day covers 33,000 twice over. One
+        machine, and the gate has nothing to say about it."""
+        cache = tmp_path / "cache.json"
+        report = fill_cache([_CONTEXT], cache, _always(self._reply(6_600.0)),
+                            demands={_CONTEXT.key: Decimal(33_000)})
+        assert (report.filled, report.failed) == (1, [])
+
+    def test_the_bound_is_generous_rather_than_a_second_sizing(self, tmp_path: Path) -> None:
+        """§8 derates by OEE and a 16-hour day. This gate deliberately does
+        neither: it asks whether the machine could meet the demand under the
+        most favourable assumptions available, so it fires on the wrong machine
+        and never on a merely tight one. 500/hr x 24h = 12,000/day, which is
+        three machines for 33,000 -- tight, not wrong."""
+        cache = tmp_path / "cache.json"
+        report = fill_cache([_CONTEXT], cache, _always(self._reply(500.0)),
+                            demands={_CONTEXT.key: Decimal(33_000)})
+        assert (report.filled, report.failed) == (1, [])
+
+    def test_equipment_with_no_rate_is_not_gated(self, tmp_path: Path) -> None:
+        """Storage, a sampling booth, a QC workflow. It takes one unit whatever
+        the volume, so there is no count for the gate to reason about."""
+        cache = tmp_path / "cache.json"
+        reply = _reply(_record(1, throughput_limited=False, production_units_per_hour=None),
+                       _record(2, throughput_limited=False, production_units_per_hour=None))
+        report = fill_cache([_CONTEXT], cache, _always(reply),
+                            demands={_CONTEXT.key: Decimal(33_000)})
+        assert (report.filled, report.failed) == (1, [])
+
+    def test_a_context_with_no_stated_demand_is_not_gated(self, tmp_path: Path) -> None:
+        """The gate needs a number to compare against. Without one it must let
+        the answer through rather than invent a demand to reject it by."""
+        cache = tmp_path / "cache.json"
+        report = fill_cache([_CONTEXT], cache, _always(self._reply(2.0)))
+        assert (report.filled, report.failed) == (1, [])
+
+    def test_the_refusal_names_the_size_it_wanted(self, tmp_path: Path) -> None:
+        """A retry is only useful if it says what was wrong. §7.5 retries the
+        same prompt; this appends why the last answer was refused."""
+        cache = tmp_path / "cache.json"
+        seen: list[str] = []
+
+        def _watch(prompt: str) -> str:
+            seen.append(prompt)
+            return self._reply(2.0)
+
+        fill_cache([_CONTEXT], cache, _watch, demands={_CONTEXT.key: Decimal(33_000)})
+        assert len(seen) > 1, "a refused answer is asked again"
+        assert "33,000" in seen[-1] or "33000" in seen[-1]
 
 
 class TestWhatItRefuses:
