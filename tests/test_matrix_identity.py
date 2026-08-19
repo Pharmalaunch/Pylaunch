@@ -118,3 +118,17 @@ class TestTheBaseEquipmentName:
         """Folding belongs to the key, not to the value written into Tab 1."""
         row = ("Fully Automated CIP Skid", "Fully Automated")
         assert equipment_base(row, _NAME_INDEX) == "CIP Skid"
+
+    def test_a_level_that_is_a_prefix_of_a_real_word_strips_nothing(self) -> None:
+        """"Manual" against "Manually Operated ..." is not a tier prefix, it is
+        the first six letters of the name. Stripping it leaves "ly Operated",
+        which is the mangling the unchanged-name rule exists to prevent."""
+        row = ("Manually Operated Filling Line", "Manual")
+        assert equipment_base(row, _NAME_INDEX) == "Manually Operated Filling Line"
+
+    def test_the_prefix_matches_regardless_of_case(self) -> None:
+        """A supplied matrix may not capitalise its names the way Step 1 does.
+        Without this, dropping the fold from the comparison would break nothing
+        that any test could see."""
+        row = ("fully automated CIP Skid", "Fully Automated")
+        assert equipment_base(row, _NAME_INDEX) == "CIP Skid"

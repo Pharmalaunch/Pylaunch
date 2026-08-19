@@ -105,10 +105,15 @@ def equipment_base(row: tuple[object, ...], index: Mapping[str, int]) -> str:
 
     A name that does not start with the prefix is returned unchanged. A supplied
     matrix need not follow Step 1's convention, and stripping a prefix that is
-    not there would take real words off the front of the name.
+    not there would take real words off the front of the name. The match is
+    whole-word: a level that is only a prefix of the name's first word --
+    "Manual" against "Manually Operated ..." -- is not the tier wording and
+    must not be stripped, or real letters come off a real machine's name.
     """
     name = " ".join(str(row[index["Equipment Name"]] or "").split())
     level = " ".join(str(row[index["Automation Level"]] or "").split())
     if level and name.casefold().startswith(level.casefold()):
-        name = name[len(level):]
+        rest = name[len(level):]
+        if not rest or rest[0].isspace():
+            name = rest
     return " ".join(name.split())
