@@ -50,8 +50,8 @@ class TestTheGmpSignature:
     def test_it_carries_the_ten_measured_tier_invariant_fields(self) -> None:
         sig = gmp_signature(_row(), _INDEX)
         assert isinstance(sig, GmpSignature)
-        assert sig.cleanroom_grade == "Cleanroom Grade-value"
-        assert sig.containment == "Differential Pressure Requirement-value"
+        assert sig.cleanroom_grade == "cleanroom grade-value"
+        assert sig.containment == "differential pressure requirement-value"
 
     @pytest.mark.parametrize(
         "column",

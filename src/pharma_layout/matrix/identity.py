@@ -45,21 +45,9 @@ def _fold(value: object) -> str:
     return " ".join(str("" if value is None else value).split()).casefold()
 
 
-def _display(value: object) -> str:
-    """Source cell as text, verbatim. Rewriting it for display is Tab 2's
-    business, not this module's -- only comparison is normalised here."""
-    return "" if value is None else str(value)
-
-
-@dataclass(frozen=True, slots=True, eq=False)
+@dataclass(frozen=True, slots=True)
 class GmpSignature:
-    """The part of a requirement that decides whether two rows may share a machine.
-
-    Fields hold the source text verbatim -- rewriting it for display is Tab 2's
-    business. Equality and hashing instead compare §1's folded normalisation of
-    each field, so two rows that differ only by case or a run of spaces are the
-    same requirement.
-    """
+    """The part of a requirement that decides whether two rows may share a machine."""
 
     contact_product: str
     material: str
@@ -72,31 +60,6 @@ class GmpSignature:
     utilities: str
     hvac: str
 
-    def _folded(self) -> tuple[str, ...]:
-        return tuple(
-            _fold(value)
-            for value in (
-                self.contact_product,
-                self.material,
-                self.cip_required,
-                self.sip_required,
-                self.cleaning_method,
-                self.cleanroom_grade,
-                self.containment,
-                self.environmental_monitoring,
-                self.utilities,
-                self.hvac,
-            )
-        )
-
-    def __eq__(self, other: object) -> bool:
-        if not isinstance(other, GmpSignature):
-            return NotImplemented
-        return self._folded() == other._folded()
-
-    def __hash__(self) -> int:
-        return hash(self._folded())
-
 
 def gmp_signature(
     row: tuple[object, ...],
@@ -104,18 +67,14 @@ def gmp_signature(
     *,
     sip: str | None = None,
 ) -> GmpSignature:
-    """One row's tier-invariant GMP architecture.
-
-    Fields keep the source text verbatim; §1's fold is applied only where
-    equality is computed (see :meth:`GmpSignature._folded`), not here.
+    """One row's tier-invariant GMP architecture, folded for comparison.
 
     ``sip`` overrides the source cell where §6.1's normalisation has decided the
-    plant requirement differs from the product-level record. The override is
-    stored already folded, because the key must group on the normalised value --
-    otherwise an autoclave whose SIP was corrected lands in a different family
-    from an identical one that needed no correction.
+    plant requirement differs from the product-level record. The key must group
+    on the normalised value, or a corrected autoclave lands in a different
+    family from an identical one that needed no correction.
     """
-    read = [_display(row[index[name]]) for name in GMP_FIELDS]
+    read = [_fold(row[index[name]]) for name in GMP_FIELDS]
     if sip is not None:
         read[GMP_FIELDS.index("SIP Required")] = _fold(sip)
     return GmpSignature(*read)
