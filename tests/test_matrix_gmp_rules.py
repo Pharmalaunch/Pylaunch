@@ -216,3 +216,62 @@ class TestControllerRulingR12:
         )
         assert value == "Yes"
         assert note == ""
+
+
+class TestControllerRulingR13:
+    r"""R13: a marker still matches when the cell writes it in the plural.
+
+    R11 and R12 replaced containment with ``(?<!\w)marker(?!\w)``, which fixed
+    the substring false positives but made a trailing "s" disqualifying. Five
+    of the eleven configured markers pluralise naturally, and one of those
+    plurals -- "air changes" -- is the ordinary English spelling of the very
+    figure §6.3 exists to label: "20 air changes per hour" came back
+    unlabelled, and "Vial Washers" kept a SIP "Yes" that "Vial Washer" loses.
+    Nothing in §6.1 or §6.3 turns on grammatical number, so a plural cell must
+    read the same as a singular one.
+
+    The fix allows one optional plural suffix inside the same lookarounds --
+    ``(?<!\w)marker(?:s)?(?!\w)`` -- at both call sites, uniformly across
+    every marker rather than by listing plurals in the config pack, where the
+    next marker added is one more chance to forget one. It cannot reopen R11
+    or R12: the lookarounds still require the match to stand alone as a word,
+    so "particulate" and "Dishwasher" stay unmatched. Of the eleven markers,
+    only ``pa`` -> ``pas`` spells a distinct English word, and no HVAC cell
+    writes it as a standalone word.
+
+    Zero rows of the tracked 147-row portfolio are affected -- the upstream
+    stage writes singular equipment names -- which is why three rounds of
+    testing against real data did not surface it. It fires on a user-supplied
+    matrix.
+    """
+
+    def test_an_air_change_rate_written_in_the_plural_is_labelled(self) -> None:
+        """"air changes per hour" is how the figure is normally written out in
+        full; the singular "air change" is the config-pack marker."""
+        value, note = normalise_hvac("20 air changes per hour", _RULES)
+        assert "DESIGN BASIS" in value
+        assert note
+
+    def test_a_pressure_reading_written_in_pascals_is_labelled(self) -> None:
+        value, note = normalise_hvac("12 pascals differential", _RULES)
+        assert "DESIGN BASIS" in value
+        assert note
+
+    def test_a_plural_washer_is_still_cycle_equipment(self) -> None:
+        value, note = normalise_sip("Vial Washers", "Vial Washers", "Yes", _RULES)
+        assert value == "No"
+        assert note
+
+    def test_a_plural_autoclave_is_still_cycle_equipment(self) -> None:
+        value, note = normalise_sip("Double Autoclaves", "Double Autoclaves", "Yes", _RULES)
+        assert value == "No"
+        assert note
+
+    def test_a_plural_multi_word_marker_still_matches(self) -> None:
+        """The plural suffix attaches to the end of the whole marker, not to
+        its first word: "depyrogenation tunnel" -> "depyrogenation tunnels"."""
+        value, note = normalise_sip(
+            "Depyrogenation Tunnels", "Depyrogenation Tunnels", "Yes", _RULES
+        )
+        assert value == "No"
+        assert note

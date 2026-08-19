@@ -45,23 +45,28 @@ def normalise_sip(
     Only ever removes a claim. Promoting a No to a Yes would invent a requirement
     the source never stated, and §6.1 asks for the opposite correction.
 
-    **The cycle-equipment match is whole-word (§6.1, R12).** A plain
-    containment test matched "washer" inside "Dishwasher-adjacent Skid" and
-    turned a real, source-stated SIP requirement into "No". Because this rule
-    only ever removes a claim, that direction of error clears a GMP
-    requirement the source actually stated rather than adding a spurious one
-    -- the governing script forbids a compliance downgrade like that outright.
-    The lookarounds ``(?<!\w)``/``(?!\w)`` are the same form used in
-    `normalise_hvac`'s marker match, correct for the hyphenated and
-    multi-word entries in ``cycle_equipment`` (e.g. "dry-heat",
-    "depyrogenation tunnel") where ``\b`` is not reliable.
+    **The cycle-equipment match is whole-word, plural allowed (§6.1, R12,
+    R13).** A plain containment test matched "washer" inside
+    "Dishwasher-adjacent Skid" and turned a real, source-stated SIP
+    requirement into "No". Because this rule only ever removes a claim, that
+    direction of error clears a GMP requirement the source actually stated
+    rather than adding a spurious one -- the governing script forbids a
+    compliance downgrade like that outright. The lookarounds
+    ``(?<!\w)``/``(?!\w)`` are the same form used in `normalise_hvac`'s
+    marker match, correct for the hyphenated and multi-word entries in
+    ``cycle_equipment`` (e.g. "dry-heat", "depyrogenation tunnel") where
+    ``\b`` is not reliable. ``(?:s)?`` sits inside them so a cell naming
+    "Vial Washers" or "Depyrogenation Tunnels" reads the same as its
+    singular: §6.1 turns on what the unit does, never on grammatical number,
+    and a plural allowed uniformly here cannot be forgotten the way a plural
+    spelled out entry-by-entry in the config pack could.
     """
     if not str(source).strip().casefold().startswith("y"):
         return source, ""
     haystack = f"{category} {name}".casefold()
     words = rules.get("sip", {}).get("cycle_equipment", ())
     if any(
-        re.search(rf"(?<!\w){re.escape(str(word))}(?!\w)", haystack, re.IGNORECASE)
+        re.search(rf"(?<!\w){re.escape(str(word))}(?:s)?(?!\w)", haystack, re.IGNORECASE)
         for word in words
     ):
         return "No", _SIP_NOTE
@@ -90,14 +95,21 @@ def normalise_hvac(value: str, rules: Mapping[str, Any]) -> tuple[str, str]:
     when it names one of the config pack's ``numeric_markers`` (ACH, Pa, m3/h,
     ...) *and* contains a digit.
 
-    **The marker match is whole-word (§6.3, R11).** A plain substring test
-    labelled "ISO 8 area, no particulate control" -- an ISO classification,
-    not a planning figure -- because "particulate" contains "pa". That is the
-    exact mislabelling R10 exists to prevent, so a marker must match a whole
-    word, not land inside a longer one. The lookarounds ``(?<!\w)`` /
-    ``(?!\w)`` are used rather than ``\b``: two markers (``m3/h``, ``l/s``)
-    end in a non-word character, where ``\b`` does not behave consistently,
-    and the lookarounds are correct for all seven.
+    **The marker match is whole-word, plural allowed (§6.3, R11, R13).** A
+    plain substring test labelled "ISO 8 area, no particulate control" -- an
+    ISO classification, not a planning figure -- because "particulate"
+    contains "pa". That is the exact mislabelling R10 exists to prevent, so a
+    marker must match a whole word, not land inside a longer one. The
+    lookarounds ``(?<!\w)`` / ``(?!\w)`` are used rather than ``\b``: two
+    markers (``m3/h``, ``l/s``) end in a non-word character, where ``\b``
+    does not behave consistently, and the lookarounds are correct for all
+    seven. ``(?:s)?`` sits inside them, so "20 air changes per hour" and "12
+    pascals differential" are labelled like their singulars -- the plural is
+    the ordinary way to write these figures out, and a design basis is not
+    less of one for being written in the plural. Allowing it uniformly rather
+    than listing plural markers in the config pack keeps the next marker
+    added from silently missing one; only ``pa`` -> ``pas`` even spells
+    another English word, and the lookarounds require it to stand alone.
 
     Anything that fails either check, including an empty value, is returned
     unchanged with an empty note.
@@ -111,7 +123,7 @@ def normalise_hvac(value: str, rules: Mapping[str, Any]) -> tuple[str, str]:
     if not label or not re.search(r"\d", text):
         return text, ""
     if not any(
-        re.search(rf"(?<!\w){re.escape(str(marker))}(?!\w)", text, re.IGNORECASE)
+        re.search(rf"(?<!\w){re.escape(str(marker))}(?:s)?(?!\w)", text, re.IGNORECASE)
         for marker in markers
     ):
         return text, ""
