@@ -461,3 +461,31 @@ class TestPendingCommands:
         code = main([command, str(tmp_path)])
         assert code == EXIT_USAGE
         assert "not implemented yet" in capsys.readouterr().err
+
+
+class TestTheVendorsCommandSurvivesItsOwnDefaults:
+    """`vendors` was the only command whose sizing flags carried no argparse
+    default, so each was None unless typed. Every use inside the command wrote
+    its own `or DEFAULT_...` fallback, which works until a new use forgets one --
+    and one did: None reached a Decimal division while deriving the plant scale,
+    after the workbook had been read and before a context was asked. The command
+    now defaults them the way `generate`, `sop` and `run` always have.
+    """
+
+    def test_the_sizing_flags_default_like_every_other_command(self) -> None:
+        args = build_parser().parse_args(
+            ["vendors", "m.xlsx", "--cache", "c.json", "--out", "o"]
+        )
+        assert args.working_days is not None
+        assert args.operating_hours is not None
+        assert args.oee is not None
+
+    def test_it_agrees_with_the_commands_that_already_defaulted(self) -> None:
+        """A different day count between two commands over one workbook would
+        size the same machine two ways."""
+        parser = build_parser()
+        vendors = parser.parse_args(["vendors", "m.xlsx", "--cache", "c.json", "--out", "o"])
+        run = parser.parse_args(["run", "m.xlsx", "--out", "o"])
+        assert vendors.working_days == run.working_days
+        assert vendors.operating_hours == run.operating_hours
+        assert vendors.oee == run.oee

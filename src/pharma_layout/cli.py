@@ -214,9 +214,18 @@ def _add_vendor_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser])
         metavar="VAR",
         help="environment variable holding the API key, for --via api; the key is never a flag",
     )
-    vendors.add_argument("--oee", type=Decimal, metavar="FRACTION")
-    vendors.add_argument("--working-days", type=int, metavar="N")
-    vendors.add_argument("--operating-hours", type=int, metavar="N")
+    # Defaulted here, the way `generate`, `sop` and `run` always have been.
+    # Left unset these were None, and every use inside the command carried its
+    # own `or DEFAULT_...` fallback -- which holds only until a new use forgets
+    # one. One did, and None reached a Decimal division while deriving the
+    # plant scale: after the workbook was read, before any context was asked.
+    vendors.add_argument("--oee", type=Decimal, default=DEFAULT_OEE, metavar="FRACTION")
+    vendors.add_argument(
+        "--working-days", type=int, default=DEFAULT_WORKING_DAYS, metavar="N"
+    )
+    vendors.add_argument(
+        "--operating-hours", type=int, default=DEFAULT_OPERATING_HOURS, metavar="N"
+    )
     _add_config_flags(vendors)
 
 
