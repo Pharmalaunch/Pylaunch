@@ -579,6 +579,36 @@
       <nav class="rail" id="rail" aria-label="Jump to a section"></nav>
     </div>
 
+    <section class="lookup" id="lookupBox" hidden>
+      <header>
+        <h2>Equipment models &amp; prices</h2>
+        <span class="tally" id="lookupTally"></span>
+      </header>
+      <p class="lede" id="lookupWhat"></p>
+      <div class="track" id="lookupTrack" hidden><i id="lookupBar"></i></div>
+      <div class="bar">
+        <button id="fillNow" hidden>Look up the missing ones</button>
+        <button id="refillNow" hidden>Re-fetch every price</button>
+        <button id="refillCancel" hidden>Keep the cached answers</button>
+        <span class="hint" id="lookupHint"></span>
+      </div>
+      <div class="routepick" id="lookupRouteBox" hidden></div>
+      <div class="keyentry" id="apiKeyBox" hidden>
+        <input type="password" id="apiKey" autocomplete="off" spellcheck="false"
+               placeholder="Anthropic API key">
+        <label class="switch" id="rememberBox" hidden>
+          <input type="checkbox" id="rememberKey"><span>Remember on this machine</span>
+        </label>
+        <button id="saveKey">Use this key</button>
+        <button id="forgetKey" hidden>Forget it</button>
+        <p class="note" id="keyNote"></p>
+      </div>
+      <label class="switch" id="searchBox" hidden>
+        <input type="checkbox" id="useSearch"><span>Read the web for model numbers and prices</span>
+      </label>
+      <div class="routes" id="searchWhy"></div>
+      <div class="routes" id="lookupRoutes"></div>
+    </section>
     <div class="scroller" id="settingsPanel">
       <div class="notice" id="notice" hidden>
         <p id="noticeWhat"></p>
@@ -588,37 +618,6 @@
         <p class="fix" id="refusalFix"></p>
         <button type="button" class="link" id="refusalShow"></button>
       </div>
-      <section class="lookup" id="lookupBox" hidden>
-        <header>
-          <h2>Equipment models &amp; prices</h2>
-          <span class="tally" id="lookupTally"></span>
-        </header>
-        <p class="lede" id="lookupWhat"></p>
-        <div class="track" id="lookupTrack" hidden><i id="lookupBar"></i></div>
-        <div class="bar">
-          <button id="fillNow" hidden>Look up the missing ones</button>
-          <button id="refillNow" hidden>Re-fetch every price</button>
-          <button id="refillCancel" hidden>Keep the cached answers</button>
-          <span class="hint" id="lookupHint"></span>
-        </div>
-        <div class="routepick" id="lookupRouteBox" hidden></div>
-        <div class="keyentry" id="apiKeyBox" hidden>
-          <input type="password" id="apiKey" autocomplete="off" spellcheck="false"
-                 placeholder="Anthropic API key">
-          <label class="switch" id="rememberBox" hidden>
-            <input type="checkbox" id="rememberKey"><span>Remember on this machine</span>
-          </label>
-          <button id="saveKey">Use this key</button>
-          <button id="forgetKey" hidden>Forget it</button>
-          <p class="note" id="keyNote"></p>
-        </div>
-        <label class="switch" id="searchBox" hidden>
-          <input type="checkbox" id="useSearch"><span>Read the web for model numbers and prices</span>
-        </label>
-        <div class="routes" id="searchWhy"></div>
-        <div class="routes" id="lookupRoutes"></div>
-      </section>
-
       <section class="prompt" id="promptBox">
         <header>
           <h2>Before you generate</h2>
@@ -837,6 +836,13 @@ async function pickedContinue() {
   // there so the choice stays visible and changeable.
   prepared = offer; edits = {};
   lean(true);
+  // The lookup is not one of those settings. The vendor list is the only thing
+  // the cache feeds -- the matrix takes none and the facility says an absent
+  // list is ordinary -- so a run that skips the review is precisely the run
+  // that still needs this card. Drawn from the upload's own counts, because
+  // `/review` is the call this branch exists to avoid.
+  if (on.includes('vendor')) lookup(offer);
+  else $('lookupBox').hidden = true;
   hide();
   step(2);
 }

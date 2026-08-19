@@ -331,6 +331,12 @@ class _Handler(BaseHTTPRequestHandler):
                         for o in stacked
                     ],
                     "sheets": self._sheet_list(source, config, None),
+                    # The counts travel with the upload as well as with the
+                    # review, because the vendor-list-only run never asks for a
+                    # review: its settings are all about rooms it is not
+                    # building. Without this the one section the cache feeds
+                    # would be the one section that could not see it.
+                    "lookup": _lookup_state(source, self.session.caches[token]),
                 },
             )
             return

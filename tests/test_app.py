@@ -233,6 +233,45 @@ class TestTheLookupRouteIsChosen:
         assert "cannotSearch" in PAGE
 
 
+class TestTheLookupBelongsToTheVendorList:
+    """The cache feeds one section, and it is not the one that was gating it.
+
+    `matrix_stage` states it takes no cache; `facility_stage` states an absent
+    Vendor List is ordinary. `vendor_stage` is the only consumer. But the page
+    reached the lookup card through `accept()`, which only runs when the
+    facility is wanted, and drew it inside `settingsPanel`, which `lean()`
+    hides -- so the card appeared for the two sections that do not need it and
+    vanished for the one that does.
+    """
+
+    def test_the_lookup_is_not_inside_the_panel_that_lean_hides(self) -> None:
+        """`lean(true)` hides `settingsPanel` because its questions are all
+        about rooms. The lookup is not a room question -- it is the vendor
+        stage's input -- so it cannot live in there."""
+        assert PAGE.index('id="lookupBox"') < PAGE.index('id="settingsPanel"'), (
+            "the lookup card is still inside the settings panel, so a run "
+            "without the facility hides the only control that fills the cache"
+        )
+
+    def test_lean_leaves_the_lookup_alone(self) -> None:
+        lean = PAGE.split("function lean(")[1].split("\n}")[0]
+        assert "lookupBox" not in lean
+
+    def test_a_run_without_the_facility_still_reaches_the_lookup(self) -> None:
+        """The branch that skips the review is the vendor-list-only run. It has
+        to draw the card itself, because nothing else will."""
+        picked = PAGE.split("async function pickedContinue(")[1].split("\n}")[0]
+        assert "lookup(" in picked
+
+    def test_the_upload_reply_carries_the_lookup_state(self, server: int, drugs_list) -> None:
+        """The lean path never calls `/review`, so the counts have to arrive
+        with the upload or not at all."""
+        _, prepared = upload(server, drugs_list.read_bytes(), drugs_list.name)
+        assert "lookup" in prepared
+        assert prepared["lookup"]["total"] >= 1
+        assert set(prepared["lookup"]) >= {"total", "answered", "pending", "readable"}
+
+
 class TestTheKeyIsAskedForButNotKept:
     """The page can take an API key, because telling somebody to export a
     variable is the same wall the page exists to remove. What it must not do is
