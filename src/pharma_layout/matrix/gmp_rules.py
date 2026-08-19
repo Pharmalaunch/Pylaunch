@@ -40,16 +40,30 @@ def normalise_sip(
     source: str,
     rules: Mapping[str, Any],
 ) -> tuple[str, str]:
-    """§6.1 -- separate sterilisation equipment from sterilisation-in-place.
+    r"""§6.1 -- separate sterilisation equipment from sterilisation-in-place.
 
     Only ever removes a claim. Promoting a No to a Yes would invent a requirement
     the source never stated, and §6.1 asks for the opposite correction.
+
+    **The cycle-equipment match is whole-word (§6.1, R12).** A plain
+    containment test matched "washer" inside "Dishwasher-adjacent Skid" and
+    turned a real, source-stated SIP requirement into "No". Because this rule
+    only ever removes a claim, that direction of error clears a GMP
+    requirement the source actually stated rather than adding a spurious one
+    -- the governing script forbids a compliance downgrade like that outright.
+    The lookarounds ``(?<!\w)``/``(?!\w)`` are the same form used in
+    `normalise_hvac`'s marker match, correct for the hyphenated and
+    multi-word entries in ``cycle_equipment`` (e.g. "dry-heat",
+    "depyrogenation tunnel") where ``\b`` is not reliable.
     """
     if not str(source).strip().casefold().startswith("y"):
         return source, ""
     haystack = f"{category} {name}".casefold()
     words = rules.get("sip", {}).get("cycle_equipment", ())
-    if any(str(word).casefold() in haystack for word in words):
+    if any(
+        re.search(rf"(?<!\w){re.escape(str(word))}(?!\w)", haystack, re.IGNORECASE)
+        for word in words
+    ):
         return "No", _SIP_NOTE
     return source, ""
 

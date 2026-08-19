@@ -160,3 +160,59 @@ class TestControllerRulingR11:
         value, note = normalise_hvac("particulate free", _RULES)
         assert value == "particulate free"
         assert note == ""
+
+
+class TestControllerRulingR12:
+    r"""R12: the same whole-word fix from R11 (`normalise_hvac`'s marker
+    match), applied to `normalise_sip`'s `cycle_equipment` check.
+
+    Verified against the shipped code: ``normalise_sip("Dishwasher-adjacent
+    Skid", "Dishwasher-adjacent Skid", "Yes", rules)`` returned "No", because
+    the old check was plain containment (``word in haystack``) and "washer"
+    is a substring of "Dishwasher". `normalise_sip` only ever turns Yes into
+    No, so this direction of error clears a GMP sterilisation-in-place
+    requirement the source actually stated -- a compliance downgrade the
+    governing script forbids outright, regardless of how rarely the false
+    positive fires against the tracked portfolio (0 of 147 rows).
+
+    The fix is the same lookaround form used in `normalise_hvac`:
+    ``(?<!\w)word(?!\w)``, case-insensitive, rather than ``\b`` -- two
+    `cycle_equipment` entries ("dry-heat", "depyrogenation tunnel") are
+    hyphenated or multi-word, where ``\b`` is not reliable.
+    """
+
+    def test_a_real_washer_is_still_recognised(self) -> None:
+        """The word-boundary fix must not break the true positive it sits on
+        top of: "washer" as its own word still matches."""
+        value, note = normalise_sip("Vial Washer / Sterilizer", "Vial Washer", "Yes", _RULES)
+        assert value == "No"
+        assert note
+
+    def test_a_hyphenated_marker_still_matches(self) -> None:
+        """"dry-heat" begins and ends on a hyphen rather than a plain word
+        character -- exactly where a naive boundary check is unreliable --
+        so this confirms the lookaround form still matches it."""
+        value, note = normalise_sip(
+            "Dry-Heat Tunnel", "Depyrogenation Dry-Heat Tunnel", "Yes", _RULES
+        )
+        assert value == "No"
+        assert note
+
+    def test_a_multi_word_marker_still_matches(self) -> None:
+        value, note = normalise_sip("Depyrogenation Tunnel", "Unit", "Yes", _RULES)
+        assert value == "No"
+        assert note
+
+    def test_dishwasher_is_not_mistaken_for_a_washer(self) -> None:
+        """The false positive this ruling exists to fix. "washer" is a
+        substring of "Dishwasher", so a plain containment test cleared a
+        real, source-stated SIP requirement on equipment that is not a
+        sterilisation-cycle unit at all -- and because `normalise_sip` only
+        ever turns Yes into No, that is a compliance downgrade the governing
+        script forbids outright. Must come back "Yes", unchanged, with an
+        empty note."""
+        value, note = normalise_sip(
+            "Dishwasher-adjacent Skid", "Dishwasher-adjacent Skid", "Yes", _RULES
+        )
+        assert value == "Yes"
+        assert note == ""
