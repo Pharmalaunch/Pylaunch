@@ -12,6 +12,7 @@ import pytest
 from pharma_layout.matrix.identity import (
     GMP_FIELDS,
     GmpSignature,
+    equipment_base,
     gmp_signature,
     source_record_ids,
 )
@@ -78,3 +79,42 @@ class TestTheGmpSignature:
         SIP was corrected lands in a different family from its twin."""
         sig = gmp_signature(_row(**{"SIP Required": "Yes"}), _INDEX, sip="No")
         assert sig.sip_required == "no"
+
+
+_NAME_INDEX = {"Equipment Name": 0, "Automation Level": 1}
+
+
+class TestTheBaseEquipmentName:
+    def test_it_removes_the_tier_prefix(self) -> None:
+        """Measured, Step 1 writes "{Automation Level} {Category} for
+        {Operation}". The tier wording is the Automation Level cell itself, so
+        this is the removal of a known prefix rather than a word list."""
+        row = ("Fully Automated Vial Filling System for Aseptic Filling", "Fully Automated")
+        assert equipment_base(row, _NAME_INDEX) == "Vial Filling System for Aseptic Filling"
+
+    def test_all_three_tiers_reduce_to_the_same_base(self) -> None:
+        """This is the property the family key rests on."""
+        bases = {
+            equipment_base((f"{level} Vial Filling System for Aseptic Filling", level), _NAME_INDEX)
+            for level in (
+                "Fully Automated",
+                "Semi-Automated (PLC-Assisted / RABS)",
+                "Manual (Operator-Controlled)",
+            )
+        }
+        assert bases == {"Vial Filling System for Aseptic Filling"}
+
+    def test_a_name_without_the_prefix_is_unchanged(self) -> None:
+        """A supplied matrix need not follow Step 1's naming. Stripping
+        something that is not there would take real words off the front."""
+        row = ("Lyophilizer", "Fully Automated")
+        assert equipment_base(row, _NAME_INDEX) == "Lyophilizer"
+
+    def test_an_empty_automation_level_strips_nothing(self) -> None:
+        row = ("Vial Filling System", "")
+        assert equipment_base(row, _NAME_INDEX) == "Vial Filling System"
+
+    def test_display_case_survives(self) -> None:
+        """Folding belongs to the key, not to the value written into Tab 1."""
+        row = ("Fully Automated CIP Skid", "Fully Automated")
+        assert equipment_base(row, _NAME_INDEX) == "CIP Skid"

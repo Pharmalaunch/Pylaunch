@@ -16,7 +16,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final
 
-__all__ = ["GMP_FIELDS", "GmpSignature", "gmp_signature", "source_record_ids"]
+__all__ = ["GMP_FIELDS", "GmpSignature", "equipment_base", "gmp_signature", "source_record_ids"]
 
 #: The hard-GMP architecture §3 groups on, restricted to what is tier-invariant.
 #:
@@ -92,3 +92,23 @@ def source_record_ids(rows: Sequence[tuple[object, ...]]) -> tuple[str, ...]:
     survives an edit; this is what cites a position within one workbook.
     """
     return tuple(f"SR-{n:06d}" for n in range(1, len(rows) + 1))
+
+
+def equipment_base(row: tuple[object, ...], index: Mapping[str, int]) -> str:
+    """`Equipment Name` with the tier prefix removed, display text preserved.
+
+    §3 asks for the "normalized base Equipment Name ... excluding purely
+    commercial/automation tier wording". Measured, Step 1 writes
+    ``"{Automation Level} {Category} for {Operation}"`` -- so the wording to
+    exclude is the Automation Level cell, and removing it is exact rather than a
+    guess at which adjectives are commercial.
+
+    A name that does not start with the prefix is returned unchanged. A supplied
+    matrix need not follow Step 1's convention, and stripping a prefix that is
+    not there would take real words off the front of the name.
+    """
+    name = " ".join(str(row[index["Equipment Name"]] or "").split())
+    level = " ".join(str(row[index["Automation Level"]] or "").split())
+    if level and name.casefold().startswith(level.casefold()):
+        name = name[len(level):]
+    return " ".join(name.split())
