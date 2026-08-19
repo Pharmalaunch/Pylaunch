@@ -7,7 +7,22 @@ tested against a case the tracked portfolio does not happen to contain.
 
 from __future__ import annotations
 
-from pharma_layout.matrix.identity import source_record_ids
+import pytest
+
+from pharma_layout.matrix.identity import (
+    GMP_FIELDS,
+    GmpSignature,
+    gmp_signature,
+    source_record_ids,
+)
+
+_INDEX = {name: position for position, name in enumerate(GMP_FIELDS)}
+
+
+def _row(**over: str) -> tuple[object, ...]:
+    values = {name: f"{name}-value" for name in GMP_FIELDS}
+    values.update(over)
+    return tuple(values[name] for name in GMP_FIELDS)
 
 
 class TestSourceRecordIds:
@@ -29,3 +44,37 @@ class TestSourceRecordIds:
         as text."""
         ids = source_record_ids([(n,) for n in range(1000)])
         assert ids[999] == "SR-001000"
+
+
+class TestTheGmpSignature:
+    def test_it_carries_the_ten_measured_tier_invariant_fields(self) -> None:
+        sig = gmp_signature(_row(), _INDEX)
+        assert isinstance(sig, GmpSignature)
+        assert sig.cleanroom_grade == "Cleanroom Grade-value"
+        assert sig.containment == "Differential Pressure Requirement-value"
+
+    @pytest.mark.parametrize(
+        "column",
+        ["Validation Requirement", "Automation Level", "PLC Required", "SCADA Compatible"],
+    )
+    def test_the_tier_varying_columns_are_not_in_it(self, column: str) -> None:
+        """Measured against the tracked portfolio: each of these differs across
+        all 49 drug-operation triples. Any of them in the signature gives one
+        plant function a different Equipment Requirement ID in every Option,
+        which is the one thing §4 forbids."""
+        assert column not in GMP_FIELDS
+
+    def test_it_folds_for_comparison_but_not_for_display(self) -> None:
+        """§1 normalises only for comparison. Two rows differing by case or
+        run of spaces are the same requirement; the source display text is
+        Tab 2's business and is never rewritten here."""
+        a = gmp_signature(_row(**{"Cleaning Method": "Clean In  Place"}), _INDEX)
+        b = gmp_signature(_row(**{"Cleaning Method": "clean in place"}), _INDEX)
+        assert a == b
+
+    def test_an_overridden_sip_replaces_the_source_value(self) -> None:
+        """§6.1's normalisation decides the plant requirement, and the family
+        key must group on the normalised value -- otherwise an autoclave whose
+        SIP was corrected lands in a different family from its twin."""
+        sig = gmp_signature(_row(**{"SIP Required": "Yes"}), _INDEX, sip="No")
+        assert sig.sip_required == "no"
