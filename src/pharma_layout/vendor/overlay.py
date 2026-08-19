@@ -37,6 +37,7 @@ from pharma_layout.matrix.combine import (
     combine,
 )
 from pharma_layout.matrix.combine import sheets as combined_sheets
+from pharma_layout.matrix.identity import source_record_ids
 from pharma_layout.report.xlsx import Sheet, serialize_workbook, workbook_of
 from pharma_layout.vendor.vendors import CHOICES, VendorCache, contexts_in
 
@@ -83,11 +84,19 @@ def write_combined_with_vendors(matrix: Path, cache: VendorCache, out: Path) -> 
     Both tabs are enriched: the combined tab shows each shared machine once
     and the full-copy tab shows it once per member drug, and both should say
     the same thing about that one machine.
+
+    ``tabs[1].columns`` leads with §8's Source Record ID -- :func:`combined_sheets`
+    puts it there -- but ``_overlay`` reads and writes a row shaped like
+    ``result.source_columns``, one column short of that header. The id has to
+    be put back on the front of each written row by hand, or the header
+    promises a column that every row is missing and everything after it reads
+    one column late.
     """
     result = combine(matrix)
     per_row = _model_per_row(result, cache)
     per_group = _model_per_group(result, cache)
     tabs = combined_sheets(result)
+    ids = source_record_ids(result.all_rows)
     overlaid = (
         Sheet(
             title=tabs[0].title,
@@ -98,8 +107,10 @@ def write_combined_with_vendors(matrix: Path, cache: VendorCache, out: Path) -> 
         Sheet(
             title=tabs[1].title,
             columns=tabs[1].columns,
-            rows=[_overlay(row, result.source_columns, per_row[position])
-                  for position, row in enumerate(result.all_rows)],
+            rows=[
+                [ids[position], *_overlay(row, result.source_columns, per_row[position])]
+                for position, row in enumerate(result.all_rows)
+            ],
         ),
         tabs[2],
     )

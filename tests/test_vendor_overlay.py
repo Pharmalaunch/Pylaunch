@@ -141,6 +141,27 @@ class TestTheOverlayFills:
                  row[flat[0].index("Equipment Name")])
             assert row[flat[0].index("Equipment Manufacturer")] == combined_makers[k], k
 
+    def test_the_flat_tabs_id_column_stays_aligned_with_every_original_column(
+        self, matrix: Path, full_cache: VendorCache, tmp_path: Path
+    ) -> None:
+        """`combined_sheets` leads the flat tab's header with §8's Source
+        Record ID, but each written row used to stay the original width --
+        one cell short of that header. openpyxl pads the gap rather than
+        erroring, so every value quietly read back one column early instead
+        of raising. Checked against the un-enriched read rather than trusting
+        that shift to surface as a wrong answer on its own."""
+        reference = combine(matrix)
+        out = write_combined_with_vendors(matrix, full_cache, tmp_path / "enriched.xlsx")
+        header, body = _cells(out, "Matrix all options & processes")
+        assert header == ["Source Record ID", *reference.source_columns]
+        assert len(body) == len(reference.all_rows)
+        category_at = header.index("Equipment Category")
+        source_category_at = reference.source_columns.index("Equipment Category")
+        for enriched_row, source_row in zip(body, reference.all_rows, strict=True):
+            assert enriched_row[category_at] == source_row[source_category_at]
+        ids = [row[0] for row in body]
+        assert len(set(ids)) == len(ids) == len(body)
+
 
 class TestTheBaseIsUntouched:
     def test_the_original_matrix_is_neither_read_open_nor_rewritten(
