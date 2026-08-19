@@ -28,6 +28,7 @@ from pharma_layout.matrix.combine import (
     KEY_COLUMNS,
     SUMMARY_TAB,
     combine,
+    sheets,
     write_combined,
 )
 from pharma_layout.matrix.workbook import write_matrix
@@ -382,3 +383,35 @@ class TestRefusals:
             combine(path)
         assert caught.value.code == "E-MTX-022"
         assert "Option" in str(caught.value)
+
+
+def _tracked_matrix() -> Path:
+    """The Step 1 reference matrix -- the same file :func:`tracked_matrix`
+    (conftest) hands to fixture-based tests, returned directly rather than
+    through a fixture, since this class builds its own :class:`Combined` from
+    it in every test body."""
+    return Path(__file__).parent / "fixtures" / "equipment_matrix_reference.xlsx"
+
+
+class TestTabTwoIsTheProductLevelRecord:
+    def test_source_record_id_is_the_first_column(self) -> None:
+        """§8 -- Tab 2 prepends the id and then copies every original column in
+        original order. It is the bridge Tab 1 cites instead of naming a drug."""
+        result = combine(_tracked_matrix())
+        full = next(s for s in sheets(result) if s.title == FULL_TAB)
+        assert full.columns[0] == "Source Record ID"
+        assert full.columns[1:] == result.source_columns
+
+    def test_every_source_row_appears_once_with_a_unique_id(self) -> None:
+        """A1 and A11 together: nothing added, nothing lost, nothing renamed."""
+        result = combine(_tracked_matrix())
+        full = next(s for s in sheets(result) if s.title == FULL_TAB)
+        ids = [row[0] for row in full.rows]
+        assert len(ids) == len(result.all_rows)
+        assert len(set(ids)) == len(ids)
+
+    def test_the_original_values_are_untouched(self) -> None:
+        """§8 forbids combining, deduplicating, rewriting or normalising here."""
+        result = combine(_tracked_matrix())
+        full = next(s for s in sheets(result) if s.title == FULL_TAB)
+        assert tuple(full.rows[0][1:]) == tuple(result.all_rows[0])

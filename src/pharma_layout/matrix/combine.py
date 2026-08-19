@@ -34,6 +34,7 @@ from typing import Final
 from openpyxl import load_workbook
 
 from pharma_layout.errors import MatrixError
+from pharma_layout.matrix.identity import source_record_ids
 from pharma_layout.model.lineid import LINE_ID_HEADER, canonical, line_id
 from pharma_layout.report.xlsx import Sheet, serialize_workbook, workbook_of
 
@@ -71,6 +72,15 @@ DESCRIPTOR_COLUMNS: Final = ("Drug Name", "Ingredient", "Strength", "Dosage Form
 
 #: §6.1 -- Module 1 carries the first sixteen input columns and no others.
 MODULE_ONE_COLUMNS: Final = 16
+
+#: §8 -- the id :func:`sheets` prepends to :data:`FULL_TAB`. Named here, not
+#: only there, because :func:`_read` has to recognise and strip it again: it
+#: is this module's own metadata, not part of the Equipment Matrix schema
+#: Module 1 is sixteen columns *of*, and :data:`SOURCE_TABS` deliberately lets
+#: a Step 2 workbook be re-combined as if it were the flat matrix. Left in
+#: place, the id would count as column one of Module 1 and push the true
+#: sixteenth column out of it on every second pass.
+SOURCE_RECORD_ID_HEADER: Final = "Source Record ID"
 
 #: §6.1 -- the combined tab leads with this rather than leaving it where the
 #: input put it. §6.3 makes it the one carried column that is never joined: a
@@ -171,6 +181,13 @@ def _read(path: Path) -> tuple[tuple[str, ...], list[tuple[object, ...]]]:
     body: list[tuple[object, ...]] = [
         tuple(row) for row in rows[1:] if row and any(_text(cell) for cell in row)
     ]
+    # A Step 2 workbook read back in (`SOURCE_TABS` allows it) carries §8's own
+    # Source Record ID ahead of column one of Module 1. Strip it here, before
+    # anything downstream counts to sixteen, or the id itself becomes Module
+    # 1's first column and the true sixteenth is pushed out of it.
+    if columns and _header_key(columns[0]) == _header_key(SOURCE_RECORD_ID_HEADER):
+        columns = columns[1:]
+        body = [row[1:] for row in body]
     return columns, body
 
 
@@ -368,7 +385,13 @@ def _check(result: Combined) -> None:
 
 
 def sheets(result: Combined) -> tuple[Sheet, ...]:
-    """The three tabs, in §3.2's order."""
+    """The three tabs, in §3.2's order.
+
+    §8 -- :data:`FULL_TAB` leads with a Source Record ID, one per row and
+    unique, ahead of every original column in original order. Tab 1 cites a
+    requirement's source rows by this id instead of by drug name, so the
+    column has to exist before anything can point at it.
+    """
     for title in (COMBINED_TAB, FULL_TAB, SUMMARY_TAB):
         if len(title) > _MAX_SHEET_NAME:
             raise MatrixError(
@@ -378,6 +401,7 @@ def sheets(result: Combined) -> tuple[Sheet, ...]:
                 f"past {_MAX_SHEET_NAME} characters (§3.2).",
             )
     counts = (result.processed, result.combined, result.not_combined)
+    record_ids = source_record_ids(result.all_rows)
     return (
         Sheet(
             title=COMBINED_TAB,
@@ -387,8 +411,11 @@ def sheets(result: Combined) -> tuple[Sheet, ...]:
         ),
         Sheet(
             title=FULL_TAB,
-            columns=result.source_columns,
-            rows=[list(row) for row in result.all_rows],
+            columns=(SOURCE_RECORD_ID_HEADER, *result.source_columns),
+            rows=[
+                [record_id, *row]
+                for record_id, row in zip(record_ids, result.all_rows, strict=True)
+            ],
         ),
         Sheet(
             title=SUMMARY_TAB,
