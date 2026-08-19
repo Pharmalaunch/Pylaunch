@@ -24,6 +24,7 @@ from pharma_layout.matrix.build import build, read_drugs
 from pharma_layout.matrix.combine import combine
 from pharma_layout.matrix.workbook import write_matrix
 from pharma_layout.model.lineid import LINE_ID_HEADER
+from pharma_layout.vendor.filler import PROMPT, REQUIRED_FIELDS
 from pharma_layout.vendor.vendors import (
     CHOICES,
     COLUMNS,
@@ -349,6 +350,8 @@ class TestTheOutputShape:
         assert COLUMNS[: len(SPEC_COLUMNS)] == SPEC_COLUMNS
         assert len(COLUMNS) > len(SPEC_COLUMNS), "nothing is carried past what §4.3 fixes"
         assert COLUMNS[len(SPEC_COLUMNS) :] == (
+            "Equipment Cost Range (INR)",
+            "Cost Basis",
             "Rate Limited",
             "Rated Throughput (per hour)",
             "Throughput Unit",
@@ -469,3 +472,70 @@ class TestTheLineIdReachesTheVendorList:
         assert COLUMNS[:19] == SPEC_COLUMNS
         assert SPEC_COLUMNS[0] == "Sequence Number"
         assert SPEC_COLUMNS[-1] == "Notes"
+
+
+class TestWhatACostIsAndIsNot:
+    """A price in this package is an estimate, and has to look like one.
+
+    Nothing published states the purchase price of pharmaceutical capital
+    equipment -- it is quoted, configured and negotiated -- so the lookup is
+    asked for a professional estimate and returns one. The dimensions already
+    carry `Dimension Source` saying whether they were read off a datasheet or
+    inferred; the cost carried nothing, so a round-number guess was displayed
+    with exactly the authority of a measured fact.
+    """
+
+    def test_a_model_records_where_its_cost_came_from(self) -> None:
+        model = VendorModel.from_json({
+            "rank": 1, "equipment_model_name": "X", "manufacturer": "Y",
+            "approx_cost_inr": 20_000_000, "market_rating": 4.0,
+            "rated_capacity_display": "1000 L", "throughput_limited": False,
+            "cost_basis": "professional estimate",
+        })
+        assert model.cost_basis == "professional estimate"
+
+    def test_a_model_records_the_range_around_that_estimate(self) -> None:
+        """§15 of the Step 3 script names the column "Indicative Equipment Cost
+        INR / Range". A point value implies a precision an estimate does not
+        have; the range is what an estimate honestly is."""
+        model = VendorModel.from_json({
+            "rank": 1, "equipment_model_name": "X", "manufacturer": "Y",
+            "approx_cost_inr": 20_000_000, "market_rating": 4.0,
+            "rated_capacity_display": "1000 L", "throughput_limited": False,
+            "cost_low_inr": 16_000_000, "cost_high_inr": 26_000_000,
+        })
+        assert (model.cost_low_inr, model.cost_high_inr) == (16_000_000, 26_000_000)
+
+    def test_a_cache_written_before_these_fields_still_loads(self) -> None:
+        """The tracked cache holds 94 expensively-bought contexts and knows
+        nothing of these fields. Requiring them would invalidate it."""
+        model = VendorModel.from_json({
+            "rank": 1, "equipment_model_name": "X", "manufacturer": "Y",
+            "approx_cost_inr": 20_000_000, "market_rating": 4.0,
+            "rated_capacity_display": "1000 L", "throughput_limited": False,
+        })
+        assert model.cost_basis == "unstated"
+        assert (model.cost_low_inr, model.cost_high_inr) == (None, None)
+
+    def test_the_point_estimate_survives_for_the_cost_model(self) -> None:
+        """Module 12's equipment line and the options report both sum
+        `cost_inr`. The range is added beside it, never in place of it."""
+        model = VendorModel.from_json({
+            "rank": 1, "equipment_model_name": "X", "manufacturer": "Y",
+            "approx_cost_inr": 20_000_000, "market_rating": 4.0,
+            "rated_capacity_display": "1000 L", "throughput_limited": False,
+            "cost_low_inr": 16_000_000, "cost_high_inr": 26_000_000,
+        })
+        assert model.cost_inr == 20_000_000
+
+    def test_the_vendor_list_states_the_range_and_the_basis(self) -> None:
+        assert "Cost Basis" in COLUMNS
+        assert "Equipment Cost Range (INR)" in COLUMNS
+        assert "Equipment Cost (INR)" in COLUMNS
+
+    def test_the_lookup_is_asked_for_both(self) -> None:
+        """A column the prompt never asks for is a column that is always blank."""
+        assert "cost_basis" in REQUIRED_FIELDS
+        assert "cost_low_inr" in REQUIRED_FIELDS
+        assert "cost_high_inr" in REQUIRED_FIELDS
+        assert "quotation" in PROMPT

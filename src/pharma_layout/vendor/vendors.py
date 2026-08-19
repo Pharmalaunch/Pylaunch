@@ -106,6 +106,8 @@ COLUMNS: Final[tuple[str, ...]] = (
     # parsing problem. It is a data-loss problem, and this is where the data
     # was being lost -- so a file conforming to Table 3 exactly is read
     # perfectly well, and one written here loses nothing.
+    "Equipment Cost Range (INR)",
+    "Cost Basis",
     "Rate Limited",
     "Rated Throughput (per hour)",
     "Throughput Unit",
@@ -226,6 +228,27 @@ class VendorModel:
     #: it: "1.0 m all sides", or a per-face breakdown. Prose rather than a
     #: number because that is how clearances are published.
     service_clearance: str = ""
+    #: Where the cost came from, in the same spirit as :attr:`dimension_source`.
+    #:
+    #: **Nothing published states the purchase price of pharmaceutical capital
+    #: equipment.** It is quoted against a configuration and negotiated, so the
+    #: lookup is asked for a professional estimate and returns one. Before this
+    #: field a round-number guess was displayed with exactly the authority of a
+    #: measured dimension, and a reader had no way to tell the two apart.
+    #:
+    #: Defaulted so a cache written before the field still loads: the tracked
+    #: one holds ninety-four expensively-bought contexts, and requiring this
+    #: would have thrown them away to gain a label.
+    cost_basis: str = "unstated"
+    #: The band around :attr:`cost_inr`, where the lookup could give one.
+    #:
+    #: §15 of Step 3 names the column "Indicative Equipment Cost INR / Range" --
+    #: indicative, and a range. The point value stays beside it because Module
+    #: 12's equipment line and the options report sum it and a total needs one
+    #: number per row; the band is what a reader needs to judge whether that
+    #: total is worth trusting.
+    cost_low_inr: int | None = None
+    cost_high_inr: int | None = None
 
     @property
     def has_dimensions(self) -> bool:
@@ -245,6 +268,9 @@ class VendorModel:
             model=str(raw["equipment_model_name"]),
             manufacturer=str(raw["manufacturer"]),
             cost_inr=int(raw["approx_cost_inr"]),
+            cost_basis=_text_or_empty(raw.get("cost_basis")) or "unstated",
+            cost_low_inr=_int_or_none(raw.get("cost_low_inr")),
+            cost_high_inr=_int_or_none(raw.get("cost_high_inr")),
             market_rating=Decimal(str(raw["market_rating"])),
             capacity_display=str(raw["rated_capacity_display"]),
             throughput_per_hour=None if rate is None else Decimal(str(rate)),
@@ -275,6 +301,21 @@ def _text_or_empty(raw: object) -> str:
     data source to tell a safe use from an unsafe one.
     """
     return "" if raw is None else str(raw)
+
+
+def _int_or_none(raw: object) -> int | None:
+    """A whole-rupee bound, or ``None`` where the lookup gave none.
+
+    Not ``int(x or 0)``: a missing bound and a bound of zero are different
+    facts, and a zero would be summed into a total as though somebody had
+    priced the machine at nothing.
+    """
+    if raw is None or raw == "":
+        return None
+    try:
+        return int(float(str(raw).replace(",", "")))
+    except (TypeError, ValueError):
+        return None
 
 
 def _decimal_or_none(raw: object) -> Decimal | None:
@@ -581,6 +622,8 @@ def _record(
         "Equipment Model Name": model.model if model else "",
         "Equipment Manufacturer": model.manufacturer if model else "",
         "Equipment Cost (INR)": model.cost_inr if model else "",
+        "Equipment Cost Range (INR)": _cost_range(model),
+        "Cost Basis": model.cost_basis if model else "",
         "Market Rating": float(model.market_rating) if model else "",
         "Equipment Capacity": model.capacity_display if model else "",
         "Number of Equipment Required": sizing.units if sizing.units else "",
@@ -612,6 +655,19 @@ def _dimension(model: VendorModel | None, field_name: str) -> object:
         return ""
     value: Decimal | None = getattr(model, field_name)
     return float(value) if value is not None else ""
+
+
+def _cost_range(model: VendorModel | None) -> str:
+    """The band as text, or empty where the lookup gave no bounds.
+
+    Written as one cell rather than two columns because it is read, not summed:
+    the number a spreadsheet adds up is `Equipment Cost (INR)`, and a reader
+    comparing tiers wants the spread beside it rather than two more numeric
+    columns to mistake for one.
+    """
+    if model is None or model.cost_low_inr is None or model.cost_high_inr is None:
+        return ""
+    return f"{model.cost_low_inr:,} - {model.cost_high_inr:,}"
 
 
 def _dimension_source(model: VendorModel | None) -> str:

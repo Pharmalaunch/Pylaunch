@@ -83,6 +83,9 @@ REQUIRED_FIELDS: Final = (
     "equipment_model_name",
     "manufacturer",
     "approx_cost_inr",
+    "cost_basis",
+    "cost_low_inr",
+    "cost_high_inr",
     "market_rating",
     "rated_capacity_display",
     # Where the figures came from, or null. Not used by any calculation: it is
@@ -153,7 +156,11 @@ no code fence:
     "rank": 1,
     "equipment_model_name": "<real commercial model name/number>",
     "manufacturer": "<company that makes it>",
-    "approx_cost_inr": <integer, estimated purchase price in INR>,
+    "approx_cost_inr": <integer, best single estimate of purchase price in INR>,
+    "cost_low_inr": <integer, low end of a realistic range, or null>,
+    "cost_high_inr": <integer, high end of a realistic range, or null>,
+    "cost_basis": "<quotation|published list price|comparable model|
+                    professional estimate>",
     "market_rating": <number 0.0-5.0, higher = better>,
     "rated_capacity_display": "<human-readable capacity, e.g. '30,000 vials/day'>",
     "source_url": "<url the figures came from, or null if none was read>",
@@ -173,7 +180,24 @@ no code fence:
 ]
 
 Costs in INR. Give realistic current market estimates; if unknown, best
-professional estimate. If the equipment is not production-rate-limited
+professional estimate.
+
+**Say where the cost came from, and do not dress an estimate as a price.**
+Pharmaceutical capital equipment is quoted against a configuration and
+negotiated, so almost nothing is published: `cost_basis` will usually be
+"professional estimate", and that is the honest answer rather than a failure.
+Use "quotation" or "published list price" only where the figure was actually
+read from one, "comparable model" where it is a real price for a different
+machine of the same class, and "professional estimate" otherwise. The same rule
+that governs `source_url` governs this: a stated basis that is not true is worse
+than a modest one that is.
+
+Give `cost_low_inr` and `cost_high_inr` as the band you would actually defend --
+wider where the configuration drives the price, narrower where the machine is a
+catalogue item. A point estimate with no band reads as a quotation, which is
+what this is not. Null both only where you cannot bound the figure at all.
+
+If the equipment is not production-rate-limited
 (storage racks, QC/LIMS workflow, goods receipt, sampling/dispensing booths),
 set throughput_limited=false and rated_throughput_per_hour=null.
 
