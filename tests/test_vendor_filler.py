@@ -23,6 +23,7 @@ from pharma_layout.vendor import filler
 from pharma_layout.vendor.filler import (
     MAX_ATTEMPTS,
     SEARCH_MARK,
+    anthropic_transport,
     claude_cli_transport,
     fill_cache,
     prompt_for,
@@ -125,6 +126,85 @@ class TestThePrompt:
         assert "genuinely different" in text
         assert "STRICT JSON" in text
 
+
+    def test_the_wording_before_the_context_is_long_enough_to_cache(self) -> None:
+        """A cache hit on the API route is a prefix match, and the prefix ends at
+        the first byte that changes between two contexts. With the five fields
+        stated at the top, that prefix is the opening sentence -- shorter than
+        the minimum the cache will store, so ninety-four lookups pay full price
+        for the same two thousand words of schema. Stating them last makes the
+        schema the prefix. Nothing about the question changes; only where the
+        answerable part sits."""
+        text = prompt_for(_CONTEXT, "Primary Process Step", "about 50,000/day")
+        first_varying = min(
+            text.index(value)
+            for value in (
+                _CONTEXT.category,
+                _CONTEXT.operation,
+                _CONTEXT.function,
+                _CONTEXT.dosage_form,
+                _CONTEXT.option,
+                "Primary Process Step",
+                "about 50,000/day",
+            )
+        )
+        # ~1024 tokens is the shortest prefix the cache will store, and prose
+        # runs about four characters to the token.
+        assert first_varying >= 4096
+        assert text.index("STRICT JSON") < first_varying
+
+
+class TestTheApiPayload:
+    """What the API route puts on the wire.
+
+    The CLI route hands the prompt to Claude Code and lets that tool settle the
+    request; the API route builds the request itself, so every field it sends is
+    this package's choice and has to stay legal on the model being asked.
+    """
+
+    def _sent(self, monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
+        """The JSON body one send would put on the wire, without a network."""
+        captured: dict[str, object] = {}
+
+        class _Reply:
+            def __enter__(self) -> _Reply:
+                return self
+
+            def __exit__(self, *_exc: object) -> None:
+                return None
+
+            def read(self) -> bytes:
+                return json.dumps({"content": [{"type": "text", "text": "[]"}]}).encode()
+
+        def _urlopen(request: object, timeout: float = 0.0) -> _Reply:  # noqa: ARG001
+            captured.update(json.loads(request.data.decode()))  # type: ignore[attr-defined]
+            return _Reply()
+
+        monkeypatch.setattr(filler.urllib.request, "urlopen", _urlopen)
+        anthropic_transport("claude-opus-5", "key-for-the-test")("a prompt")
+        return captured
+
+    def test_it_sends_no_sampling_parameters(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """`temperature`, `top_p` and `top_k` were removed from the current
+        models and are rejected outright: a request carrying one comes back 400,
+        so a route that pinned temperature for repeatability answers no context
+        at all. Repeatability is the cache's job here anyway -- a context is
+        asked exactly once, and the answer is the file."""
+        payload = self._sent(monkeypatch)
+        assert "temperature" not in payload
+        assert "top_p" not in payload
+        assert "top_k" not in payload
+
+    def test_it_leaves_room_for_the_model_to_think(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Thinking is on by default on the current models and it is spent from
+        the same budget as the reply. A ceiling sized for the JSON alone is spent
+        before the JSON starts, so the reply arrives truncated, fails to parse
+        and is retried -- paid for twice and still not filed."""
+        payload = self._sent(monkeypatch)
+        assert isinstance(payload["max_tokens"], int)
+        assert payload["max_tokens"] >= 8000
 
 class TestWhatItAccepts:
     def test_a_clean_reply_fills_the_context(self, tmp_path: Path) -> None:

@@ -115,23 +115,34 @@ REQUIRED_FIELDS: Final = (
 
 _ENDPOINT: Final = "https://api.anthropic.com/v1/messages"
 _API_VERSION: Final = "2023-06-01"
-_MAX_TOKENS: Final = 1500
+#: The reply ceiling for the API route. Two records need a few hundred
+#: tokens; the rest is headroom for the model to think before it writes
+#: them, because thinking is on by default on the current models and is
+#: spent from this same budget. Sized for the JSON alone, the budget is
+#: gone before the JSON starts and the reply arrives truncated -- which
+#: `_parse` correctly refuses and `fill_cache` correctly retries, so a
+#: ceiling too low is paid for twice and still files nothing.
+_MAX_TOKENS: Final = 8000
 _RATING_CEILING: Final = 5.0
 
 #: §7.4's template. Kept verbatim rather than paraphrased: the wording is part
 #: of the specification, and a reworded prompt is a different question.
+#:
+#: **The five fields are stated last, and that is a reordering rather than a
+#: rewording.** §7.4 opens with them, which reads well and caches not at all:
+#: a cache hit on the API route is a prefix match, so the shared prefix ends at
+#: the first byte that differs between two contexts -- the dosage form, in the
+#: fourth line. That leaves a prefix far shorter than the minimum the cache will
+#: store, so every context pays full price for the two thousand words of schema
+#: it shares with all the others. Ninety-four of them on the tracked chain.
+#: Stated last, the schema is the prefix and only the seven lines that actually
+#: differ are new. The question is unchanged; the opening sentence says where
+#: to look for the operation, and that is the whole of the edit.
 PROMPT: Final = """You are a pharmaceutical manufacturing equipment specialist.
-For the manufacturing operation below, name the TWO most industry-standard,
-commercially available equipment models suitable for it, ranked best first.
-They must be two genuinely different products (ideally different manufacturers).
-
-  Dosage form:            {dosage_form}
-  Manufacturing stage:    {manufacturing_stage}
-  Manufacturing operation:{manufacturing_operation}
-  Equipment category:     {equipment_category}
-  Equipment function:     {equipment_function}
-  Cost/automation tier:   {option_tier}
-  Production scale:       {scale}
+For the manufacturing operation stated at the end of this message, name the TWO
+most industry-standard, commercially available equipment models suitable for it,
+ranked best first. They must be two genuinely different products (ideally
+different manufacturers).
 
 Return STRICT JSON exactly matching this schema and nothing else -- no prose,
 no code fence:
@@ -219,6 +230,15 @@ vials produces a number that looks like a machine count and is not one. Set it
 null only if the machine is genuinely not production-rate-limited, or if no
 honest conversion exists -- a null is read as "unresolved" and reported, which
 is the correct outcome; a guess is not.
+
+The operation to answer for:
+  Dosage form:            {dosage_form}
+  Manufacturing stage:    {manufacturing_stage}
+  Manufacturing operation:{manufacturing_operation}
+  Equipment category:     {equipment_category}
+  Equipment function:     {equipment_function}
+  Cost/automation tier:   {option_tier}
+  Production scale:       {scale}
 """
 
 
@@ -260,16 +280,23 @@ def anthropic_transport(model: str, api_key: str, *, timeout: float = 120.0) -> 
     """A transport speaking the Anthropic Messages API over the stdlib.
 
     No SDK, so the package gains no dependency for a tool most runs never
-    invoke. Temperature is pinned to zero because §7.4 asks for a repeatable
-    call, and because a cache filled from a wandering model is a cache whose
-    entries cannot be compared with each other.
+    invoke.
+
+    **Nothing here pins the sampler, because nothing can.** §7.4 asks for a
+    repeatable call and this route used to answer that with ``temperature: 0``,
+    but the sampling parameters were removed from the current models and a
+    request still carrying one is refused outright -- so the pin that bought
+    repeatability now buys no answer at all. The repeatability §7.4 is after
+    survives the loss: a context is asked exactly once and the reply is filed,
+    so what a re-run reads is the cache, not the model. That is the same
+    guarantee the CLI route has always had, and it is the one the digest
+    records.
     """
 
     def send(prompt: str) -> str:
         payload = json.dumps({
             "model": model,
             "max_tokens": _MAX_TOKENS,
-            "temperature": 0,
             "messages": [{"role": "user", "content": prompt}],
         }).encode("utf-8")
         request = urllib.request.Request(
