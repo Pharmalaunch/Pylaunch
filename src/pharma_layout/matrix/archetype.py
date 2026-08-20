@@ -33,6 +33,13 @@ class Classification:
 
     archetype: str
     notes: tuple[str, ...]
+    #: §10(i)'s "Dosage Form pattern": the dosage-form *family* the input text
+    #: matched, before §4 resolves a sub-path within it. Two sterile injectables
+    #: share this and may still take different §5.2 process cores, which is why
+    #: the gate cannot compare archetypes to decide whether the input carried
+    #: more than one dosage form -- that would be comparing the derived value
+    #: against itself. Defaulted so a `Classification` built by hand still works.
+    pattern: str = "unmatched"
 
 
 def _words(*fields: str) -> str:
@@ -97,13 +104,19 @@ def classify(name: str, dosage_form: str = "", equivalent: str = "") -> Classifi
 
     for pattern, archetype in _BY_KEYWORD:
         if pattern.search(text):
-            return Classification(archetype, tuple(notes))
+            return Classification(archetype, tuple(notes), pattern=archetype)
 
     notes.append(
         "Archetype: no dosage-form keyword matched; fell back to the generic "
         "oral-solid sequence per §4, and the Oral solid row of the §5.3 checksum."
     )
-    return Classification(Archetype.ORAL_SOLID, tuple(notes))
+    return Classification(Archetype.ORAL_SOLID, tuple(notes), pattern="unmatched")
+
+
+#: The one dosage-form family whose sub-paths §4 resolves separately. Named
+#: rather than repeated at each return so the three sub-paths cannot drift apart
+#: on the value §10(i) compares them by.
+_PARENTERAL_PATTERN: Final = "sterile parenteral"
 
 
 def _parenteral(text: str, notes: list[str]) -> Classification:
@@ -115,10 +128,10 @@ def _parenteral(text: str, notes: list[str]) -> Classification:
     guessed at.
     """
     if _LYOPHILISED.search(text):
-        return Classification(Archetype.LYOPHILISE, tuple(notes))
+        return Classification(Archetype.LYOPHILISE, tuple(notes), pattern=_PARENTERAL_PATTERN)
 
     if _TERMINAL.search(text):
-        return Classification(Archetype.TERMINAL, tuple(notes))
+        return Classification(Archetype.TERMINAL, tuple(notes), pattern=_PARENTERAL_PATTERN)
 
     if _POWDER.search(text) and not _RECONSTITUTION.search(text):
         notes.append(
@@ -128,7 +141,7 @@ def _parenteral(text: str, notes: list[str]) -> Classification:
             "sterile-powder sub-paths (§4); this is an inference from the source text, "
             "not a determination."
         )
-        return Classification(Archetype.POWDER_FILL, tuple(notes))
+        return Classification(Archetype.POWDER_FILL, tuple(notes), pattern=_PARENTERAL_PATTERN)
 
     notes.append(
         "Archetype: the source text did not resolve the sterile-parenteral sub-path, "
@@ -136,4 +149,4 @@ def _parenteral(text: str, notes: list[str]) -> Classification:
         "common industrial route across the sterile-injectable category. "
         "Defaulted, not determined from source."
     )
-    return Classification(Archetype.LYOPHILISE, tuple(notes))
+    return Classification(Archetype.LYOPHILISE, tuple(notes), pattern=_PARENTERAL_PATTERN)

@@ -116,6 +116,10 @@ class Drug:
     batch_size: Decimal
     archetype: str
     notes: tuple[str, ...] = ()
+    #: §10(i)'s "Dosage Form pattern" -- the dosage-form family the input text
+    #: matched, kept beside the archetype derived from it because the gate has
+    #: to compare the two.
+    dosage_pattern: str = ""
 
     @property
     def daily(self) -> Decimal:
@@ -275,6 +279,7 @@ def _normalise(
         months=every,
         batch_size=annual / Decimal(_BATCH_DIVISOR) if annual else Decimal(0),
         archetype=classification.archetype,
+        dosage_pattern=classification.pattern,
         notes=tuple(notes),
     )
 
@@ -488,9 +493,16 @@ def _gate(plan: Plan) -> None:
                     f"{name}: {built} operations against a required floor of {required}.",
                     "The floor-size checksum is a numeric equality, not a guideline (§10h).")
 
-    forms = {drug.archetype for drug in plan.drugs}
-    if len(plan.drugs) > 1 and len(forms) == 1:
-        plan.archetype_mix["single-archetype input"] = len(plan.drugs)
+    patterns = {drug.dosage_pattern for drug in plan.drugs}
+    cores = {drug.archetype for drug in plan.drugs}
+    if len(patterns) > 1 and len(cores) == 1:
+        _refuse("E-MTX-018",
+                f"{len(plan.drugs)} drugs span {len(patterns)} dosage-form patterns but received "
+                f"one process core ({next(iter(cores))}).",
+                "§10i rejects the run: the §5.2 hash lookup was not consulted per drug. The "
+                "trigger is the *input's* dosage-form patterns, not the archetypes derived from "
+                "them -- two tablets of different strengths share both and are not a failure.",
+                {"patterns": ", ".join(sorted(patterns)), "core": next(iter(cores))})
 
 
 def _refuse(
