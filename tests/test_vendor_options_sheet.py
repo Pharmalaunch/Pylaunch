@@ -1,0 +1,139 @@
+"""Step 3 §15 -- the customer-facing output workbook's columns and row grain.
+
+The check that matters is against the committed script's own table. A list of
+forty-two names typed into a test agrees with a list of forty-two names typed
+into the code for exactly as long as nobody revises the specification.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+
+from pharma_layout.matrix.combine import combine
+from pharma_layout.matrix.release import write_release
+from pharma_layout.vendor.options import OPTION_COLUMNS, UNRESOLVED, option_rows
+from pharma_layout.vendor.plantsource import read_plant
+from pharma_layout.vendor.vendors import CHOICES, VendorCache
+
+
+def _text(cell: object) -> str:
+    return "" if cell is None else str(cell).strip()
+
+
+_RULES = {"sip": {"cycle_equipment": []}, "em": {"grade_a_prefixes": []}}
+
+
+def _spec_columns() -> list[str]:
+    """§15's table, read out of the committed script.
+
+    The table is two column-pairs wide -- `| 1 | Sequence Number | 2 |
+    Equipment Requirement ID |` -- so the pairs are flattened and sorted by
+    their stated number rather than by the order they appear on the page.
+    """
+    body = Path("docs/scripts/step-3-vendor-listing.md").read_text()
+    section = body.split("## 15. Customer-Facing Output Workbook")[1].split("## 16.")[0]
+    found: dict[int, str] = {}
+    for line in section.splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        for n in range(0, len(cells) - 1, 2):
+            if re.fullmatch(r"\d+", cells[n]):
+                found[int(cells[n])] = cells[n + 1]
+    return [found[n] for n in sorted(found)]
+
+
+@pytest.fixture
+def source(tracked_matrix: Path, tmp_path: Path):
+    em2 = write_release(combine(tracked_matrix), tmp_path / "em2.xlsx", rules=_RULES).path
+    return read_plant(em2)
+
+
+class TestTheColumnList:
+    def test_it_is_section_fifteens_forty_two_in_order(self) -> None:
+        table = _spec_columns()
+        assert len(table) == 42, len(table)
+        assert list(OPTION_COLUMNS) == table
+
+    def test_it_carries_the_status_flags_column_the_reference_dropped(self) -> None:
+        """The supplied reference output stops at 41. §15's table does not, and
+        `Status / Flags` is where every unresolved fact is named."""
+        assert OPTION_COLUMNS[-1] == "Status / Flags"
+
+
+class TestTheRowGrain:
+    def test_two_rows_per_requirement_one_per_choice(self, source) -> None:
+        rows = option_rows(source, VendorCache(), config=None)
+        assert len(rows) == len(source.requirements) * len(CHOICES)
+
+    def test_every_row_is_uniquely_keyed_by_section_eighteens_key(self, source) -> None:
+        """§18 joins on Equipment Requirement ID + Option + Configuration
+        Variant + Choice. Two rows sharing that key is a join that silently
+        returns whichever came first."""
+        rows = option_rows(source, VendorCache(), config=None)
+        at = [OPTION_COLUMNS.index(c) for c in
+              ("Equipment Requirement ID", "Option", "Configuration Variant", "Choice")]
+        keys = [tuple(str(row[n]) for n in at) for row in rows]
+        assert len(set(keys)) == len(keys)
+
+    def test_no_product_identity_reaches_the_sheet(self, source) -> None:
+        """A3, over the columns and over the cells. §2: "not a drug-level
+        vendor list".
+
+        The cells matter as much as the headers. Step 2 §0 makes the same
+        demand of Tab 1 and `matrix.checks.a3` checks both there, because a drug
+        name folded into a descriptive cell is product identity on the sheet
+        whatever the column above it is called.
+        """
+        banned = {"drug name", "ingredient", "strength", "dosage form"}
+        assert not {c.casefold() for c in OPTION_COLUMNS} & banned
+
+        drugs = {
+            _text(row[at]).casefold()
+            for row in source.by_record.values()
+            for at in [source.source_columns.index("Drug Name")]
+            if _text(row[at])
+        }
+        assert drugs, "the fixture must name at least one drug to look for"
+        rows = option_rows(source, VendorCache(), config=None)
+        for row in rows:
+            for cell in row:
+                folded = str(cell).casefold()
+                assert not any(drug in folded for drug in drugs), cell
+
+
+class TestWhatAnUnansweredRowSays:
+    def test_an_empty_cache_leaves_the_sourced_fields_unresolved(self, source) -> None:
+        """§1: "Do not fabricate manufacturer, model, capacity, dimension,
+        clearance, utility, price, compliance, availability, or second-choice
+        facts." A blank is a fabrication a reader completes for themselves."""
+        rows = option_rows(source, VendorCache(), config=None)
+        at = OPTION_COLUMNS.index("Equipment Manufacturer")
+        assert all(str(row[at]) == UNRESOLVED for row in rows)
+
+    def test_the_columns_this_stage_cannot_decide_say_so(self, source) -> None:
+        """Not blank, and not invented. C2 gathers the evidence and C3/C4 make
+        the judgement; until then the cell names itself as open."""
+        rows = option_rows(source, VendorCache(), config=None)
+        for column in ("Evidence Confidence", "Facility Use Status", "Technical Fit Score"):
+            at = OPTION_COLUMNS.index(column)
+            assert all(str(row[at]) == UNRESOLVED for row in rows)
+
+    def test_customer_selection_is_blank_rather_than_unresolved(self, source) -> None:
+        """§15: "Customer Selection remains blank unless the execution request
+        explicitly supplies a selection." Nothing supplies one, and a blank is
+        the accurate statement -- there is no open question here."""
+        rows = option_rows(source, VendorCache(), config=None)
+        at = OPTION_COLUMNS.index("Customer Selection")
+        assert all(row[at] == "" for row in rows)
+
+
+class TestWhatTabOneDecides:
+    def test_the_stable_identity_is_copied_not_recomputed(self, source) -> None:
+        """§2: "Equipment Requirement ID is the stable plant-equipment
+        identity." A vendor stage that re-derived it would be a second opinion
+        on a value whose entire purpose is to be the same one."""
+        rows = option_rows(source, VendorCache(), config=None)
+        at = OPTION_COLUMNS.index("Equipment Requirement ID")
+        assert {str(row[at]) for row in rows} == {r.rid for r in source.requirements}
