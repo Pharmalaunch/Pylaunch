@@ -157,10 +157,17 @@ class TestTheOverlayFills:
         erroring, so every value quietly read back one column early instead
         of raising. Checked against the un-enriched read rather than trusting
         that shift to surface as a wrong answer on its own."""
+        from pharma_layout.vendor.overlay import _OVERLAY  # noqa: PLC0415
+
         reference = combine(matrix)
         out = write_combined_with_vendors(matrix, full_cache, tmp_path / "enriched.xlsx")
         header, body = _cells(out, "Matrix all options & processes")
-        assert header == ["Source Record ID", *reference.source_columns]
+        # The id, then every source column in source order, then the vendor
+        # fields §2 has no column for. Only the prefix is the alignment this
+        # test is about; the tail is what the overlay appended.
+        lead = 1 + len(reference.source_columns)
+        assert header[:lead] == ["Source Record ID", *reference.source_columns]
+        assert header[lead:] == [name for name, _ in _OVERLAY]
         assert len(body) == len(reference.all_rows)
         category_at = header.index("Equipment Category")
         source_category_at = reference.source_columns.index("Equipment Category")
@@ -213,3 +220,66 @@ class TestThePair:
         assert em2.is_file() and em2.name == "Equipment_Matrix_2_with_vendors.xlsx"
         # The originals were not touched; separate paths.
         assert matrix not in (em1, em2)
+
+
+class TestTheOverlayCarriesEveryFieldItPromises:
+    """`write_matrix_with_vendors` says "model, maker, cost and rating filled".
+
+    Two of the four had nowhere to go. `_overlay` writes a field only where the
+    matrix already has a column of that name, and §2's forty include neither
+    `Equipment Cost (INR)` nor `Market Rating` -- so the cache answered, the
+    overlay looked up the column, found none, and dropped the value without a
+    word. The enriched copy is not a §2 artifact, so the columns it needs are
+    appended: the first forty stay §2's schema in §2's order, and what the
+    vendor stage learned comes after them.
+    """
+
+    def _header(self, path: Path, sheet: str) -> list[str]:
+        return _cells(path, sheet)[0]
+
+    def test_the_enriched_matrix_carries_all_four_vendor_columns(
+        self, matrix: Path, full_cache: VendorCache, tmp_path: Path
+    ) -> None:
+        from pharma_layout.vendor.overlay import _OVERLAY  # noqa: PLC0415
+
+        out = write_matrix_with_vendors(matrix, full_cache, tmp_path / "enriched.xlsx")
+        header, body = _cells(out, _sheet_of(out))
+        for column, _attr in _OVERLAY:
+            assert column in header, column
+            filled = {row[header.index(column)] for row in body}
+            assert filled - {"", None}, f"{column} is empty on every row"
+
+    def test_section_twos_forty_lead_the_enriched_matrix_in_order(
+        self, matrix: Path, full_cache: VendorCache, tmp_path: Path
+    ) -> None:
+        """Appended, not interleaved. A reader diffing the base against the
+        enriched copy should find the first forty identical rather than two
+        files whose columns have to be matched up by name."""
+        from pharma_layout.matrix.workbook import COLUMNS  # noqa: PLC0415
+
+        out = write_matrix_with_vendors(matrix, full_cache, tmp_path / "enriched.xlsx")
+        header = self._header(out, _sheet_of(out))
+        assert header[: len(COLUMNS)] == list(COLUMNS)
+
+    def test_the_enriched_step_two_workbook_carries_them_too(
+        self, matrix: Path, full_cache: VendorCache, tmp_path: Path
+    ) -> None:
+        """Tab 2's enriched copy is the per-drug view of the same machines, and
+        a field present on one and missing from the other is the disagreement
+        this pair of files exists to avoid."""
+        from pharma_layout.vendor.overlay import _OVERLAY  # noqa: PLC0415
+
+        out = write_combined_with_vendors(matrix, full_cache, tmp_path / "enriched2.xlsx")
+        header, body = _cells(out, "Matrix all options & processes")
+        for column, _attr in _OVERLAY:
+            assert column in header, column
+            filled = {row[header.index(column)] for row in body}
+            assert filled - {"", None}, f"{column} is empty on every row"
+
+
+def _sheet_of(path: Path) -> str:
+    """The enriched flat matrix keeps whatever tab name the source used."""
+    book = load_workbook(path)
+    name = book.sheetnames[0]
+    book.close()
+    return name

@@ -318,3 +318,69 @@ class TestSectionTwelveAppendix:
         because a reader checking the deviation checks the quote first."""
         text = " ".join(cell for row in appendix for cell in row)
         assert "table lists 42" not in text
+
+
+class TestSectionTwosColumnSchema:
+    """§2: "exact order, 40 columns" and "Do not reorder, rename, drop, or add".
+
+    The workbook wrote 42, adding `Equipment Model Name` and
+    `Equipment Manufacturer` after `Equipment Name` and leaving both blank on
+    every row -- which Step 3 §3.1 then says it does not read, sourcing both
+    fresh. Two columns no producer filled and no consumer used, against a
+    section that forbids adding any.
+    """
+
+    def test_the_schema_is_section_twos_forty_columns_in_order(self) -> None:
+        """Checked against the committed script's own table rather than against
+        a list typed here, so a revision that renumbers §2 fails this rather
+        than silently agreeing with a stale copy of itself."""
+        from pharma_layout.matrix.workbook import COLUMNS  # noqa: PLC0415
+
+        table = _section_two_table()
+        assert len(table) == 40, len(table)
+        assert list(COLUMNS) == table
+
+    def test_the_written_sheet_carries_exactly_those_columns(
+        self, drugs_list, tmp_path
+    ) -> None:
+        """The constant and the file are two different claims."""
+        from pharma_layout.matrix.workbook import COLUMNS  # noqa: PLC0415
+
+        path = write_matrix(build(read_drugs(drugs_list)), tmp_path / "em1.xlsx")
+        book = load_workbook(path)
+        header = [str(cell.value) for cell in book["Equipment Matrix"][1]]
+        book.close()
+        assert header == list(COLUMNS)
+
+    def test_no_appendix_row_still_declares_the_two_column_deviation(
+        self, drugs_list, tmp_path
+    ) -> None:
+        """The deviation row was honest while the deviation existed. Left
+        standing after it is corrected, it tells a reader to go looking for two
+        columns that are not there -- which costs the same time as the original
+        misquote did. Read off the §2 row itself rather than the whole sheet:
+        "Deviations from the script, stated" is a real heading covering a real
+        §9 deviation, and matching the word anywhere would fail on that."""
+        from pharma_layout.matrix.workbook import COLUMNS  # noqa: PLC0415
+
+        path = write_matrix(build(read_drugs(drugs_list)), tmp_path / "em1.xlsx")
+        book = load_workbook(path)
+        rows = [
+            [str(cell.value or "") for cell in row]
+            for row in book["Basis & Assumptions"].iter_rows()
+        ]
+        book.close()
+        stated = next(row[1] for row in rows if "§2 column count" in row[0]).casefold()
+        assert "42" not in stated
+        assert "deviation" not in stated
+        assert f"{len(COLUMNS)} columns" in stated
+
+
+def _section_two_table() -> list[str]:
+    """§2's column table, read out of the committed script."""
+    import re  # noqa: PLC0415
+    from pathlib import Path  # noqa: PLC0415
+
+    body = Path("docs/scripts/step-1-equipment-matrix.md").read_text()
+    section = body.split("## 2. Output Column Schema")[1].split("## 3.")[0]
+    return [name for _, name in re.findall(r"^\| (\d+) \| (.+?) \|$", section, re.M)]

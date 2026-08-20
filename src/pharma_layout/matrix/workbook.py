@@ -33,11 +33,18 @@ from pharma_layout.report.xlsx import Sheet, serialize_workbook, workbook_of
 
 __all__ = ["COLUMNS", "sheets", "write_matrix"]
 
-#: §2's column schema, in order. The section heading says forty and its own
-#: table lists forty-two; the table is authoritative per Appendix A, and the
-#: reference workbook carries these plus `Equipment Cost (INR)`, which Step 3
-#: fills. The discrepancy is recorded in the appendix rather than resolved
-#: silently in favour of whichever number a reader happens to check.
+#: §2's column schema: "exact order, 40 columns", and "Do not reorder, rename,
+#: drop, or add".
+#:
+#: The heading and the table agree at forty, and there is no discrepancy to
+#: record -- a comment here claimed the table listed forty-two and it never
+#: did. What was real was the workbook's own deviation: it inserted
+#: `Equipment Model Name` and `Equipment Manufacturer` after `Equipment Name`
+#: and left both blank on every row, while Step 3 §3.1 says it does not read
+#: the input's model or manufacturer and sources both fresh. Two columns no
+#: producer filled and no consumer used, against a section that forbids adding
+#: any. They belong to the enriched copy `vendor.overlay` writes, which is not
+#: a §2 artifact and can carry what a vendor answered.
 COLUMNS: Final[tuple[str, ...]] = (
     "Drug Name",
     "Ingredient",
@@ -50,8 +57,6 @@ COLUMNS: Final[tuple[str, ...]] = (
     "Process Sequence Number",
     "Equipment Category",
     "Equipment Name",
-    "Equipment Model Name",
-    "Equipment Manufacturer",
     "Equipment Function",
     "Equipment Capacity",
     "Number of Equipment Required",
@@ -222,17 +227,16 @@ def _appendix(plan: Plan, operating_hours: int) -> Sheet:
         ],
         [
             "§2 column count",
-            f"§2 mandates 40 columns and says \"do not reorder, rename, drop, or add\"; "
-            f"this workbook writes {len(COLUMNS)}. The two additions are "
-            "`Equipment Model Name` and `Equipment Manufacturer`, left blank here and "
-            "filled by Step 3's overlay. This is a deviation, not a reading of the "
-            "section: the §2 table ends at row 40, `Engineering Notes`.",
+            f"{len(COLUMNS)} columns, in §2's order, matching its table row for row. "
+            "§2 says \"do not reorder, rename, drop, or add\" and nothing here does.",
         ],
         [
             "Equipment Model Name / Manufacturer",
-            "Left blank. Step 3 §3.1 states the input's model and manufacturer are "
-            "illustrative placeholders it does not use, sourcing both fresh, so "
-            "inventing values here would create data with no provenance.",
+            "Not written. §2 has no column for either, and Step 3 §3.1 states the "
+            "input's model and manufacturer are illustrative placeholders it does not "
+            "read, sourcing both fresh -- so a column here would be one no producer "
+            "fills and no consumer uses. Both appear on the vendor-enriched copy of "
+            "this workbook, where a value has a vendor behind it.",
         ],
         [
             "Engineering estimates",

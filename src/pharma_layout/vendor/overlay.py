@@ -59,6 +59,25 @@ _OVERLAY: Final[tuple[tuple[str, str], ...]] = (
 _CHOICE: Final = CHOICES[0]
 
 
+def _with_overlay_columns(columns: tuple[str, ...]) -> tuple[str, ...]:
+    """``columns`` plus whichever of :data:`_OVERLAY`'s it does not already have.
+
+    :func:`_overlay` writes a field only where a column of that name exists, so
+    a matrix without one drops the value silently -- the cache answered, the
+    lookup missed, and nothing said so. §2's forty include neither
+    `Equipment Cost (INR)` nor `Market Rating`, and since §2's schema became
+    exactly those forty they include no model or manufacturer either, so all
+    four of the fields these functions promise had nowhere to go.
+
+    **Appended, never interleaved.** The enriched copy is not a §2 artifact and
+    may carry more, but a reader diffing it against the base should find §2's
+    forty identical and in order at the front, with what the vendor stage
+    learned after them -- rather than two files whose columns have to be matched
+    up by name.
+    """
+    return (*columns, *(name for name, _ in _OVERLAY if name not in columns))
+
+
 def write_matrix_with_vendors(matrix: Path, cache: VendorCache, out: Path) -> Path:
     """A copy of Equipment Matrix 1 with model, maker, cost and rating filled.
 
@@ -69,11 +88,10 @@ def write_matrix_with_vendors(matrix: Path, cache: VendorCache, out: Path) -> Pa
     """
     result = combine(matrix)
     per_row = _model_per_row(result, cache)
-    enriched = [_overlay(row, result.source_columns, per_row[position])
+    columns = _with_overlay_columns(result.source_columns)
+    enriched = [_overlay(row, columns, per_row[position])
                 for position, row in enumerate(result.all_rows)]
-    sheet = Sheet(
-        title=_source_tab_name(matrix), columns=result.source_columns, rows=enriched
-    )
+    sheet = Sheet(title=_source_tab_name(matrix), columns=columns, rows=enriched)
     out.write_bytes(serialize_workbook(workbook_of((sheet,))))
     return out
 
@@ -105,13 +123,14 @@ def write_combined_with_vendors(
     per_row = _model_per_row(result, cache)
     tabs = combined_sheets(result, rules=rules)
     ids = source_record_ids(result.all_rows)
+    columns = _with_overlay_columns(result.source_columns)
     overlaid = (
         tabs[0],
         Sheet(
             title=tabs[1].title,
-            columns=tabs[1].columns,
+            columns=(tabs[1].columns[0], *columns),
             rows=[
-                [ids[position], *_overlay(row, result.source_columns, per_row[position])]
+                [ids[position], *_overlay(row, columns, per_row[position])]
                 for position, row in enumerate(result.all_rows)
             ],
         ),

@@ -372,8 +372,6 @@ def _row(
         "Process Sequence Number": sequence,
         "Equipment Category": category,
         "Equipment Name": f"{entry.tier.label} {category} for {operation.name}",
-        "Equipment Model Name": "",
-        "Equipment Manufacturer": "",
         "Equipment Function": f"{operation.name} within the {operation.stage} stage.",
         "Equipment Capacity": entry.capacity,
         "Number of Equipment Required": _STEP_ONE_QTY,
