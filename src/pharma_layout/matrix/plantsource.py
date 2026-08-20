@@ -67,6 +67,7 @@ _FIELDS: Final[tuple[tuple[str, str], ...]] = (
     ("Capacity Calculation Status", "capacity_status"),
     ("Automation Level", "automation"),
     ("Material of Construction", "material"),
+    ("Contact Product? (Yes/No)", "contact_product"),
     ("Cleaning Method", "cleaning"),
     ("SIP Required", "sip"),
     ("CIP Required", "cip"),
@@ -97,6 +98,7 @@ class Requirement:
     source_record_ids: tuple[str, ...]
     automation: str
     material: str
+    contact_product: str
     cleaning: str
     sip: str
     cip: str

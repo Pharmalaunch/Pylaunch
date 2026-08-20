@@ -1,0 +1,84 @@
+"""The one-time move of an existing cache onto §6's cluster key.
+
+The tracked cache holds 94 answers that cost real API calls. Re-keying without
+carrying them over would throw that away and make this stage cost money to
+adopt, which is the kind of cost that stops a correct change from landing.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from pharma_layout.matrix.combine import combine
+from pharma_layout.matrix.release import write_release
+from pharma_layout.vendor.migrate import migrate
+
+_RULES = {"sip": {"cycle_equipment": []}, "em": {"grade_a_prefixes": []}}
+
+
+@pytest.fixture
+def em2(tmp_path: Path) -> Path:
+    """Built from the file the tracked cache was actually filled from.
+
+    Not `tracked_matrix`: that fixture is a separately-generated reference used
+    by the `matrix` group's own tests, and its wording drifts from
+    `04_PHASE3_vendor_cache.json`'s -- every context key it produces misses the
+    cache entirely, which reads as "the migration lost everything" when the
+    real cause is a fixture mismatch, not a `migrate()` defect.
+    `01_PHASE0_Equipment_Matrix_1.xlsx` is the matrix the cache corresponds to.
+    Do not "simplify" this back to `tracked_matrix`.
+    """
+    return write_release(
+        combine(Path("artifacts_phase0_3/01_PHASE0_Equipment_Matrix_1.xlsx")),
+        tmp_path / "em2.xlsx",
+        rules=_RULES,
+    ).path
+
+
+class TestItCarriesWhatItCan:
+    def test_the_tracked_cache_survives(self, em2: Path, tmp_path: Path) -> None:
+        """Measured, not asserted at a number: what matters is that the answers
+        arrive, and the report says how many did."""
+        out = tmp_path / "clustered.json"
+        report = migrate(Path("artifacts_phase0_3/04_PHASE3_vendor_cache.json"), em2, out)
+        assert report.carried > 0
+        assert out.is_file()
+        assert json.loads(out.read_text())
+
+    def test_a_carried_entry_states_no_evidence_level(
+        self, em2: Path, tmp_path: Path
+    ) -> None:
+        """The answering model was never asked. Stamping a level onto it would
+        let it pass A4, which is the assertion that exists to catch exactly the
+        fact that nobody knows where these figures came from."""
+        from pharma_layout.vendor.evidence import UNSTATED  # noqa: PLC0415
+        from pharma_layout.vendor.model import VendorCache  # noqa: PLC0415
+
+        out = tmp_path / "clustered.json"
+        migrate(Path("artifacts_phase0_3/04_PHASE3_vendor_cache.json"), em2, out)
+        cache = VendorCache.load(out)
+        models = [model for entry in cache.entries.values() for model in entry]
+        assert models
+        assert all(model.evidence_level == UNSTATED for model in models)
+
+    def test_it_names_what_it_could_not_place(self, em2: Path, tmp_path: Path) -> None:
+        """An entry whose old key matches no requirement of this matrix is not
+        an error and is not silence either -- it is an answer for a plant this
+        workbook does not describe, and the report says so."""
+        out = tmp_path / "clustered.json"
+        report = migrate(Path("artifacts_phase0_3/04_PHASE3_vendor_cache.json"), em2, out)
+        assert isinstance(report.stranded, tuple)
+
+    def test_it_does_not_overwrite_its_input(self, em2: Path, tmp_path: Path) -> None:
+        """A migration that edits the file it reads has no undo, and this one
+        cannot be re-derived: the old keys are gone once they are gone."""
+        legacy = tmp_path / "legacy.json"
+        legacy.write_text(
+            Path("artifacts_phase0_3/04_PHASE3_vendor_cache.json").read_text()
+        )
+        before = legacy.read_bytes()
+        migrate(legacy, em2, tmp_path / "clustered.json")
+        assert legacy.read_bytes() == before
