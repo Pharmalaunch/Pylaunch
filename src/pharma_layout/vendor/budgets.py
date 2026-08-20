@@ -29,9 +29,30 @@ SHORTLIST: Final = 4
 #: What a cell says when it states a requirement rather than declining one.
 _YES: Final = "y"
 
+#: Substrings that mark a `Cleanroom Grade` cell as naming no classification at
+#: all. Every requirement in the tracked register carries a non-empty grade --
+#: Step 1 always fills the column -- so `bool(grade.strip())` is true for every
+#: row, contact and non-contact alike, and cannot stand in for "is this room
+#: classified". These three are how an unclassified or controlled-not-classified
+#: room is spelled in that column; anything else names a real grade (A, B, C/D).
+_UNCLASSIFIED_MARKERS: Final[tuple[str, ...]] = ("unclassified", "not-classified", "cnc")
+
 
 def _states(value: str) -> bool:
     return value.strip().casefold().startswith(_YES)
+
+
+def _classified(grade: str) -> bool:
+    """Whether a `Cleanroom Grade` cell names an actual classification.
+
+    Folded and matched against the markers a register uses to say "no
+    classification" rather than checked for mere presence: the column is
+    populated on every row Step 1 writes, so presence alone would call every
+    requirement's room classified and make Class C unreachable regardless of
+    what the room actually is.
+    """
+    folded = " ".join(grade.split()).casefold()
+    return bool(folded) and not any(marker in folded for marker in _UNCLASSIFIED_MARKERS)
 
 
 def budget_of(requirement: Requirement) -> str:
@@ -44,16 +65,16 @@ def budget_of(requirement: Requirement) -> str:
     because a unit with an installed sterile circuit is one whose utilities and
     envelope the building has to carry.
 
-    Class C is "simple support/non-product-contact": no contact, no grade, and
-    nothing to clean. Everything between is Class B, which §8 describes as
+    Class C is "simple support/non-product-contact": no contact and no
+    classification. Everything between is Class B, which §8 describes as
     standard process and packaging equipment -- the default rather than the
     leftover.
     """
     contact = _states(requirement.contact_product)
-    graded = bool(requirement.grade.strip())
+    classified = _classified(requirement.grade)
     sterilised = _states(requirement.sip)
-    if (contact and graded) or sterilised:
+    if (contact and classified) or sterilised:
         return "A"
-    if not contact and not graded and not requirement.cleaning.strip():
+    if not contact and not classified:
         return "C"
     return "B"

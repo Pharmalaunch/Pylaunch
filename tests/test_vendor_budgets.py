@@ -21,6 +21,12 @@ from pharma_layout.vendor.budgets import CLASSES, SHORTLIST, budget_of
 
 _RULES = {"sip": {"cycle_equipment": []}, "em": {"grade_a_prefixes": []}}
 
+#: A real Tab 1 cell, not an impossible empty string -- Step 1 always
+#: populates `Cleanroom Grade`, so a test built on `grade=""` would pass on
+#: input no register actually produces and could not have caught Class C being
+#: structurally unreachable.
+_CNC_GRADE = "Unclassified / Controlled-Not-Classified (CNC)"
+
 
 @pytest.fixture
 def source(tracked_matrix: Path, tmp_path: Path):
@@ -47,12 +53,25 @@ class TestTheClasses:
         defining = replace(first, contact_product="Yes", grade="Grade A", sip="Yes")
         assert budget_of(defining) == "A"
 
-    def test_no_product_contact_and_no_grade_is_class_c(self, source) -> None:
-        """§8's Class C is "simple support/non-product-contact equipment"."""
+    def test_no_product_contact_and_unclassified_room_is_class_c(self, source) -> None:
+        """§8's Class C is "simple support/non-product-contact equipment".
+
+        Built from a realistic CNC grade cell rather than an empty one: Step 1
+        always populates `Cleanroom Grade`, so a room with no classification is
+        spelled out (CNC) rather than left blank, and a test that only passes
+        on the impossible empty string would not have caught Class C being
+        unreachable on any matrix Step 1 actually writes.
+        """
         first = source.requirements[0]
         support = replace(
-            first, contact_product="No", grade="", sip="No", cip="No", cleaning=""
+            first, contact_product="No", grade=_CNC_GRADE, sip="No", cip="No"
         )
+        assert budget_of(support) == "C"
+
+    def test_no_product_contact_and_no_grade_text_is_also_class_c(self, source) -> None:
+        """The degenerate empty-cell case, kept alongside the realistic one."""
+        first = source.requirements[0]
+        support = replace(first, contact_product="No", grade="", sip="No", cip="No")
         assert budget_of(support) == "C"
 
     def test_everything_else_is_class_b(self, source) -> None:
@@ -61,3 +80,15 @@ class TestTheClasses:
         first = source.requirements[0]
         standard = replace(first, contact_product="Yes", grade="", sip="No")
         assert budget_of(standard) == "B"
+
+
+class TestAllThreeAreReachable:
+    def test_the_real_register_produces_every_class(self, source) -> None:
+        """The defect this guards: a rule that reads as three classes but is
+        structurally only ever two on any matrix Step 1 writes. Class C's
+        original condition also required an empty `Cleanroom Grade`, which no
+        real requirement carries -- Step 1 always fills the column -- so it was
+        unreachable regardless of the data. This is the test that would have
+        caught it, run against the tracked register rather than a synthetic
+        `replace()`."""
+        assert {budget_of(r) for r in source.requirements} == {"A", "B", "C"}
