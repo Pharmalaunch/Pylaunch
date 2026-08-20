@@ -79,6 +79,7 @@ __all__ = [
     "EM2_TABS",
     "MAKE_EM2",
     "MAKE_VENDOR_LIST",
+    "MASTER_COLUMNS",
     "REMEDIATION_COMMANDS",
     "VENDOR_JOIN_COLUMNS",
     "VENDOR_PAYLOAD_COLUMNS",
@@ -123,15 +124,39 @@ _MATRIX_PLACEHOLDER: Final = "<matrix>"
 #: two reads as empty to the other rather than as broken.
 EM2_TABS: Final[tuple[str, ...]] = (COMBINED_TAB, FULL_TAB, SUMMARY_TAB)
 
-#: What the combined tab has to carry for the join to read it. §4's five
-#: grouping columns are what a line's identity is derived from -- without them
-#: no two records can be judged the same machine, and no line can be named --
-#: and ``Process Sequence Number`` is the sixth, read by name on the route a
-#: file carrying no ``Line ID`` takes. Group 1 could drop it and still group
+#: What Tab 1 has to carry for the chain to read it. §0 removed the five
+#: product-identity columns this used to name, so what identifies a row now is
+#: the requirement it is, the Option it is configured for, and the variant of
+#: that configuration -- §18's join key minus the Choice, which only Step 3
+#: assigns.
+#:
+#: The join's own columns are no longer among them and are no longer asked for
+#: here. A line's identity is derived from §4's five grouping columns, which
+#: Tab 1 either renames (`Manufacturing Stage(s)`) or deliberately rewrites
+#: (§3 strips the automation tier out of the equipment name) -- so the join
+#: reads them off Tab 2 instead, where §8 keeps them unedited. Requiring them
+#: here would refuse every conformant Tab 1 for not carrying columns §7 does
+#: not put on it.
+COMBINED_COLUMNS: Final[tuple[str, ...]] = (
+    "Sequence Number",
+    "Equipment Requirement ID",
+    "Option (1/2/3)",
+    "Configuration Variant",
+)
+
+#: What Tab 2 has to carry for the join to read it. §4's five grouping columns
+#: are what a line's identity is derived from -- without them no two records can
+#: be judged the same machine, and no line can be named -- and
+#: ``Process Sequence Number`` is the sixth, read by name on the route a file
+#: carrying no ``Line ID`` takes. Group 1 could drop it and still group
 #: correctly, which is exactly why the contract has to ask for it: the tab that
-#: results reads as fine and then refuses every legacy Vendor List put beside
-#: it.
-COMBINED_COLUMNS: Final[tuple[str, ...]] = (*KEY_COLUMNS, SEQUENCE_COLUMN)
+#: results reads as fine and then refuses every legacy Vendor List put beside it.
+#:
+#: This used to be asked of Tab 1, which held one row per line. §7 made Tab 1 the
+#: plant register and took two of these names off it, so the join reads them
+#: where §8 keeps them unedited -- and the contract follows the reader rather
+#: than staying on the tab the columns used to be on.
+MASTER_COLUMNS: Final[tuple[str, ...]] = (*KEY_COLUMNS, SEQUENCE_COLUMN)
 
 #: What identifies a row now that §4.3 no longer puts a drug on it. A row here
 #: is a machine, not a drug -- the same machine serving three products is one
@@ -355,9 +380,20 @@ def assert_em2(path: Path) -> None:
         sheet=next(n for n in names if n.strip().casefold() == COMBINED_TAB.casefold()),
         required=COMBINED_COLUMNS,
         code="E-STG-003",
-        why="Grouping is defined by the five key columns -- without them no two records "
-        f"can be judged the same machine -- and {SEQUENCE_COLUMN!r} is what a Vendor List "
-        "carrying no 'Line ID' is matched against.",
+        why="Tab 1 is the plant equipment register (§7): a row is a requirement at "
+        "an Option, and these four are what name it. Without them nothing downstream "
+        "can say which requirement a row is, and Step 3's join key has no left-hand "
+        "side.",
+    )
+    _assert_columns(
+        path,
+        sheet=next(n for n in names if n.strip().casefold().startswith(MASTER_SHEET)),
+        required=MASTER_COLUMNS,
+        code="E-STG-011",
+        why="The Vendor List is matched to this tab. Grouping is defined by the five "
+        f"key columns -- without them no two records can be judged the same machine "
+        f"-- and {SEQUENCE_COLUMN!r} is what a Vendor List carrying no 'Line ID' is "
+        "matched against.",
     )
 
 
@@ -553,7 +589,19 @@ def _vendor_rows(path: Path) -> tuple[dict[str, str], ...]:
 
 
 def _combined_lines(path: Path) -> tuple[dict[str, int], tuple[tuple[str, ...], ...]]:
-    """The combined tab as cells, with where each header sits.
+    """The tab the join derives its line list from, as cells, with header positions.
+
+    **Tab 2**, since Tab 1 became the plant equipment register. The join reads
+    five columns by header text and computes each line's identity from them;
+    §7's Tab 1 renames two and rewrites a third, so identities computed there
+    would name no line the Vendor List was priced against and every row would be
+    refused as foreign. §8 keeps all five on Tab 2, unedited, once per product
+    record -- and the join collapses that to one row per distinct identity, by
+    the same rule and in the same order the lines were built with.
+
+    Read here exactly as the run reads it, for the same reason: this is the
+    contract that promises the run will join, so it must not join a different
+    pair of files than the run does.
 
     Not as this module's fields: the join resolves its columns by header text
     (§3.3) and reads ones no field map has a name for, so reading through a map
@@ -571,7 +619,7 @@ def _combined_lines(path: Path) -> tuple[dict[str, int], tuple[tuple[str, ...], 
         title = next(
             name
             for name in workbook.sheetnames
-            if name.strip().casefold().startswith(COMBINED_SHEET)
+            if name.strip().casefold().startswith(MASTER_SHEET)
         )
         stream = workbook[title].iter_rows(values_only=True)
         first = next(stream, None)

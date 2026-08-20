@@ -145,6 +145,12 @@ def _add_stage_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser])
     combined.add_argument(
         "--out", type=Path, required=True, metavar="FILE", help="write the workbook here"
     )
+    # Step 2 reads configuration now: §6's normalisation pack decides what Tab 1
+    # says about SIP, environmental monitoring, HVAC and pressure where the
+    # source's wording was wrong. Without these flags the stage would read the
+    # built-in pack and quietly ignore the project's, which is the one an
+    # engineer edits when a GMP judgement here needs correcting.
+    _add_config_flags(combined)
 
 
 def _cmd_matrix(args: argparse.Namespace) -> int:
@@ -159,7 +165,8 @@ def _cmd_matrix(args: argparse.Namespace) -> int:
 
 def _cmd_combine(args: argparse.Namespace) -> int:
     result = combine(args.matrix)
-    write_combined(result, args.out)
+    rules = _resolve(args, project_dir=args.matrix.parent).mapping("gmp_normalisation")
+    write_combined(result, args.out, rules=rules)
     sizes = group_sizes(result)
     shared = sum(count for size, count in sizes.items() if size > 1)
     print(

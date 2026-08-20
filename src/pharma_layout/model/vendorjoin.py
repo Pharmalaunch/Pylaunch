@@ -182,16 +182,51 @@ def build_vendor_index(
     certainty. It never returns an index it is unsure of, because a caller
     cannot tell a wrong price from a right one.
     """
+    lines = _distinct_lines(combined_rows, combined_at=combined_at)
     stated = [_stated_id(row, number) for number, row in enumerate(vendor_rows, _FIRST_DATA_ROW)]
     if stated and all(stated):
         return VendorIndex(
-            by_line=_read_only(_by_stated_id(vendor_rows, combined_rows, combined_at=combined_at)),
+            by_line=_read_only(_by_stated_id(vendor_rows, lines, combined_at=combined_at)),
             route=BY_LINE_ID,
         )
     return VendorIndex(
-        by_line=_read_only(_by_position(vendor_rows, combined_rows, combined_at=combined_at)),
+        by_line=_read_only(_by_position(vendor_rows, lines, combined_at=combined_at)),
         route=BY_POSITION,
     )
+
+
+def _distinct_lines(
+    combined_rows: Sequence[Sequence[object]], *, combined_at: Mapping[str, int]
+) -> tuple[Sequence[object], ...]:
+    """One row per distinct line identity, in first-seen order.
+
+    A *line* is a machine, and both routes below are about lines: the preferred
+    one checks stated ids against the set of them, and the fallback pairs two
+    vendor rows to each one in file order. What this is handed used to be a tab
+    that already held exactly one row per line, so this was the identity
+    function -- and it still is for that tab, which is why it can be added
+    without changing any existing answer.
+
+    It stopped being the identity function when Tab 1 became the plant
+    equipment register (§7) and the drug-level tab left the workbook. What the
+    join can be handed now is Tab 2, §8's faithful record, which holds one row
+    per *product record*: the same machine serving three drugs appears three
+    times. Collapsing it here recovers the line list rather than requiring the
+    caller to, and recovers it by the same rule that built the old tab -- five
+    key columns under `canonical` -- so the lines and their order come out
+    identical to what the vendor stage priced.
+
+    First-seen order rather than sorted: the fallback route is *position*
+    matching, and a re-sorted line list would pair every vendor row against the
+    wrong machine while still counting correctly.
+    """
+    if not combined_rows:
+        return tuple(combined_rows)
+    positions = _column_positions(combined_at, combined_rows, _IDENTITY_COLUMNS)
+    seen: dict[str, Sequence[object]] = {}
+    for source in combined_rows:
+        seen.setdefault(_identity(source, positions), source)
+    return tuple(seen.values())
 
 
 def _by_stated_id(

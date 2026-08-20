@@ -272,7 +272,13 @@ def run_chain(
 
     reports: list[StageReport] = []
     matrix_path, combined_path, _processed, _groups = _workbooks(
-        source, entry, out_dir, reports, operating_hours=operating_hours, on_stage=on_stage
+        source,
+        entry,
+        out_dir,
+        reports,
+        config=config,
+        operating_hours=operating_hours,
+        on_stage=on_stage,
     )
 
     # The barrier between groups. Every later stage reads this file rather than
@@ -332,6 +338,7 @@ def _workbooks(
     out_dir: Path,
     reports: list[StageReport],
     *,
+    config: ResolvedConfig,
     operating_hours: int,
     on_stage: Callable[[Stage], None] | None,
 ) -> tuple[Path | None, Path, int, int]:
@@ -366,7 +373,9 @@ def _workbooks(
     readable = matrix_path if matrix_path is not None else source
     result = combine(readable)
     combined_path = out_dir / EM2_NAME
-    write_combined(result, combined_path)
+    write_combined(
+        result, combined_path, rules=config.mapping("gmp_normalisation")
+    )
     reports.append(
         StageReport(
             Stage.COMBINE,
@@ -445,7 +454,9 @@ def _vendors(
     # be worse than one honest one.
     enriched: tuple[Path, ...] = ()
     if answered_any := any(m for k, entry in cache.entries.items() for m in entry):
-        enriched = write_enriched_pair(combined_path, cache, out_dir)
+        enriched = write_enriched_pair(
+            combined_path, cache, out_dir, rules=config.mapping("gmp_normalisation")
+        )
     del answered_any
 
     # The Consolidated Options Report compares the three equipment tiers against

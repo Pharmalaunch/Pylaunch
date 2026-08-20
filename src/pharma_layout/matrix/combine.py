@@ -27,14 +27,16 @@ formulas for it.
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 
 from openpyxl import load_workbook
 
 from pharma_layout.errors import MatrixError
 from pharma_layout.matrix.identity import source_record_ids
+from pharma_layout.matrix.plant import PLANT_COLUMNS, plant_rows
 from pharma_layout.matrix.summary import summary_rows
 from pharma_layout.model.lineid import LINE_ID_HEADER, canonical, line_id
 from pharma_layout.report.xlsx import Sheet, serialize_workbook, workbook_of
@@ -397,13 +399,39 @@ def _check(result: Combined) -> None:
         )
 
 
-def sheets(result: Combined) -> tuple[Sheet, ...]:
+def sheets(result: Combined, *, rules: Mapping[str, Any] | None = None) -> tuple[Sheet, ...]:
     """The three tabs, in §3.2's order.
 
     §8 -- :data:`FULL_TAB` leads with a Source Record ID, one per row and
     unique, ahead of every original column in original order. Tab 1 cites a
     requirement's source rows by this id instead of by drug name, so the
     column has to exist before anything can point at it.
+
+    **Tab 1 is the plant equipment register (§7), not the drug-level combined
+    tab.** ``result.combined_rows`` is still computed and still read -- Step 3
+    sizes machines from it and §8's two counts are derived from the same
+    grouping -- but it is no longer *emitted*. What ships is one row per
+    requirement per Option, carrying no product identity at all (A3).
+
+    So :data:`MODULE_ONE_COLUMNS`, :data:`DESCRIPTOR_COLUMNS` and the per-member
+    joining in :func:`combine` are all still live, and none of them describes any
+    tab of this workbook any more. They build the drug-level rows Step 3 reads
+    from the returned :class:`Combined`, and they retire with Step 3's drug-level
+    path, not here. Reading them as Tab 1's layout is the mistake this paragraph
+    exists to stop.
+
+    The line identity goes with them. Tab 1 used to carry a hidden ``Line ID``
+    for Step 3 to copy; §7 fixes 32 columns and none of them is one, and §8
+    forbids adding one to Tab 2 -- so the identity is *derived* on both sides now
+    rather than stored on either, from §4's five columns under ``canonical``.
+    :func:`model.vendorjoin._distinct_lines` is the other side of that equality.
+
+    ``rules`` is §6's normalisation pack. It defaults to none because most
+    callers of this function are tests and readers that do not resolve a
+    configuration, and a required argument would have every one of them invent
+    an empty pack anyway. A caller that ships a workbook must pass the real one:
+    without it §6.1 leaves an uncorrected SIP requirement standing, which is a
+    file that looks finished and states the wrong GMP requirement.
     """
     for title in (COMBINED_TAB, FULL_TAB, SUMMARY_TAB):
         if len(title) > _MAX_SHEET_NAME:
@@ -414,12 +442,13 @@ def sheets(result: Combined) -> tuple[Sheet, ...]:
                 f"past {_MAX_SHEET_NAME} characters (§3.2).",
             )
     record_ids = source_record_ids(result.all_rows)
+    index = {name: position for position, name in enumerate(result.source_columns)}
+    plant = plant_rows(result.all_rows, index, record_ids, rules or {})
     return (
         Sheet(
             title=COMBINED_TAB,
-            columns=result.columns,
-            rows=[list(row) for row in result.combined_rows],
-            hidden=(LINE_ID_HEADER,),
+            columns=PLANT_COLUMNS,
+            rows=[list(row) for row in plant],
         ),
         Sheet(
             title=FULL_TAB,
@@ -433,9 +462,15 @@ def sheets(result: Combined) -> tuple[Sheet, ...]:
     )
 
 
-def write_combined(result: Combined, path: Path) -> Path:
-    """Write the three-tab workbook and return its path."""
-    path.write_bytes(serialize_workbook(workbook_of(sheets(result))))
+def write_combined(
+    result: Combined, path: Path, *, rules: Mapping[str, Any] | None = None
+) -> Path:
+    """Write the three-tab workbook and return its path.
+
+    ``rules`` is forwarded to :func:`sheets`, and carries the same warning: a
+    stage that writes a shipped workbook passes the real §6 pack.
+    """
+    path.write_bytes(serialize_workbook(workbook_of(sheets(result, rules=rules))))
     return path
 
 

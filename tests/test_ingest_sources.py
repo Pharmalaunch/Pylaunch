@@ -9,6 +9,7 @@ expecting a number. None of it raises, so all of it is tested.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
@@ -21,7 +22,7 @@ from pharma_layout.ingest.workbook import read_matrix
 from pharma_layout.matrix.build import build, read_drugs
 from pharma_layout.matrix.combine import DELIMITER, combine, write_combined
 from pharma_layout.matrix.workbook import write_matrix
-from pharma_layout.model.lineid import LINE_ID_HEADER
+from pharma_layout.model.lineid import LINE_ID_HEADER, line_id
 from pharma_layout.model.vendorjoin import JoinAmbiguous
 from pharma_layout.pipeline import RunContext, generate
 
@@ -80,19 +81,104 @@ def _vendor_list(
     return path
 
 
-def _combined(path: Path) -> tuple[dict[str, int], list[tuple[object, ...]]]:
-    """The combined tab's rows, with its headers resolved by name.
+@dataclass(frozen=True)
+class _Line:
+    """One machine of the matrix, as the Vendor List is written per line.
 
-    By name and never by position, which is what §3.3 requires of every reader
-    -- and what these tests were not doing. They read Drug Name at index 0 and
-    the operation at index 6, so the day the sequence moved to the front they
-    started asserting about whichever columns had slid into those slots.
+    A *line* used to be a row of Tab 1, which held exactly one per machine.
+    Tab 1 is the plant equipment register now (§7): it names no drug, spells two
+    of the five identity columns differently and strips the automation tier out
+    of a third, so a line cannot be read off it at all. The line list comes from
+    Tab 2 instead -- §8's faithful record, one row per product record --
+    collapsed by the same five columns under `canonical` that defined a group in
+    the first place. That is what `model.vendorjoin` does with the tab it is
+    handed, so these fixtures and the code under test derive the list alike.
+    """
+
+    identity: str
+    sequence: str
+    option: str
+    operation: str
+    category: str
+    drugs: tuple[str, ...]
+
+
+def _lines(path: Path) -> tuple[_Line, ...]:
+    """Every distinct line of the workbook, in first-seen order.
+
+    Headers resolved by name and never by position, which is what §3.3 requires
+    of every reader -- and what these tests were not doing. They read Drug Name
+    at index 0 and the operation at index 6, so the day the sequence moved to
+    the front they started asserting about whichever columns had slid in.
     """
     book = load_workbook(path)
-    rows = list(book["Equipment and process combined"].iter_rows(values_only=True))
+    rows = list(book["Matrix all options & processes"].iter_rows(values_only=True))
     book.close()
-    index = {str(name).strip(): position for position, name in enumerate(rows[0])}
-    return index, [row for row in rows[1:] if row and any(row)]
+    at = {str(name).strip(): position for position, name in enumerate(rows[0])}
+
+    def cell(row: tuple[object, ...], column: str) -> str:
+        value = row[at[column]]
+        return "" if value is None else str(value).strip()
+
+    found: dict[str, _Line] = {}
+    for row in (r for r in rows[1:] if r and any(r)):
+        identity = line_id(
+            cell(row, "Option (1/2/3)"),
+            cell(row, "Manufacturing Stage"),
+            cell(row, "Manufacturing Operation"),
+            cell(row, "Equipment Category"),
+            cell(row, "Equipment Name"),
+        )
+        line = found.get(identity)
+        drugs = (*(line.drugs if line else ()), cell(row, "Drug Name"))
+        found[identity] = _Line(
+            identity=identity,
+            sequence=line.sequence if line else cell(row, "Process Sequence Number"),
+            option=cell(row, "Option (1/2/3)"),
+            operation=cell(row, "Manufacturing Operation"),
+            category=cell(row, "Equipment Category"),
+            drugs=drugs,
+        )
+    return tuple(found.values())
+
+
+def _stamp_tab_one(path: Path, column: str, value: str, *, option: str = _OPTION) -> set[str]:
+    """Write ``value`` into one shared requirement's cell, in place.
+
+    The requirement of ``option`` that cites the most source records, so a
+    fixture whose sharing changes still exercises sharing. Within the option
+    because the run filters to one: a requirement of another option cites
+    records the reader never enumerates, and the stamp would be read back by
+    nothing at all -- which reads as a broken key rather than as a test asking
+    about rows that are not there.
+
+    Answers the ids it cites, folded the way :func:`ingest.sources._key` folds
+    them, which is the set of records that must read the stamp back.
+
+    Editing the file rather than asserting over what Step 2 happened to write
+    is the only way to see the enrichment at all: Tab 1 is derived from Tab 2,
+    so every value it states truthfully is a value the record already had.
+    """
+    book = load_workbook(path)
+    sheet = book["Equipment and process combined"]
+    rows = list(sheet.iter_rows(values_only=True))
+    at = {str(name).strip(): position for position, name in enumerate(rows[0])}
+
+    def ids(row: tuple[object, ...]) -> set[str]:
+        text = "" if row[at["Source Record IDs"]] is None else str(row[at["Source Record IDs"]])
+        return {part.strip().casefold() for part in text.split(DELIMITER) if part.strip()}
+
+    within = [
+        n
+        for n in range(1, len(rows))
+        if str(rows[n][at["Option (1/2/3)"]]).strip() == option
+    ]
+    assert within, f"the fixture states no requirement for option {option!r}"
+    widest = max(within, key=lambda n: len(ids(rows[n])))
+    sheet.cell(row=widest + 1, column=at[column] + 1, value=value)
+    book.save(path)
+    book.close()
+    return ids(rows[widest])
 
 
 def _priced_rows(two_tab: Path) -> list[dict[str, str]]:
@@ -103,17 +189,16 @@ def _priced_rows(two_tab: Path) -> list[dict[str, str]]:
     rows is not of the matrix beside it. So a test that wants one line priced
     differently starts from every line and edits the rows it means.
     """
-    at, rows = _combined(two_tab)
     return [
         {
-            "Sequence Number": str(row[at["Process Sequence Number"]]),
-            "Option": str(row[at["Option (1/2/3)"]]),
+            "Sequence Number": line.sequence,
+            "Option": line.option,
             "Choice": str(choice),
-            "Manufacturing Process Name": str(row[at["Manufacturing Operation"]]),
-            "Equipment Category": str(row[at["Equipment Category"]]),
-            LINE_ID_HEADER: str(row[at[LINE_ID_HEADER]]),
+            "Manufacturing Process Name": line.operation,
+            "Equipment Category": line.category,
+            LINE_ID_HEADER: line.identity,
         }
-        for row in rows
+        for line in _lines(two_tab)
         for choice in (1, 2)
     ]
 
@@ -234,51 +319,55 @@ class TestThePriorityOrder:
 
 
 class TestTheMatchingKey:
-    def test_a_combined_cell_matches_on_its_first_drug(
+    def test_every_record_a_shared_requirement_cites_reads_it(
         self, two_tab: Path, config
     ) -> None:
-        """§5b compares drug and ingredient on the text before the first ';',
-        which is how a shared machine on the combined tab reaches the record it
-        was collapsed from."""
-        at, rows = _combined(two_tab)
-        shared = [r for r in rows if DELIMITER in str(r[at["Drug Name"]])]
-        assert shared, "the fixture must hold at least one shared machine"
+        """A requirement is reached by the ids it cites, and it cites every
+        record it was built from -- so all of them read it, not just the first.
+
+        This is the invariant the drug-name key held before §7 took the drug
+        names off Tab 1. Getting it wrong is silent in exactly the same way it
+        was then: a machine shared between two products enriches one record and
+        leaves the other bare, which is the same room, the same machine, a model
+        on one line and a blank on the next.
+        """
+        cited = _stamp_tab_one(two_tab, "Equipment Function", "SHARED-REQUIREMENT")
+        assert len(cited) > 1, "the fixture must hold a requirement citing more than one record"
 
         merged = read_sources(two_tab, config, option=_OPTION)
-        first_drug = str(shared[0][at["Drug Name"]]).split(DELIMITER)[0].strip().casefold()
-        operation = str(shared[0][at["Manufacturing Operation"]]).strip().casefold()
-        assert any(
-            (row.get("drug") or "").strip().casefold() == first_drug
-            and (row.get("operation") or "").strip().casefold() == operation
-            for row in merged.rows
-        )
-
-    def test_every_member_of_a_shared_machine_matches_not_just_the_first(
-        self, two_tab: Path, config
-    ) -> None:
-        """A combined cell names every drug its machine serves. Comparing only
-        the text before the first ';' reached the group from one member and
-        missed the rest, so a machine shared between two drugs enriched one
-        record and left the other bare -- same room, same machine, a vendor
-        model on one line and a blank on the next."""
-        at, rows = _combined(two_tab)
-        shared = [r for r in rows if DELIMITER in str(r[at["Drug Name"]])]
-        assert shared, "the fixture must hold at least one shared machine"
-
-        merged = read_sources(two_tab, config, option=_OPTION)
-        members = [
-            part.strip().casefold()
-            for part in str(shared[0][at["Drug Name"]]).split(DELIMITER)
+        reached = [
+            row for row in merged.rows if row.get("equipment_function") == "SHARED-REQUIREMENT"
         ]
-        operation = str(shared[0][at["Manufacturing Operation"]]).strip().casefold()
-        assert len(members) > 1, "the fixture's shared row must name more than one drug"
+        assert len(reached) == len(cited), (len(reached), len(cited))
 
-        reached = {
-            (row.get("drug") or "").strip().casefold()
-            for row in merged.rows
-            if (row.get("operation") or "").strip().casefold() == operation
+    def test_a_requirement_its_members_disagree_on_states_nothing(
+        self, two_tab: Path, config
+    ) -> None:
+        """§7 joins an Option's members with unique values in source order, not
+        one token per member -- so a cell holding two values describes a spread
+        rather than any one record's value, and the record keeps the master's.
+
+        Reading such a cell by member position is what the drug-level tab wanted
+        and what this one must not do: the positions no longer line up, so a
+        record would take another member's answer and overwrite a correct value
+        with a wrong one. Measured on the tracked matrix that is every row for
+        `Regulatory References` and about half for two more columns, which is
+        why this is a test rather than a comment.
+        """
+        before = {
+            (row.get("source_record_id") or "").casefold(): row.get("equipment_function")
+            for row in read_sources(two_tab, config, option=_OPTION).rows
         }
-        assert set(members) <= reached, "a member of the group did not reach its own record"
+        cited = _stamp_tab_one(two_tab, "Equipment Function", f"FIRST {DELIMITER} SECOND")
+        merged = read_sources(two_tab, config, option=_OPTION)
+
+        touched = [
+            row for row in merged.rows if (row.get("source_record_id") or "").casefold() in cited
+        ]
+        assert touched, "no record of the stamped requirement was read back"
+        for row in touched:
+            sid = (row.get("source_record_id") or "").casefold()
+            assert row.get("equipment_function") == before[sid], sid
 
     def test_no_field_arrives_carrying_the_delimiter(
         self, two_tab: Path, config
@@ -317,17 +406,13 @@ class TestJoiningWithoutADrugName:
         Every member recomputes the same identity, which is what makes it so;
         a sequence number would reach only the member the group was keyed
         from, because §6.3 gives a combined row its first member's."""
-        at, rows = _combined(two_tab)
         shared = next(
-            row
-            for row in rows
-            if DELIMITER in str(row[at["Drug Name"]])
-            and str(row[at["Option (1/2/3)"]]).strip() == _OPTION
+            line
+            for line in _lines(two_tab)
+            if line.option == _OPTION and len(set(line.drugs)) > 1
         )
-        members = [part.strip() for part in str(shared[at["Drug Name"]]).split(DELIMITER)]
-        operation = str(shared[at["Manufacturing Operation"]]).strip()
-        identity = str(shared[at[LINE_ID_HEADER]]).strip()
-        assert len(members) > 1, "the fixture's shared row must name more than one drug"
+        members = sorted(set(shared.drugs))
+        operation, identity = shared.operation, shared.identity
 
         priced = _priced_rows(two_tab)
         for row in priced:

@@ -18,7 +18,9 @@ from pathlib import Path
 import pytest
 from openpyxl import Workbook, load_workbook
 
+from pharma_layout.config.loader import load_config
 from pharma_layout.errors import MatrixError
+from pharma_layout.matrix.assertions import BLOCKING, check_all
 from pharma_layout.matrix.build import build, read_drugs
 from pharma_layout.matrix.combine import (
     COMBINED_TAB,
@@ -32,6 +34,8 @@ from pharma_layout.matrix.combine import (
     sheets,
     write_combined,
 )
+from pharma_layout.matrix.identity import source_record_ids
+from pharma_layout.matrix.plant import PLANT_COLUMNS, plant_rows
 from pharma_layout.matrix.workbook import write_matrix
 
 _MAX_SHEET_NAME = 31
@@ -263,23 +267,53 @@ class TestAgainstTheTrackedMatrix:
             theirs.not_combined,
         )
 
-    def test_the_line_id_column_is_hidden_in_the_written_file(
+    def test_every_stamped_line_id_is_derivable_from_the_shipped_tab_two(
         self, combined, tmp_path: Path
     ) -> None:
-        """Present for the reader, absent from the reader's screen."""
+        """The identity is no longer *stored* anywhere in this workbook, so what
+        used to be a hidden column has to be an equality.
+
+        Tab 1 carried a hidden `Line ID` and Step 3 copied it onto the Vendor
+        List. §7 fixes Tab 1's 32 columns and none of them is an identity, and
+        §8 forbids adding one to Tab 2 -- so the stamp Step 3 still writes and
+        the ids the join recomputes from the shipped file must agree by
+        derivation instead of by a column both read.
+
+        They agree because both apply §4's five columns under `canonical`, which
+        is what this asserts: a change to either side that broke the agreement
+        would leave a Vendor List whose every row is refused as foreign, and
+        nothing else in the suite would say so.
+        """
         from openpyxl import load_workbook  # noqa: PLC0415
 
-        from pharma_layout.matrix.combine import COMBINED_TAB, write_combined  # noqa: PLC0415
-        from pharma_layout.model.lineid import LINE_ID_HEADER  # noqa: PLC0415
+        from pharma_layout.matrix.combine import FULL_TAB, write_combined  # noqa: PLC0415
+        from pharma_layout.model.lineid import LINE_ID_HEADER, line_id  # noqa: PLC0415
+
+        at = {name: position for position, name in enumerate(combined.columns)}
+        stamped = [str(row[at[LINE_ID_HEADER]]) for row in combined.combined_rows]
 
         path = write_combined(combined, tmp_path / "em2.xlsx")
         book = load_workbook(path)
-        sheet = book[COMBINED_TAB]
-        headers = [str(c.value) for c in sheet[1]]
-        letter = chr(ord("A") + headers.index(LINE_ID_HEADER))
-        assert sheet.column_dimensions[letter].hidden is True
-        assert sheet.cell(row=2, column=headers.index(LINE_ID_HEADER) + 1).value
+        rows = list(book[FULL_TAB].iter_rows(values_only=True))
         book.close()
+        shipped = {str(name).strip(): position for position, name in enumerate(rows[0])}
+
+        def cell(row: tuple[object, ...], column: str) -> str:
+            value = row[shipped[column]]
+            return "" if value is None else str(value).strip()
+
+        derived = dict.fromkeys(
+            line_id(
+                cell(row, "Option (1/2/3)"),
+                cell(row, "Manufacturing Stage"),
+                cell(row, "Manufacturing Operation"),
+                cell(row, "Equipment Category"),
+                cell(row, "Equipment Name"),
+            )
+            for row in rows[1:]
+            if any(row)
+        )
+        assert list(derived) == stamped
 
 
 class TestTheWorkbook:
@@ -489,3 +523,70 @@ class TestTheIdStripIsScopedToItsOwnTab:
 
         result = combine(path)
         assert result.processed == 1
+
+
+class TestTabOneIsThePlantRegister:
+    """§0 -- "Tab 1 is not a drug register." Until now it was.
+
+    `plant_rows` was built, tested, and never called by `sheets()`, so every
+    assertion in `matrix.checks` judged a workbook the tool did not write --
+    A3 passed over a fixture while the shipped Tab 1 led with `Drug Name`.
+    """
+
+    def test_tab_one_carries_the_thirty_two_plant_columns(self, combined) -> None:
+        tab = next(s for s in sheets(combined) if s.title == COMBINED_TAB)
+        assert tuple(tab.columns) == PLANT_COLUMNS
+
+    def test_tab_one_carries_no_product_identity(self, combined) -> None:
+        """A3, over the workbook that ships rather than over a fixture."""
+        tab = next(s for s in sheets(combined) if s.title == COMBINED_TAB)
+        banned = {"drug name", "ingredient", "strength", "dosage form"}
+        assert not {str(c).casefold() for c in tab.columns} & banned
+
+    def test_one_row_per_requirement_per_option(self, combined) -> None:
+        """The register's own row count, checked against the function that
+        defines it rather than against a number typed here."""
+        tab = next(s for s in sheets(combined) if s.title == COMBINED_TAB)
+        index = {name: at for at, name in enumerate(combined.source_columns)}
+        built = plant_rows(
+            combined.all_rows, index, source_record_ids(combined.all_rows), {}
+        )
+        assert len(tab.rows) == len(built)
+
+    def test_every_blocking_assertion_passes_over_the_emitted_workbook(
+        self, combined
+    ) -> None:
+        """The point of the task: A1-A12 over `sheets()`' own output."""
+        failed = [
+            (a.aid, a.detail)
+            for a in check_all(sheets(combined))
+            if a.aid in BLOCKING and not a.passed
+        ]
+        assert not failed, failed
+
+    def test_tab_two_is_untouched(self, combined) -> None:
+        """§8 forbids editing it, and wiring Tab 1 must not disturb it."""
+        tab = next(s for s in sheets(combined) if s.title == FULL_TAB)
+        assert tab.columns[0] == SOURCE_RECORD_ID_HEADER
+        assert tuple(tab.columns[1:]) == tuple(combined.source_columns)
+        assert len(tab.rows) == len(combined.all_rows)
+
+    def test_the_normalisation_rules_reach_the_shipped_tab(self, combined) -> None:
+        """§6 is applied by `plant_rows`, which needs a rules pack, and the
+        keyword defaults to none -- so a call site that forgets it ships a Tab 1
+        with §6 silently unapplied: a workbook that looks finished and states an
+        uncorrected GMP requirement. This is what makes that default visible.
+
+        The shipped pack rather than an invented one. A hand-written pack would
+        prove the keyword is plumbed and nothing about the file the tool writes;
+        this asserts the rules an operator actually runs with reach the tab, and
+        it is what fails if the pack's §6.2 prefixes are edited to match nothing.
+        """
+        rules = load_config().mapping("gmp_normalisation")
+        at = PLANT_COLUMNS.index("Engineering Notes")
+        without = next(s for s in sheets(combined) if s.title == COMBINED_TAB)
+        with_rules = next(
+            s for s in sheets(combined, rules=rules) if s.title == COMBINED_TAB
+        )
+        assert not any("§6." in str(row[at]) for row in without.rows)
+        assert any("§6.2" in str(row[at]) for row in with_rules.rows)

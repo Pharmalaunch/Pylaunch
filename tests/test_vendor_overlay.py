@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 from openpyxl import load_workbook
 
-from pharma_layout.matrix.combine import combine
+from pharma_layout.matrix.combine import combine, write_combined
 from pharma_layout.vendor.overlay import (
     write_combined_with_vendors,
     write_enriched_pair,
@@ -118,28 +118,34 @@ class TestTheOverlayFills:
             assert len({m for m, _ in members}) == 1, f"model disagrees: {members}"
             assert len({m for _, m in members}) == 1, f"maker disagrees: {members}"
 
-    def test_the_combined_tab_agrees_with_the_flat_tab(
+    def test_tab_one_passes_through_unenriched(
         self, matrix: Path, full_cache: VendorCache, tmp_path: Path
     ) -> None:
-        """A machine's maker on the combined tab must match its maker on the
-        flat tab. Two views of one file cannot disagree."""
+        """Tab 1 carries none of the four vendor fields, so nothing is overlaid
+        on it and it must come out identical to the plain Step 2 workbook's.
+
+        §7 fixes Tab 1's 32 columns and no vendor field is among them: a plant
+        equipment register states what the plant requires, and a model name is
+        what a vendor answered. This used to overlay both tabs, which after §7
+        would write the drug-level tab's 18-wide rows under a 32-wide header --
+        openpyxl pads rather than raising, so every cell would have read back
+        under the wrong column instead of failing.
+        """
+        plain = write_combined(combine(matrix), tmp_path / "plain.xlsx")
         out = write_combined_with_vendors(matrix, full_cache, tmp_path / "enriched.xlsx")
-        combined = _cells(out, "Equipment and process combined")
-        # The combined-workbook writer names its full-copy tab with §3.2's
-        # FULL_TAB, not the source's "Equipment Matrix" -- the enriched Step 2
-        # keeps the Step 2 layout on purpose. The flat, per-drug rows live
-        # there.
-        flat = _cells(out, "Matrix all options & processes")
-        combined_makers = {
-            (row[combined[0].index("Manufacturing Operation")],
-             row[combined[0].index("Equipment Name")]):
-            row[combined[0].index("Equipment Manufacturer")]
-            for row in combined[1]
-        }
-        for row in flat[1]:
-            k = (row[flat[0].index("Manufacturing Operation")],
-                 row[flat[0].index("Equipment Name")])
-            assert row[flat[0].index("Equipment Manufacturer")] == combined_makers[k], k
+        assert _cells(out, "Equipment and process combined") == _cells(
+            plain, "Equipment and process combined"
+        )
+
+    def test_the_flat_tab_is_the_one_that_takes_the_overlay(
+        self, matrix: Path, full_cache: VendorCache, tmp_path: Path
+    ) -> None:
+        """The other half of the same fact: passing Tab 1 through must not be a
+        workbook nothing was enriched in at all."""
+        out = write_combined_with_vendors(matrix, full_cache, tmp_path / "enriched.xlsx")
+        header, body = _cells(out, "Matrix all options & processes")
+        makers = {row[header.index("Equipment Manufacturer")] for row in body}
+        assert makers and makers <= {"Maker-1"}, makers
 
     def test_the_flat_tabs_id_column_stays_aligned_with_every_original_column(
         self, matrix: Path, full_cache: VendorCache, tmp_path: Path

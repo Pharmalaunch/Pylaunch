@@ -154,9 +154,19 @@ def read_matrix(
     *,
     sheet: str | None = None,
     option: str | None = None,
+    aliases: Mapping[str, str] | None = None,
 ) -> RawTable:
-    """Read one Equipment Matrix into canonical-field rows."""
-    chosen, rows, declared, skipped = _scan(path, config, sheet=sheet)
+    """Read one Equipment Matrix into canonical-field rows.
+
+    ``aliases`` maps a header spelling straight to a canonical field, for the
+    spellings only one file family uses. :func:`headers.columns_by_position`
+    takes the same argument for the same reason, and the two behave alike: keys
+    are compared case-folded, and an alias wins over the field map where both
+    resolve one column. It is what lets the Step 2 master tab surrender its
+    ``Source Record ID`` -- a column §8 gives that tab alone -- without adding
+    it to the vocabulary every matrix in the project is read through.
+    """
+    chosen, rows, declared, skipped = _scan(path, config, sheet=sheet, aliases=aliases)
     options, selected = _resolve_option(rows, option, path)
     if selected is not None:
         rows = tuple(r for r in rows if r.get("option") == selected)
@@ -299,7 +309,11 @@ def _candidates(
 
 
 def _scan(
-    path: Path, config: ResolvedConfig, *, sheet: str | None
+    path: Path,
+    config: ResolvedConfig,
+    *,
+    sheet: str | None,
+    aliases: Mapping[str, str] | None = None,
 ) -> tuple[SheetCandidate, tuple[RawRow, ...], int, int]:
     """Pick the worksheet and pull its rows -- everything before the option.
 
@@ -313,7 +327,9 @@ def _scan(
     if missing_required(chosen.field_map, specs):
         raise describe_gap(chosen.field_map, specs, sheet=chosen.sheet, path=str(path))
 
-    rows, declared, skipped = _extract_rows(frames[chosen.sheet], chosen, config, path)
+    rows, declared, skipped = _extract_rows(
+        frames[chosen.sheet], chosen, config, path, aliases=aliases
+    )
     return chosen, rows, declared, skipped
 
 
@@ -422,14 +438,28 @@ def _extract_rows(
     chosen: SheetCandidate,
     config: ResolvedConfig,
     path: Path,
+    *,
+    aliases: Mapping[str, str] | None = None,
 ) -> tuple[tuple[RawRow, ...], int, int]:
-    """Pull data rows below the header, stopping at a long blank run."""
+    """Pull data rows below the header, stopping at a long blank run.
+
+    Aliases are appended after the field map's own columns and so take
+    precedence in :meth:`RawRow.get`, matching what
+    :func:`headers.columns_by_position` does with the same argument. Folded on
+    both sides, because a header spelling is matched folded everywhere else.
+    """
     header = list(frame.iloc[chosen.header_row])
     position = {norm(h): i for i, h in enumerate(header) if norm(h)}
     columns = tuple(
         (field, position[source])
         for field, source in chosen.field_map.resolved
         if source in position
+    )
+    folded = {name.casefold(): at for name, at in position.items()}
+    columns += tuple(
+        (field, folded[spelling])
+        for spelling, field in (aliases or {}).items()
+        if spelling in folded
     )
 
     terminator = config.integer("limits.blank_run_terminator")

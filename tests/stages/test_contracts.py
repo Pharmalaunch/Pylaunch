@@ -27,6 +27,7 @@ from pharma_layout.stages.contracts import (
     COMBINED_COLUMNS,
     EM2_TABS,
     MAKE_VENDOR_LIST,
+    MASTER_COLUMNS,
     REMEDIATION_COMMANDS,
     VENDOR_JOIN_COLUMNS,
     VENDOR_PAYLOAD_COLUMNS,
@@ -130,14 +131,14 @@ class TestTheEmTwoContract:
         assert caught.value.code in {"E-STG-001", "E-STG-002"}
 
     @pytest.mark.parametrize("column", COMBINED_COLUMNS)
-    def test_a_missing_combined_column_is_refused(
+    def test_a_missing_tab_one_column_is_refused(
         self, column: str, canned: dict[str, Path], tmp_path: Path
     ) -> None:
-        """Grouping is defined by five of these; without them no two records can
-        be judged the same machine, and the workbook groups everything or
-        nothing without complaining. The sixth is what a Vendor List carrying no
-        Line ID is matched against, and a tab without it refuses every such file
-        put beside it."""
+        """Tab 1 is the plant equipment register (§7): a row is a requirement at
+        an Option, and these four are what name it. A tab missing one states
+        rows nothing downstream can identify, and Step 3's join key loses its
+        left-hand side -- silently, because a reader that cannot find a column
+        yields no rows rather than an error."""
         target = _copy(canned["em2"], tmp_path)
         book = load_workbook(target)
         sheet = book[COMBINED_TAB]
@@ -148,6 +149,32 @@ class TestTheEmTwoContract:
         with pytest.raises(StageContractError) as caught:
             assert_em2(target)
         assert caught.value.code == "E-STG-003"
+        assert column in caught.value.message
+
+    @pytest.mark.parametrize("column", MASTER_COLUMNS)
+    def test_a_missing_tab_two_column_is_refused(
+        self, column: str, canned: dict[str, Path], tmp_path: Path
+    ) -> None:
+        """Grouping is defined by five of these; without them no two records can
+        be judged the same machine, and the workbook groups everything or
+        nothing without complaining. The sixth is what a Vendor List carrying no
+        Line ID is matched against, and a tab without it refuses every such file
+        put beside it.
+
+        Asked of Tab 2 since §7 took two of these names off Tab 1 and the join
+        followed them here. Checking only Tab 1 would have left this whole set
+        unguarded: a workbook could drop `Equipment Name` from the tab the join
+        reads and pass every contract in this module."""
+        target = _copy(canned["em2"], tmp_path)
+        book = load_workbook(target)
+        sheet = book[FULL_TAB]
+        for cell in sheet[1]:
+            if str(cell.value).strip().casefold() == column.strip().casefold():
+                cell.value = f"Renamed {column}"
+        book.save(target)
+        with pytest.raises(StageContractError) as caught:
+            assert_em2(target)
+        assert caught.value.code == "E-STG-011"
         assert column in caught.value.message
 
     def test_a_drugs_list_offered_as_a_step_two_workbook_is_refused(
@@ -310,14 +337,19 @@ class TestTheContractsDoNotDriftBelowTheirReaders:
         seen = _invented(_Reader(Decimal("0"), 0, False, "", None))
         assert seen == {"cost", "qty", "rate_limited"}, seen
 
-    def test_every_combined_column_the_join_reads_is_required(self) -> None:
+    def test_every_matrix_column_the_join_reads_is_required(self) -> None:
         """The same invariant on the matrix side of the join.
 
         The identity is derived from §4's five grouping columns, and the
-        fallback route reads a sixth off the same tab by name. A combined tab
-        without it refuses a Vendor List that carries no Line ID -- so the
-        contract has to demand it rather than let group 1 be replaced by
-        something that drops it.
+        fallback route reads a sixth off the same tab by name. A tab without it
+        refuses a Vendor List that carries no Line ID -- so the contract has to
+        demand it rather than let group 1 be replaced by something that drops it.
+
+        Asked of **Tab 2**, following the reader. §7 made Tab 1 the plant
+        register, which renames two of these and rewrites a third, so the join
+        moved to the tab §8 keeps unedited and this moved with it. Left pointing
+        at Tab 1 it would have demanded columns §7 forbids there, and every
+        conformant workbook would have been refused.
         """
         from pharma_layout.model.vendorjoin import (  # noqa: PLC0415
             _IDENTITY_COLUMNS,
@@ -327,7 +359,7 @@ class TestTheContractsDoNotDriftBelowTheirReaders:
         reads = {
             name.strip().casefold() for name in (*_IDENTITY_COLUMNS, *_MATRIX_KEY_COLUMNS)
         }
-        required = {name.strip().casefold() for name in COMBINED_COLUMNS}
+        required = {name.strip().casefold() for name in MASTER_COLUMNS}
         assert reads <= required, sorted(reads - required)
 
 
@@ -383,13 +415,21 @@ class TestTheVendorListCanBeJoined:
         reads downstream as a matrix nobody priced."""
         em2 = _copy(canned["em2"], tmp_path)
         book = load_workbook(em2)
-        sheet = book[COMBINED_TAB]
+        sheet = book[FULL_TAB]
         at = next(
             cell.column
             for cell in sheet[1]
             if str(cell.value).strip().casefold() == "equipment name"
         )
-        sheet.cell(row=2, column=at).value = "A machine by another name"
+        # Tab 2 holds one row per *record*, so renaming a single row leaves the
+        # line it belonged to standing wherever another record shares it, and
+        # the Vendor List's ids all still resolve. Renaming every record that
+        # states this name is what makes one line of the matrix a machine the
+        # Vendor List was never priced against.
+        was = sheet.cell(row=2, column=at).value
+        for row in range(2, sheet.max_row + 1):
+            if sheet.cell(row=row, column=at).value == was:
+                sheet.cell(row=row, column=at).value = "A machine by another name"
         book.save(em2)
         with pytest.raises(StageContractError) as caught:
             assert_vendor_list(canned["vendor_list"], em2=em2)

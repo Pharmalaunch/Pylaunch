@@ -13,29 +13,37 @@ exist. The other two sources only *enrich* what the master already names, so a
 stray row in a vendor list cannot conjure a room, and a machine missing from the
 vendor list still gets built from what the master knows.
 
-**The combined tab forgives one thing and nothing else.** Drug and ingredient
-are compared on the text before the first ``;`` -- a combined multi-drug cell
-matches on its first drug, which is how a shared machine on the combined tab
-reaches the record it was collapsed from. Option and operation must match
-exactly, because those are the two fields that decide *which* machine is
-being described.
+**Neither enriching source names a drug, so neither is matched on one.** Tab 1
+is the plant equipment register (Step 2 §7): a row there is a requirement, not a
+product, and §0 forbids product identity on it outright. What it carries instead
+is `Source Record IDs`, citing the Tab 2 rows the requirement was built from --
+so a record reaches its requirement through the id §8 gave it, and every member
+of a shared machine reaches the same one. The four-field key this used before
+(drug, ingredient, option, operation) had no columns left to read.
 
-**The Vendor List matches on a different key, because it names no drug.**
-§4.3 puts none on a Vendor List row -- a row there is a machine, and the same
-machine serving three products carries none of their names to match on -- so
-what identifies it is the line identity Step 2 stamps and Step 3 copies. Every
-member of a shared machine recomputes that identity from its own five key
-fields and arrives at the one row that prices the machine they share, which a
-sequence number cannot do: §6.3 gives a combined row its *first* member's, so
-the others would ask about a line the Vendor List never wrote down.
+That also ends the token-alignment rule. The drug-level tab joined its cells one
+per member so a record could take the token at the position it matched at; §7
+joins unique values in source order instead, where position means nothing. A
+multi-valued cell there states a spread rather than this record's value, and the
+record's own value from Tab 2 stands: :func:`_stated`.
+
+**The Vendor List matches on a third thing, the line identity.** §4.3 puts no
+drug on a Vendor List row -- a row there is a machine, and the same machine
+serving three products carries none of their names to match on -- so what
+identifies it is the identity Step 2 stamps and Step 3 copies. Every member of a
+shared machine recomputes that identity from its own five key fields and arrives
+at the one row that prices the machine they share, which a sequence number
+cannot do: §6.3 gives a combined row its *first* member's, so the others would
+ask about a line the Vendor List never wrote down. Those five columns live on
+Tab 2, which is the tab the join is now handed: :func:`_priced`.
 
 :mod:`pharma_layout.model.vendorjoin` owns that match, including the fallback
 for a file predating the identity and the refusals for a file that cannot be
 matched at all, and :mod:`pharma_layout.ingest.vendorlist` is what reads the
 Vendor List into the shape it matches on. What stays here is the two tabs of the
 Step 2 workbook and the priority order that merges them: this module hands the
-join the combined tab as cells and header positions, and writes what comes back
-into the record. A refusal travels out of here untouched -- a Vendor List that
+join a tab as cells and header positions, and writes what comes back into the
+record. A refusal travels out of here untouched -- a Vendor List that
 cannot be matched is not a matrix of unpriced machines.
 
 Everything here produces the same :class:`RawTable` the single-sheet reader
@@ -67,8 +75,19 @@ __all__ = ["COMBINED_SHEET", "MASTER_SHEET", "has_source_tabs", "read_sources"]
 MASTER_SHEET: Final = "matrix all options"
 COMBINED_SHEET: Final = "equipment and process combined"
 
-#: §5b -- the four fields that identify one record on the combined tab.
-MATCH_FIELDS: Final = ("drug", "ingredient", "option", "operation")
+#: §5b -- what identifies one record on Tab 1. A single field, where there were
+#: four: Tab 1 is the plant equipment register now (§7) and names no drug at
+#: all, so a record reaches its requirement through the Source Record ID Tab 2
+#: gave it, which is the bridge §8 says Tab 2 exists to be.
+MATCH_FIELDS: Final = ("source_record_ids",)
+
+#: Tab 1's own citation column, and Tab 2's own id column. Aliases rather than
+#: shared fields: §8 gives the id to Tab 2 and §7 has Tab 1 cite it, and no
+#: other file family states either -- so the vocabulary every matrix in the
+#: project is read through should not have to carry them. Compared case-folded,
+#: which is why they are spelled lowercase here.
+_COMBINED_ALIASES: Final = {"source record ids": "source_record_ids"}
+_MASTER_ALIASES: Final = {"source record id": "source_record_id"}
 
 #: The delimiter Step 2 joins members with, and Step 5 splits them back on.
 DELIMITER: Final = ";"
@@ -76,12 +95,16 @@ DELIMITER: Final = ";"
 
 @dataclass(frozen=True, slots=True)
 class Key:
-    """One combined-tab record's identity, normalised the way §5b compares it."""
+    """One plant-register row's identity, as Tab 2 cites it.
 
-    drug: str
-    ingredient: str
-    option: str
-    operation: str
+    Still a class rather than a bare `str`, for the reason it was one when it
+    held four fields: a dictionary keyed on an unwrapped id would accept any
+    string that reached it, and the two ids in play here -- Tab 2's own and the
+    ones Tab 1 cites -- are exactly the pair that must not be confused for a
+    drug name or an option.
+    """
+
+    source_record_id: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,55 +123,50 @@ class _CombinedTab:
     rows: tuple[dict[str, str], ...]
 
 
-def _head(text: str | None) -> str:
-    """The text before the first ``;``, trimmed and folded."""
-    return _members(text)[0]
-
-
-def _members(text: str | None) -> list[str]:
-    """Every member a combined cell names, in member order, trimmed and folded.
-
-    §5b compares on the text before the first ``;``, which reaches a shared
-    machine only from the member the group happened to be keyed from -- the
-    first. Every other member of the same group missed, so a machine shared
-    between two drugs enriched one record and left the other bare: same room,
-    same machine, a vendor model on one line and a blank on the next.
-
-    A combined cell names *every* drug its machine serves, so membership is the
-    comparison the rule was reaching for; matching on the first is the special
-    case where the group has one member.
-    """
-    if not text:
-        return [""]
-    return [part.strip().casefold() for part in text.split(DELIMITER)]
-
-
 def _exact(text: str | None) -> str:
     """Trimmed and folded. `None` is empty, never the string "None"."""
     return "" if text is None else text.strip().casefold()
 
 
 def _key(row: RawRow) -> Key:
-    return Key(
-        drug=_head(row.get("drug")),
-        ingredient=_head(row.get("ingredient")),
-        option=_exact(row.get("option")),
-        operation=_exact(row.get("operation")),
-    )
+    """A master record's own Source Record ID -- Tab 2's first column (§8)."""
+    return Key(source_record_id=_exact(row.get("source_record_id")))
 
 
 def _aligned(value: str, position: int) -> str:
-    """§5b -- the token of a combined cell belonging to this record's drug.
+    """The token of a joined cell belonging to this record, by member position.
 
     A cell reading ``10 ; 15`` holds one figure per member in member order, so
     the record takes the token at the position it matched on. Taking the whole
     cell would hand a quantity of "10 ; 15" to a stage that expects a number;
     taking position 0 regardless would hand the second drug the first one's.
+
+    Only the Vendor List reaches this now, and always at position 0 -- §4.3
+    collapsed the constituent drugs before that file was written. Tab 1 no
+    longer joins positionally at all; see :func:`_stated`.
     """
     if DELIMITER not in value:
         return value
     parts = [part.strip() for part in value.split(DELIMITER)]
     return parts[position] if position < len(parts) else parts[0]
+
+
+def _stated(value: str) -> str:
+    """A plant-register cell that states one value for this record, or nothing.
+
+    §7 joins an Option's members with **unique values in source order**, not one
+    token per member. So a cell holding two values describes a requirement whose
+    members disagree -- it says nothing about the single record asking, and that
+    record's own value, already on the row from Tab 2, is the better answer.
+
+    Reading such a cell by member position is what the drug-level tab wanted and
+    what this one must not do: the positions no longer line up, so a record would
+    take another member's answer. Measured on the tracked matrix, that is 90 of
+    90 rows for ``Regulatory References`` and around half for
+    ``Environmental Monitoring Requirement`` and ``Validation Requirement`` --
+    every one of them a master value quietly overwritten with a wrong one.
+    """
+    return "" if DELIMITER in value else value.strip()
 
 
 def has_source_tabs(path: Path) -> bool:
@@ -186,7 +204,7 @@ def _read_combined(path: Path, sheet: str, config: ResolvedConfig) -> _CombinedT
         return _CombinedTab(at={}, cells=(), rows=())
     header = list(frame.iloc[0])
     at = {norm(cell): position for position, cell in enumerate(header) if norm(cell)}
-    columns = columns_by_position(header, config)
+    columns = columns_by_position(header, config, aliases=_COMBINED_ALIASES)
 
     cells: list[tuple[str, ...]] = []
     rows: list[dict[str, str]] = []
@@ -205,29 +223,57 @@ def _read_combined(path: Path, sheet: str, config: ResolvedConfig) -> _CombinedT
     return _CombinedTab(at=at, cells=tuple(cells), rows=tuple(rows))
 
 
-def _index_combined(rows: Sequence[dict[str, str]]) -> dict[Key, tuple[dict[str, str], int]]:
-    """Combined-tab rows by match key, with the member position each matched at.
+def _index_combined(rows: Sequence[dict[str, str]]) -> dict[Key, dict[str, str]]:
+    """Plant-register rows by the Source Record IDs each one cites.
 
-    A shared machine is registered once per member, so every record the group
-    was collapsed from reaches it -- not just the first. The position travels
-    with the row because the descriptor cells are joined in member order, and a
-    record that matched at member 1 must read member 1's tokens.
+    One entry per cited id, so every record a requirement was built from reaches
+    it -- which is what registering a shared machine once per member used to do,
+    on a tab that named the members. §7 names none of them; it cites them.
 
-    First occurrence wins, so the file's order decides.
+    No member position travels with the row any more. It existed because the
+    drug-level tab joined its descriptor cells one token per member, and §7's
+    tab does not: see :func:`_stated`.
+
+    First occurrence wins, so the file's order decides. An id cited by two rows
+    is a Tab 1 that has filed one record under two requirements, which §7
+    forbids -- taking the first is the same answer this made before, and the
+    contradiction is A2's to report rather than this reader's to resolve.
     """
-    table: dict[Key, tuple[dict[str, str], int]] = {}
+    table: dict[Key, dict[str, str]] = {}
     for values in rows:
-        drugs = _members(values.get("drug"))
-        ingredients = _members(values.get("ingredient"))
-        option = _exact(values.get("option"))
-        operation = _exact(values.get("operation"))
-        for position, drug in enumerate(drugs):
-            # Descriptors are joined positionally (Step 2 §5), but a hand-edited
-            # file may not be; fall back rather than index out of the list.
-            ingredient = ingredients[position] if position < len(ingredients) else ingredients[0]
-            key = Key(drug=drug, ingredient=ingredient, option=option, operation=operation)
-            table.setdefault(key, (values, position))
+        cited = (part.strip() for part in values.get("source_record_ids", "").split(DELIMITER))
+        for source_record_id in (part for part in cited if part):
+            table.setdefault(Key(source_record_id=source_record_id.casefold()), values)
     return table
+
+
+def _priced(
+    path: Path,
+    master: str,
+    vendor_list: Path,
+    *,
+    config: ResolvedConfig,
+    choice: str | None,
+) -> Priced:
+    """The Vendor List indexed against this workbook's line list.
+
+    Read off **Tab 2**, not Tab 1. The join resolves five columns by header
+    text -- Option, Manufacturing Stage, Manufacturing Operation, Equipment
+    Category and Equipment Name -- and computes each line's identity from them.
+    Tab 1 carries none of the five under those names any more: §7 renamed two of
+    them and strips the automation tier out of the third, so identities computed
+    there would name no line the Vendor List was priced against and every row
+    would be refused as foreign.
+
+    Tab 2 carries all five, unedited (§8), once per product record. The join
+    collapses that to one row per distinct identity, which is the same rule and
+    the same order the lines were built with -- so the list it checks against is
+    the list Step 3 priced.
+    """
+    tab = _read_combined(path, master, config)
+    return price(
+        vendor_list, tab.cells, combined_at=tab.at, config=config, choice=choice
+    )
 
 
 def read_sources(
@@ -249,7 +295,9 @@ def read_sources(
             context={"path": str(path)},
         )
 
-    base = read_matrix(path, config, sheet=master, option=option)
+    base = read_matrix(
+        path, config, sheet=master, option=option, aliases=_MASTER_ALIASES
+    )
     combined_sheet = _sheet_named(path, COMBINED_SHEET)
     tab = (
         _read_combined(path, combined_sheet, config)
@@ -258,13 +306,7 @@ def read_sources(
     )
     combined = _index_combined(tab.rows)
     priced = (
-        price(
-            vendor_list,
-            tab.cells,
-            combined_at=tab.at,
-            config=config,
-            choice=vendor_choice,
-        )
+        _priced(path, master, vendor_list, config=config, choice=vendor_choice)
         if vendor_list is not None
         else None
     )
@@ -287,7 +329,7 @@ def read_sources(
 def _resolve(
     row: RawRow,
     *,
-    combined: dict[Key, tuple[dict[str, str], int]],
+    combined: dict[Key, dict[str, str]],
     priced: Priced | None,
 ) -> RawRow:
     """§5c -- one record's fields, taken from the first source that has each.
@@ -295,17 +337,24 @@ def _resolve(
     The master's own value is the floor, not the ceiling: a higher-priority
     source overwrites a field only where it actually states something, so a
     vendor list carrying six columns enriches six and leaves the rest alone.
-    The two sources are looked up by different keys -- the combined tab by
-    drug, the Vendor List by the line identity -- because only one of them
-    names a drug at all.
+    Applied in §5's own priority order, lowest first, so the Vendor List's
+    value survives where both sources state one.
+
+    Neither source names a drug now. Tab 1 reaches this record by the id §8
+    gave it, and the Vendor List by the line identity Step 2 stamped -- and
+    each has its own rule for a joined cell, which is why the two are applied
+    separately rather than in one loop over a shared shape.
     """
     values = dict(row.values)
-    for match in (combined.get(_key(row)), priced.match(row) if priced else None):
-        if not match:
-            continue
-        source, position = match
+    plant = combined.get(_key(row))
+    if plant:
+        for field, raw in plant.items():
+            if text := _stated(raw):
+                values[field] = text
+    found = priced.match(row) if priced else None
+    if found:
+        source, position = found
         for field, raw in source.items():
-            text = _aligned(raw, position).strip()
-            if text:
+            if text := _aligned(raw, position).strip():
                 values[field] = text
     return RawRow(index=row.index, values=tuple(values.items()))

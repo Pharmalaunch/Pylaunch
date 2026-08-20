@@ -375,7 +375,14 @@ class TestTheFallback:
 
     def test_a_combined_line_too_short_for_its_columns_is_refused(self) -> None:
         """A line that stops before the column layout does cannot be read, and
-        reading its absent cells as blank is what makes two machines one."""
+        reading its absent cells as blank is what makes two machines one.
+
+        Which absent column gets named is not the fact under test -- this row
+        is short of several. It is the five identity columns that are read
+        first, because the line list is collapsed to distinct identities before
+        either route runs; before that it was the fallback's own cross-check
+        key, and the column named in the message moved with it.
+        """
         with pytest.raises(JoinAmbiguous) as caught:
             build_vendor_index(
                 [_vendor("10", "1", "Aseptic Filling", "Filling Line", 1),
@@ -384,7 +391,7 @@ class TestTheFallback:
             )
         assert caught.value.code == "E-JOIN-009"
         assert "3 cell(s)" in caught.value.message
-        assert "Process Sequence Number" in caught.value.message
+        assert "Equipment Name" in caught.value.message
 
 
 def test_an_unmatched_record_answers_none_rather_than_guessing() -> None:

@@ -28,12 +28,13 @@ __all__ = ["run"]
 def run(inputs: MatrixInputs, out_dir: Path, config: ResolvedConfig) -> MatrixResult:
     """Write whichever of Step 1 and Step 2 this input does not stand past.
 
-    ``config`` is accepted and unused: every stage takes the same three
-    arguments so a caller can hold them uniformly, and group 1 having no
-    configurable behaviour is a fact about group 1 rather than about the
-    signature.
+    ``config`` carries §6's normalisation pack, which is the whole of group 1's
+    configurable behaviour: Step 1 has none, and Step 2's Tab 1 states a
+    corrected SIP, environmental-monitoring, HVAC and pressure requirement where
+    the rules say the source's wording was wrong. It used to be accepted and
+    deleted here, which was true while Tab 1 was the drug-level tab and stopped
+    being true when §7's register was wired in.
     """
-    del config
     from pharma_layout.chain import Entry, StageReport, _workbooks, entry_of  # noqa: PLC0415
 
     assert_source_workbook(inputs.source)
@@ -46,6 +47,7 @@ def run(inputs: MatrixInputs, out_dir: Path, config: ResolvedConfig) -> MatrixRe
         entry,
         out_dir,
         reports,
+        config=config,
         operating_hours=inputs.operating_hours,
         on_stage=None,
     )

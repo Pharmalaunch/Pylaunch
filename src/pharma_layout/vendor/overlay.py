@@ -27,9 +27,9 @@ blank.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 
 from pharma_layout.matrix.combine import (
     KEY_COLUMNS,
@@ -78,12 +78,21 @@ def write_matrix_with_vendors(matrix: Path, cache: VendorCache, out: Path) -> Pa
     return out
 
 
-def write_combined_with_vendors(matrix: Path, cache: VendorCache, out: Path) -> Path:
-    """A copy of Equipment Matrix 2 with the same four fields overlaid.
+def write_combined_with_vendors(
+    matrix: Path, cache: VendorCache, out: Path, *, rules: Mapping[str, Any] | None = None
+) -> Path:
+    """A copy of Equipment Matrix 2 with the same four fields overlaid on Tab 2.
 
-    Both tabs are enriched: the combined tab shows each shared machine once
-    and the full-copy tab shows it once per member drug, and both should say
-    the same thing about that one machine.
+    **Tab 1 passes through untouched.** It carries none of the four: §7 fixes
+    its 32 columns and no vendor field is among them, because a plant equipment
+    register states what the plant requires and a model name is what a vendor
+    answered. There is nothing to overlay, and inventing four columns for it
+    would be this module deciding what §7 says. The overlaid vendor view of a
+    requirement is the Vendor List's own file, which Step 3 writes.
+
+    Tab 2 still takes it, once per member drug -- and both files should say the
+    same thing about one machine, which they do because both read the same cache
+    entry keyed on the same line.
 
     ``tabs[1].columns`` leads with §8's Source Record ID -- :func:`combined_sheets`
     puts it there -- but ``_overlay`` reads and writes a row shaped like
@@ -94,16 +103,10 @@ def write_combined_with_vendors(matrix: Path, cache: VendorCache, out: Path) -> 
     """
     result = combine(matrix)
     per_row = _model_per_row(result, cache)
-    per_group = _model_per_group(result, cache)
-    tabs = combined_sheets(result)
+    tabs = combined_sheets(result, rules=rules)
     ids = source_record_ids(result.all_rows)
     overlaid = (
-        Sheet(
-            title=tabs[0].title,
-            columns=tabs[0].columns,
-            rows=[_overlay(row, result.columns, per_group[position])
-                  for position, row in enumerate(result.combined_rows)],
-        ),
+        tabs[0],
         Sheet(
             title=tabs[1].title,
             columns=tabs[1].columns,
@@ -118,7 +121,13 @@ def write_combined_with_vendors(matrix: Path, cache: VendorCache, out: Path) -> 
     return out
 
 
-def write_enriched_pair(matrix: Path, cache: VendorCache, out_dir: Path) -> tuple[Path, Path]:
+def write_enriched_pair(
+    matrix: Path,
+    cache: VendorCache,
+    out_dir: Path,
+    *,
+    rules: Mapping[str, Any] | None = None,
+) -> tuple[Path, Path]:
     """Both enriched copies in one call, named beside the originals.
 
     Returned in the order Step 1 and Step 2 write theirs, so a caller iterating
@@ -129,7 +138,7 @@ def write_enriched_pair(matrix: Path, cache: VendorCache, out_dir: Path) -> tupl
         matrix, cache, out_dir / "Equipment_Matrix_1_with_vendors.xlsx"
     )
     em2 = write_combined_with_vendors(
-        matrix, cache, out_dir / "Equipment_Matrix_2_with_vendors.xlsx"
+        matrix, cache, out_dir / "Equipment_Matrix_2_with_vendors.xlsx", rules=rules
     )
     return em1, em2
 
