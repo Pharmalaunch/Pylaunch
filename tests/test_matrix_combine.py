@@ -305,15 +305,17 @@ class TestTheWorkbook:
     def test_the_summary_prints_the_three_labels_verbatim(
         self, combined, tmp_path: Path
     ) -> None:
+        """§8 fixes their spelling and their order, and Step 3 has read them by
+        it. §9's counts are appended beneath -- so this asserts the three lead,
+        not that they are alone, which is what it meant before §9 landed."""
         path = write_combined(combined, tmp_path / "combined.xlsx")
         rows = list(load_workbook(path)[SUMMARY_TAB].iter_rows(values_only=True))
-        labels = [str(row[0]) for row in rows[1:]]
-        assert labels == [
+        assert [str(row[0]) for row in rows[1:4]] == [
             "Total records processed in input file",
             "Total rows combined:",
             "Total rows not combined:",
         ]
-        assert [row[1] for row in rows[1:]] == [
+        assert [row[1] for row in rows[1:4]] == [
             combined.processed,
             combined.combined,
             combined.not_combined,

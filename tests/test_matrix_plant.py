@@ -7,9 +7,12 @@ in a column name or in a cell.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
-from pharma_layout.matrix.identity import GMP_FIELDS, source_record_ids
+from pharma_layout.matrix.combine import SUMMARY_TAB, Combined, combine, sheets
+from pharma_layout.matrix.identity import GMP_FIELDS, assign_identity, source_record_ids
 from pharma_layout.matrix.plant import PLANT_COLUMNS, plant_rows
 
 _RULES = {
@@ -207,3 +210,113 @@ class TestUniqueJoinDeduplication:
         served = built[0][PLANT_COLUMNS.index("Manufacturing Process(es) Served")]
         assert stages == "Formulation ; Packaging"
         assert served == "Mixing ; Filling"
+
+
+class TestTheSummaryTab:
+    """§9 -- the Summary Tab reports what the grouping did.
+
+    **Four of §9's six counts land here, not all six.** `source rows`,
+    `requirement families`, `shared requirements` and `dedicated requirements`
+    are facts about the grouping this workbook performed, and `sheets()` can
+    derive every one of them from the `Combined` it is handed. `vendor sizing
+    required` and `gmp normalisations` describe Tab 1's `Capacity Calculation
+    Status` and §6's notes -- both produced by `plant_rows`, which needs the
+    rules pack `sheets()` has no route to, and both describing a Tab 1 that is
+    not wired into the workbook yet (controller ruling R16). Reporting
+    "gmp normalisations: 12" over a Tab 1 showing none would be exactly the
+    failure-that-looks-like-success §9's last line exists to prevent, so those
+    two arrive with the wiring, in the re-key plan, where they become true.
+    """
+
+    def test_it_reports_the_counts_it_can_stand_behind(self, tracked_matrix: Path) -> None:
+        """A summary missing one of these is how a grouping nobody checked
+        reaches a purchase decision unnoticed."""
+        result = combine(tracked_matrix)
+        summary = next(s for s in sheets(result) if s.title == SUMMARY_TAB)
+        stated = {str(row[0]).casefold() for row in summary.rows}
+        for wanted in (
+            "source rows",
+            "requirement families",
+            "shared requirements",
+            "dedicated requirements",
+        ):
+            assert any(wanted in item for item in stated), wanted
+
+    def test_the_three_section_eight_labels_still_lead_verbatim(
+        self, tracked_matrix: Path
+    ) -> None:
+        """§8 fixes their spelling and Step 3 has read them since. §9's rows
+        are appended beneath, never interleaved."""
+        result = combine(tracked_matrix)
+        summary = next(s for s in sheets(result) if s.title == SUMMARY_TAB)
+        assert [str(row[0]) for row in summary.rows[:3]] == [
+            "Total records processed in input file",
+            "Total rows combined:",
+            "Total rows not combined:",
+        ]
+
+    def test_the_families_counted_are_the_ones_assign_identity_finds(
+        self, tracked_matrix: Path
+    ) -> None:
+        """The count has to come from the grouping rather than from a second
+        rule spelled here, or the summary can disagree with the register it
+        describes."""
+        result = combine(tracked_matrix)
+        index = {name: position for position, name in enumerate(result.source_columns)}
+        expected = len(assign_identity(result.all_rows, index))
+        summary = next(s for s in sheets(result) if s.title == SUMMARY_TAB)
+        stated = {str(row[0]).casefold(): row[1] for row in summary.rows}
+        assert stated["requirement families"] == expected
+        assert expected > 0
+
+    def test_shared_and_dedicated_partition_the_families(self, tracked_matrix: Path) -> None:
+        """Every requirement is one or the other. A pair that does not add up
+        means one was counted twice or not at all."""
+        result = combine(tracked_matrix)
+        summary = next(s for s in sheets(result) if s.title == SUMMARY_TAB)
+        stated = {str(row[0]).casefold(): row[1] for row in summary.rows}
+        assert (
+            stated["shared requirements"] + stated["dedicated requirements"]
+            == stated["requirement families"]
+        )
+
+    def test_a_dedicated_requirement_is_not_counted_shared_for_spanning_options(
+        self, tracked_matrix: Path
+    ) -> None:
+        """Every family spans all three Options, so a count that read "more
+        than one source row" as shared would report every requirement shared
+        and none dedicated -- while Tab 1 wrote "Dedicated." on those same
+        rows. Sharing is what happens *within* an Option, because that is what
+        a purchase decision is made under."""
+        result = combine(tracked_matrix)
+        summary = next(s for s in sheets(result) if s.title == SUMMARY_TAB)
+        stated = {str(row[0]).casefold(): row[1] for row in summary.rows}
+        assert stated["dedicated requirements"] > 0
+
+    def test_a_nonzero_input_never_reports_pass_with_no_rows(self) -> None:
+        """§9's last line, and A12: "Do not report PASS when source records
+        exist but either Tab 1 or Tab 2 has zero data rows." This is the
+        failure that looks like success, so the zero-row workbook is built
+        here rather than hoped for -- a real input can never produce it, which
+        is exactly why the guard is untested unless it is constructed."""
+        empty = Combined(
+            columns=("Process Sequence Number", "type"),
+            combined_rows=(),
+            all_rows=(),
+            processed=5,
+            combined=5,
+            not_combined=0,
+        )
+        summary = next(s for s in sheets(empty) if s.title == SUMMARY_TAB)
+        verdict = {str(row[0]).casefold(): str(row[1]) for row in summary.rows}
+        assert verdict["overall"] != "PASS"
+
+    def test_a_workbook_with_rows_on_both_tabs_reports_pass(
+        self, tracked_matrix: Path
+    ) -> None:
+        """The verdict has to be able to say PASS, or the row above proves
+        nothing about the guard and only that the cell is never PASS."""
+        result = combine(tracked_matrix)
+        summary = next(s for s in sheets(result) if s.title == SUMMARY_TAB)
+        verdict = {str(row[0]).casefold(): str(row[1]) for row in summary.rows}
+        assert verdict["overall"] == "PASS"

@@ -35,6 +35,7 @@ from openpyxl import load_workbook
 
 from pharma_layout.errors import MatrixError
 from pharma_layout.matrix.identity import source_record_ids
+from pharma_layout.matrix.summary import summary_rows
 from pharma_layout.model.lineid import LINE_ID_HEADER, canonical, line_id
 from pharma_layout.report.xlsx import Sheet, serialize_workbook, workbook_of
 
@@ -99,12 +100,6 @@ TYPE_MERGED: Final = "S-M"
 #: §9 -- the one configurable constant, in one place.
 DELIMITER: Final = " ; "
 
-#: §8 -- the three summary labels, verbatim.
-_SUMMARY_LABELS: Final = (
-    "Total records processed in input file",
-    "Total rows combined:",
-    "Total rows not combined:",
-)
 
 
 @dataclass(frozen=True, slots=True)
@@ -418,7 +413,6 @@ def sheets(result: Combined) -> tuple[Sheet, ...]:
                 remediation=f"Excel refuses to open a workbook whose sheet name runs "
                 f"past {_MAX_SHEET_NAME} characters (§3.2).",
             )
-    counts = (result.processed, result.combined, result.not_combined)
     record_ids = source_record_ids(result.all_rows)
     return (
         Sheet(
@@ -435,11 +429,7 @@ def sheets(result: Combined) -> tuple[Sheet, ...]:
                 for record_id, row in zip(record_ids, result.all_rows, strict=True)
             ],
         ),
-        Sheet(
-            title=SUMMARY_TAB,
-            columns=("Metric", "Count"),
-            rows=[[label, count] for label, count in zip(_SUMMARY_LABELS, counts, strict=True)],
-        ),
+        Sheet(title=SUMMARY_TAB, columns=("Metric", "Count"), rows=summary_rows(result)),
     )
 
 

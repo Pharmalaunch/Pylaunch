@@ -17,15 +17,19 @@ from dataclasses import dataclass
 from typing import Final
 
 __all__ = [
+    "FAMILY_COLUMNS",
     "GMP_FIELDS",
     "FamilyKey",
     "GmpSignature",
+    "Grouping",
     "Requirement",
     "assign_identity",
     "equipment_base",
+    "family_index",
     "family_key",
     "gmp_signature",
     "group_families",
+    "grouping_counts",
     "source_record_ids",
 ]
 
@@ -254,4 +258,101 @@ def assign_identity(
     return tuple(
         Requirement(sequence=n, rid=f"ER-{n:04d}", key=key, positions=tuple(positions))
         for n, (key, positions) in enumerate(sorted(families.items(), key=order), 1)
+    )
+
+
+#: Every header the family key and its ordering read, and therefore everything
+#: a caller must be able to resolve before it can group at all.
+#:
+#: :func:`~pharma_layout.matrix.combine.combine` does not require all of these
+#: -- a supplied matrix carrying §4's five key columns but no
+#: `Equipment Function` collapses its rows perfectly well -- so a caller that
+#: wants families has to check rather than assume.
+FAMILY_COLUMNS: Final = (
+    "Option (1/2/3)",
+    "Manufacturing Stage",
+    "Manufacturing Operation",
+    "Process Sequence Number",
+    "Equipment Category",
+    "Equipment Name",
+    "Equipment Function",
+    "Automation Level",
+    *GMP_FIELDS,
+)
+
+
+def family_index(columns: Sequence[str]) -> dict[str, int] | None:
+    """Positions for :data:`FAMILY_COLUMNS`, or `None` if one is missing.
+
+    `None` rather than a partial mapping: a caller handed fifteen of the
+    sixteen cannot group, and the only thing worse than saying so is a
+    `KeyError` from three frames down.
+
+    Matching drops trailing punctuation for the reason
+    :func:`~pharma_layout.matrix.combine._header_key` documents at length -- a
+    real supplied matrix carries ``Equipment Model Name,`` -- since a column
+    that is normalisation-equal is the column, and refusing it here would
+    report a portfolio ungroupable over a comma.
+    """
+    resolved: dict[str, int] = {}
+    for name in FAMILY_COLUMNS:
+        wanted = _header(name)
+        at = next((p for p, header in enumerate(columns) if _header(header) == wanted), None)
+        if at is None:
+            return None
+        resolved[name] = at
+    return resolved
+
+
+def _header(text: str) -> str:
+    """A header reduced to what identifies it: trailing punctuation off, folded."""
+    return str(text).strip().rstrip(",;:.").strip().casefold()
+
+
+@dataclass(frozen=True, slots=True)
+class Grouping:
+    """§9's four grouping counts, as one answer.
+
+    **`shared` counts sharing within an Option, not across Options.** Every
+    family spans all three tiers -- that is what §4's stable identity means --
+    so a count reading "more than one source row" as shared would report every
+    requirement shared and none dedicated, on the very portfolio where
+    :mod:`pharma_layout.matrix.plant` writes "Dedicated." over two thirds of
+    the rows. One machine serving several source records *under one Option* is
+    what sharing costs and saves, and it is what a purchase decision is made
+    under.
+    """
+
+    source_rows: int
+    families: int
+    shared: int
+    dedicated: int
+
+
+def grouping_counts(
+    rows: Sequence[tuple[object, ...]],
+    index: Mapping[str, int],
+    *,
+    sip_by_position: Mapping[int, str] | None = None,
+) -> Grouping:
+    """§9 -- what the grouping did, counted off the grouping itself.
+
+    Off :func:`assign_identity` rather than off a second rule spelled here, so
+    the Summary Tab cannot disagree with the register it describes.
+    """
+    requirements = assign_identity(rows, index, sip_by_position=sip_by_position)
+    option_at = index["Option (1/2/3)"]
+    shared = 0
+    for requirement in requirements:
+        per_option: dict[str, int] = {}
+        for position in requirement.positions:
+            option = _fold(rows[position][option_at])
+            per_option[option] = per_option.get(option, 0) + 1
+        if any(members > 1 for members in per_option.values()):
+            shared += 1
+    return Grouping(
+        source_rows=len(rows),
+        families=len(requirements),
+        shared=shared,
+        dedicated=len(requirements) - shared,
     )
