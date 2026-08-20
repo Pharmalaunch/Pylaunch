@@ -438,45 +438,53 @@ class TestTheTrackedPortfolio:
     please it is a gate that has never been tested.
     """
 
-    def _wired(self, tracked_matrix: Path) -> list[Sheet]:
-        """The workbook `sheets()` will emit once Tab 1 is wired (R16).
+    def _emitted(self, tracked_matrix: Path) -> list[Sheet]:
+        """The workbook the tool writes, read from the function that writes it.
 
-        Assembled here rather than read from `sheets()` because that wiring is
-        the re-key plan's first task; assembling it from the same `plant_rows`
-        the wiring will call means this test starts passing for the right
-        reason and keeps passing afterwards.
+        This used to hand-assemble Tab 1 from `plant_rows`, because `sheets()`
+        did not yet emit it (R16) -- scaffolding that let the blocking
+        assertions be checked against the workbook that was coming. The wiring
+        landed, so the scaffold is the thing it was standing in for, and asking
+        `sheets()` directly is what keeps this test about the shipped file
+        rather than about a second assembly of it that could drift.
         """
         rules = load_config().mapping("gmp_normalisation")
-        result = combine(tracked_matrix)
-        index = {name: position for position, name in enumerate(result.source_columns)}
-        sids = source_record_ids(result.all_rows)
-        return [
-            Sheet(
-                title=COMBINED_TAB,
-                columns=PLANT_COLUMNS,
-                rows=[list(row) for row in plant_rows(result.all_rows, index, sids, rules)],
-            ),
-            Sheet(
-                title=FULL_TAB,
-                columns=(SOURCE_RECORD_ID_HEADER, *result.source_columns),
-                rows=[[sid, *row] for sid, row in zip(sids, result.all_rows, strict=True)],
-            ),
-            next(sheet for sheet in sheets(result) if sheet.title == SUMMARY_TAB),
-        ]
+        return list(sheets(combine(tracked_matrix), rules=rules))
 
     def test_every_blocking_assertion_passes(self, tracked_matrix: Path) -> None:
         failed = [
             (a.aid, a.detail)
-            for a in check_all(self._wired(tracked_matrix))
+            for a in check_all(self._emitted(tracked_matrix))
             if a.aid in BLOCKING and not a.passed
         ]
         assert not failed, failed
 
-    def test_a13_names_the_two_counts_the_summary_still_owes(
+    def test_a13_passes_over_the_workbook_the_tool_writes(
         self, tracked_matrix: Path
     ) -> None:
-        """§10's one non-blocking assertion, doing its job: the deferred work
-        is reported rather than passing unnoticed until somebody needs it."""
-        a13 = _of(self._wired(tracked_matrix), "A13")
+        """§10's one non-blocking assertion. It named the Summary's two missing
+        counts from the day it was written until the Summary reported them;
+        this is the other end of that."""
+        a13 = _of(self._emitted(tracked_matrix), "A13")
+        assert a13.passed, a13.detail
+
+    def test_a13_still_names_a_count_the_summary_drops(
+        self, tracked_matrix: Path
+    ) -> None:
+        """The half that has to keep working now the real one passes. A13 is
+        the authority on what a release must state, and an assertion that only
+        ever passes is one nobody would notice going blind."""
+        built = self._emitted(tracked_matrix)
+        summary = next(sheet for sheet in built if sheet.title == SUMMARY_TAB)
+        stripped = [
+            row for row in summary.rows if "normalisation" not in str(row[0]).casefold()
+        ]
+        without = [
+            Sheet(title=sheet.title, columns=sheet.columns, rows=sheet.rows)
+            if sheet.title != SUMMARY_TAB
+            else Sheet(title=sheet.title, columns=sheet.columns, rows=stripped)
+            for sheet in built
+        ]
+        a13 = _of(without, "A13")
         assert not a13.passed
-        assert "vendor sizing" in a13.detail.casefold()
+        assert "normalisation" in a13.detail.casefold()

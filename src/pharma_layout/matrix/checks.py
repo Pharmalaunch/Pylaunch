@@ -26,7 +26,7 @@ import re
 from typing import Final
 
 from pharma_layout.matrix.combine import COMBINED_TAB, FULL_TAB, SUMMARY_TAB
-from pharma_layout.matrix.plant import PLANT_COLUMNS
+from pharma_layout.matrix.plant import CAPACITY_STATUSES, PLANT_COLUMNS
 from pharma_layout.matrix.tabs import (
     SOURCE_IDS,
     Read,
@@ -41,13 +41,6 @@ from pharma_layout.matrix.tabs import (
 
 __all__ = ["CAPACITY_STATUSES", "Result"]
 
-#: §7's four values for `Capacity Calculation Status`, exact.
-CAPACITY_STATUSES: Final = (
-    "CALCULATED",
-    "VENDOR_SIZING_REQUIRED",
-    "UNIT_BASIS_UNRESOLVED",
-    "SCHEDULING_REQUIRED",
-)
 
 #: The two §7 statuses that publish a count. `CALCULATED` is the resolved case;
 #: `SCHEDULING_REQUIRED` publishes one too, because its open question is whether

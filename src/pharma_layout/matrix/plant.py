@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any, Final
 
 from pharma_layout.matrix.gmp_rules import (
@@ -39,7 +40,15 @@ from pharma_layout.matrix.identity import (
     tier_bases,
 )
 
-__all__ = ["PLANT_COLUMNS", "plant_rows"]
+__all__ = [
+    "CAPACITY_STATUSES",
+    "MAIN_VARIANT",
+    "NORMALISED_COLUMNS",
+    "PLANT_COLUMNS",
+    "Normalisation",
+    "plant_register",
+    "plant_rows",
+]
 
 #: §7's 32 columns, in §7's order. No product identity among them -- that is
 #: what A3 checks, and what `Source Record IDs` (below) exists to replace.
@@ -83,7 +92,21 @@ PLANT_COLUMNS: Final = (
 _DELIMITER: Final = " ; "
 
 #: Splits are out of scope for this plan (§7); every row is the one variant.
-_CONFIGURATION_VARIANT: Final = "MAIN"
+MAIN_VARIANT: Final = "MAIN"
+
+#: §7's four values for `Capacity Calculation Status`, exact and in §7's order.
+#:
+#: Here rather than in `matrix.checks`, which validated against it before
+#: anything emitted it: §7 defines the statuses as part of the register, this
+#: module is the register, and a constant owned by its checker is one the thing
+#: being checked has to be kept in step with by hand. `checks.a8` and
+#: `summary` both read it from here now, so there is one list.
+CAPACITY_STATUSES: Final = (
+    "CALCULATED",
+    "VENDOR_SIZING_REQUIRED",
+    "UNIT_BASIS_UNRESOLVED",
+    "SCHEDULING_REQUIRED",
+)
 
 
 def _text(cell: object) -> str:
@@ -223,6 +246,47 @@ def _equipment_count(
     return value, "CALCULATED"
 
 
+@dataclass(frozen=True, slots=True)
+class Normalisation:
+    """One §6 rewrite, as §9 requires it to be listed.
+
+    §9 asks for "every normalization that changes Tab-1 SIP/EM/HVAC wording
+    relative to source using Equipment Requirement ID + Option + Source Record
+    IDs" -- so the citation is the requirement, the Option and the records, and
+    what makes the entry checkable is the pair of values it moved between.
+
+    Emitted by :func:`plant_register` from the same call that fills the cell, not
+    re-derived by the reporter. A second computation is what controller ruling
+    R1 already forbids for the SIP value and the SIP key, for the same reason: a
+    summary that ran the rules again could list a normalisation the tab does not
+    show, or miss one it does.
+    """
+
+    rid: str
+    option: str
+    source_record_ids: str
+    column: str
+    note: str
+    was: str
+    now: str
+
+    @property
+    def citation(self) -> str:
+        """§9's key, as one cell: requirement, Option, and the records cited."""
+        return f"{self.rid} / Option {self.option} / {self.source_record_ids}"
+
+
+#: The Tab 1 column each §6 rule rewrites, in the order the rules run. Paired
+#: with the rules rather than restated beside the report, so a rule that starts
+#: writing a different column cannot leave the listing naming the old one.
+NORMALISED_COLUMNS: Final = (
+    "SIP Required",
+    "Environmental Monitoring Requirement",
+    "HVAC Classification / Design Basis",
+    "Differential Pressure / Containment Requirement",
+)
+
+
 def _row(
     requirement: Requirement,
     option: str,
@@ -232,8 +296,14 @@ def _row(
     index: Mapping[str, int],
     sids: Sequence[str],
     rules: Mapping[str, Any],
+    found: list[Normalisation] | None = None,
 ) -> tuple[object, ...]:
-    """One Tab 1 row: one Requirement, one Option."""
+    """One Tab 1 row: one Requirement, one Option.
+
+    ``found`` collects the §6 rewrites this row made, for §9's listing. It is
+    filled from the same four calls that fill the cells, so the listing and the
+    tab cannot disagree about what was normalised.
+    """
     first = rows[members[0]]
 
     sip_value, sip_note = _sip(first, index, rules)
@@ -246,9 +316,28 @@ def _row(
     pressure_value, pressure_note = normalise_pressure(
         _text(first[index["Differential Pressure Requirement"]]), rules
     )
-    notes = _DELIMITER.join(
-        note for note in (sip_note, em_note, hvac_note, pressure_note) if note
+    applied = (
+        (sip_note, _text(first[index["SIP Required"]]), sip_value),
+        (em_note, _text(first[index["Environmental Monitoring Requirement"]]), em_value),
+        (hvac_note, _text(first[index["HVAC Classification"]]), hvac_value),
+        (pressure_note, _text(first[index["Differential Pressure Requirement"]]), pressure_value),
     )
+    notes = _DELIMITER.join(note for note, _, _ in applied if note)
+    cited = _DELIMITER.join(sids[position] for position in members)
+    if found is not None:
+        found.extend(
+            Normalisation(
+                rid=requirement.rid,
+                option=option,
+                source_record_ids=cited,
+                column=column,
+                note=note,
+                was=was,
+                now=now,
+            )
+            for column, (note, was, now) in zip(NORMALISED_COLUMNS, applied, strict=True)
+            if note
+        )
 
     conceptual, status = _equipment_count(members, rows, index)
 
@@ -256,7 +345,7 @@ def _row(
         "Sequence Number": requirement.sequence,
         "Equipment Requirement ID": requirement.rid,
         "Option (1/2/3)": option,
-        "Configuration Variant": _CONFIGURATION_VARIANT,
+        "Configuration Variant": MAIN_VARIANT,
         "Manufacturing Stage(s)": _unique_join(members, rows, index, "Manufacturing Stage"),
         "Manufacturing Process(es) Served": _unique_join(
             members, rows, index, "Manufacturing Operation"
@@ -283,7 +372,7 @@ def _row(
         "IQ/OQ/PQ Required": _text(first[index["IQ/OQ/PQ Required"]]),
         "Calibration Requirement": _text(first[index["Calibration Requirement"]]),
         "Regulatory References": _text(first[index["Regulatory References"]]),
-        "Source Record IDs": _DELIMITER.join(sids[position] for position in members),
+        "Source Record IDs": cited,
         "Sharing / Scheduling Basis": (
             f"Shared across {len(members)} source records."
             if len(members) > 1
@@ -295,13 +384,19 @@ def _row(
     return tuple(values[column] for column in PLANT_COLUMNS)
 
 
-def plant_rows(
+def plant_register(
     rows: Sequence[tuple[object, ...]],
     index: Mapping[str, int],
     sids: Sequence[str],
     rules: Mapping[str, Any],
-) -> tuple[tuple[object, ...], ...]:
-    """§7 -- one Tab 1 row per Requirement and Option.
+) -> tuple[tuple[tuple[object, ...], ...], tuple[Normalisation, ...]]:
+    """§7 -- one Tab 1 row per Requirement and Option, and §9's normalisations.
+
+    Both from one pass. §9 wants every §6 rewrite listed by requirement, Option
+    and source records, and the only way that listing cannot contradict the tab
+    is for the rewrite that fills a cell to be the same event that records the
+    entry -- so the rows and the list leave here together rather than the
+    reporter running §6 a second time over the same input.
 
     Controller ruling R1 is why this is a two-pass function rather than one:
     every row's SIP value is normalised first (§6.1), and only the positions
@@ -326,9 +421,30 @@ def plant_rows(
     )
 
     built: list[tuple[object, ...]] = []
+    found: list[Normalisation] = []
     for requirement in requirements:
         for option, members in _by_option(requirement.positions, rows, index).items():
             built.append(
-                _row(requirement, option, members, rows=rows, index=index, sids=sids, rules=rules)
+                _row(
+                    requirement,
+                    option,
+                    members,
+                    rows=rows,
+                    index=index,
+                    sids=sids,
+                    rules=rules,
+                    found=found,
+                )
             )
-    return tuple(built)
+    return tuple(built), tuple(found)
+
+
+def plant_rows(
+    rows: Sequence[tuple[object, ...]],
+    index: Mapping[str, int],
+    sids: Sequence[str],
+    rules: Mapping[str, Any],
+) -> tuple[tuple[object, ...], ...]:
+    """:func:`plant_register`'s rows alone, for a caller with no report to write."""
+    built, _ = plant_register(rows, index, sids, rules)
+    return built

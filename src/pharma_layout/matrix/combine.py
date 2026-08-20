@@ -36,7 +36,7 @@ from openpyxl import load_workbook
 
 from pharma_layout.errors import MatrixError
 from pharma_layout.matrix.identity import source_record_ids
-from pharma_layout.matrix.plant import PLANT_COLUMNS, plant_rows
+from pharma_layout.matrix.plant import PLANT_COLUMNS, plant_register
 from pharma_layout.matrix.summary import summary_rows
 from pharma_layout.model.lineid import LINE_ID_HEADER, canonical, line_id
 from pharma_layout.report.xlsx import Sheet, serialize_workbook, workbook_of
@@ -443,7 +443,7 @@ def sheets(result: Combined, *, rules: Mapping[str, Any] | None = None) -> tuple
             )
     record_ids = source_record_ids(result.all_rows)
     index = {name: position for position, name in enumerate(result.source_columns)}
-    plant = plant_rows(result.all_rows, index, record_ids, rules or {})
+    plant, normalisations = plant_register(result.all_rows, index, record_ids, rules or {})
     return (
         Sheet(
             title=COMBINED_TAB,
@@ -458,7 +458,11 @@ def sheets(result: Combined, *, rules: Mapping[str, Any] | None = None) -> tuple
                 for record_id, row in zip(record_ids, result.all_rows, strict=True)
             ],
         ),
-        Sheet(title=SUMMARY_TAB, columns=("Metric", "Count"), rows=summary_rows(result)),
+        Sheet(
+            title=SUMMARY_TAB,
+            columns=("Metric", "Count"),
+            rows=summary_rows(result, plant=plant, normalisations=normalisations),
+        ),
     )
 
 

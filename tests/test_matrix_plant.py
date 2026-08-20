@@ -11,8 +11,15 @@ from pathlib import Path
 
 import pytest
 
+from pharma_layout.matrix.assertions import check_all
 from pharma_layout.matrix.checks import _COUNTED, CAPACITY_STATUSES
-from pharma_layout.matrix.combine import SUMMARY_TAB, Combined, combine, sheets
+from pharma_layout.matrix.combine import (
+    COMBINED_TAB,
+    SUMMARY_TAB,
+    Combined,
+    combine,
+    sheets,
+)
 from pharma_layout.matrix.identity import GMP_FIELDS, assign_identity, source_record_ids
 from pharma_layout.matrix.plant import PLANT_COLUMNS, plant_rows
 
@@ -460,3 +467,124 @@ class TestOnlyTwoStatusesPublishACount:
             "VENDOR_SIZING_REQUIRED",
             "UNIT_BASIS_UNRESOLVED",
         }
+
+
+class TestTheSummaryReportsTheWholeRun:
+    """§9 names ten items. Five were reported plus the verdict; the other four
+    described a Tab 1 that was not in the workbook, and A13 has been failing by
+    design and naming exactly them. Task 4 put Tab 1 in the workbook.
+    """
+
+    def test_it_reports_all_ten_of_section_nines_items(self, tracked_matrix: Path) -> None:
+        result = combine(tracked_matrix)
+        summary = next(s for s in sheets(result, rules=_RULES) if s.title == SUMMARY_TAB)
+        stated = {str(row[0]).casefold() for row in summary.rows}
+        for wanted in (
+            "source rows",
+            "requirement families",
+            "per-option configurations",
+            "shared requirements",
+            "dedicated requirements",
+            "split",
+            "vendor sizing",
+            "capacity mismatch",
+            "normalisation",
+            "overall",
+        ):
+            assert any(wanted in item for item in stated), wanted
+
+    def test_it_reports_all_four_capacity_statuses_beside_the_one_a13_asks_for(
+        self, tracked_matrix: Path
+    ) -> None:
+        """§7 names four and a reader comparing counts needs all of them: a
+        vendor-sizing figure alone cannot be told from a small one because the
+        plant is simple or a large one because three statuses collapsed into it.
+        The four must also account for every row of Tab 1."""
+        result = combine(tracked_matrix)
+        built = sheets(result, rules=_RULES)
+        summary = next(s for s in built if s.title == SUMMARY_TAB)
+        tab1 = next(s for s in built if s.title == COMBINED_TAB)
+        stated = {str(row[0]).casefold(): row[1] for row in summary.rows}
+        counted = 0
+        for status in CAPACITY_STATUSES:
+            # §7 spells them for a machine; the Summary spells them for a
+            # reader. Derived from the constant rather than typed here, so a
+            # status added to §7 fails this rather than going unreported.
+            wanted = status.replace("_", " ").casefold()
+            key = next((k for k in stated if wanted in k), None)
+            assert key is not None, status
+            counted += int(stated[key])
+        assert counted == len(tab1.rows)
+
+    def test_it_lists_every_normalisation_by_requirement_option_and_record(
+        self, tracked_matrix: Path
+    ) -> None:
+        """§9: "List every normalization that changes Tab-1 SIP/EM/HVAC wording
+        relative to source using Equipment Requirement ID + Option + Source
+        Record IDs". A count alone cannot be checked against the tab -- the
+        listing is what makes a claimed normalisation findable."""
+        rules = {"em": {"grade_a_prefixes": ["grade a"], "grade_a_text": "REWRITTEN"}}
+        result = combine(tracked_matrix)
+        built = sheets(result, rules=rules)
+        summary = next(s for s in built if s.title == SUMMARY_TAB)
+        tab1 = next(s for s in built if s.title == COMBINED_TAB)
+
+        cited = [row for row in summary.rows if str(row[0]).startswith("ER-")]
+        assert cited, "no per-normalisation rows"
+
+        rid_at = PLANT_COLUMNS.index("Equipment Requirement ID")
+        option_at = PLANT_COLUMNS.index("Option (1/2/3)")
+        sids_at = PLANT_COLUMNS.index("Source Record IDs")
+        real = {
+            f"{row[rid_at]} / Option {row[option_at]} / {row[sids_at]}" for row in tab1.rows
+        }
+        for row in cited:
+            assert str(row[0]) in real, row[0]
+
+    def test_the_normalisation_count_equals_the_listing_it_is_a_count_of(
+        self, tracked_matrix: Path
+    ) -> None:
+        """The failure this pair exists to stop is a count nobody can look up.
+        A number and a list that disagree is worse than either alone."""
+        rules = {"em": {"grade_a_prefixes": ["grade a"], "grade_a_text": "REWRITTEN"}}
+        summary = next(
+            s for s in sheets(combine(tracked_matrix), rules=rules) if s.title == SUMMARY_TAB
+        )
+        stated = {str(row[0]).casefold(): row[1] for row in summary.rows}
+        listed = [row for row in summary.rows if str(row[0]).startswith("ER-")]
+        key = next(k for k in stated if "gmp normalisation" in k)
+        assert int(stated[key]) == len(listed)
+
+    def test_a13_now_passes(self, tracked_matrix: Path) -> None:
+        built = sheets(combine(tracked_matrix), rules=_RULES)
+        a13 = next(a for a in check_all(built) if a.aid == "A13")
+        assert a13.passed, a13.detail
+
+    def test_the_verdict_still_refuses_pass_over_an_empty_workbook(self) -> None:
+        """§9's last line, which Task 5 must not have loosened."""
+        empty = Combined(
+            columns=("Process Sequence Number", "type"),
+            source_columns=(),
+            combined_rows=(),
+            all_rows=(),
+            processed=5,
+            combined=5,
+            not_combined=0,
+        )
+        summary = next(s for s in sheets(empty) if s.title == SUMMARY_TAB)
+        verdict = {str(row[0]).casefold(): str(row[1]) for row in summary.rows}
+        assert verdict["overall"] != "PASS"
+
+    def test_a_repaired_count_of_zero_says_why_it_is_zero(
+        self, tracked_matrix: Path
+    ) -> None:
+        """§10's step 1 asks for repair before writing, so a bare 0 beside a
+        non-zero "detected" reads as a step that was skipped. It was not taken,
+        which is a different fact and the one §7 supports."""
+        summary = next(
+            s for s in sheets(combine(tracked_matrix), rules=_RULES) if s.title == SUMMARY_TAB
+        )
+        stated = {str(row[0]).casefold(): str(row[1]) for row in summary.rows}
+        assert stated["capacity mismatches repaired"] == "0"
+        basis = stated["capacity mismatches repaired -- basis"]
+        assert "§7" in basis and "vendor sizing" in basis
