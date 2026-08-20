@@ -33,16 +33,22 @@ SUMMARY_LABELS: Final = (
     "Total rows not combined:",
 )
 
-#: §9 -- what the grouping did. Four of §9's six: the other two count Tab 1's
-#: sizing statuses and §6's normalisation notes, which
-#: :func:`~pharma_layout.matrix.plant.plant_rows` produces from a rules pack
-#: this module has no route to, over a Tab 1 not yet wired into the workbook.
-#: Reporting them over a tab that shows none would be exactly the
-#: failure-that-looks-like-success §9's last line exists to prevent, so they
-#: land with the wiring, where they become true.
+#: §9 -- what the grouping did. Five of the ten §9 lists, and they are the five
+#: that are facts about the *grouping*.
+#:
+#: The other four -- split/integrated variants, vendor-sizing-required rows,
+#: capacity mismatches detected/repaired, and GMP normalizations -- are facts
+#: about Tab 1: its `Configuration Variant`, its `Capacity Calculation Status`
+#: and §6's notes, all produced by
+#: :func:`~pharma_layout.matrix.plant.plant_rows` over a Tab 1 not yet wired
+#: into the workbook. Reporting them over a tab that shows none would be
+#: exactly the failure-that-looks-like-success §9's last line exists to
+#: prevent, so they land with the wiring, where they become true. A13 reports
+#: their absence in the meantime rather than letting it pass unnoticed.
 GROUPING_LABELS: Final = (
     "Source rows",
     "Requirement families",
+    "Per-Option configurations",
     "Shared requirements",
     "Dedicated requirements",
 )
@@ -63,9 +69,15 @@ def summary_rows(result: Combined) -> list[list[object]]:
     index = family_index(result.source_columns)
     grouping = None if index is None else grouping_counts(result.all_rows, index)
     stated: tuple[object, ...] = (
-        (len(result.all_rows), UNAVAILABLE, UNAVAILABLE, UNAVAILABLE)
+        (len(result.all_rows), *(UNAVAILABLE,) * 4)
         if grouping is None
-        else (grouping.source_rows, grouping.families, grouping.shared, grouping.dedicated)
+        else (
+            grouping.source_rows,
+            grouping.families,
+            grouping.configurations,
+            grouping.shared,
+            grouping.dedicated,
+        )
     )
     values = (result.processed, result.combined, result.not_combined, *stated)
     rows: list[list[object]] = [

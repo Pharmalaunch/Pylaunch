@@ -321,10 +321,17 @@ class Grouping:
     the rows. One machine serving several source records *under one Option* is
     what sharing costs and saves, and it is what a purchase decision is made
     under.
+
+    ``configurations`` is §9's "per-Option configurations": one per requirement
+    per Option it appears under, which is precisely the row
+    :func:`~pharma_layout.matrix.plant.plant_rows` emits. Counting it here
+    rather than off Tab 1 keeps it a fact about the grouping, true of the
+    workbook whatever Tab 1 currently shows.
     """
 
     source_rows: int
     families: int
+    configurations: int
     shared: int
     dedicated: int
 
@@ -342,17 +349,20 @@ def grouping_counts(
     """
     requirements = assign_identity(rows, index, sip_by_position=sip_by_position)
     option_at = index["Option (1/2/3)"]
+    configurations = 0
     shared = 0
     for requirement in requirements:
         per_option: dict[str, int] = {}
         for position in requirement.positions:
             option = _fold(rows[position][option_at])
             per_option[option] = per_option.get(option, 0) + 1
+        configurations += len(per_option)
         if any(members > 1 for members in per_option.values()):
             shared += 1
     return Grouping(
         source_rows=len(rows),
         families=len(requirements),
+        configurations=configurations,
         shared=shared,
         dedicated=len(requirements) - shared,
     )

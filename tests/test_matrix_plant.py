@@ -237,10 +237,26 @@ class TestTheSummaryTab:
         for wanted in (
             "source rows",
             "requirement families",
+            "per-option configurations",
             "shared requirements",
             "dedicated requirements",
         ):
             assert any(wanted in item for item in stated), wanted
+
+    def test_configurations_count_the_option_rows_tab_one_will_hold(
+        self, tracked_matrix: Path
+    ) -> None:
+        """§9's "per-Option configurations" is one per requirement per Option
+        it appears under -- which is exactly the row `plant_rows` emits, so the
+        two are checked against each other rather than each against a number
+        typed here."""
+        result = combine(tracked_matrix)
+        index = {name: position for position, name in enumerate(result.source_columns)}
+        built = plant_rows(result.all_rows, index, source_record_ids(result.all_rows), _RULES)
+        summary = next(s for s in sheets(result) if s.title == SUMMARY_TAB)
+        stated = {str(row[0]).casefold(): row[1] for row in summary.rows}
+        assert stated["per-option configurations"] == len(built)
+        assert stated["per-option configurations"] >= stated["requirement families"]
 
     def test_the_three_section_eight_labels_still_lead_verbatim(
         self, tracked_matrix: Path
