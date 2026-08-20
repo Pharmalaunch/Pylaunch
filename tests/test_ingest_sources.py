@@ -44,7 +44,7 @@ def flat(drugs_list: Path, tmp_path: Path) -> Path:
 @pytest.fixture
 def two_tab(flat: Path, tmp_path: Path) -> Path:
     """The Step 2 workbook, carrying the master and combined tabs."""
-    return write_release(combine(flat), tmp_path / "em2.xlsx")
+    return write_release(combine(flat), tmp_path / "em2.xlsx").path
 
 
 _VENDOR_COLUMNS = [

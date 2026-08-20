@@ -39,7 +39,7 @@ def workbooks(drugs_list: Path, tmp_path_factory: pytest.TempPathFactory) -> dic
     return {
         "drugs": drugs_list,
         "matrix": flat,
-        "combined": write_release(combine(flat), tmp / "em2.xlsx"),
+        "combined": write_release(combine(flat), tmp / "em2.xlsx").path,
     }
 
 

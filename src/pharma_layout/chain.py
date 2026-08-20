@@ -46,7 +46,7 @@ from pharma_layout.ingest.sources import has_source_tabs
 from pharma_layout.matrix.build import build as build_matrix
 from pharma_layout.matrix.build import read_drugs
 from pharma_layout.matrix.combine import SOURCE_TABS, combine
-from pharma_layout.matrix.release import write_release
+from pharma_layout.matrix.release import Release, write_release
 from pharma_layout.matrix.workbook import write_matrix
 from pharma_layout.vendor.filler import FillReport, Transport, fill_cache
 from pharma_layout.vendor.overlay import write_enriched_pair
@@ -163,6 +163,15 @@ class ChainResult:
     #: marker; a run with these is honest rather than wrong.
     unanswered: tuple[str, ...]
     blocking: tuple[str, ...] = field(default_factory=tuple)
+    #: Step 2 §12's release sentence, released "only after all blocking
+    #: assertions pass". Carried rather than composed by whoever prints it: a
+    #: run that Step 2 refused never reaches the line that would set it, so
+    #: there is no way to report the sentence over a workbook that failed.
+    release: str = ""
+    #: §10's non-blocking failures, one line each. A13 is the only assertion
+    #: that can be here, and "PASS, and the Summary is short a count" is two
+    #: facts -- printing the first alone is what A13 exists to prevent.
+    release_warnings: tuple[str, ...] = field(default_factory=tuple)
 
     @property
     def artifacts(self) -> tuple[Path, ...]:
@@ -272,7 +281,7 @@ def run_chain(
     cache_path = cache if cache is not None else out_dir / CACHE_NAME
 
     reports: list[StageReport] = []
-    matrix_path, combined_path, _processed, _groups = _workbooks(
+    matrix_path, combined_path, _processed, _groups, released = _workbooks(
         source,
         entry,
         out_dir,
@@ -330,6 +339,10 @@ def run_chain(
         fill=fill,
         unanswered=unanswered,
         blocking=blocking,
+        release=released.text,
+        release_warnings=tuple(
+            f"{a.aid} {a.title}: {a.detail}" for a in released.warnings
+        ),
     )
 
 
@@ -342,13 +355,16 @@ def _workbooks(
     config: ResolvedConfig,
     operating_hours: int,
     on_stage: Callable[[Stage], None] | None,
-) -> tuple[Path | None, Path, int, int]:
+) -> tuple[Path | None, Path, int, int, Release]:
     """Step 1 and Step 2 -- whichever of them this input does not stand past.
 
-    Returns the two paths and the two counts. The counts are returned rather
-    than left to be read back out of the stage report's sentence: a caller
-    parsing prose for a number gets a different answer the day the sentence is
-    reworded, and the sentence is written for a person.
+    Returns the two paths, the two counts and Step 2's release. The counts are
+    returned rather than left to be read back out of the stage report's
+    sentence: a caller parsing prose for a number gets a different answer the
+    day the sentence is reworded, and the sentence is written for a person. The
+    release carries §12's text and §10's thirteen results for the same reason --
+    a caller that recomposed either would be stating a conclusion it did not
+    reach.
     """
     matrix_path: Path | None = None
     if entry is Entry.DRUGS:
@@ -378,7 +394,7 @@ def _workbooks(
     # judged, and the same objects written -- so nothing reaches disk that the
     # halt rule forbids releasing, and a later stage cannot read a workbook this
     # one refused. §10's assertions had no caller at all before this line.
-    write_release(result, combined_path, rules=config.mapping("gmp_normalisation"))
+    released = write_release(result, combined_path, rules=config.mapping("gmp_normalisation"))
     reports.append(
         StageReport(
             Stage.COMBINE,
@@ -386,7 +402,7 @@ def _workbooks(
             f"{result.processed} record(s) into {result.groups} group(s)",
         )
     )
-    return matrix_path, combined_path, result.processed, result.groups
+    return matrix_path, combined_path, result.processed, result.groups, released
 
 
 def _vendors(

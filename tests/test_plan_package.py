@@ -54,7 +54,7 @@ def config():
 def plan(drugs_list: Path, config, tmp_path_factory: pytest.TempPathFactory) -> PlanningModel:
     tmp = tmp_path_factory.mktemp("chain")
     flat = write_matrix(build(read_drugs(drugs_list)), tmp / "em1.xlsx")
-    two_tab = write_release(combine(flat), tmp / "em2.xlsx")
+    two_tab = write_release(combine(flat), tmp / "em2.xlsx").path
     ctx = RunContext.build(config, tmp / "facility", option=_OPTION)
     facility = generate(two_tab, ctx).model
     return build_plan(
@@ -265,7 +265,7 @@ class TestTheCommandLine:
         from pharma_layout.cli import main  # noqa: PLC0415
 
         flat = write_matrix(build(read_drugs(drugs_list)), tmp_path / "em1.xlsx")
-        two_tab = write_release(combine(flat), tmp_path / "em2.xlsx")
+        two_tab = write_release(combine(flat), tmp_path / "em2.xlsx").path
         out = tmp_path / "planning"
 
         code = main(

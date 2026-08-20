@@ -38,7 +38,7 @@ def config():
 def model(drugs_list: Path, config, tmp_path_factory: pytest.TempPathFactory):
     tmp = tmp_path_factory.mktemp("volume0")
     flat = write_matrix(build(read_drugs(drugs_list)), tmp / "em1.xlsx")
-    two_tab = write_release(combine(flat), tmp / "em2.xlsx")
+    two_tab = write_release(combine(flat), tmp / "em2.xlsx").path
     rows, _ = build_vendor_list(combine(two_tab), VendorCache(), config=load_config())
     vendor = write_vendor_list(rows, tmp / "vendors.xlsx")
     return build_tier_model(

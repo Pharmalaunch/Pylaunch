@@ -1265,7 +1265,7 @@ def _normalised(source: Path, entry: Entry, out: Path) -> tuple[Path, bool]:
     if entry is Entry.COMBINED:
         return source, True
     rules = load_config(project_dir=source.parent).mapping("gmp_normalisation")
-    return write_release(combine(matrix), out / EM2_NAME, rules=rules), True
+    return write_release(combine(matrix), out / EM2_NAME, rules=rules).path, True
 
 
 def _cache_of(path: Path) -> VendorCache:

@@ -42,7 +42,7 @@ def run(inputs: MatrixInputs, out_dir: Path, config: ResolvedConfig) -> MatrixRe
 
     entry = entry_of(inputs.source)
     reports: list[StageReport] = []
-    em1, em2, processed, groups = _workbooks(
+    em1, em2, processed, groups, released = _workbooks(
         inputs.source,
         entry,
         out_dir,
@@ -57,4 +57,8 @@ def run(inputs: MatrixInputs, out_dir: Path, config: ResolvedConfig) -> MatrixRe
         entry=entry.value,
         processed=processed,
         groups=groups,
+        release=released.text,
+        release_warnings=tuple(
+            f"{a.aid} {a.title}: {a.detail}" for a in released.warnings
+        ),
     )

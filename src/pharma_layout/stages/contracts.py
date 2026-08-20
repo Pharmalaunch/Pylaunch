@@ -236,6 +236,13 @@ class MatrixResult:
     processed: int
     groups: int
     em1: Path | None = None
+    #: Step 2 §12's release sentence, released "only after all blocking
+    #: assertions pass". Carried rather than composed by a reporter, so a stage
+    #: that was refused has no way to state it.
+    release: str = ""
+    #: §10's non-blocking failures, one line each -- A13 is the only assertion
+    #: that can be here.
+    release_warnings: tuple[str, ...] = ()
 
     @property
     def artifacts(self) -> tuple[Path, ...]:

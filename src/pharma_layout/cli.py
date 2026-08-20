@@ -167,7 +167,7 @@ def _cmd_matrix(args: argparse.Namespace) -> int:
 def _cmd_combine(args: argparse.Namespace) -> int:
     result = combine(args.matrix)
     rules = _resolve(args, project_dir=args.matrix.parent).mapping("gmp_normalisation")
-    write_release(result, args.out, rules=rules)
+    released = write_release(result, args.out, rules=rules)
     sizes = group_sizes(result)
     shared = sum(count for size, count in sizes.items() if size > 1)
     print(
@@ -175,6 +175,12 @@ def _cmd_combine(args: argparse.Namespace) -> int:
         f"{result.combined} combined, {result.not_combined} standalone, "
         f"{shared} shared machine(s)."
     )
+    # §12's release sentence. Printed from the release rather than composed
+    # here, so a run that was refused cannot report it: the text exists only on
+    # a `Release`, and there is no `Release` without the gate having passed.
+    print(released.text)
+    for warning in released.warnings:
+        print(f"  {warning.aid} {warning.title}: {warning.detail}")
     return EXIT_CLEAN
 
 
@@ -1263,6 +1269,13 @@ def _cmd_run(args: argparse.Namespace) -> int:
         print(f"\n{len(result.blocking)} blocking gate(s) failed: {names}", file=sys.stderr)
         return EXIT_GATE_FAILURE
     print("\nevery gate passed.")
+    # Step 2 §12's release sentence, carried out of the run rather than composed
+    # here. It exists only on a `Release`, and there is no `Release` without the
+    # gate having passed -- so this line cannot appear over a refused workbook.
+    if result.release:
+        print(result.release)
+    for warning in result.release_warnings:
+        print(f"  {warning}", file=sys.stderr)
     return EXIT_CLEAN
 
 

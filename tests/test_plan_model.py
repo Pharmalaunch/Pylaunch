@@ -46,7 +46,7 @@ def two_tab(drugs_list: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
     """The Step 2 workbook the whole chain is built from."""
     tmp = tmp_path_factory.mktemp("chain")
     flat = write_matrix(build(read_drugs(drugs_list)), tmp / "em1.xlsx")
-    return write_release(combine(flat), tmp / "em2.xlsx")
+    return write_release(combine(flat), tmp / "em2.xlsx").path
 
 
 @pytest.fixture(scope="module")
