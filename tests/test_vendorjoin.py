@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from pharma_layout.model.lineid import LINE_ID_HEADER, line_id
@@ -438,3 +440,76 @@ def test_the_index_cannot_be_edited_once_it_is_built() -> None:
         index.by_line["anything"] = {}
     with pytest.raises(TypeError):
         index.by_line[line][3] = {}
+
+
+@pytest.fixture
+def vendor_rows(tracked_matrix: Path, tmp_path: Path) -> list[dict[str, str]]:
+    """Vendor Options rows as the join reads them: one dict per row.
+
+    Built by running the stage rather than hand-authored, so a change to §15's
+    columns reaches this fixture instead of leaving it agreeing with a shape
+    nothing writes any more.
+    """
+    from pharma_layout.matrix.combine import combine  # noqa: PLC0415
+    from pharma_layout.matrix.release import write_release  # noqa: PLC0415
+    from pharma_layout.vendor.options import OPTION_COLUMNS, option_rows  # noqa: PLC0415
+    from pharma_layout.vendor.plantsource import read_plant  # noqa: PLC0415
+    from pharma_layout.vendor.vendors import VendorCache  # noqa: PLC0415
+
+    rules = {"sip": {"cycle_equipment": []}, "em": {"grade_a_prefixes": []}}
+    em2 = write_release(combine(tracked_matrix), tmp_path / "em2.xlsx", rules=rules).path
+    source = read_plant(em2)
+    return [
+        dict(zip(OPTION_COLUMNS, (str(cell) for cell in row), strict=True))
+        for row in option_rows(source, VendorCache(), config=None)
+    ]
+
+
+class TestSectionEighteensJoinKey:
+    """§18: "joined by Equipment Requirement ID + Option + Configuration Variant
+    + Choice. Do not use Drug Name as the vendor-matching key."
+
+    The `Line ID` digest this replaces was the *superseded* revision's answer to
+    a Vendor List whose rows named no drug. It worked, and it is no longer the
+    key the specification names -- and a join that is right by accident stops
+    being right the first time the two files disagree about anything else.
+    """
+
+    def test_a_requirement_reaches_its_vendor_row(self, vendor_rows) -> None:
+        from pharma_layout.model.vendorjoin import for_requirement  # noqa: PLC0415
+
+        wanted = vendor_rows[0]
+        found = for_requirement(
+            vendor_rows,
+            wanted["Equipment Requirement ID"],
+            wanted["Option"],
+            wanted["Configuration Variant"],
+            choice=int(wanted["Choice"]),
+        )
+        assert found is not None
+        assert found["Equipment Requirement ID"] == wanted["Equipment Requirement ID"]
+        assert found["Choice"] == wanted["Choice"]
+
+    def test_an_unknown_requirement_answers_none(self, vendor_rows) -> None:
+        """A requirement nobody priced is a requirement nobody priced. That is a
+        legitimate answer and a different one from an ambiguous file."""
+        from pharma_layout.model.vendorjoin import for_requirement  # noqa: PLC0415
+
+        option = vendor_rows[0]["Option"]
+        assert for_requirement(vendor_rows, "ER-9999", option, "MAIN", choice=1) is None
+
+    def test_two_rows_sharing_the_key_are_refused(self, vendor_rows) -> None:
+        """A16 catches this on the way out; the join catches it on the way in,
+        because a Vendor Options file may not have come from this tool."""
+        from pharma_layout.model.vendorjoin import JoinAmbiguous, for_requirement  # noqa: PLC0415
+
+        wanted = vendor_rows[0]
+        with pytest.raises(JoinAmbiguous) as caught:
+            for_requirement(
+                [*vendor_rows, wanted],
+                wanted["Equipment Requirement ID"],
+                wanted["Option"],
+                wanted["Configuration Variant"],
+                choice=int(wanted["Choice"]),
+            )
+        assert caught.value.code == "E-JOIN-012"

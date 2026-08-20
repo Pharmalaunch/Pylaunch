@@ -691,3 +691,50 @@ def _read_only(
     return MappingProxyType(
         {identity: MappingProxyType(choices) for identity, choices in table.items()}
     )
+
+
+#: §18's join key. Four columns present on both sides, which is why this
+#: replaces the `Line ID` digest rather than joining it: the digest was the
+#: superseded revision's answer to a Vendor List whose rows named no drug, and
+#: §18 now names the columns directly.
+JOIN_KEY_COLUMNS: Final[tuple[str, ...]] = (
+    "Equipment Requirement ID",
+    "Option",
+    "Configuration Variant",
+    "Choice",
+)
+
+
+def for_requirement(
+    rows: Sequence[Mapping[str, str]],
+    rid: str,
+    option: str,
+    variant: str,
+    *,
+    choice: int,
+) -> Mapping[str, str] | None:
+    """§18 -- the Vendor Options row for one requirement at one Choice.
+
+    `None` where the file holds no row for it, which is a legitimate answer: a
+    requirement nobody priced is a requirement nobody priced. A *duplicate* is
+    not legitimate and is refused rather than resolved by taking the first --
+    two rows under one key is a file that would answer differently depending on
+    its sort order, and a facility built from the wrong one looks finished.
+    """
+    wanted = tuple(_header_key(part) for part in (rid, option, variant, str(choice)))
+    found = [
+        row
+        for row in rows
+        if tuple(_header_key(str(row.get(column, ""))) for column in JOIN_KEY_COLUMNS) == wanted
+    ]
+    if len(found) > 1:
+        raise JoinAmbiguous(
+            "E-JOIN-012",
+            f"{len(found)} Vendor Options rows state {wanted}; §18's key must name one.",
+            remediation="§16's A16 requires every row to be uniquely linkable by "
+            "Equipment Requirement ID + Option + Configuration Variant + Choice. "
+            "Re-run Step 3 against this matrix rather than joining on whichever row "
+            "the file happens to list first.",
+            context={"key": " / ".join(wanted), "rows": len(found)},
+        )
+    return found[0] if found else None
