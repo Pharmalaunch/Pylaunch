@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from typing import Final
 
 __all__ = [
+    "ANCHOR_COLUMNS",
     "FAMILY_COLUMNS",
     "GMP_FIELDS",
     "FamilyKey",
@@ -31,6 +32,7 @@ __all__ = [
     "group_families",
     "grouping_counts",
     "source_record_ids",
+    "tier_bases",
 ]
 
 #: The hard-GMP architecture §3 groups on, restricted to what is tier-invariant.
@@ -137,6 +139,93 @@ def equipment_base(row: tuple[object, ...], index: Mapping[str, int]) -> str:
         if not rest or rest[0].isspace():
             name = rest
     return " ".join(name.split())
+
+
+#: What a tier cannot change. Step 1 emits one row per tier for each of these
+#: triples, so rows sharing one differ *only* by Option -- which is what makes
+#: whatever varies inside it the tier wording, and whatever is common the base.
+ANCHOR_COLUMNS: Final = ("Drug Name", "Manufacturing Operation", "Process Sequence Number")
+
+#: Two names are the fewest that can show what varies between them. One name has
+#: no Option axis to compare along and keeps its wording whole.
+_COMPARABLE: Final = 2
+
+
+def _shared_words(names: Sequence[str]) -> str:
+    """The longer of the two runs of words every tier's name shares.
+
+    Whole words, never characters. A character-level comparison of three names
+    ending "executive", "execution" and "executed" keeps "execut", and a
+    requirement family named "Racking - execut" is not a name anybody can check
+    against a quotation.
+
+    **The head and the tail are both measured, and only the longer is kept.**
+    Keeping both splices two disjoint fragments into a name the document never
+    contained: three tiers of "Vial filling line with isolator - {high-throughput
+    automatic, mid-throughput automatic, compact lower-throughput} execution"
+    share six words at the front and "execution" at the back, and joining those
+    gives "Vial filling line with isolator - execution", which reads as a machine
+    and is not one. The tier clause runs to the end of the name, so the front is
+    the requirement. Taking the longer run keeps the front here and the back
+    where Step 1 §5.4 Rule 4 puts the tier first -- one rule for both
+    conventions rather than two meeting at a seam.
+
+    What survives is stripped of a separator the removed clause hung from:
+    "Cartoner, tamper-evident -" reads as unfinished.
+    """
+    if not names:
+        return ""
+    if len(names) < _COMPARABLE:
+        return " ".join(names[0].split())
+    spellings = [name.split() for name in (" ".join(n.split()) for n in names)]
+    shortest = min(len(words) for words in spellings)
+    head = 0
+    while head < shortest and len({words[head].casefold() for words in spellings}) == 1:
+        head += 1
+    tail = 0
+    while tail < shortest - head and len({words[-1 - tail].casefold() for words in spellings}) == 1:
+        tail += 1
+    first = spellings[0]
+    kept = first[:head] if head >= tail else first[len(first) - tail :]
+    return " ".join(kept).strip(" -,;:").strip()
+
+
+def tier_bases(
+    rows: Sequence[tuple[object, ...]], index: Mapping[str, int]
+) -> dict[int, str]:
+    """Every row's `Equipment Name` with its Option-tier wording removed.
+
+    Keyed by row position, so the caller keeps holding the rows -- the same
+    reason :func:`group_families` returns positions.
+
+    **Derived, not looked up.** §3 asks for the base name "excluding purely
+    commercial/automation tier wording", and :func:`equipment_base` finds that
+    wording where Step 1 §5.4 Rule 4 puts it: as the Automation Level, spelled
+    as a prefix. A *supplied* matrix need not follow that convention, and the
+    tracked reference EM1 does not -- it puts the tier in a trailing clause
+    ("... - high-throughput automatic execution") while its Automation Level
+    cell reads something else entirely. Measured on that file, the prefix rule
+    leaves 195 rows in 186 families, not one of which survives its Option tier;
+    §4's stable identity does not hold at all, and every downstream join on
+    `Equipment Requirement ID` is joining on a number that moves.
+
+    So the wording is identified by what it does rather than by how it is
+    spelled. Rows sharing :data:`ANCHOR_COLUMNS` describe one drug's one
+    operation under the three tiers, so the tier is the only axis along which
+    they may differ: what they all share is the requirement, what varies is the
+    tier. An anchor holding a single row has no such axis and keeps its name
+    whole -- a one-tier matrix must not be silently renamed.
+    """
+    anchored: dict[tuple[str, ...], list[int]] = {}
+    for position, row in enumerate(rows):
+        key = tuple(_fold(row[index[name]]) for name in ANCHOR_COLUMNS)
+        anchored.setdefault(key, []).append(position)
+    derived: dict[int, str] = {}
+    for members in anchored.values():
+        base = _shared_words([_text(rows[p][index["Equipment Name"]]) for p in members])
+        for position in members:
+            derived[position] = base
+    return derived
 
 
 @dataclass(frozen=True, slots=True)

@@ -20,6 +20,7 @@ from pharma_layout.matrix.identity import (
     gmp_signature,
     group_families,
     source_record_ids,
+    tier_bases,
 )
 
 _INDEX = {name: position for position, name in enumerate(GMP_FIELDS)}
@@ -317,3 +318,93 @@ class TestNoneAndZeroHandling:
         found = assign_identity([row], _ORDER)
         assert found[0].sequence == 1
         assert found[0].rid == "ER-0001"
+
+
+_TIER_COLS = ("Drug Name", "Manufacturing Operation", "Process Sequence Number",
+              "Equipment Name", "Automation Level")
+_TIER_INDEX = {name: position for position, name in enumerate(_TIER_COLS)}
+
+
+class TestTierWordingDerivedFromTheData:
+    """§3 asks for the base name "excluding purely commercial/automation tier
+    wording". `equipment_base` finds that wording where Step 1 §5.4 Rule 4 puts
+    it -- as an Automation Level prefix. A *supplied* matrix may put it
+    anywhere, and the tracked reference EM1 puts it in a trailing clause while
+    its Automation Level cell says something else entirely.
+
+    What identifies tier wording without a convention is what it *does*: it is
+    the only thing that differs between rows describing the same equipment, for
+    the same drug, at the same operation, under the three Option tiers.
+    """
+
+    def _rows(self, *names: str) -> list[tuple[object, ...]]:
+        return [("Artesunate", "Aseptic Filling", "10", name, "") for name in names]
+
+    def test_a_trailing_tier_clause_is_removed(self) -> None:
+        rows = self._rows(
+            "Vial filling line with isolator - high-throughput automatic execution",
+            "Vial filling line with isolator - mid-throughput automatic execution",
+            "Vial filling line with isolator - compact lower-throughput execution",
+        )
+        bases = tier_bases(rows, _TIER_INDEX)
+        assert len(set(bases.values())) == 1
+        assert bases[0] == "Vial filling line with isolator"
+
+    def test_a_leading_tier_word_is_removed(self) -> None:
+        """The same derivation covers Step 1's own prefix convention, so one
+        rule serves both rather than two rules meeting at a seam."""
+        rows = self._rows(
+            "Fully Automated Vial Filling System",
+            "Semi-Automated Vial Filling System",
+            "Manual Vial Filling System",
+        )
+        assert set(tier_bases(rows, _TIER_INDEX).values()) == {"Vial Filling System"}
+
+    def test_names_that_already_agree_are_left_whole(self) -> None:
+        """Nothing varies, so nothing is tier wording. Trimming here would take
+        real words off a name every tier spells the same."""
+        rows = self._rows("Goods-receipt bay", "Goods-receipt bay", "Goods-receipt bay")
+        assert set(tier_bases(rows, _TIER_INDEX).values()) == {"Goods-receipt bay"}
+
+    def test_a_lone_row_keeps_its_name(self) -> None:
+        """One Option means no tier axis to compare along. A matrix carrying a
+        single tier must not have its equipment silently renamed."""
+        rows = self._rows("Vial filling line - high-throughput automatic execution")
+        assert tier_bases(rows, _TIER_INDEX)[0] == (
+            "Vial filling line - high-throughput automatic execution"
+        )
+
+    def test_the_match_is_whole_word(self) -> None:
+        """A character-level comparison cuts mid-word: three names sharing
+        "execut" would yield "Racking - execut", which is not a name anybody can
+        check against a quotation."""
+        rows = self._rows("Racking - executive", "Racking - execution", "Racking - executed")
+        assert set(tier_bases(rows, _TIER_INDEX).values()) == {"Racking"}
+
+    def test_only_the_longer_shared_run_is_kept(self) -> None:
+        """Keeping the common head *and* the common tail splices two disjoint
+        fragments into a name the document never contained -- here it would give
+        "Vial filling line - execution"."""
+        rows = self._rows(
+            "Vial filling line - high-throughput automatic execution",
+            "Vial filling line - mid-throughput automatic execution",
+        )
+        assert set(tier_bases(rows, _TIER_INDEX).values()) == {"Vial filling line"}
+
+    def test_rows_are_anchored_per_drug_and_operation(self) -> None:
+        """Two operations must not pool their names. Pooling would compare a
+        filling line against a lyophilizer and strip all they do not share,
+        which is nearly everything."""
+        rows = [
+            ("Artesunate", "Filling", "10", "Filler - premium", ""),
+            ("Artesunate", "Filling", "10", "Filler - budget", ""),
+            ("Artesunate", "Lyophilise", "20", "Lyophilizer - premium", ""),
+            ("Artesunate", "Lyophilise", "20", "Lyophilizer - budget", ""),
+        ]
+        bases = tier_bases(rows, _TIER_INDEX)
+        assert bases[0] == bases[1] == "Filler"
+        assert bases[2] == bases[3] == "Lyophilizer"
+
+    def test_a_separator_left_stranded_is_trimmed(self) -> None:
+        rows = self._rows("Cartoner, tamper-evident - fast", "Cartoner, tamper-evident - slow")
+        assert set(tier_bases(rows, _TIER_INDEX).values()) == {"Cartoner, tamper-evident"}
