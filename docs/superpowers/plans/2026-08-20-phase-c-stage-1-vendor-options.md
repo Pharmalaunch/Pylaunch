@@ -1007,6 +1007,7 @@ class TestItRecordsWhatSectionFifteenNames:
             "provisional",
             "not-ready",
             "interactive_access_skipped",
+            "tool_action_skipped",
             "research-budget extensions",
             "row status counts",
             "facility input release status",
@@ -1089,7 +1090,10 @@ _PENDING: Final[tuple[tuple[str, str], ...]] = (
     ("Composite configurations", "§4 -- COMPOSITE_MANDATORY handling"),
     ("Provisional rows", "§12 -- row-level Facility Use Status"),
     ("Not-ready rows", "§12 -- row-level Facility Use Status"),
-    ("INTERACTIVE_ACCESS_SKIPPED / SOURCE_BLOCKED events", "§1A -- source statuses"),
+    (
+        "INTERACTIVE_ACCESS_SKIPPED / TOOL_ACTION_SKIPPED / SOURCE_BLOCKED events",
+        "§1A -- source statuses",
+    ),
     ("Research-budget extensions", "§8 -- research budgets and escalation"),
     ("Facility Input Release Status", "§14 -- the configuration release gate"),
 )
