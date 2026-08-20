@@ -14,8 +14,9 @@ import pytest
 
 from pharma_layout.errors import MatrixError
 from pharma_layout.matrix.combine import combine
+from pharma_layout.matrix.plant import PLANT_COLUMNS
 from pharma_layout.matrix.release import write_release
-from pharma_layout.vendor.plantsource import read_plant
+from pharma_layout.vendor.plantsource import _FIELDS, _REQUIRED, read_plant
 
 _RULES = {"sip": {"cycle_equipment": []}, "em": {"grade_a_prefixes": []}}
 
@@ -71,7 +72,7 @@ class TestItRefusesRatherThanInventsAGrouping:
         book.save(path)
         with pytest.raises(MatrixError) as caught:
             read_plant(path)
-        assert caught.value.code == "E-MTX-035"
+        assert caught.value.code == "E-MTX-033"
 
     def test_a_tab_one_without_requirement_ids_is_refused(
         self, em2: Path, tmp_path: Path
@@ -88,5 +89,47 @@ class TestItRefusesRatherThanInventsAGrouping:
         book.close()
         with pytest.raises(MatrixError) as caught:
             read_plant(path)
-        assert caught.value.code == "E-MTX-035"
+        assert caught.value.code == "E-MTX-033"
         assert "Equipment Requirement ID" in caught.value.message
+
+    def test_a_tab_two_without_the_source_record_id_header_is_refused(
+        self, em2: Path, tmp_path: Path
+    ) -> None:
+        """The traceability bridge depends on Tab 2's first column being the
+        Source Record ID -- `by_record` keys every row by it and
+        `source_columns` treats everything after it as a named field. A
+        workbook that renamed that column is a Tab 1/Tab 2 mismatch §3 says
+        to refuse rather than silently index by the wrong thing."""
+        from openpyxl import load_workbook  # noqa: PLC0415
+
+        book = load_workbook(em2)
+        sheet = book["Matrix all options & processes"]
+        sheet.cell(row=1, column=1).value = "Renamed"
+        path = tmp_path / "broken-tab2.xlsx"
+        book.save(path)
+        book.close()
+        with pytest.raises(MatrixError) as caught:
+            read_plant(path)
+        assert caught.value.code == "E-MTX-033"
+        assert "Renamed" in caught.value.message
+
+
+class TestItsColumnNamesTrackThePlantRegisterCanon:
+    """`_REQUIRED` and `_FIELDS` hardcode Tab 1's column names instead of
+    importing them from `matrix.plant.PLANT_COLUMNS`, because `_FIELDS` maps
+    each column name to a different vocabulary -- the `Requirement` field
+    name -- and that mapping cannot be derived from `PLANT_COLUMNS`, which is
+    a plain tuple of strings. The duplication is deliberate, not an
+    oversight, but a plain string literal gives up every drift signal an
+    import would have carried: nothing here would fail to import, and
+    nothing would fail type-checking, the day Tab 1 renames a column out
+    from under it. This is the drift signal the duplication otherwise
+    forfeits: it fails the moment `_REQUIRED` or `_FIELDS` names a column
+    `PLANT_COLUMNS` no longer carries.
+    """
+
+    def test_required_columns_are_all_columns_plant_columns_carries(self) -> None:
+        assert set(_REQUIRED) <= set(PLANT_COLUMNS)
+
+    def test_field_columns_are_all_columns_plant_columns_carries(self) -> None:
+        assert {column for column, _ in _FIELDS} <= set(PLANT_COLUMNS)

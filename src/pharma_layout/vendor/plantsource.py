@@ -22,7 +22,7 @@ from typing import Final
 from openpyxl import load_workbook
 
 from pharma_layout.errors import MatrixError
-from pharma_layout.matrix.combine import COMBINED_TAB, FULL_TAB
+from pharma_layout.matrix.combine import COMBINED_TAB, FULL_TAB, SOURCE_RECORD_ID_HEADER
 from pharma_layout.vendor.vendors import Context
 
 __all__ = ["PlantSource", "Requirement", "read_plant"]
@@ -156,13 +156,41 @@ def _sheet(book: object, title: str, path: Path) -> str:
         if str(name).strip().casefold() == title.strip().casefold():
             return str(name)
     raise MatrixError(
-        "E-MTX-035",
+        "E-MTX-033",
         f"{path.name} has no {title!r} sheet.",
         remediation="§3 locates the plant-level and product-level sheets "
         "semantically. This is a Step 2 workbook's tab; run Step 2 first, or "
         "supply a workbook carrying it.",
         context={"path": str(path), "wanted": title},
     )
+
+
+def _check_source_record_header(tab2: Sequence[Sequence[object] | None], path: Path) -> None:
+    """Tab 2's leading column must be the Source Record ID, not merely present.
+
+    `read_plant` indexes every Tab 2 row by its first cell (`by_record`) and
+    treats every cell after it as a named column (`source_columns`). Both
+    readings lean on `combine.py`'s invariant that :data:`SOURCE_RECORD_ID_HEADER`
+    leads that row -- an invariant this file only ever assumed, never checked.
+    §3 says stop rather than invent a grouping, and a Tab 2 whose first column
+    is something else is exactly that: reading `row[0]` as an id would
+    silently index every record by the wrong thing.
+    """
+    header = _text(tab2[0][0]) if tab2 and tab2[0] else ""
+    if header != SOURCE_RECORD_ID_HEADER:
+        raise MatrixError(
+            "E-MTX-033",
+            f"{FULL_TAB!r}'s first column is {header!r}, not "
+            f"{SOURCE_RECORD_ID_HEADER!r}.",
+            remediation="§3's traceability index keys Tab 2 by its first "
+            "column. This is a Step 2 workbook's tab; run Step 2 first, or "
+            "supply a workbook carrying it.",
+            context={
+                "path": str(path),
+                "found": header,
+                "wanted": SOURCE_RECORD_ID_HEADER,
+            },
+        )
 
 
 def read_plant(path: Path) -> PlantSource:
@@ -178,13 +206,14 @@ def read_plant(path: Path) -> PlantSource:
     missing = [name for name in _REQUIRED if name not in at]
     if missing:
         raise MatrixError(
-            "E-MTX-035",
+            "E-MTX-033",
             f"{COMBINED_TAB!r} has no {', '.join(repr(n) for n in missing)} column.",
             remediation="§3: stable identity must be exposed or the run stops "
             "with FAIL rather than inventing a grouping. These are the columns "
             "§7 puts on Tab 1 and §18 joins a vendor row by.",
             context={"path": str(path), "missing": ", ".join(missing)},
         )
+    _check_source_record_header(tab2, path)
 
     requirements = tuple(
         _requirement(row, at) for row in tab1[1:] if row and any(row)
