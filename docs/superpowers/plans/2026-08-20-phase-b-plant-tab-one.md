@@ -2,6 +2,12 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status: complete.** Tasks 1-5 landed as `4692aa3`, `cb0dafc`, `69e48e0`,
+> `d67a4eb`, `a0e63cf`, `e0cbb6e`, with `40c8158` extracting §10's gate under
+> the 500-line rule and `ec38a83` wiring §10's assertions into the release --
+> a defect this plan did not anticipate, because `check_all` had no caller in
+> `src/` at all.
+
 **Goal:** `pharmalayout combine` emits the 32-column plant equipment register as Tab 1, the chain downstream of it reads that register, and the Summary Tab reports everything §9 asks for — so Step 2 §10's A1–A13 all pass over the workbook the tool actually writes.
 
 **Architecture:** `matrix/plant.py::plant_rows` is built, tested and unwired. Wiring it is two lines and breaks three consumers, because the plant register carries no product identity. Each consumer has a different bridge back: `ingest/sources.py` re-keys onto `Source Record ID`, which Tab 2 has carried since Task 8; `stages/contracts.py` swaps its required column set; `model/vendorjoin.py` moves its id validation from Tab 1 to Tab 2, whose rows yield the identical `line_id` set. Three additive tasks land first so the branch is green right up to the one commit that breaks it.
@@ -65,7 +71,7 @@ The two missing ones are distinguishable from the data:
   requirement serves more than one manufacturing operation within the Option, so
   the shared unit needs a changeover/scheduling study before the count stands.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 class TestTheFourCapacityStatuses:
@@ -144,12 +150,12 @@ class TestTheFourCapacityStatuses:
 
 `_COLS` in that file must gain `"Equipment Capacity"` if absent; check before editing.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `./.venv/bin/python -m pytest tests/test_matrix_plant.py -k FourCapacity -q`
 Expected: FAIL — `UNIT_BASIS_UNRESOLVED` and `SCHEDULING_REQUIRED` cases return `CALCULATED`.
 
-- [ ] **Step 3: Write minimal implementation**
+- [x] **Step 3: Write minimal implementation**
 
 Replace `_equipment_count` in `plant.py`:
 
@@ -206,7 +212,7 @@ def _first_number(text: str) -> str:
 
 with `import re` added to `plant.py`'s imports.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `./.venv/bin/python -m pytest tests/test_matrix_plant.py tests/test_matrix_assertions.py -q`
 Expected: PASS. `test_matrix_assertions.py` matters here — `checks.a8` gates
@@ -214,7 +220,7 @@ Expected: PASS. `test_matrix_assertions.py` matters here — `checks.a8` gates
 return a numeric quantity with a non-`CALCULATED` status. If A8 reds, the
 implementation is wrong, not the assertion.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/pharma_layout/matrix/plant.py tests/test_matrix_plant.py
@@ -245,7 +251,7 @@ only where it names a pressure marker **and** carries a digit. "Grade C positive
 to adjacent Grade D" is a cascade direction and must not be labelled; "10-15 Pa"
 is a planning figure and must.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 class TestPressureNormalisation:
@@ -284,12 +290,12 @@ class TestPressureNormalisation:
         assert normalise_pressure("10 Pa", {"pressure": {}}) == ("10 Pa", "")
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `./.venv/bin/python -m pytest tests/test_matrix_gmp_rules.py -k Pressure -q`
 Expected: FAIL — `ImportError: cannot import name 'normalise_pressure'`.
 
-- [ ] **Step 3: Write minimal implementation**
+- [x] **Step 3: Write minimal implementation**
 
 `normalise_hvac` and `normalise_pressure` differ only in which rules block they
 read and which note they carry, so factor the shared body rather than copying a
@@ -389,14 +395,14 @@ Regenerate both documents:
 ./.venv/bin/pharmalayout config docs --assumptions --out docs/ASSUMPTIONS.md
 ```
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `./.venv/bin/python -m pytest tests/test_matrix_gmp_rules.py tests/test_matrix_plant.py tests/test_assumptions.py tests/test_config.py -q`
 Expected: PASS. `test_no_unregistered_builtin_value` fails if the ledger row was
 skipped; `test_the_committed_appendix_is_current` if either document was not
 regenerated.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/pharma_layout/matrix/gmp_rules.py src/pharma_layout/matrix/plant.py \
@@ -418,8 +424,8 @@ Do it here rather than after Task 4 because it touches `identity.py` and
 `plant.py`, and Task 4 touches neither — keeping the breaking commit as small as
 it can be.
 
-- [ ] **Step 1: Execute that plan's Tasks 1–5**
-- [ ] **Step 2: Confirm the guard it ships**
+- [x] **Step 1: Execute that plan's Tasks 1–5**
+- [x] **Step 2: Confirm the guard it ships**
 
 Run: `./.venv/bin/python -m pytest tests/test_matrix_reference.py -q`
 Expected: PASS, including `TestOurOwnMatrixIsUnchanged` — 30 requirements, 90 configurations.
@@ -464,7 +470,7 @@ use until Phase C retires Step 3's drug-level path — do not delete them here, 
 do not let the reader think they are dead: the docstring on `sheets()` should say
 which tab they now feed and which they no longer do.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 class TestTabOneIsThePlantRegister:
@@ -505,13 +511,13 @@ default so every existing caller keeps working:
 have `write_combined` accept and forward the same. `combine.py`'s callers in
 `stages/matrix_stage.py` pass `config.mapping("gmp_normalisation")`.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `./.venv/bin/python -m pytest tests/test_matrix_combine.py -k PlantRegister -q`
 Expected: FAIL — Tab 1 has the old 18 columns, so the column assertion fails and
 A3 reports a `Drug Name` column.
 
-- [ ] **Step 3: Write minimal implementation**
+- [x] **Step 3: Write minimal implementation**
 
 In `combine.py::sheets`, replace the `COMBINED_TAB` sheet:
 
@@ -625,7 +631,7 @@ in `ingest/sources.py::read_sources`, where `price(...)` receives
 Leave `_IDENTITY_COLUMNS` alone — the five columns are still what a `Line ID`
 digests, and Tab 2 carries all five.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 ```bash
 ./.venv/bin/python -m pytest tests/test_matrix_combine.py tests/test_matrix_assertions.py -q
@@ -645,7 +651,7 @@ Then the end-to-end chain, which is what this task is for:
 
 Expected: completes, and `/tmp/phase-b`'s EM2 Tab 1 has 32 columns.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/pharma_layout/matrix/combine.py src/pharma_layout/ingest/sources.py \
@@ -669,7 +675,7 @@ Four of §9's ten counts were deferred because they are facts about Tab 1 and Ta
 was not in the workbook. Task 4 changed that. §9 also asks for a per-normalisation
 listing and A13 asks for the assertion results, and both are now derivable.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 class TestTheSummaryReportsTheWholeRun:
@@ -717,12 +723,12 @@ class TestTheSummaryReportsTheWholeRun:
         assert verdict["overall"] != "PASS"
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `./.venv/bin/python -m pytest tests/test_matrix_plant.py -k WholeRun -q`
 Expected: FAIL — the four deferred labels are absent and A13 reports them missing.
 
-- [ ] **Step 3: Write minimal implementation**
+- [x] **Step 3: Write minimal implementation**
 
 `summary_rows` gains the plant rows it now has access to, counting off them
 rather than re-deriving:
@@ -747,7 +753,7 @@ rather than re-deriving:
 Keep `summary.py` under 500 lines; if the listing pushes it over, the listing is
 its own module and `summary.py` imports it.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 ```bash
 ./.venv/bin/python -m pytest tests/test_matrix_plant.py tests/test_matrix_assertions.py -q
@@ -756,7 +762,7 @@ its own module and `summary.py` imports it.
 
 Expected: PASS, including A13.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/pharma_layout/matrix/summary.py tests/test_matrix_plant.py
