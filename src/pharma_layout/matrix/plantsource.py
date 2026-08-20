@@ -1,4 +1,12 @@
-"""Step 3 §3 -- input discovery, traceability and single-pass indexing.
+"""Step 3 §3 -- reading the Step 2 workbook as a plant register.
+
+Here in `matrix` rather than in `vendor` because what it reads is Step 2's
+own artifact, and because three groups need it: the vendor stage builds §15's
+rows from it, `ingest` reaches a record's requirement through it, and
+`stages.contracts` checks the join against it. `tests/test_static_guards.py`
+forbids `ingest` and `tiers` importing `vendor` at all, so a reader living
+there could not be shared -- and a second copy per group is how two readers of
+one file come to disagree about what it says.
 
 Both sheets are located semantically and read once. §3 is explicit that neither
 column letters nor row numbers nor workbook position may be depended on, and the
@@ -23,7 +31,6 @@ from openpyxl import load_workbook
 
 from pharma_layout.errors import MatrixError
 from pharma_layout.matrix.combine import COMBINED_TAB, FULL_TAB, SOURCE_RECORD_ID_HEADER
-from pharma_layout.vendor.vendors import Context
 
 __all__ = ["PlantSource", "Requirement", "read_plant"]
 
@@ -112,33 +119,6 @@ class PlantSource:
     requirements: tuple[Requirement, ...]
     by_record: Mapping[str, tuple[str, ...]]
     source_columns: tuple[str, ...]
-
-    def context(self, requirement: Requirement) -> Context | None:
-        """The cache key for this requirement, through its first cited record.
-
-        `vendors.cache_key` folds five fields, one of which is Dosage Form --
-        product identity, which §0 keeps off Tab 1. §3 says to reach product
-        context through Source Record IDs, and that is exactly what this is:
-        the first cited record's dosage form, which is the same "first member"
-        convention `cache_key` documents for a shared machine.
-
-        `None` where the citation names no record this workbook holds. That is
-        a Tab 1 and Tab 2 that disagree, and it is A1's to report rather than
-        this reader's to paper over with a key built from half the fields.
-        """
-        at = {name: n for n, name in enumerate(self.source_columns)}
-        for sid in requirement.source_record_ids:
-            row = self.by_record.get(sid)
-            if row is None or "Dosage Form" not in at:
-                continue
-            return Context(
-                category=requirement.category,
-                operation=requirement.processes.split(_DELIMITER)[0].strip(),
-                function=requirement.function,
-                dosage_form=_text(row[at["Dosage Form"]]),
-                option=requirement.option,
-            )
-        return None
 
 
 def _text(cell: object) -> str:

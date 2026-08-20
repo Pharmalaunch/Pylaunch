@@ -451,9 +451,9 @@ def vendor_rows(tracked_matrix: Path, tmp_path: Path) -> list[dict[str, str]]:
     nothing writes any more.
     """
     from pharma_layout.matrix.combine import combine  # noqa: PLC0415
+    from pharma_layout.matrix.plantsource import read_plant  # noqa: PLC0415
     from pharma_layout.matrix.release import write_release  # noqa: PLC0415
     from pharma_layout.vendor.options import OPTION_COLUMNS, option_rows  # noqa: PLC0415
-    from pharma_layout.vendor.plantsource import read_plant  # noqa: PLC0415
     from pharma_layout.vendor.vendors import VendorCache  # noqa: PLC0415
 
     rules = {"sip": {"cycle_equipment": []}, "em": {"grade_a_prefixes": []}}

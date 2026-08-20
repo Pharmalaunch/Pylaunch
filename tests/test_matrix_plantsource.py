@@ -15,8 +15,8 @@ import pytest
 from pharma_layout.errors import MatrixError
 from pharma_layout.matrix.combine import combine
 from pharma_layout.matrix.plant import PLANT_COLUMNS
+from pharma_layout.matrix.plantsource import _FIELDS, _REQUIRED, read_plant
 from pharma_layout.matrix.release import write_release
-from pharma_layout.vendor.plantsource import _FIELDS, _REQUIRED, read_plant
 
 _RULES = {"sip": {"cycle_equipment": []}, "em": {"grade_a_prefixes": []}}
 

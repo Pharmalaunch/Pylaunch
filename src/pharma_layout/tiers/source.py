@@ -53,10 +53,10 @@ from pathlib import Path
 from pharma_layout.errors import MatrixError
 from pharma_layout.matrix.combine import combine
 from pharma_layout.matrix.identity import source_record_ids
+from pharma_layout.matrix.plantsource import read_plant
 from pharma_layout.model.vendorjoin import for_requirement
 from pharma_layout.text import parse_quantity
 from pharma_layout.tiers.vendorlist import VendorRow, rank, read_vendor_list, record
-from pharma_layout.vendor.plantsource import read_plant
 
 __all__ = ["Row", "Source", "VendorRow", "read_source"]
 

@@ -21,8 +21,8 @@ from pharma_layout.vendor.assertions import release_text
 from pharma_layout.vendor.options import OPTION_COLUMNS, UNRESOLVED
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
+    from pharma_layout.matrix.plantsource import PlantSource
     from pharma_layout.vendor.assertions import Assertion
-    from pharma_layout.vendor.plantsource import PlantSource
 
 __all__ = ["RUN_SUMMARY_COLUMNS", "summary_rows"]
 

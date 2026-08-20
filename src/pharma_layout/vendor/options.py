@@ -19,14 +19,54 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Final
 
-from pharma_layout.vendor.vendors import CHOICES, LOOKUP_FAILED, VendorCache, VendorModel
+from pharma_layout.matrix.plantsource import PlantSource, Requirement
+from pharma_layout.vendor.vendors import (
+    CHOICES,
+    LOOKUP_FAILED,
+    Context,
+    VendorCache,
+    VendorModel,
+)
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from pharma_layout.config.resolved import ResolvedConfig
-    from pharma_layout.vendor.plantsource import PlantSource, Requirement
     from pharma_layout.vendor.vendors import Context
 
-__all__ = ["OPTION_COLUMNS", "UNRESOLVED", "option_rows"]
+__all__ = ["OPTION_COLUMNS", "UNRESOLVED", "context_for", "option_rows"]
+
+
+def context_for(source: PlantSource, requirement: Requirement) -> Context | None:
+    """The vendor cache key for this requirement, through its first cited record.
+
+    `vendors.cache_key` folds five fields, one of which is Dosage Form -- product
+    identity, which §0 keeps off Tab 1. §3 says to reach product context through
+    Source Record IDs, and that is exactly what this is: the first cited record's
+    dosage form, which is the same "first member" convention `cache_key`
+    documents for a shared machine.
+
+    Here rather than on `PlantSource` because `matrix` may not know what a vendor
+    `Context` is -- `tests/test_static_guards.py` keeps the groups pointing one
+    way, and a reader `ingest` and `tiers` both need cannot carry a vendor type.
+
+    `None` where the citation names no record this workbook holds. That is a
+    Tab 1 and Tab 2 that disagree, and it is A1's to report rather than this
+    function's to paper over with a key built from half the fields.
+    """
+    at = {name: n for n, name in enumerate(source.source_columns)}
+    if "Dosage Form" not in at:
+        return None
+    for sid in requirement.source_record_ids:
+        row = source.by_record.get(sid)
+        if row is None:
+            continue
+        return Context(
+            category=requirement.category,
+            operation=requirement.processes.split(";")[0].strip(),
+            function=requirement.function,
+            dosage_form=str(row[at["Dosage Form"]]).strip(),
+            option=requirement.option,
+        )
+    return None
 
 #: §15's forty-two, in §15's order. The supplied reference output carries
 #: forty-one -- it drops `Status / Flags`, which is the column every unresolved
@@ -130,7 +170,7 @@ def _row(
     choice: int,
     config: ResolvedConfig | None,
 ) -> tuple[object, ...]:
-    context = source.context(requirement)
+    context = context_for(source, requirement)
     model = cache.ranked(context, choice) if context is not None else None
     values: dict[str, object] = dict.fromkeys(_PENDING, UNRESOLVED)
     values.update(

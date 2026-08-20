@@ -21,10 +21,10 @@ from openpyxl import load_workbook
 
 from pharma_layout.errors import MatrixError
 from pharma_layout.matrix.combine import write_sheets
+from pharma_layout.matrix.plantsource import read_plant
 from pharma_layout.report.xlsx import Sheet
 from pharma_layout.vendor.assertions import Assertion, check_all, release_text
 from pharma_layout.vendor.options import OPTION_COLUMNS, option_rows
-from pharma_layout.vendor.plantsource import read_plant
 from pharma_layout.vendor.runsummary import RUN_SUMMARY_COLUMNS, summary_rows
 
 if TYPE_CHECKING:  # pragma: no cover - typing only

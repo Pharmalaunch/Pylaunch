@@ -13,9 +13,9 @@ from pathlib import Path
 import pytest
 
 from pharma_layout.matrix.combine import combine
+from pharma_layout.matrix.plantsource import read_plant
 from pharma_layout.matrix.release import write_release
 from pharma_layout.vendor.options import UNRESOLVED, option_rows
-from pharma_layout.vendor.plantsource import read_plant
 from pharma_layout.vendor.runsummary import RUN_SUMMARY_COLUMNS, summary_rows
 from pharma_layout.vendor.vendors import VendorCache
 

@@ -59,6 +59,7 @@ from pharma_layout.matrix.combine import (
     SEQUENCE_COLUMN,
     SUMMARY_TAB,
 )
+from pharma_layout.matrix.plantsource import read_plant
 from pharma_layout.model.lineid import LINE_ID_HEADER
 from pharma_layout.model.vendorjoin import (
     BY_REQUIREMENT,
@@ -68,7 +69,6 @@ from pharma_layout.model.vendorjoin import (
 )
 from pharma_layout.model.vendorjoin import _header_key as _fold_header
 from pharma_layout.text import norm
-from pharma_layout.vendor.plantsource import read_plant
 from pharma_layout.vendor.vendors import CHOICES
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -495,8 +495,10 @@ def _assert_joins(path: Path, em2: Path) -> str:
                 f"{missing[0]}.",
                 remediation="§16's A1 requires every Equipment Requirement ID + Option "
                 "+ Variant to be represented by a complete solution, an explicit "
-                "unresolved, or a blocked row. A configuration with no row at all is "
-                "none of the three.",
+                "unresolved, or a blocked row, at each Choice §13 ranks. A row that is "
+                "simply absent is none of the three, and the lookup that misses it "
+                "reads downstream as a machine nobody priced. Re-run the vendor stage "
+                "against this matrix.",
                 context={"missing": len(missing)},
             ),
         )

@@ -66,7 +66,6 @@ from pharma_layout.ingest.headers import columns_by_position
 from pharma_layout.ingest.vendorlist import Priced, price
 from pharma_layout.ingest.workbook import RawRow, RawTable, read_matrix
 from pharma_layout.text import norm
-from pharma_layout.vendor.plantsource import read_plant
 
 __all__ = ["COMBINED_SHEET", "MASTER_SHEET", "has_source_tabs", "read_sources"]
 
@@ -249,36 +248,58 @@ def _index_combined(rows: Sequence[dict[str, str]]) -> dict[Key, dict[str, str]]
 
 
 def _priced(
-    path: Path,
+    tab: _CombinedTab,
     master: str,
     vendor_list: Path,
     *,
     config: ResolvedConfig,
     choice: str | None,
 ) -> Priced:
-    """The Vendor List indexed against this workbook's line list.
+    """The Vendor Options sheet indexed against this workbook's requirements.
 
-    Read off **Tab 2**, not Tab 1. The join resolves five columns by header
-    text -- Option, Manufacturing Stage, Manufacturing Operation, Equipment
-    Category and Equipment Name -- and computes each line's identity from them.
-    Tab 1 carries none of the five under those names any more: §7 renamed two of
-    them and strips the automation tier out of the third, so identities computed
-    there would name no line the Vendor List was priced against and every row
-    would be refused as foreign.
+    §18: "Vendor selection is joined by Equipment Requirement ID + Option +
+    Configuration Variant + Choice." All four are stated on the vendor sheet and
+    three of them on Tab 1, so what this hands the join is the map from each
+    Source Record ID to its requirement -- the bridge §8 built and §7 cites, and
+    the same one a record already reaches its Tab 1 row through.
 
-    Tab 2 carries all five, unedited (§8), once per product record. The join
-    collapses that to one row per distinct identity, which is the same rule and
-    the same order the lines were built with -- so the list it checks against is
-    the list Step 3 priced.
+    The `Line ID` digest this replaces was the superseded revision's answer to a
+    Vendor List whose rows named no drug: with nothing else stated on both
+    sides, an identity had to be computed from five columns of Tab 2. §18 names
+    the columns instead.
     """
     del master
-    plant = read_plant(path)
-    requirements = {
-        sid.strip().casefold(): requirement.key
-        for requirement in plant.requirements
-        for sid in requirement.source_record_ids
-    }
-    return price(vendor_list, requirements, config=config, choice=choice)
+    return price(vendor_list, _requirements(tab), config=config, choice=choice)
+
+
+def _requirements(tab: _CombinedTab) -> dict[str, tuple[str, str, str]]:
+    """Each Source Record ID's §18 join key, read off Tab 1's own cells.
+
+    Read here rather than through `matrix.plantsource`, which does the same job
+    for the vendor stage: `tests/test_static_guards.py` keeps the groups
+    pointing one way and group 3 may not import group 1. What crosses instead is
+    the *file* -- Tab 1 states these four columns and this reads them, which is
+    what §3 means by locating data semantically rather than by importing the
+    writer.
+
+    A record cited by two requirements keeps the first. §7 gives a record to one
+    requirement, so a second is a Tab 1 that contradicts itself, and A2 is what
+    reports that rather than this reader resolving it silently.
+    """
+    at = {name.strip().casefold(): position for name, position in tab.at.items()}
+    wanted = ("equipment requirement id", "option (1/2/3)", "configuration variant")
+    if any(name not in at for name in (*wanted, "source record ids")):
+        return {}
+    found: dict[str, tuple[str, str, str]] = {}
+    for row in tab.cells:
+        if max(at[name] for name in (*wanted, "source record ids")) >= len(row):
+            continue
+        key = tuple(row[at[name]].strip() for name in wanted)
+        cited = row[at["source record ids"]]
+        for sid in (part.strip() for part in cited.split(DELIMITER)):
+            if sid:
+                found.setdefault(sid.casefold(), (key[0], key[1], key[2]))
+    return found
 
 
 def read_sources(
@@ -311,7 +332,7 @@ def read_sources(
     )
     combined = _index_combined(tab.rows)
     priced = (
-        _priced(path, master, vendor_list, config=config, choice=vendor_choice)
+        _priced(tab, master, vendor_list, config=config, choice=vendor_choice)
         if vendor_list is not None
         else None
     )

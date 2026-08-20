@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from pharma_layout.matrix.combine import combine
+from pharma_layout.matrix.plantsource import read_plant
 from pharma_layout.matrix.release import write_release
 from pharma_layout.vendor.assertions import (
     FAIL_TEXT,
@@ -22,7 +23,6 @@ from pharma_layout.vendor.assertions import (
     release_text,
 )
 from pharma_layout.vendor.options import OPTION_COLUMNS, option_rows
-from pharma_layout.vendor.plantsource import read_plant
 from pharma_layout.vendor.vendors import VendorCache
 
 _RULES = {"sip": {"cycle_equipment": []}, "em": {"grade_a_prefixes": []}}
