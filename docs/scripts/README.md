@@ -13,19 +13,45 @@ project does not have.
 
 ## The chain
 
-| Step | Script | Implemented by | Read the |
-|---|---|---|---|
-| 1 | [step-1-equipment-matrix](step-1-equipment-matrix.md) | `matrix/build.py`, `archetype.py`, `attributes.py`, `operations.py` | `.md` here |
-| 2 | [step-2-plant-level-combined-matrix](step-2-plant-level-combined-matrix.md) | `matrix/combine.py`, `identity.py`, `plant.py`, `gmp_rules.py`, `summary.py`, `tabs.py`, `checks.py`, `assertions.py` | `.md` here |
-| 3 | [step-3-vendor-listing](step-3-vendor-listing.md) | `vendor/`, `tiers/vendorlist.py` — **not yet migrated to the plant-level spec** | `.md` here |
-| Facility (v1) | `facility-v1-room-driven-layout.docx` | superseded design | [`../SPEC-v1.md`](../SPEC-v1.md) |
-| Facility (v2) | `facility-v2-room-and-equipment-registers.docx` | `layout/`, `plan/`, `report/` | [`../SPEC-v2.md`](../SPEC-v2.md) |
-| Facility (v3) | `facility-v3-facility-generator.docx` | newest design; not yet implemented | [`../SPEC-v3.md`](../SPEC-v3.md) |
+`chain.py` runs six stages. Four follow a numbered script, the facility stage
+follows two of three successive designs for the same job, and one is the gap
+noted at the bottom.
 
-The three facility scripts already had curated Markdown in `docs/SPEC-v*.md`
-before this directory existed, so only their `.docx` originals are added here —
-re-extracting them would leave two versions of one document to disagree.
+| Stage | Script | Cited by | Read the |
+|---|---|---|---|
+| `matrix` | [Step 1 — equipment matrix](step-1-equipment-matrix.md) | `matrix/build.py`, `archetype.py`, `attributes.py`, `operations.py` | `.md` here |
+| `combine` | [Step 2 — plant-level combined matrix](step-2-plant-level-combined-matrix.md) | `matrix/combine.py`, `identity.py`, `plant.py`, `gmp_rules.py`, `summary.py`, `tabs.py`, `checks.py`, `assertions.py` | `.md` here |
+| `vendors` | [Step 3 — vendor listing](step-3-vendor-listing.md) | `vendor/`, `tiers/vendorlist.py` — **not yet migrated to the plant-level spec** | `.md` here |
+| `generate` | `facility-v2-room-and-equipment-registers.docx`, and `facility-v3-facility-generator.docx` for the area programme | `layout/`, `report/` cite SPEC-v2 §7–§16; `programme.py` cites SPEC-v3 §17a–§17c | [`../SPEC-v2.md`](../SPEC-v2.md), [`../SPEC-v3.md`](../SPEC-v3.md) |
+| `plan` | [Step 6 — planning package](step-6-planning-package.md) | `plan/` — `orchestrator.py` and `documents/m01`–`m12`, one per §7 output | `.md` here |
+| `sop` | *not committed* — see below | `sop/`, which cites "Step 4 §1, §2, §3" | — |
+
+The `generate` stage straddles two designs, which is worth knowing before
+reading its code against either: the room and register work follows SPEC-v2,
+and the area programme — a v3 addition — was pulled forward on its own. The
+superseded first design, `facility-v1-room-driven-layout.docx`
+([`../SPEC-v1.md`](../SPEC-v1.md)), is here for the lineage; several config
+defaults still name its behaviour as the alternative to the current one.
+
+All three facility scripts already had curated Markdown in `docs/SPEC-v*.md`
+before this directory existed, so only their `.docx` originals are added —
+re-extracting them would leave two versions of one document free to disagree.
 [`../SPEC-evolution.md`](../SPEC-evolution.md) explains how v1 → v2 → v3 relate.
+
+**The numbering is the author's, not the pipeline's, and they do not line up.**
+Step 6 §2 calls the facility generator "the Step-5 Facility Generator", and
+`sop/volume0.py` cites its own script as "Step 4". So the `generate` stage
+implements what Step 6 calls Step 5, and the `sop` stage implements a Step 4
+that runs last. Reading the stage column rather than the step number is the way
+to avoid that trap.
+
+**The SOP script is the one gap left.** `sop/` cites §-numbers throughout, and
+`SOP Instructions.docx` in the author's Downloads matches its Parts I–IV — but
+that document has no §0.8, which `volume0.py` cites, so it is probably an
+earlier revision than the code was written against. It is left out rather than
+committed as if confirmed; committing the wrong revision of a specification is
+worse than committing none, because the next reader checks the code against it
+and finds a disagreement that is not real.
 
 ## Superseded
 
