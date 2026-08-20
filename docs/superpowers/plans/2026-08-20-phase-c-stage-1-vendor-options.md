@@ -267,7 +267,7 @@ from typing import Final
 from openpyxl import load_workbook
 
 from pharma_layout.errors import MatrixError
-from pharma_layout.matrix.combine import COMBINED_TAB, FULL_TAB, SOURCE_RECORD_ID_HEADER
+from pharma_layout.matrix.combine import COMBINED_TAB, FULL_TAB
 from pharma_layout.vendor.vendors import Context
 
 __all__ = ["PlantSource", "Requirement", "read_plant"]
@@ -467,8 +467,7 @@ def _requirement(row: Sequence[object], at: Mapping[str, int]) -> Requirement:
 ./.venv/bin/python -m ruff check src tests && ./.venv/bin/python -m mypy src
 ```
 
-Expected: PASS. `SOURCE_RECORD_ID_HEADER` is imported but unused at this point —
-delete the import rather than leaving it; `ruff` will say so.
+Expected: PASS.
 
 - [ ] **Step 5: Confirm `E-MTX-033` is free before you use it**
 
@@ -562,6 +561,11 @@ from pharma_layout.vendor.options import OPTION_COLUMNS, UNRESOLVED, option_rows
 from pharma_layout.vendor.plantsource import read_plant
 from pharma_layout.vendor.vendors import CHOICES, VendorCache
 
+
+def _text(cell: object) -> str:
+    return "" if cell is None else str(cell).strip()
+
+
 _RULES = {"sip": {"cycle_equipment": []}, "em": {"grade_a_prefixes": []}}
 
 
@@ -618,9 +622,28 @@ class TestTheRowGrain:
 
     def test_no_product_identity_reaches_the_sheet(self, source) -> None:
         """A3, over the columns and over the cells. §2: "not a drug-level
-        vendor list"."""
+        vendor list".
+
+        The cells matter as much as the headers. Step 2 §0 makes the same
+        demand of Tab 1 and `matrix.checks.a3` checks both there, because a drug
+        name folded into a descriptive cell is product identity on the sheet
+        whatever the column above it is called.
+        """
         banned = {"drug name", "ingredient", "strength", "dosage form"}
         assert not {c.casefold() for c in OPTION_COLUMNS} & banned
+
+        drugs = {
+            _text(row[at]).casefold()
+            for row in source.by_record.values()
+            for at in [source.source_columns.index("Drug Name")]
+            if _text(row[at])
+        }
+        assert drugs, "the fixture must name at least one drug to look for"
+        rows = option_rows(source, VendorCache(), config=None)
+        for row in rows:
+            for cell in row:
+                folded = str(cell).casefold()
+                assert not any(drug in folded for drug in drugs), cell
 
 
 class TestWhatAnUnansweredRowSays:
