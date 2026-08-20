@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from pharma_layout.matrix.checks import _COUNTED, CAPACITY_STATUSES
 from pharma_layout.matrix.combine import SUMMARY_TAB, Combined, combine, sheets
 from pharma_layout.matrix.identity import GMP_FIELDS, assign_identity, source_record_ids
 from pharma_layout.matrix.plant import PLANT_COLUMNS, plant_rows
@@ -26,7 +27,8 @@ _COLS = ("Drug Name", "Dosage Form", "Option (1/2/3)", "Manufacturing Stage",
          "Equipment Name", "Equipment Function", "Automation Level", "PLC Required",
          "SCADA Compatible", "Validation Requirement", "IQ/OQ/PQ Required",
          "Calibration Requirement", "Regulatory References", "Engineering Notes",
-         "Number of Equipment Required", "Daily Production", *GMP_FIELDS)
+         "Number of Equipment Required", "Daily Production", "Equipment Capacity",
+         *GMP_FIELDS)
 
 
 @pytest.fixture
@@ -336,3 +338,125 @@ class TestTheSummaryTab:
         summary = next(s for s in sheets(result) if s.title == SUMMARY_TAB)
         verdict = {str(row[0]).casefold(): str(row[1]) for row in summary.rows}
         assert verdict["overall"] == "PASS"
+
+
+class TestTheFourCapacityStatuses:
+    """§7 names four values for `Capacity Calculation Status`.
+
+    `_equipment_count` reached two of them, while `matrix/checks.py::a8` has
+    been validating against all four -- so two of that assertion's branches
+    could never fire, and a workbook could never say which of the two distinct
+    reasons a count was unresolved.
+    """
+
+    def _members(self, *, counts, capacities, operations):
+        index = {name: position for position, name in enumerate(_COLS)}
+        rows = []
+        for count, capacity, operation in zip(counts, capacities, operations, strict=True):
+            values = {name: f"{name}-value" for name in _COLS}
+            values.update({
+                "Drug Name": "Artesunate", "Option (1/2/3)": "1 - Premium",
+                "Manufacturing Stage": "Sterile Filling",
+                "Manufacturing Operation": operation,
+                "Process Sequence Number": "10",
+                "Equipment Category": "Vial Filling System",
+                "Automation Level": "Fully Automated",
+                "Equipment Name": "Fully Automated Vial Filling System",
+                "Equipment Function": "Filling",
+                "Number of Equipment Required": count,
+                "Equipment Capacity": capacity,
+                "Daily Production": "1000",
+            })
+            rows.append(tuple(values[name] for name in _COLS))
+        return rows, index, source_record_ids(rows)
+
+    def _status(self, built):
+        return built[0][PLANT_COLUMNS.index("Capacity Calculation Status")]
+
+    def _quantity(self, built):
+        return built[0][PLANT_COLUMNS.index("Conceptual Number of Equipment Required")]
+
+    def test_agreed_numeric_counts_on_one_operation_are_calculated(self) -> None:
+        rows, index, sids = self._members(
+            counts=["2", "2"], capacities=["500", "500"], operations=["Filling", "Filling"]
+        )
+        assert self._status(plant_rows(rows, index, sids, _RULES)) == "CALCULATED"
+
+    def test_disagreeing_counts_still_require_vendor_sizing(self) -> None:
+        rows, index, sids = self._members(
+            counts=["2", "3"], capacities=["500", "500"], operations=["Filling", "Filling"]
+        )
+        assert self._status(plant_rows(rows, index, sids, _RULES)) == "VENDOR_SIZING_REQUIRED"
+
+    def test_an_unreconcilable_capacity_basis_is_reported_as_such(self) -> None:
+        """Counts agree, but one member states its capacity in words. A count
+        agreed across two bases that cannot be compared is a coincidence, not a
+        calculation, and §7 has a value that says exactly that."""
+        rows, index, sids = self._members(
+            counts=["2", "2"],
+            capacities=["500 vials/h", "batch-sized"],
+            operations=["Filling", "Filling"],
+        )
+        built = plant_rows(rows, index, sids, _RULES)
+        assert self._status(built) == "UNIT_BASIS_UNRESOLVED"
+        assert self._quantity(built) == "TBD-VENDOR-SIZING", (
+            "a count reached over two bases that cannot be compared is not a quantity "
+            "anybody may purchase against, so no figure is published"
+        )
+
+    def test_the_same_figure_on_two_unit_spellings_still_calculates(self) -> None:
+        """"500 vials/h" and "500 units/hr" state one figure. Refusing to
+        reconcile them would report an unresolved basis over an agreement."""
+        rows, index, sids = self._members(
+            counts=["2", "2"],
+            capacities=["500 vials/h", "500 units/hr"],
+            operations=["Filling", "Filling"],
+        )
+        assert self._status(plant_rows(rows, index, sids, _RULES)) == "CALCULATED"
+
+    def test_one_unit_serving_two_operations_needs_a_scheduling_study(self) -> None:
+        """§7's fourth value. Two operations on one machine within one Option is
+        a changeover question no arithmetic on the row can answer."""
+        rows, index, sids = self._members(
+            counts=["2", "2"], capacities=["500", "500"], operations=["Filling", "Sealing"]
+        )
+        built = plant_rows(rows, index, sids, _RULES)
+        assert self._status(built) == "SCHEDULING_REQUIRED"
+        assert self._quantity(built) == "2", (
+            "unlike UNIT_BASIS_UNRESOLVED this publishes its count -- the open question "
+            "is whether one working day holds both operations, not how many machines"
+        )
+
+    def test_every_emitted_status_is_one_the_script_names(self) -> None:
+        """The list `checks.a8` validates against is the list §7 fixes, and
+        every branch here has to land inside it."""
+        for counts, capacities, operations in (
+            (["2", "2"], ["500", "500"], ["Filling", "Filling"]),
+            (["2", "3"], ["500", "500"], ["Filling", "Filling"]),
+            (["2", "2"], ["500 vials/h", "batch-sized"], ["Filling", "Filling"]),
+            (["2", "2"], ["500", "500"], ["Filling", "Sealing"]),
+        ):
+            rows, index, sids = self._members(
+                counts=counts, capacities=capacities, operations=operations
+            )
+            assert self._status(plant_rows(rows, index, sids, _RULES)) in CAPACITY_STATUSES
+
+
+class TestOnlyTwoStatusesPublishACount:
+    """The distinction between §7's two caveat statuses, which is easy to lose.
+
+    Both mean "not finished". Only one of them can still name a number: a
+    changeover study does not change the machine count, and an unreconcilable
+    unit basis means there is no figure whose meaning the workbook can state.
+    `checks.a8` enforces the pairing; this fixes it from the producing side too,
+    so a change to either has to be a deliberate change to both.
+    """
+
+    def test_the_pairing_matches_what_a8_enforces(self) -> None:
+        assert set(_COUNTED) == {"CALCULATED", "SCHEDULING_REQUIRED"}
+
+    def test_every_status_a8_does_not_count_publishes_the_placeholder(self) -> None:
+        assert set(CAPACITY_STATUSES) - set(_COUNTED) == {
+            "VENDOR_SIZING_REQUIRED",
+            "UNIT_BASIS_UNRESOLVED",
+        }

@@ -22,6 +22,7 @@ the key the requirement was grouped by can never disagree.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
 from typing import Any, Final
 
@@ -151,17 +152,65 @@ def _demand_basis(
     return str(int(total)) if total.is_integer() else str(total)
 
 
+def _fold(cell: object) -> str:
+    """§1's comparison normalisation: trim, collapse runs, case-fold."""
+    return " ".join(_text(cell).split()).casefold()
+
+
+def _first_number(text: str) -> str:
+    """The leading figure of a capacity cell, or the cell itself where it has none.
+
+    "500 vials/h" and "500 units/hr" state one figure on two spellings of the
+    same basis; "batch-sized" states no figure at all. Only the second is
+    genuinely unresolvable, so the number is separated from the unit before the
+    two cells are judged to disagree -- otherwise a run reports an unresolved
+    basis over an agreement, which is the more expensive mistake: it sends a
+    resolved requirement back for vendor sizing.
+    """
+    match = re.match(r"\s*([\d,.]+)", text)
+    return match.group(1).replace(",", "") if match else text
+
+
 def _equipment_count(
     members: Sequence[int], rows: Sequence[tuple[object, ...]], index: Mapping[str, int]
 ) -> tuple[str, str]:
-    """§7 -- the shared equipment count when every member agrees and it is
-    numeric, else a vendor-sizing placeholder."""
+    """§7 -- the shared equipment count, and how far the arithmetic actually got.
+
+    Four outcomes, and only one of them is a number to buy against. The order
+    below is the order the doubts arrive in: a count no member agrees on cannot
+    be calculated at all; a count agreed across two capacity bases that cannot
+    be compared is a coincidence rather than a calculation; and a count that
+    survives both still needs a changeover study wherever one unit serves more
+    than one operation, because no arithmetic on the row says whether the
+    working day is long enough to do both.
+
+    §7 names all four, and `matrix.checks.a8` has validated against all four
+    since it was written -- two of its branches simply had nothing to fire on.
+    """
     values = {_text(rows[position][index["Number of Equipment Required"]]) for position in members}
-    if len(values) == 1:
-        (value,) = values
-        if _is_numeric(value):
-            return value, "CALCULATED"
-    return "TBD-VENDOR-SIZING", "VENDOR_SIZING_REQUIRED"
+    if len(values) != 1:
+        return "TBD-VENDOR-SIZING", "VENDOR_SIZING_REQUIRED"
+    (value,) = values
+    if not _is_numeric(value):
+        return "TBD-VENDOR-SIZING", "VENDOR_SIZING_REQUIRED"
+
+    figures = {
+        _fold(_first_number(_text(rows[position][index["Equipment Capacity"]])))
+        for position in members
+    }
+    if len(figures) > 1:
+        # No number, unlike SCHEDULING_REQUIRED below. The count the members
+        # agree on was reached over bases that cannot be compared, so it is not
+        # a quantity anybody may purchase against -- publishing it would give a
+        # figure the workbook cannot say the meaning of.
+        return "TBD-VENDOR-SIZING", "UNIT_BASIS_UNRESOLVED"
+
+    served = {_fold(rows[position][index["Manufacturing Operation"]]) for position in members}
+    if len(served) > 1:
+        # The count stands and is published: the open question is whether one
+        # working day holds both operations, not how many machines there are.
+        return value, "SCHEDULING_REQUIRED"
+    return value, "CALCULATED"
 
 
 def _row(

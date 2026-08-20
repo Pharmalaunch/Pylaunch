@@ -49,6 +49,13 @@ CAPACITY_STATUSES: Final = (
     "SCHEDULING_REQUIRED",
 )
 
+#: The two §7 statuses that publish a count. `CALCULATED` is the resolved case;
+#: `SCHEDULING_REQUIRED` publishes one too, because its open question is whether
+#: one working day holds two operations rather than how many machines there are.
+#: The other two publish `TBD-VENDOR-SIZING`: a requirement whose unit basis
+#: cannot be reconciled has no figure whose meaning the workbook can state.
+_COUNTED: Final = ("CALCULATED", "SCHEDULING_REQUIRED")
+
 #: §0's prohibited identity. Prohibited as columns *and* as leaked cell text.
 _PRODUCT_COLUMNS: Final = ("Drug Name", "Ingredient", "Strength")
 
@@ -332,10 +339,11 @@ def a8(read: Read) -> Result:
                 f"{', '.join(CAPACITY_STATUSES)}."
             )
         quantity = number(value(row, quantity_at))
-        if (status == "CALCULATED") != (quantity is not None):
+        if (status in _COUNTED) != (quantity is not None):
             return False, (
                 f"{rid} states {status} over quantity {value(row, quantity_at)!r}; "
-                "CALCULATED is exactly the case where the quantity is a number."
+                f"a number belongs with {' and '.join(_COUNTED)} and with neither of the "
+                "other two."
             )
         capacities = {number(value(member, capacity_at)) for member in read.cited(row)}
         demand = number(value(row, demand_at))
