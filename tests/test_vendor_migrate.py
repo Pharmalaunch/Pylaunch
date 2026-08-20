@@ -97,7 +97,7 @@ class TestItMergesRatherThanPicks:
     ) -> None:
         from pharma_layout.matrix.plantsource import read_plant  # noqa: PLC0415
         from pharma_layout.vendor.clusters import cluster_of  # noqa: PLC0415
-        from pharma_layout.vendor.options import context_for  # noqa: PLC0415
+        from pharma_layout.vendor.migrate import legacy_key_for  # noqa: PLC0415
 
         legacy_path = Path("artifacts_phase0_3/04_PHASE3_vendor_cache.json")
         legacy = json.loads(legacy_path.read_text())
@@ -105,9 +105,9 @@ class TestItMergesRatherThanPicks:
 
         per_cluster: dict[str, set[str]] = {}
         for requirement in source.requirements:
-            context = context_for(source, requirement)
-            if context is not None and context.key in legacy:
-                per_cluster.setdefault(cluster_of(requirement).key, set()).add(context.key)
+            key = legacy_key_for(source, requirement)
+            if key is not None and key in legacy:
+                per_cluster.setdefault(cluster_of(requirement).key, set()).add(key)
         shared = {key: keys for key, keys in per_cluster.items() if len(keys) > 1}
         assert shared, "the tracked matrix no longer has a cluster more than one old key reaches"
         cluster_key, old_keys = next(iter(shared.items()))

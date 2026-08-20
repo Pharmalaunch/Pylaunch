@@ -24,7 +24,7 @@ from pharma_layout.vendor.overlay import (
 from pharma_layout.vendor.vendors import (
     VendorCache,
     VendorModel,
-    contexts_in,
+    legacy_keys_in,
 )
 
 
@@ -46,8 +46,8 @@ def full_cache(matrix: Path) -> VendorCache:
     test asserting "the same maker on both drugs" can also assert what it is.
     """
     entries: dict[str, list[VendorModel]] = {}
-    for context in contexts_in(combine(matrix)):
-        entries[context.key] = [
+    for key in legacy_keys_in(combine(matrix)):
+        entries[key] = [
             VendorModel(
                 rank=rank,
                 model=f"Model-{rank}",

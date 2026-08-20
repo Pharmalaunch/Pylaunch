@@ -18,11 +18,15 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, Final
 
 from pharma_layout.vendor.assertions import release_text
+from pharma_layout.vendor.budgets import SHORTLIST
+from pharma_layout.vendor.clusters import clusters_in
+from pharma_layout.vendor.evidence import STATUSES, UNSTATED
 from pharma_layout.vendor.options import OPTION_COLUMNS, UNRESOLVED
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from pharma_layout.matrix.plantsource import PlantSource
     from pharma_layout.vendor.assertions import Assertion
+    from pharma_layout.vendor.vendors import VendorCache
 
 __all__ = ["RUN_SUMMARY_COLUMNS", "summary_rows"]
 
@@ -33,20 +37,11 @@ RUN_SUMMARY_COLUMNS: Final[tuple[str, ...]] = ("Item", "Value")
 #: trust a blank needs to know it is a gap and not a zero.
 _PENDING: Final[tuple[tuple[str, str], ...]] = (
     ("Requirement structure classification", "§4 -- requirement decomposition"),
-    ("Capability mode used", "§1A -- the permission-safe capability map"),
-    ("Approval-free searches", "§7 -- the evidence protocol"),
-    ("Accessible source retrievals", "§7 -- the evidence protocol"),
-    ("Canonical domains", "§6 -- evidence caching by canonical domain"),
     ("Hard-gate rejections", "§9 -- the hard technical/GMP gates"),
     ("Capacity-unit unresolved cases", "§10 -- capacity and unit reconciliation"),
     ("Composite configurations", "§4 -- COMPOSITE_MANDATORY handling"),
     ("Provisional rows", "§12 -- row-level Facility Use Status"),
     ("Not-ready rows", "§12 -- row-level Facility Use Status"),
-    (
-        "INTERACTIVE_ACCESS_SKIPPED / TOOL_ACTION_SKIPPED / SOURCE_BLOCKED events",
-        "§1A -- source statuses",
-    ),
-    ("Research-budget extensions", "§8 -- research budgets and escalation"),
     ("Facility Input Release Status", "§14 -- the configuration release gate"),
 )
 
@@ -56,8 +51,16 @@ def summary_rows(
     rows: Sequence[Sequence[object]],
     *,
     assertions: Sequence[Assertion] = (),
+    cache: VendorCache | None = None,
 ) -> list[list[object]]:
-    """§15's Run Summary, in one pass over what was built."""
+    """§15's Run Summary, in one pass over what was built.
+
+    ``cache`` is what §1A's six items -- capability mode, the search/retrieval
+    counts, canonical domains, skipped/blocked events and research-budget
+    extensions -- are computed from. Optional so a caller with no cache in
+    scope still gets a Run Summary; absent, each states `UNRESOLVED` rather
+    than a zero count a reader could mistake for a measured fact.
+    """
     at = OPTION_COLUMNS.index("Equipment Manufacturer")
     answered = sum(1 for row in rows if str(row[at]) != UNRESOLVED)
     dimensions_at = OPTION_COLUMNS.index("Equipment Length (m)")
@@ -65,7 +68,7 @@ def summary_rows(
     built: list[list[object]] = [
         ["Requirement IDs", len({r.rid for r in source.requirements})],
         ["Requirement configurations (ID x Option x Variant)", len(source.requirements)],
-        ["Research clusters", len(source.requirements)],
+        ["Research clusters", len(clusters_in(source))],
         ["Cache reuse (rows answered from cache)", answered],
         ["Row status counts (total rows)", len(rows)],
         [
@@ -73,6 +76,7 @@ def summary_rows(
             sum(1 for row in rows if str(row[dimensions_at]) == UNRESOLVED),
         ],
     ]
+    built.extend(_evidence_rows(cache))
     built.extend([f"{item} -- pending {owner}", UNRESOLVED] for item, owner in _PENDING)
     built.extend(
         [f"Assertion {found.aid} {found.title}", "PASS" if found.passed else "FAIL"]
@@ -98,3 +102,44 @@ def summary_rows(
 def _tally(assertions: Sequence[Assertion]) -> str:
     counted = Counter("PASS" if found.passed else "FAIL" for found in assertions)
     return f"{counted['PASS']} passed, {counted['FAIL']} failed"
+
+
+#: §1A's six items this stage can now compute, in the order they used to sit
+#: in `_PENDING`. Named once here so the `cache is None` branch of
+#: `_evidence_rows` cannot silently drift from the branch that computes them.
+_EVIDENCE_ITEMS: Final[tuple[str, ...]] = (
+    "Capability mode used",
+    "Approval-free searches",
+    "Accessible source retrievals",
+    "Canonical domains",
+    "INTERACTIVE_ACCESS_SKIPPED / TOOL_ACTION_SKIPPED / SOURCE_BLOCKED events",
+    "Research-budget extensions",
+)
+
+
+def _evidence_rows(cache: VendorCache | None) -> list[list[object]]:
+    """§1A's six computed items, read off the cache's recorded statuses.
+
+    `UNRESOLVED` where there is no cache to read: an item computed from an
+    absent cache is a zero, and a zero here would be indistinguishable from
+    the count this stage actually measured.
+    """
+    if cache is None:
+        return [[item, UNRESOLVED] for item in _EVIDENCE_ITEMS]
+    models = [model for entry in cache.entries.values() for model in entry]
+    researched = [model for model in models if model.evidence_level != UNSTATED]
+    retrieved = [
+        model for model in models if model.source_status == STATUSES[0] and model.source_url
+    ]
+    domains = {model.source_domain for model in models if model.source_domain}
+    events = sum(1 for model in models if model.source_status != STATUSES[0])
+    extensions = sum(1 for entry in cache.entries.values() if len(entry) > SHORTLIST)
+    mode = "SAFE_LOCAL + SAFE_RESEARCH" if researched else "SAFE_LOCAL only"
+    return [
+        ["Capability mode used", mode],
+        ["Approval-free searches", len(researched)],
+        ["Accessible source retrievals", len(retrieved)],
+        ["Canonical domains", len(domains)],
+        [_EVIDENCE_ITEMS[4], events],
+        ["Research-budget extensions", extensions],
+    ]

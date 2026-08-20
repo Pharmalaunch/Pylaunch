@@ -8,6 +8,8 @@ lock exists to stop.
 
 from __future__ import annotations
 
+from dataclasses import replace
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -22,7 +24,8 @@ from pharma_layout.vendor.assertions import (
     check_all,
     release_text,
 )
-from pharma_layout.vendor.options import OPTION_COLUMNS, option_rows
+from pharma_layout.vendor.evidence import UNSTATED
+from pharma_layout.vendor.options import OPTION_COLUMNS, cluster_for, option_rows
 from pharma_layout.vendor.vendors import VendorCache
 
 _RULES = {"sip": {"cycle_equipment": []}, "em": {"grade_a_prefixes": []}}
@@ -46,6 +49,12 @@ def built(tracked_matrix: Path, tmp_path: Path):
     return source, option_rows(source, VendorCache(), config=None)
 
 
+@pytest.fixture
+def source(tracked_matrix: Path, tmp_path: Path):
+    em2 = write_release(combine(tracked_matrix), tmp_path / "em2.xlsx", rules=_RULES).path
+    return read_plant(em2)
+
+
 class TestTheTable:
     def test_it_holds_all_twenty_one_in_order(self, built) -> None:
         found = check_all(*built)
@@ -59,11 +68,14 @@ class TestTheTable:
             assert found[aid].passed, (aid, found[aid].detail)
 
     def test_the_evidence_assertions_fail_and_name_what_they_need(self, built) -> None:
-        """A4-A10, A12, A17-A20 need evidence Stage 2 gathers and judgements
-        Stages 3 and 4 make. Passing them now would be the release claiming a
-        control it does not have."""
+        """A6, A7, A9, A12, A17 need judgements Stages 3 and 4 make. Passing
+        them now would be the release claiming a control it does not have.
+
+        A4 is not among them any more: it is real now (`TestTheAssertionsAreRealNow`),
+        and on `built`'s empty cache it passes vacuously -- no model is emitted
+        for it to catch stating no evidence."""
         found = {a.aid: a for a in check_all(*built)}
-        for aid in ("A4", "A6", "A7", "A9", "A12", "A17"):
+        for aid in ("A6", "A7", "A9", "A12", "A17"):
             assert not found[aid].passed, aid
             assert "§" in found[aid].detail, (aid, found[aid].detail)
 
@@ -94,3 +106,82 @@ class TestTheReleaseText:
         damaged = [list(row) for row in rows]
         damaged[0][at] = "ER-NOT-A-REQUIREMENT"
         assert release_text(check_all(source, damaged)) == FAIL_TEXT
+
+
+class TestTheAssertionsAreRealNow:
+    def _cache(self, key: str, **overrides: object):
+        from pharma_layout.vendor.model import VendorCache, VendorModel  # noqa: PLC0415
+
+        fields = {
+            "rank": 1,
+            "model": "M-1",
+            "manufacturer": "Maker",
+            "cost_inr": 1_000_000,
+            "market_rating": Decimal("4.0"),
+            "capacity_display": "500 vials/hour",
+            "throughput_per_hour": Decimal(500),
+            "throughput_unit": "vials",
+            "production_per_hour": Decimal(500),
+            "throughput_limited": True,
+            "evidence_level": "E1",
+            "source_url": "https://maker.test/m-1",
+            "source_status": "OK",
+            "model_availability": "current",
+            "dimension_source": "manufacturer datasheet",
+        }
+        fields.update(overrides)
+        first = VendorModel(**fields)
+        second = replace(first, rank=2)
+        return VendorCache(entries={key: [first, second]})
+
+    def _full_cache(self, source):
+        from pharma_layout.vendor.model import VendorCache  # noqa: PLC0415
+
+        entries: dict[str, list] = {}
+        for requirement in source.requirements:
+            key = cluster_for(source, requirement)
+            entries[key] = self._cache(key).entries[key]
+        return VendorCache(entries=entries)
+
+    def _unstated_cache(self, source):
+        from pharma_layout.vendor.model import VendorCache  # noqa: PLC0415
+
+        entries: dict[str, list] = {}
+        for requirement in source.requirements:
+            key = cluster_for(source, requirement)
+            entries[key] = self._cache(key, evidence_level=UNSTATED).entries[key]
+        return VendorCache(entries=entries)
+
+    def test_a4_passes_over_evidence_that_states_itself(self, source) -> None:
+        """A4 PRIMARY EVIDENCE: "Every named emitted manufacturer/model has
+        traceable evidence from the strongest approval-free source available"."""
+        rows = option_rows(source, self._full_cache(source), config=None)
+        found = {a.aid: a for a in check_all(source, rows)}
+        assert found["A4"].passed, found["A4"].detail
+
+    def test_a4_fails_over_a_legacy_cache_that_states_none(self, source) -> None:
+        """The 94 tracked answers were never asked where their figures came
+        from. A4 is the assertion that catches exactly that, and a migration
+        that stamped a level onto them would have defeated it."""
+        rows = option_rows(source, self._unstated_cache(source), config=None)
+        found = {a.aid: a for a in check_all(source, rows)}
+        assert not found["A4"].passed
+        assert "UNSTATED" in found["A4"].detail
+
+    def test_a5_fails_where_a_model_is_named_with_no_evidence_at_all(
+        self, source
+    ) -> None:
+        """A5 AUTHENTICITY: "No manufacturer/model, dimension, capacity,
+        clearance, cost or second choice is fabricated." A named model resting
+        on nothing is the shape a fabrication takes."""
+        rows = option_rows(source, self._unstated_cache(source), config=None)
+        found = {a.aid: a for a in check_all(source, rows)}
+        assert not found["A5"].passed
+
+    def test_a18_to_a20_read_the_recorded_capability_map(self, source) -> None:
+        """Not a probe. The run that researched is over; what it recorded is
+        the only evidence of how it behaved."""
+        rows = option_rows(source, self._full_cache(source), config=None)
+        found = {a.aid: a for a in check_all(source, rows)}
+        for aid in ("A18", "A19", "A20"):
+            assert found[aid].passed, (aid, found[aid].detail)

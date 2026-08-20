@@ -42,13 +42,48 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
+from pharma_layout.matrix.combine import DELIMITER
 from pharma_layout.matrix.plantsource import read_plant
 from pharma_layout.vendor.clusters import cluster_of
-from pharma_layout.vendor.options import context_for
 
-__all__ = ["MigrationReport", "migrate"]
+if TYPE_CHECKING:  # pragma: no cover - typing only
+    from pharma_layout.matrix.plantsource import PlantSource, Requirement
+
+__all__ = ["MigrationReport", "legacy_key_for", "migrate"]
+
+
+def legacy_key_for(source: PlantSource, requirement: Requirement) -> str | None:
+    """The pre-cluster cache key this requirement answered under, once.
+
+    Reconstructed here rather than imported: `Context` and `cache_key` are
+    gone from the live path now that `VendorCache` is keyed on §6's cluster
+    (`options.cluster_for`), and this migration is the one place still
+    reading a file written under the key they used to build -- the same five
+    fields, reached through Source Record IDs into Tab 2 for a Dosage Form,
+    that `context_for` used to reach for.
+
+    `None` where the citation names no record this workbook holds -- a Tab 1
+    and Tab 2 that disagree, which `migrate` reports as unreachable rather
+    than papering over with a key built from half the fields.
+    """
+    at = {name: n for n, name in enumerate(source.source_columns)}
+    if "Dosage Form" not in at:
+        return None
+    for sid in requirement.source_record_ids:
+        row = source.by_record.get(sid)
+        if row is None:
+            continue
+        parts = (
+            requirement.category,
+            requirement.processes.split(";")[0].strip(),
+            requirement.function,
+            str(row[at["Dosage Form"]]).strip(),
+            requirement.option,
+        )
+        return "|".join(part.split(DELIMITER)[0].strip().casefold() for part in parts)
+    return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,16 +163,16 @@ def migrate(cache: Path, em2: Path, out: Path) -> MigrationReport:
     placed: set[str] = set()
     unreachable: list[str] = []
     for requirement in source.requirements:
-        context = context_for(source, requirement)
-        if context is None or context.key not in legacy:
+        key = legacy_key_for(source, requirement)
+        if key is None or key not in legacy:
             unreachable.append(requirement.rid)
             continue
-        placed.add(context.key)
+        placed.add(key)
         cluster_key = cluster_of(requirement).key
         already = contributed.setdefault(cluster_key, set())
-        if context.key not in already:
-            already.add(context.key)
-            contributors.setdefault(cluster_key, []).append(legacy[context.key])
+        if key not in already:
+            already.add(key)
+            contributors.setdefault(cluster_key, []).append(legacy[key])
 
     moved: dict[str, object] = {
         cluster_key: _merged_entry(entries) for cluster_key, entries in contributors.items()

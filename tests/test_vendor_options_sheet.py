@@ -8,6 +8,7 @@ into the code for exactly as long as nobody revises the specification.
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 
@@ -16,7 +17,7 @@ import pytest
 from pharma_layout.matrix.combine import combine
 from pharma_layout.matrix.plantsource import read_plant
 from pharma_layout.matrix.release import write_release
-from pharma_layout.vendor.options import OPTION_COLUMNS, UNRESOLVED, context_for, option_rows
+from pharma_layout.vendor.options import OPTION_COLUMNS, UNRESOLVED, cluster_for, option_rows
 from pharma_layout.vendor.vendors import CHOICES, VendorCache, VendorModel
 
 
@@ -150,8 +151,8 @@ class TestACachedComparableModelReferenceIsNotPresentedAsASource:
         citation belongs, and this stage already leaves that column
         `UNRESOLVED`; `Secondary Source / Notes` must not quietly stand in
         for it by handing back `source_model_reference` bare."""
-        requirement = next(r for r in source.requirements if context_for(source, r) is not None)
-        context = context_for(source, requirement)
+        requirement = source.requirements[0]
+        key = cluster_for(source, requirement)
         model = VendorModel(
             rank=1,
             model="Model-X",
@@ -165,7 +166,7 @@ class TestACachedComparableModelReferenceIsNotPresentedAsASource:
             throughput_limited=False,
             source_model_reference="Comparable Model Y-200",
         )
-        cache = VendorCache(entries={context.key: [model]})
+        cache = VendorCache(entries={key: [model]})
         rows = option_rows(source, cache, config=None)
 
         rid_at = OPTION_COLUMNS.index("Equipment Requirement ID")
@@ -177,3 +178,57 @@ class TestACachedComparableModelReferenceIsNotPresentedAsASource:
         assert "Comparable Model Y-200" in note
         assert note != "Comparable Model Y-200", "the bare reference is not a citation"
         assert "comparable" in note.casefold()
+
+
+class TestTheEvidenceColumns:
+    """§15's four evidence columns, which Stage 1 left stating UNRESOLVED."""
+
+    def _cache(self, key: str, **overrides: object):
+        from pharma_layout.vendor.model import VendorCache, VendorModel  # noqa: PLC0415
+
+        fields = {
+            "rank": 1,
+            "model": "M-1",
+            "manufacturer": "Maker",
+            "cost_inr": 1_000_000,
+            "market_rating": Decimal("4.0"),
+            "capacity_display": "500 vials/hour",
+            "throughput_per_hour": Decimal(500),
+            "throughput_unit": "vials",
+            "production_per_hour": Decimal(500),
+            "throughput_limited": True,
+            "evidence_level": "E1",
+            "source_url": "https://maker.test/m-1",
+            "source_status": "OK",
+            "model_availability": "current",
+            "dimension_source": "manufacturer datasheet",
+        }
+        fields.update(overrides)
+        first = VendorModel(**fields)
+        second = replace(first, rank=2)
+        return VendorCache(entries={key: [first, second]})
+
+    def test_evidence_confidence_states_the_level(self, source) -> None:
+        key = cluster_for(source, source.requirements[0])
+        rows = option_rows(source, self._cache(key), config=None)
+        at = OPTION_COLUMNS.index("Evidence Confidence")
+        assert any(str(row[at]) == "E1" for row in rows)
+
+    def test_a_blocked_source_is_named_rather_than_linked(self, source) -> None:
+        """§15: "A URL discovered but not substantively accessed must not be
+        represented as E1 verification". The column says what happened."""
+        key = cluster_for(source, source.requirements[0])
+        cache = self._cache(key, source_status="SOURCE_BLOCKED")
+        rows = option_rows(source, cache, config=None)
+        at = OPTION_COLUMNS.index("Primary Manufacturer Source")
+        stated = {str(row[at]) for row in rows}
+        assert "SOURCE_BLOCKED" in stated
+        assert "https://maker.test/m-1" not in stated
+
+    def test_an_uncached_requirement_still_states_unresolved(self, source) -> None:
+        """The columns fill where there is evidence, not everywhere. A row with
+        no cached model has no evidence level to state, and inventing one is
+        what §1 forbids."""
+        rows = option_rows(source, VendorCache(), config=None)
+        at = OPTION_COLUMNS.index("Evidence Confidence")
+        assert all(str(row[at]) == UNRESOLVED for row in rows)

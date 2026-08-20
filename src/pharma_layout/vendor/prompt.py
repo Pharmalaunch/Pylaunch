@@ -17,16 +17,20 @@ __all__ = ["PROMPT"]
 #: §7.4's template. Kept verbatim rather than paraphrased: the wording is part
 #: of the specification, and a reworded prompt is a different question.
 #:
-#: **The five fields are stated last, and that is a reordering rather than a
-#: rewording.** §7.4 opens with them, which reads well and caches not at all:
-#: a cache hit on the API route is a prefix match, so the shared prefix ends at
-#: the first byte that differs between two contexts -- the dosage form, in the
-#: fourth line. That leaves a prefix far shorter than the minimum the cache will
-#: store, so every context pays full price for the two thousand words of schema
-#: it shares with all the others. Ninety-four of them on the tracked chain.
-#: Stated last, the schema is the prefix and only the seven lines that actually
-#: differ are new. The question is unchanged; the opening sentence says where
-#: to look for the operation, and that is the whole of the edit.
+#: **The identifying fields are stated last, and that is a reordering rather
+#: than a rewording.** §7.4 opens with them, which reads well and caches not
+#: at all: a cache hit on the API route is a prefix match, so the shared
+#: prefix ends at the first byte that differs between two questions. Stated
+#: last, the two thousand words of schema are the prefix and only the closing
+#: lines that actually differ are new.
+#:
+#: **The fields themselves are §6's cluster axes, not §7.2's superseded
+#: five.** Dosage Form, Manufacturing Operation, Equipment Function and Option
+#: are gone from the block below: `Context`/`cache_key` folded them into one
+#: drug-level question, and §6 replaced that key with the Research Cluster's
+#: seven compatibility axes -- all on Tab 1, none of them a per-drug fact. The
+#: question is still "what equipment answers this", asked once per cluster
+#: instead of once per drug.
 PROMPT: Final = """You are a pharmaceutical manufacturing equipment specialist.
 For the manufacturing operation stated at the end of this message, name the TWO
 most industry-standard, commercially available equipment models suitable for it,
@@ -167,12 +171,14 @@ model_availability says whether the model is current, superseded, or
 discontinued as far as you can tell. A discontinued model is a model the plant
 cannot buy.
 
-The operation to answer for:
-  Dosage form:            {dosage_form}
-  Manufacturing stage:    {manufacturing_stage}
-  Manufacturing operation:{manufacturing_operation}
-  Equipment category:     {equipment_category}
-  Equipment function:     {equipment_function}
-  Cost/automation tier:   {option_tier}
-  Production scale:       {scale}
+The equipment to answer for:
+  Manufacturing stage:       {manufacturing_stage}
+  Equipment category:        {equipment_category}
+  Sterile boundary:          {sterile_boundary}
+  Product-contact / MOC:     {product_contact}
+  Cleaning / CIP / SIP:      {cleaning}
+  Containment:               {containment}
+  Utilities:                 {utilities}
+  Cleanroom / architecture:  {cleanroom}
+  Production scale:          {scale}
 """

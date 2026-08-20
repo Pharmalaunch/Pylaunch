@@ -20,53 +20,31 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Final
 
 from pharma_layout.matrix.plantsource import PlantSource, Requirement
+from pharma_layout.vendor.clusters import cluster_of
+from pharma_layout.vendor.evidence import STATUSES
 from pharma_layout.vendor.vendors import (
     CHOICES,
     LOOKUP_FAILED,
-    Context,
     VendorCache,
     VendorModel,
 )
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from pharma_layout.config.resolved import ResolvedConfig
-    from pharma_layout.vendor.vendors import Context
 
-__all__ = ["OPTION_COLUMNS", "UNRESOLVED", "context_for", "option_rows"]
+__all__ = ["OPTION_COLUMNS", "UNRESOLVED", "cluster_for", "option_rows"]
 
 
-def context_for(source: PlantSource, requirement: Requirement) -> Context | None:
-    """The vendor cache key for this requirement, through its first cited record.
+def cluster_for(source: PlantSource, requirement: Requirement) -> str:
+    """§6's cluster key for this requirement, and so its cache key.
 
-    `vendors.cache_key` folds five fields, one of which is Dosage Form -- product
-    identity, which §0 keeps off Tab 1. §3 says to reach product context through
-    Source Record IDs, and that is exactly what this is: the first cited record's
-    dosage form, which is the same "first member" convention `cache_key`
-    documents for a shared machine.
-
-    Here rather than on `PlantSource` because `matrix` may not know what a vendor
-    `Context` is -- `tests/test_static_guards.py` keeps the groups pointing one
-    way, and a reader `ingest` and `tiers` both need cannot carry a vendor type.
-
-    `None` where the citation names no record this workbook holds. That is a
-    Tab 1 and Tab 2 that disagree, and it is A1's to report rather than this
-    function's to paper over with a key built from half the fields.
+    Replaces `context_for`, which reached through Source Record IDs into Tab 2
+    for a Dosage Form -- product identity, and the reason one plant question was
+    being asked once per drug. §6's axes are all on Tab 1, so nothing has to be
+    reached for.
     """
-    at = {name: n for n, name in enumerate(source.source_columns)}
-    if "Dosage Form" not in at:
-        return None
-    for sid in requirement.source_record_ids:
-        row = source.by_record.get(sid)
-        if row is None:
-            continue
-        return Context(
-            category=requirement.category,
-            operation=requirement.processes.split(";")[0].strip(),
-            function=requirement.function,
-            dosage_form=str(row[at["Dosage Form"]]).strip(),
-            option=requirement.option,
-        )
-    return None
+    del source
+    return cluster_of(requirement).key
 
 #: §15's forty-two, in §15's order. The supplied reference output carries
 #: forty-one -- it drops `Status / Flags`, which is the column every unresolved
@@ -126,7 +104,6 @@ UNRESOLVED: Final = "UNRESOLVED"
 #: map at the top of the plan rather than a consequence of which branches
 #: happened to be written.
 _PENDING: Final[tuple[str, ...]] = (
-    "Model Availability Status",
     "Capacity Basis",
     "Capacity Margin (%)",
     "Automation / Control Configuration",
@@ -134,7 +111,6 @@ _PENDING: Final[tuple[str, ...]] = (
     "Cleaning / CIP / SIP Compatibility",
     "Utility Compatibility",
     "HVAC / Cleanroom / Containment Compatibility",
-    "Dimension Basis",
     "Service Clearance Front (m)",
     "Service Clearance Rear (m)",
     "Service Clearance Left (m)",
@@ -144,8 +120,6 @@ _PENDING: Final[tuple[str, ...]] = (
     "Installed Layout Envelope Area per Unit (m2)",
     "Transport / Installation Requirement",
     "Technical Fit Score",
-    "Evidence Confidence",
-    "Primary Manufacturer Source",
     "Facility Use Status",
     "Status / Flags",
 )
@@ -170,8 +144,8 @@ def _row(
     choice: int,
     config: ResolvedConfig | None,
 ) -> tuple[object, ...]:
-    context = context_for(source, requirement)
-    model = cache.ranked(context, choice) if context is not None else None
+    key = cluster_for(source, requirement)
+    model = cache.ranked(key, choice)
     values: dict[str, object] = dict.fromkeys(_PENDING, UNRESOLVED)
     values.update(
         {
@@ -187,13 +161,19 @@ def _row(
             "Equipment Function": requirement.function,
             "Equipment Manufacturer": _sourced(model.manufacturer if model else None),
             "Equipment Model Name": _sourced(model.model if model else None),
+            "Model Availability Status": _sourced(
+                None if model is None else model.model_availability
+            ),
             "Equipment Capacity": _sourced(model.capacity_display if model else None),
             "Number of Equipment Required": _count(requirement, model),
             "Equipment Length (m)": _dimension(model, "length_m"),
             "Equipment Width (m)": _dimension(model, "width_m"),
             "Equipment Height (m)": _dimension(model, "height_m"),
+            "Dimension Basis": _sourced(None if model is None else model.dimension_source),
             "Indicative Equipment Cost INR / Range": _cost(model),
-            "Secondary Source / Notes": _notes(requirement, context, model),
+            "Evidence Confidence": _sourced(None if model is None else model.evidence_level),
+            "Primary Manufacturer Source": _source_cell(model),
+            "Secondary Source / Notes": _notes(requirement, model),
             "Customer Selection": "",
         }
     )
@@ -245,14 +225,16 @@ def _cost(model: VendorModel | None) -> object:
     return model.cost_inr
 
 
-def _notes(
-    requirement: Requirement, context: Context | None, model: VendorModel | None
-) -> str:
+def _notes(requirement: Requirement, model: VendorModel | None) -> str:
     """§15's Secondary Source / Notes -- and where an absence is explained.
 
-    Three cases reach this cell and a reader has to be able to tell them
-    apart: no record cited, no cached answer for the context, or a cached
-    answer whose only lead is a *comparable* model rather than a source.
+    Two cases reach this cell and a reader has to be able to tell them apart:
+    no cached answer for this cluster, or a cached answer whose only lead is a
+    *comparable* model rather than a source. §6's cluster key is a pure
+    function of Tab 1 (`cluster_for`), so there is no third case here where the
+    key itself could not be built -- that failure mode belonged to the
+    superseded `context_for`, which reached through Source Record IDs into
+    Tab 2 for a Dosage Form and could come back empty-handed.
 
     **A comparable-model reference is not a source citation, and must not be
     handed back as though it were one.** `VendorModel.source_model_reference`
@@ -264,24 +246,34 @@ def _notes(
     forbids: "When exact-model primary evidence is inaccessible, do not
     silently copy specifications from a similar model or distributor
     listing." The actual citation belongs in column 38, `Primary
-    Manufacturer Source`, which this stage already leaves `UNRESOLVED` for
-    Stage C2 to gather.
+    Manufacturer Source`, which states it directly once the cache carries one.
     """
-    if context is None:
-        return (
-            "No Source Record ID on this requirement resolves to a Tab 2 row, so no "
-            "product context could be compiled (§3)."
-        )
     if model is None:
         return f"{LOOKUP_FAILED}: no cached model for {requirement.rid} at this Choice."
     if model.source_model_reference:
         return (
             "Cached model borrows figures from a comparable model, "
             f"{model.source_model_reference} (§7 E4) -- not a primary source; "
-            "Primary Manufacturer Source (column 38) carries the citation once "
-            "Stage C2 gathers evidence."
+            "Primary Manufacturer Source (column 38) carries the citation where "
+            "the cache states one."
         )
     return (
         "Cached model records no primary manufacturer source; Primary Manufacturer "
-        "Source (column 38) carries it once Stage C2 gathers evidence."
+        "Source (column 38) states so directly."
     )
+
+
+def _source_cell(model: VendorModel | None) -> str:
+    """§15 column 38 -- the source, or what stopped it being one.
+
+    §15: "A URL discovered but not substantively accessed must not be
+    represented as E1 verification; record it with INTERACTIVE_ACCESS_SKIPPED
+    or SOURCE_BLOCKED". So a row whose fetch was skipped or blocked states the
+    status here rather than the address: a link a reader would follow and find
+    nothing behind is worse than a word saying nobody followed it.
+    """
+    if model is None:
+        return UNRESOLVED
+    if model.source_status != STATUSES[0]:
+        return model.source_status
+    return model.source_url or UNRESOLVED

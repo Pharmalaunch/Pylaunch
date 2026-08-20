@@ -39,7 +39,7 @@ from pharma_layout.matrix.combine import (
 from pharma_layout.matrix.combine import sheets as combined_sheets
 from pharma_layout.matrix.identity import source_record_ids
 from pharma_layout.report.xlsx import Sheet, serialize_workbook, workbook_of
-from pharma_layout.vendor.vendors import CHOICES, VendorCache, contexts_in
+from pharma_layout.vendor.vendors import CHOICES, VendorCache, legacy_keys_in
 
 __all__ = ["write_enriched_pair", "write_matrix_with_vendors"]
 
@@ -168,11 +168,11 @@ def _model_per_group(result: Combined, cache: VendorCache) -> list[object]:
     Reads the vendor cache with the same key the Vendor List does, so this and
     that agree by construction.
     """
-    contexts = contexts_in(result)
-    if len(contexts) != len(result.combined_rows):  # pragma: no cover - invariant
-        msg = "contexts_in produced one entry per combined row; that has changed."
+    keys = legacy_keys_in(result)
+    if len(keys) != len(result.combined_rows):  # pragma: no cover - invariant
+        msg = "legacy_keys_in produced one entry per combined row; that has changed."
         raise AssertionError(msg)
-    return [cache.ranked(context, _CHOICE) for context in contexts]
+    return [cache.ranked(key, _CHOICE) for key in keys]
 
 
 def _model_per_row(result: Combined, cache: VendorCache) -> list[object]:

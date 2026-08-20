@@ -17,8 +17,15 @@ rating and capacity from a lookup; this module reads that lookup from a file on
 disk and never performs it. What fills the file is a separate concern -- today a
 person or a session, later an API -- and because the generator only ever reads,
 the same inputs give the same vendor list, the same machine counts, the same
-rooms and the same drawing, run after run. A context the cache does not hold is
-reported by name rather than guessed at.
+rooms and the same drawing, run after run. A cache key the cache does not hold
+is reported by name rather than guessed at.
+
+**Two cache keys live in this module.** `legacy_keys_in`/`_legacy_key` fold
+the same five drug-level fields the superseded `Context`/`cache_key` always
+did, for `build_vendor_list` and `vendor.overlay`, which still read a
+`Combined` row. `demands_for`, `scales_for` and `missing_contexts` read §6's
+Research Cluster instead (`vendor.clusters`), which is what the live Vendor
+Options path keys `VendorCache` on -- see `options.cluster_for`.
 """
 
 from __future__ import annotations
@@ -26,27 +33,26 @@ from __future__ import annotations
 import json
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.errors import MatrixError
 from pharma_layout.matrix.combine import DELIMITER, Combined
 from pharma_layout.model.lineid import LINE_ID_HEADER
 from pharma_layout.report.xlsx import Sheet, serialize_workbook, workbook_of
+from pharma_layout.vendor.clusters import Cluster, cluster_of, clusters_in
 
-# `Context`, `VendorModel`, `VendorCache`, `Sizing`, `units_required`,
-# `cache_key`, the three planning defaults, `LOOKUP_FAILED` and the seven
-# model-field cell formatters live in `vendor.model` and are re-exported (or,
-# for the formatters, just imported for local use) here. The move was forced
-# by the 500-line rule -- this file was 832 -- and the re-export is so the
-# eleven modules importing these names from here do not all have to move for
-# a reason that is about this file's length.
+# `VendorModel`, `VendorCache`, `Sizing`, `units_required`, the three planning
+# defaults, `LOOKUP_FAILED` and the seven model-field cell formatters live in
+# `vendor.model` and are re-exported (or, for the formatters, just imported for
+# local use) here. The move was forced by the 500-line rule -- this file was
+# 832 -- and the re-export is so the modules importing these names from here do
+# not all have to move for a reason that is about this file's length.
 from pharma_layout.vendor.model import (
     DEFAULT_OEE,
     DEFAULT_OPERATING_HOURS,
     DEFAULT_WORKING_DAYS,
     LOOKUP_FAILED,
-    Context,
     Sizing,
     VendorCache,
     VendorModel,
@@ -57,9 +63,11 @@ from pharma_layout.vendor.model import (
     _notes,
     _rate_limited,
     _throughput,
-    cache_key,
     units_required,
 )
+
+if TYPE_CHECKING:  # pragma: no cover - typing only
+    from pharma_layout.matrix.plantsource import PlantSource, Requirement
 
 __all__ = [
     "COLUMNS",
@@ -68,14 +76,13 @@ __all__ = [
     "DEFAULT_WORKING_DAYS",
     "LOOKUP_FAILED",
     "SPEC_COLUMNS",
-    "Context",
     "Sizing",
     "VendorCache",
     "VendorModel",
     "build_vendor_list",
-    "cache_key",
     "cache_template",
     "demands_for",
+    "legacy_keys_in",
     "missing_contexts",
     "scales_for",
     "units_required",
@@ -122,13 +129,11 @@ COLUMNS: Final[tuple[str, ...]] = (
     # cache already holds, and the workbook was writing only the prose of
     # `Equipment Capacity` and throwing them away. A consumer that cannot read
     # them has to recover them from that prose, and two stages did: a weighing
-    # station's "0.01 mg readability" became a throughput and reported
-    # 39,062,500% utilisation, a skid rated in litres qualified on the word
-    # "vials" from the far end of its own sentence, and a palletizer's cases
-    # per hour was divided into a demand counted in vials. None of that is a
-    # parsing problem. It is a data-loss problem, and this is where the data
-    # was being lost -- so a file conforming to Table 3 exactly is read
-    # perfectly well, and one written here loses nothing.
+    # station's "0.01 mg readability" became a throughput, a skid rated in
+    # litres qualified on the word "vials" from the far end of its own
+    # sentence, and a palletizer's cases per hour was divided into a demand
+    # counted in vials -- three different wrong parses of a number this file
+    # could just have carried.
     "Equipment Cost Range (INR)",
     "Cost Basis",
     "Rate Limited",
@@ -149,7 +154,9 @@ COLUMNS: Final[tuple[str, ...]] = (
 #: therefore what a replacement of this stage has to produce. The rest is ours.
 SPEC_COLUMNS: Final[tuple[str, ...]] = COLUMNS[:19]
 
-#: The columns §7.2's cache key is built from.
+#: The columns the pre-cluster cache key is built from -- what
+#: `legacy_keys_in`/`_legacy_key` still fold for `build_vendor_list` and
+#: `vendor.overlay`.
 _KEY_FIELDS: Final = (
     "Equipment Category",
     "Manufacturing Operation",
@@ -235,37 +242,54 @@ def demand_for(
     return total, unmatched
 
 
-def contexts_in(result: Combined) -> list[Context]:
-    """Every distinct lookup context the combined tab asks for, in order."""
+def _legacy_key(row: tuple[object, ...], index: dict[str, int]) -> str:
+    """The pre-cluster cache key one combined row keys under.
+
+    Reproduces the fold the superseded `cache_key` performed over five
+    drug-level fields, one of which is Dosage Form -- so `build_vendor_list`
+    and `vendor.overlay`, which still read a `Combined` row rather than a plant
+    `Requirement`, keep reading exactly the cache entries they always have.
+    They cannot compute §6's cluster instead: its seven axes reach Tab 1
+    through `matrix.plant.plant_register`, not through the combined tab.
+    """
+    parts = tuple(_cell(row, index, column) for column in _KEY_FIELDS)
+    return "|".join(part.split(DELIMITER)[0].strip().casefold() for part in parts)
+
+
+def legacy_keys_in(result: Combined) -> list[str]:
+    """Every distinct pre-cluster key the combined tab asks for, in order.
+
+    What the superseded `contexts_in` returned as `Context` objects, now the
+    bare string `VendorCache` is keyed on -- kept for `build_vendor_list` and
+    `vendor.overlay`; see `_legacy_key`.
+    """
     index = {name: position for position, name in enumerate(result.columns)}
     if any(column not in index for column in _KEY_FIELDS):
         missing = [column for column in _KEY_FIELDS if column not in index]
         raise MatrixError(
             "E-MTX-030",
             f"The combined tab has no {', '.join(missing)} column.",
-            remediation="§7.2's cache key is built from these five columns; without "
-            "them a lookup cannot be keyed or reused.",
+            remediation="The pre-cluster cache key is built from these five "
+            "columns; without them a lookup cannot be keyed or reused.",
         )
-    seen: dict[str, Context] = {}
+    seen: dict[str, None] = {}
     for row in result.combined_rows:
-        context = Context(
-            category=_cell(row, index, "Equipment Category"),
-            operation=_cell(row, index, "Manufacturing Operation"),
-            function=_cell(row, index, "Equipment Function"),
-            dosage_form=_cell(row, index, "Dosage Form"),
-            option=_cell(row, index, "Option (1/2/3)"),
-        )
-        seen.setdefault(context.key, context)
-    return list(seen.values())
+        seen.setdefault(_legacy_key(row, index), None)
+    return list(seen)
 
 
-def missing_contexts(result: Combined, cache: VendorCache) -> list[Context]:
-    """Contexts the cache cannot answer -- named, never quietly defaulted."""
-    return [
-        context
-        for context in contexts_in(result)
-        if not all(cache.ranked(context, choice) for choice in CHOICES)
-    ]
+def missing_contexts(source: PlantSource, cache: VendorCache) -> list[Cluster]:
+    """§6 clusters the cache cannot answer -- named, never quietly defaulted.
+
+    Takes the plant register rather than the combined tab: §6's cluster key is
+    a Tab 1 fact, and the same one the live Vendor Options path fills and
+    reads by (`options.cluster_for`).
+    """
+    found: list[Cluster] = []
+    for key, members in clusters_in(source).items():
+        if not all(cache.ranked(key, choice) for choice in CHOICES):
+            found.append(cluster_of(members[0]))
+    return found
 
 
 def build_vendor_list(
@@ -282,7 +306,7 @@ def build_vendor_list(
     Both records of a pair copy the same seven fields and differ only in the
     sourced model, the choice number, and the count -- which differs precisely
     because the two models run at different rates. Nothing is silently
-    fabricated: a context the cache cannot answer writes the calculated fields,
+    fabricated: a key the cache cannot answer writes the calculated fields,
     leaves the sourced ones blank and says so in Notes (§7.5).
     """
     index = {name: position for position, name in enumerate(result.columns)}
@@ -291,48 +315,40 @@ def build_vendor_list(
     flags: list[str] = []
 
     for row in result.combined_rows:
-        context = Context(
-            category=_cell(row, index, "Equipment Category"),
-            operation=_cell(row, index, "Manufacturing Operation"),
-            function=_cell(row, index, "Equipment Function"),
-            dosage_form=_cell(row, index, "Dosage Form"),
-            option=_cell(row, index, "Option (1/2/3)"),
-        )
+        key = _legacy_key(row, index)
+        operation = _cell(row, index, "Manufacturing Operation")
         demand, unmatched = demand_for(row, index, volumes, working_days=working_days)
         flags.extend(
-            f"No annual production found for {drug!r} at {context.operation!r}; "
+            f"No annual production found for {drug!r} at {operation!r}; "
             "it contributed nothing to the demand this machine is sized against."
             for drug in unmatched
         )
         for choice in CHOICES:
-            model = cache.ranked(context, choice)
+            model = cache.ranked(key, choice)
             sizing = units_required(
                 demand, model, config=config, oee=oee, operating_hours=operating_hours
             )
             if model is None:
-                flags.append(f"{LOOKUP_FAILED}: no cached model for {context.key}.")
+                flags.append(f"{LOOKUP_FAILED}: no cached model for {key}.")
             elif sizing.unit_mismatch:
                 flags.append(
-                    f"{context.operation!r} choice {choice} is rated in "
+                    f"{operation!r} choice {choice} is rated in "
                     f"{sizing.unit_mismatch!r}, which is not what the demand is counted "
                     "in (§8.5). Its count is unresolved rather than divided across "
                     "units."
                 )
             elif sizing.units == 0:
                 flags.append(
-                    f"{context.operation!r} choice {choice} is rate-limited but states no "
+                    f"{operation!r} choice {choice} is rate-limited but states no "
                     "throughput, so its count is unresolved rather than guessed at."
                 )
-            rows.append(
-                _record(row, index, context, model=model, sizing=sizing, choice=choice)
-            )
+            rows.append(_record(row, index, model=model, sizing=sizing, choice=choice))
     return rows, flags
 
 
 def _record(
     row: tuple[object, ...],
     index: dict[str, int],
-    context: Context,
     *,
     model: VendorModel | None,
     sizing: Sizing,
@@ -348,7 +364,7 @@ def _record(
         "Sequence Number": _cell(row, index, "Process Sequence Number"),
         "Option": _cell(row, index, "Option (1/2/3)"),
         "Choice": choice,
-        "Manufacturing Process Name": context.operation,
+        "Manufacturing Process Name": _cell(row, index, "Manufacturing Operation"),
         "Equipment Model Name": model.model if model else "",
         "Equipment Manufacturer": model.manufacturer if model else "",
         "Equipment Cost (INR)": model.cost_inr if model else "",
@@ -357,8 +373,8 @@ def _record(
         "Market Rating": float(model.market_rating) if model else "",
         "Equipment Capacity": model.capacity_display if model else "",
         "Number of Equipment Required": sizing.units if sizing.units else "",
-        "Equipment Category": context.category,
-        "Equipment Function": context.function,
+        "Equipment Category": _cell(row, index, "Equipment Category"),
+        "Equipment Function": _cell(row, index, "Equipment Function"),
         "Equipment Length (m)": _dimension(model, "length_m"),
         "Equipment Width (m)": _dimension(model, "width_m"),
         "Equipment Height (m)": _dimension(model, "height_m"),
@@ -391,80 +407,86 @@ def write_vendor_list(rows: list[dict[str, object]], path: Path) -> Path:
     return path
 
 
-def cache_template(contexts: list[Context]) -> str:
-    """A fillable skeleton naming every context, in §7.3's shape.
+def cache_template(clusters: list[Cluster]) -> str:
+    """A fillable skeleton naming every §6 cluster, in §7.3's shape.
 
-    Emitted rather than an empty file so whoever fills it -- a person, a
-    session, an API -- answers exactly the questions the run asks, in the key
-    the run will look them up by. The alternative is a filler inventing keys
-    and a generator finding none of them, with nothing to say why.
+    Emitted rather than an empty file so whoever fills it answers exactly the
+    questions the run asks, in the key it will look them up by.
     """
     skeleton: dict[str, dict[str, Any]] = {
-        context.key: {
+        cluster.key: {
             "source": "unfilled",
             "fetched": None,
             "asked": {
-                "equipment_category": context.category,
-                "manufacturing_operation": context.operation,
-                "equipment_function": context.function,
-                "dosage_form": context.dosage_form,
-                "option_tier": context.option,
+                "equipment_category": cluster.category,
+                "sterile_boundary": cluster.sterile,
+                "product_contact": cluster.contact,
+                "cleaning": cluster.cleaning,
+                "containment": cluster.containment,
+                "utilities": cluster.utilities,
+                "cleanroom": cluster.cleanroom,
             },
             "models": [],
         }
-        for context in contexts
+        for cluster in clusters
     }
     return json.dumps(skeleton, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
 
 
+def _requirement_demand(
+    source: PlantSource, requirement: Requirement, *, working_days: int
+) -> Decimal:
+    """§8.1 to §8.3's daily volume for one requirement, its own citations.
+
+    Where `demand_for` sums a combined row's delimited drug members against a
+    volumes table, this sums one requirement's cited Source Record IDs
+    directly -- already the plant register's own record of a shared machine's
+    members, so there is no volumes table to build first.
+    """
+    at = {name: n for n, name in enumerate(source.source_columns)}
+    if "Annual Production" not in at:
+        return Decimal(0)
+    position = at["Annual Production"]
+    total = Decimal(0)
+    for sid in requirement.source_record_ids:
+        row = source.by_record.get(sid)
+        if row is None or position >= len(row) or not row[position]:
+            continue
+        try:
+            total += Decimal(row[position]) / Decimal(working_days)
+        except (ArithmeticError, ValueError):
+            continue
+    return total
+
+
 def demands_for(
-    result: Combined, *, working_days: int = DEFAULT_WORKING_DAYS
+    source: PlantSource, *, working_days: int = DEFAULT_WORKING_DAYS
 ) -> dict[str, Decimal]:
-    """The same figure :func:`scales_for` puts into words, as a number.
+    """The busiest daily volume each §6 cluster has to carry.
 
-    Two forms of one fact, because two readers need it differently: the prompt
-    reads a sentence and the scale gate does arithmetic. Derived here rather
-    than parsed back out of the sentence -- this package has been bitten four
-    times by recovering numbers from prose written for a human, and a test now
-    greps to keep it from happening again.
+    The largest across a cluster's member requirements, not the sum: a
+    Research Cluster can gather requirements that are genuinely different
+    machines sharing one compatibility signature, and the shortlist it fills
+    has to be plausible against the busiest one, not against an aggregate
+    none of them individually faces.
     """
-    return _largest_demand(result, working_days=working_days)
-
-
-def _largest_demand(
-    result: Combined, *, working_days: int
-) -> dict[str, Decimal]:
-    """The busiest daily volume each context has to carry.
-
-    The largest rather than the sum: a context met by several rows is one
-    machine serving all of them, and equipment has to carry the busiest line it
-    serves rather than the total of lines it might.
-    """
-    index = {name: position for position, name in enumerate(result.columns)}
-    volumes = _volumes(result)
     largest: dict[str, Decimal] = {}
-    for row in result.combined_rows:
-        context = Context(
-            category=_cell(row, index, "Equipment Category"),
-            operation=_cell(row, index, "Manufacturing Operation"),
-            function=_cell(row, index, "Equipment Function"),
-            dosage_form=_cell(row, index, "Dosage Form"),
-            option=_cell(row, index, "Option (1/2/3)"),
-        )
-        demand, _ = demand_for(row, index, volumes, working_days=working_days)
-        largest[context.key] = max(largest.get(context.key, Decimal(0)), demand)
+    for key, members in clusters_in(source).items():
+        for requirement in members:
+            demand = _requirement_demand(source, requirement, working_days=working_days)
+            largest[key] = max(largest.get(key, Decimal(0)), demand)
     return largest
 
 
-def scales_for(result: Combined, *, working_days: int = DEFAULT_WORKING_DAYS) -> dict[str, str]:
-    """One scale sentence per context, for the lookup prompt.
+def scales_for(
+    source: PlantSource, *, working_days: int = DEFAULT_WORKING_DAYS
+) -> dict[str, str]:
+    """One scale sentence per §6 cluster, for the lookup prompt.
 
-    Derived from the same demand `build_vendor_list` sizes against, so the
-    question asked and the arithmetic applied to the answer cannot disagree
-    about how big the plant is. A context met by several rows takes the largest,
-    because equipment has to carry the busiest line it serves.
+    Derived from the same demand `demands_for` sizes against, so the question
+    and the arithmetic applied to its answer cannot disagree.
     """
-    largest = _largest_demand(result, working_days=working_days)
+    largest = demands_for(source, working_days=working_days)
     return {
         key: (
             f"commercial line, about {int(demand):,} units per day "

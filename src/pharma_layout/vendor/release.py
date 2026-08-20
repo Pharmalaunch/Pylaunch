@@ -80,7 +80,7 @@ def write_vendor_release(
         Sheet(
             title=RUN_SUMMARY_TAB,
             columns=RUN_SUMMARY_COLUMNS,
-            rows=summary_rows(source, rows, assertions=found),
+            rows=summary_rows(source, rows, assertions=found, cache=cache),
         ),
     )
     written = write_sheets(built, path)

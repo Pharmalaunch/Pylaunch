@@ -28,12 +28,12 @@ from pharma_layout.app import PAGE, Session, _Handler, _safe_stem
 from pharma_layout.chain import Entry
 from pharma_layout.config.loader import load_config
 from pharma_layout.launch import output_dir
-from pharma_layout.matrix.combine import combine
+from pharma_layout.matrix.plantsource import read_plant
 from pharma_layout.model.enums import Confidence, GateStatus, Severity
 from pharma_layout.pipeline import RunContext, _downgrades, generate
 from pharma_layout.validate.gate import Evidence, GateResult, ValidationReport
 from pharma_layout.vendor import keystore
-from pharma_layout.vendor.vendors import contexts_in
+from pharma_layout.vendor.clusters import clusters_in
 from tests.conftest import DEFAULT_ROWS, write_matrix
 
 
@@ -1501,12 +1501,12 @@ class TestTheVendorLookup:
         assert before["lookup"]["pending"] > 0
 
         # Written where the run looks for it, exactly as a person would drop it
-        # beside the workbook. Answers for every context, in the filler's shape.
+        # beside the workbook. Answers for every cluster, in the filler's shape.
         combined = tmp_path / "out" / token / "Equipment_Matrix_2.xlsx"
-        contexts = contexts_in(combine(combined))
+        keys = clusters_in(read_plant(combined))
         (combined.parent / "vendor_cache.json").write_text(
             json.dumps({
-                c.key: {
+                key: {
                     "source": "hand-entered quote",
                     "fetched": "2026-01-01",
                     "asked": {},
@@ -1525,7 +1525,7 @@ class TestTheVendorLookup:
                         for rank in (1, 2)
                     ],
                 }
-                for c in contexts
+                for key in keys
             }),
             encoding="utf-8",
         )
@@ -1744,14 +1744,14 @@ class TestReQuoting:
 
 
 def _with_full_cache(server: int, drugs_list: Path, tmp_path: Path) -> str:
-    """Prepare a run whose every vendor context is already answered."""
+    """Prepare a run whose every vendor cluster is already answered."""
     _, prepared = upload(server, drugs_list.read_bytes(), drugs_list.name)
     token = prepared["token"]
     send(server, "/review", {"token": token, "option": "1 - Premium"})
     combined = tmp_path / "out" / token / "Equipment_Matrix_2.xlsx"
     (combined.parent / "vendor_cache.json").write_text(
         json.dumps({
-            c.key: {
+            key: {
                 "source": "hand-entered quote", "fetched": "2026-01-01", "asked": {},
                 "models": [{
                     "rank": r, "equipment_model_name": f"Model {r}",
@@ -1761,7 +1761,7 @@ def _with_full_cache(server: int, drugs_list: Path, tmp_path: Path) -> str:
                     "throughput_limited": True,
                 } for r in (1, 2)],
             }
-            for c in contexts_in(combine(combined))
+            for key in clusters_in(read_plant(combined))
         }),
         encoding="utf-8",
     )

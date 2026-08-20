@@ -357,6 +357,73 @@ class TestTheChainIsReachableFromTheCommandLine:
         assert "Check the path" in captured
 
 
+class TestMigratingAnExistingCacheOntoTheClusterKey:
+    """`vendors --migrate-cache` re-files an existing cache onto §6's key.
+
+    A separate flag rather than an automatic upgrade on read: it rewrites a
+    file that cost real money to fill, and the old keys cannot be re-derived
+    once they are gone.
+    """
+
+    def test_it_writes_a_migrated_cache_and_reports_the_counts(
+        self, drugs_list: Path, tmp_path: Path, capsys
+    ) -> None:
+        em1, em2 = tmp_path / "em1.xlsx", tmp_path / "em2.xlsx"
+        assert main(["matrix", str(drugs_list), "--out", str(em1)]) == EXIT_CLEAN
+        assert main(["combine", str(em1), "--out", str(em2)]) == EXIT_CLEAN
+
+        legacy = tmp_path / "legacy.json"
+        legacy.write_text(
+            json.dumps({
+                "some|old|five|field|key": {
+                    "source": "hand-entered",
+                    "models": [{
+                        "rank": 1,
+                        "equipment_model_name": "M-1",
+                        "manufacturer": "Maker",
+                        "approx_cost_inr": 1_000_000,
+                        "market_rating": 4.0,
+                        "rated_capacity_display": "500/hr",
+                        "throughput_limited": False,
+                    }],
+                }
+            }),
+            encoding="utf-8",
+        )
+        out = tmp_path / "clustered.json"
+
+        capsys.readouterr()
+        code = main([
+            "vendors", str(em2), "--cache", str(legacy), "--migrate-cache", str(out),
+        ])
+        assert code == EXIT_CLEAN
+        printed = capsys.readouterr().out
+        assert "migrated" in printed
+        assert "carried" in printed
+        assert out.is_file()
+        # A dict, even where nothing this drugs list asks for matched the
+        # made-up legacy key above -- an empty migration is not an error.
+        assert isinstance(json.loads(out.read_text()), dict)
+
+    def test_it_does_not_also_build_or_fill_a_vendor_list(
+        self, drugs_list: Path, tmp_path: Path
+    ) -> None:
+        """A separate, exclusive operation: it stops after migrating rather
+        than going on to build against a cache that is not clustered yet."""
+        em1, em2 = tmp_path / "em1.xlsx", tmp_path / "em2.xlsx"
+        assert main(["matrix", str(drugs_list), "--out", str(em1)]) == EXIT_CLEAN
+        assert main(["combine", str(em1), "--out", str(em2)]) == EXIT_CLEAN
+        legacy = tmp_path / "legacy.json"
+        legacy.write_text(json.dumps({}), encoding="utf-8")
+        out = tmp_path / "clustered.json"
+        target = tmp_path / "vendors.xlsx"
+        assert main([
+            "vendors", str(em2), "--cache", str(legacy), "--migrate-cache", str(out),
+            "--out", str(target),
+        ]) == EXIT_CLEAN
+        assert not target.is_file()
+
+
 class TestRunningOneStageAtATime:
     """The three groups are independent, so `run` selects rather than sequences.
 

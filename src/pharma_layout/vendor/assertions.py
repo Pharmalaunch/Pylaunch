@@ -19,6 +19,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
+from pharma_layout.vendor.evidence import LEVELS, STATUSES, UNSTATED, may_state_exact_model
 from pharma_layout.vendor.options import OPTION_COLUMNS, UNRESOLVED
 from pharma_layout.vendor.vendors import CHOICES
 
@@ -218,6 +219,123 @@ def a21(_source: PlantSource, rows: Sequence[Sequence[object]]) -> Result:
 _SECTION_FIFTEEN_COLUMNS: Final = 42
 
 
+def a4(_source: PlantSource, rows: Sequence[Sequence[object]]) -> Result:
+    """A4 PRIMARY EVIDENCE -- every emitted model states where it came from."""
+    at = _at("Evidence Confidence")
+    named = _at("Equipment Model Name")
+    unstated = [
+        str(row[named])
+        for row in rows
+        if str(row[named]) not in (UNRESOLVED, "") and str(row[at]) in (UNSTATED, UNRESOLVED)
+    ]
+    if unstated:
+        return False, (
+            f"{len(unstated)} emitted model(s) state {UNSTATED} evidence, the first "
+            f"being {unstated[0]!r}; §7 requires the strongest approval-free source "
+            "available to be named."
+        )
+    return True, ""
+
+
+def a5(_source: PlantSource, rows: Sequence[Sequence[object]]) -> Result:
+    """A5 AUTHENTICITY -- nothing named rests on nothing.
+
+    §7's boundary as a check: E1 claims exact model evidence, so a row at E1
+    with no source is the fabrication A5 names -- an exact fact with nothing
+    behind it. The same is true, more plainly, of a named model whose evidence
+    was never stated at all: A4 catches that as a missing citation, and A5
+    catches it again as what a fabrication looks like when nobody asked.
+    """
+    named = _at("Equipment Model Name")
+    level, source_at = _at("Evidence Confidence"), _at("Primary Manufacturer Source")
+    bare = [
+        row
+        for row in rows
+        if str(row[named]) not in (UNRESOLVED, "")
+        and (
+            str(row[level]) in (UNSTATED, UNRESOLVED)
+            or (
+                may_state_exact_model(str(row[level]))
+                and str(row[source_at]) in (UNRESOLVED, "", *STATUSES[1:])
+            )
+        )
+    ]
+    if bare:
+        return False, (
+            f"{len(bare)} row(s) name a model resting on no evidence or no reachable "
+            f"source, the first being {str(bare[0][named])!r}; §7 calls that "
+            "discovery evidence at best, which cannot verify a specification."
+        )
+    return True, ""
+
+
+def a18(_source: PlantSource, rows: Sequence[Sequence[object]]) -> Result:
+    """A18 NON-INTERACTIVE WEB -- a skipped or blocked source is named, never
+    smuggled through as though it had been reached.
+
+    §1A: an approval-gated or blocked route is "logged as
+    INTERACTIVE_ACCESS_SKIPPED/SOURCE_BLOCKED, and never bypassed by defeating
+    access controls". This package has no tool that could bypass one -- the
+    two transports `filler` injects are a stdlib HTTP call and a CLI
+    subprocess -- so what is checkable over the rows the run produced is that
+    every non-`OK` source is recorded in that closed vocabulary rather than as
+    an address a reader would follow and find nothing behind.
+    """
+    at = _at("Primary Manufacturer Source")
+    stray = [
+        str(row[at])
+        for row in rows
+        if str(row[at]) not in (UNRESOLVED, "", *STATUSES)
+        and not str(row[at]).startswith(("http://", "https://"))
+    ]
+    if stray:
+        return False, (
+            f"{len(stray)} row(s) name a source outside a URL or §1A's skip "
+            f"vocabulary, e.g. {stray[0]!r}."
+        )
+    return True, ""
+
+
+def a19(source: PlantSource, rows: Sequence[Sequence[object]]) -> Result:
+    """A19 NO EXECUTION PAUSE -- missing evidence downgrades a status; it does
+    not halt the run.
+
+    Structural: `filler` and this generator run to completion or fail
+    outright, with no code path that blocks on a website prompt. What is
+    checkable is the run's own evidence that it did not stop there: every
+    requirement still produced a row, evidenced or not.
+    """
+    at = _at("Equipment Requirement ID")
+    got = {str(row[at]) for row in rows}
+    missing = sorted({r.rid for r in source.requirements} - got)
+    if missing:
+        return False, (
+            f"{len(missing)} requirement(s) produced no row at all, e.g. "
+            f"{missing[0]!r}; a genuine execution pause would look exactly like this."
+        )
+    return True, ""
+
+
+def a20(_source: PlantSource, rows: Sequence[Sequence[object]]) -> Result:
+    """A20 PERMISSION-SAFE TOOLS -- evidence rests on a closed, recorded
+    vocabulary, not on gated or unknown tool use.
+
+    `capability.py`'s CONDITIONAL and PROHIBITED_INTERACTIVE buckets are empty
+    by construction -- this package has no tool that could populate them -- so
+    what is checkable from the sheet is that every evidence level a row states
+    is one of §7's own five, or one of the two markers that say none was
+    claimed.
+    """
+    at = _at("Evidence Confidence")
+    stray = [str(row[at]) for row in rows if str(row[at]) not in (UNRESOLVED, UNSTATED, *LEVELS)]
+    if stray:
+        return False, (
+            f"{len(stray)} row(s) state an evidence level outside §7's five, "
+            f"e.g. {stray[0]!r}."
+        )
+    return True, ""
+
+
 def _deferred(section: str, stage: str) -> Check:
     """An assertion whose evidence a later stage gathers.
 
@@ -238,8 +356,8 @@ _CHECKS: Final[tuple[tuple[str, str, Check], ...]] = (
     ("A1", "COVERAGE", a1),
     ("A2", "STABLE ID", a2),
     ("A3", "PLANT VIEW", a3),
-    ("A4", "PRIMARY EVIDENCE", _deferred("§7's evidence protocol", "Stage C2")),
-    ("A5", "AUTHENTICITY", _deferred("§7's evidence protocol", "Stage C2")),
+    ("A4", "PRIMARY EVIDENCE", a4),
+    ("A5", "AUTHENTICITY", a5),
     ("A6", "GMP FIT", _deferred("§9's hard gates", "Stage C3")),
     ("A7", "COMPLETE SOLUTION", _deferred("§4's decomposition", "Stage C3")),
     ("A8", "CAPACITY", _deferred("§10's unit reconciliation", "Stage C4")),
@@ -252,9 +370,9 @@ _CHECKS: Final[tuple[tuple[str, str, Check], ...]] = (
     ("A15", "WORKBOOK", a15),
     ("A16", "FACILITY CONTRACT", a16),
     ("A17", "NO SILENT NOT_READY", _deferred("§12 and §14", "Stage C4")),
-    ("A18", "NON-INTERACTIVE WEB", _deferred("§1A's source statuses", "Stage C2")),
-    ("A19", "NO EXECUTION PAUSE", _deferred("§1A's source statuses", "Stage C2")),
-    ("A20", "PERMISSION-SAFE TOOLS", _deferred("§1A's capability map", "Stage C2")),
+    ("A18", "NON-INTERACTIVE WEB", a18),
+    ("A19", "NO EXECUTION PAUSE", a19),
+    ("A20", "PERMISSION-SAFE TOOLS", a20),
     ("A21", "REGRESSION LOCK", a21),
 )
 

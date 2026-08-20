@@ -15,9 +15,10 @@ whose first sheet is a different thing in each.
 
 **The Source Record IDs are the whole of the product bridge.** §0 keeps Drug
 Name, Ingredient and Strength off Tab 1, so a requirement reaches its product
-context only by citing the Tab 2 rows it was built from. That is also what makes
-the existing vendor cache readable from a plant-level register: `vendors.Context`
-needs a Dosage Form, and Tab 2 is where §8 keeps it.
+context only by citing the Tab 2 rows it was built from. A migration reading a
+cache keyed on the pre-cluster fold still needs that bridge -- the superseded
+key folds in a Dosage Form, and Tab 2 is where §8 keeps it -- even though §6's
+Research Cluster, the key the live path reads by now, does not.
 """
 
 from __future__ import annotations

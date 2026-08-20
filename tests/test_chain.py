@@ -19,9 +19,10 @@ from pharma_layout.config.loader import load_config
 from pharma_layout.errors import MatrixError
 from pharma_layout.matrix.build import build, read_drugs
 from pharma_layout.matrix.combine import combine
+from pharma_layout.matrix.plantsource import read_plant
 from pharma_layout.matrix.release import write_release
 from pharma_layout.matrix.workbook import write_matrix
-from pharma_layout.vendor.vendors import contexts_in
+from pharma_layout.vendor.clusters import clusters_in
 
 _OPTION = "1 - Premium"
 
@@ -53,8 +54,9 @@ def filled_cache(workbooks: dict[str, Path], tmp_path_factory: pytest.TempPathFa
     here is what it reads in earnest.
     """
     path = tmp_path_factory.mktemp("cache") / "vendor_cache.json"
+    source = read_plant(workbooks["combined"])
     entries = {
-        context.key: {
+        key: {
             "source": "test-fixture",
             "fetched": "2026-01-01",
             "asked": {},
@@ -73,7 +75,7 @@ def filled_cache(workbooks: dict[str, Path], tmp_path_factory: pytest.TempPathFa
                 for rank in (1, 2)
             ],
         }
-        for context in contexts_in(combine(workbooks["combined"]))
+        for key in clusters_in(source)
     }
     path.write_text(json.dumps(entries, indent=2, sort_keys=True), encoding="utf-8")
     return path

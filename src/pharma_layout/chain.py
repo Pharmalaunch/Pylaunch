@@ -46,8 +46,10 @@ from pharma_layout.ingest.sources import has_source_tabs
 from pharma_layout.matrix.build import build as build_matrix
 from pharma_layout.matrix.build import read_drugs
 from pharma_layout.matrix.combine import SOURCE_TABS, combine
+from pharma_layout.matrix.plantsource import read_plant
 from pharma_layout.matrix.release import Release, write_release
 from pharma_layout.matrix.workbook import write_matrix
+from pharma_layout.vendor.clusters import cluster_of, clusters_in
 from pharma_layout.vendor.filler import FillReport, Transport, fill_cache
 from pharma_layout.vendor.options import OPTION_COLUMNS, UNRESOLVED
 from pharma_layout.vendor.overlay import write_enriched_pair
@@ -57,8 +59,8 @@ from pharma_layout.vendor.vendors import (
     DEFAULT_OPERATING_HOURS,
     DEFAULT_WORKING_DAYS,
     VendorCache,
-    contexts_in,
     demands_for,
+    legacy_keys_in,
     missing_contexts,
     scales_for,
 )
@@ -237,7 +239,7 @@ def chain_refusal(matrix: Path) -> str:
     statement of it -- right until one of them changed.
     """
     try:
-        contexts_in(combine(matrix))
+        legacy_keys_in(combine(matrix))
     except MatrixError as exc:
         return exc.message
     return ""
@@ -429,28 +431,29 @@ def _vendors(
     plus a sentence they would have to parse the rest back out of.
     """
     _announce(on_stage, Stage.VENDORS)
-    result = combine(combined_path)
+    source = read_plant(combined_path)
 
     fill: FillReport | None = None
     if transport is not None:
         # The scale travels with the question in both forms: a sentence §7.4's
         # template reads, and the number the scale gate checks the answer
-        # against. Omitting them asked every context with "Production scale:
+        # against. Omitting them asked every cluster with "Production scale:
         # not stated" one paragraph above the line telling the model to name
         # equipment appropriate to the scale stated above.
+        clusters = [cluster_of(members[0]) for members in clusters_in(source).values()]
         fill = fill_cache(
-            contexts_in(result),
+            clusters,
             cache_path,
             transport,
             model_name=transport_name,
-            scales=scales_for(result, working_days=working_days),
-            demands=demands_for(result, working_days=working_days),
+            scales=scales_for(source, working_days=working_days),
+            demands=demands_for(source, working_days=working_days),
             refresh=refresh,
             progress=on_lookup,
         )
 
     cache = VendorCache.load(cache_path) if cache_path.is_file() else VendorCache()
-    unanswered = tuple(sorted(context.key for context in missing_contexts(result, cache)))
+    unanswered = tuple(sorted(cluster.key for cluster in missing_contexts(source, cache)))
 
     vendor_path = out_dir / VENDOR_LIST_NAME
     # Step 3 §17 steps 14-16: build both sheets, run §16's twenty-one in memory,

@@ -22,6 +22,7 @@ import pytest
 
 from pharma_layout.errors import MatrixError
 from pharma_layout.vendor import filler
+from pharma_layout.vendor.clusters import Cluster
 from pharma_layout.vendor.filler import (
     MAX_ATTEMPTS,
     SEARCH_MARK,
@@ -33,14 +34,16 @@ from pharma_layout.vendor.filler import (
     require_key,
     verify,
 )
-from pharma_layout.vendor.vendors import Context, VendorCache
+from pharma_layout.vendor.vendors import VendorCache
 
-_CONTEXT = Context(
+_CLUSTER = Cluster(
     category="Powder Filling Line",
-    operation="Aseptic Powder Filling",
-    function="Fills sterile powder into washed vials",
-    dosage_form="Powder for Injection",
-    option="1 - Premium",
+    sterile="No",
+    contact="stainless steel; yes",
+    cleaning="CIP",
+    containment="room-neutral",
+    utilities="electrical power, compressed air",
+    cleanroom="Grade C",
 )
 
 
@@ -90,16 +93,18 @@ def _no_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 class TestThePrompt:
-    def test_it_carries_all_five_context_fields(self) -> None:
-        """§7.2 keys on these five, so a prompt omitting one would answer a
+    def test_it_carries_every_cluster_axis(self) -> None:
+        """§6 keys on these seven, so a prompt omitting one would answer a
         different question from the one the cache files the answer under."""
-        text = prompt_for(_CONTEXT, "Primary Process Step")
+        text = prompt_for(_CLUSTER, "Primary Process Step")
         for value in (
-            _CONTEXT.category,
-            _CONTEXT.operation,
-            _CONTEXT.function,
-            _CONTEXT.dosage_form,
-            _CONTEXT.option,
+            _CLUSTER.category,
+            _CLUSTER.sterile,
+            _CLUSTER.contact,
+            _CLUSTER.cleaning,
+            _CLUSTER.containment,
+            _CLUSTER.utilities,
+            _CLUSTER.cleanroom,
             "Primary Process Step",
         ):
             assert value in text
@@ -110,7 +115,7 @@ class TestThePrompt:
         there is. On the tracked chain that returned benchtop QC instruments for
         inline inspection -- correctly rated at twenty vials an hour, and
         correctly sized by §8 at a hundred and thirty-one machines."""
-        text = prompt_for(_CONTEXT, "Primary Process Step", "commercial line, about 50,000/day")
+        text = prompt_for(_CLUSTER, "Primary Process Step", "commercial line, about 50,000/day")
         assert "50,000/day" in text
         assert "Production scale" in text
         assert "benchtop" in text
@@ -122,38 +127,40 @@ class TestThePrompt:
         test a sample -- and a CCIT tester has a real hourly rate, so the lookup
         read it as rate-limited and §8 correctly divided 33,000 vials a day by
         eighteen an hour. The arithmetic was right; the basis was not shared."""
-        text = prompt_for(_CONTEXT)
+        text = prompt_for(_CLUSTER)
         assert "statistical sample" in text
         assert "AQL" in text
         assert "throughput_limited" in text
 
     def test_an_unstated_scale_says_so_rather_than_implying_a_small_one(self) -> None:
-        assert "not stated" in prompt_for(_CONTEXT)
+        assert "not stated" in prompt_for(_CLUSTER)
 
     def test_it_asks_for_two_genuinely_different_products(self) -> None:
-        text = prompt_for(_CONTEXT)
+        text = prompt_for(_CLUSTER)
         assert "TWO" in text
         assert "genuinely different" in text
         assert "STRICT JSON" in text
 
 
-    def test_the_wording_before_the_context_is_long_enough_to_cache(self) -> None:
+    def test_the_wording_before_the_cluster_is_long_enough_to_cache(self) -> None:
         """A cache hit on the API route is a prefix match, and the prefix ends at
-        the first byte that changes between two contexts. With the five fields
-        stated at the top, that prefix is the opening sentence -- shorter than
-        the minimum the cache will store, so ninety-four lookups pay full price
-        for the same two thousand words of schema. Stating them last makes the
-        schema the prefix. Nothing about the question changes; only where the
+        the first byte that changes between two clusters. With the axes stated
+        at the top, that prefix would be the opening sentence -- shorter than
+        the minimum the cache will store, so ninety-four lookups would pay full
+        price for the same two thousand words of schema. Stating them last makes
+        the schema the prefix. Nothing about the question changes; only where the
         answerable part sits."""
-        text = prompt_for(_CONTEXT, "Primary Process Step", "about 50,000/day")
+        text = prompt_for(_CLUSTER, "Primary Process Step", "about 50,000/day")
         first_varying = min(
             text.index(value)
             for value in (
-                _CONTEXT.category,
-                _CONTEXT.operation,
-                _CONTEXT.function,
-                _CONTEXT.dosage_form,
-                _CONTEXT.option,
+                _CLUSTER.category,
+                _CLUSTER.sterile,
+                _CLUSTER.contact,
+                _CLUSTER.cleaning,
+                _CLUSTER.containment,
+                _CLUSTER.utilities,
+                _CLUSTER.cleanroom,
                 "Primary Process Step",
                 "about 50,000/day",
             )
@@ -219,21 +226,21 @@ class TestTheApiPayload:
 class TestWhatItAccepts:
     def test_a_clean_reply_fills_the_context(self, tmp_path: Path) -> None:
         cache = tmp_path / "cache.json"
-        report = fill_cache([_CONTEXT], cache, _always(_reply(_record(1), _record(2))))
+        report = fill_cache([_CLUSTER], cache, _always(_reply(_record(1), _record(2))))
         assert (report.filled, report.failed) == (1, [])
-        model = VendorCache.load(cache).ranked(_CONTEXT, 1)
+        model = VendorCache.load(cache).ranked(_CLUSTER.key, 1)
         assert model is not None
         assert model.model == "Model-1"
 
     def test_a_fenced_reply_is_unwrapped(self, tmp_path: Path) -> None:
         """Models fence JSON by habit; §7.4 asks for defensive parsing."""
         fenced = f"```json\n{_reply(_record(1), _record(2))}\n```"
-        report = fill_cache([_CONTEXT], tmp_path / "c.json", _always(fenced))
+        report = fill_cache([_CLUSTER], tmp_path / "c.json", _always(fenced))
         assert report.filled == 1
 
     def test_leading_prose_is_trimmed_to_the_array(self, tmp_path: Path) -> None:
         chatty = f"Here are the two models you asked for:\n{_reply(_record(1), _record(2))}"
-        report = fill_cache([_CONTEXT], tmp_path / "c.json", _always(chatty))
+        report = fill_cache([_CLUSTER], tmp_path / "c.json", _always(chatty))
         assert report.filled == 1
 
     def test_the_entry_records_where_it_came_from(self, tmp_path: Path) -> None:
@@ -241,12 +248,12 @@ class TestWhatItAccepts:
         what produced it cannot be reviewed, only trusted."""
         cache = tmp_path / "cache.json"
         fill_cache(
-            [_CONTEXT], cache, _always(_reply(_record(1), _record(2))), model_name="some-model"
+            [_CLUSTER], cache, _always(_reply(_record(1), _record(2))), model_name="some-model"
         )
-        entry = json.loads(cache.read_text())[_CONTEXT.key]
+        entry = json.loads(cache.read_text())[_CLUSTER.key]
         assert entry["source"] == "some-model"
         assert entry["fetched"]
-        assert entry["asked"]["equipment_category"] == _CONTEXT.category
+        assert entry["asked"]["equipment_category"] == _CLUSTER.category
 
 
 class TestTheScaleReachesTheQuestion:
@@ -268,8 +275,8 @@ class TestTheScaleReachesTheQuestion:
             seen.append(prompt)
             return _reply(_record(1), _record(2))
 
-        fill_cache([_CONTEXT], cache, _watch,
-                   scales={_CONTEXT.key: "commercial line, about 33,000 units per day"})
+        fill_cache([_CLUSTER], cache, _watch,
+                   scales={_CLUSTER.key: "commercial line, about 33,000 units per day"})
         assert "33,000 units per day" in seen[0]
         assert "not stated" not in seen[0].split("Production scale:")[1][:60]
 
@@ -306,8 +313,8 @@ class TestTheScaleGate:
         """33,000 units a day against 2 an hour is 687 machines on a 24-hour day
         with no derating. Nothing about that is a sizing question."""
         cache = tmp_path / "cache.json"
-        report = fill_cache([_CONTEXT], cache, _always(self._reply(2.0)),
-                            demands={_CONTEXT.key: Decimal(33_000)})
+        report = fill_cache([_CLUSTER], cache, _always(self._reply(2.0)),
+                            demands={_CLUSTER.key: Decimal(33_000)})
         assert report.filled == 0
         assert report.failed and "scale" in report.failed[0][1].lower()
 
@@ -315,8 +322,8 @@ class TestTheScaleGate:
         """6,600 an hour over a 24-hour day covers 33,000 twice over. One
         machine, and the gate has nothing to say about it."""
         cache = tmp_path / "cache.json"
-        report = fill_cache([_CONTEXT], cache, _always(self._reply(6_600.0)),
-                            demands={_CONTEXT.key: Decimal(33_000)})
+        report = fill_cache([_CLUSTER], cache, _always(self._reply(6_600.0)),
+                            demands={_CLUSTER.key: Decimal(33_000)})
         assert (report.filled, report.failed) == (1, [])
 
     def test_the_bound_is_generous_rather_than_a_second_sizing(self, tmp_path: Path) -> None:
@@ -326,8 +333,8 @@ class TestTheScaleGate:
         and never on a merely tight one. 500/hr x 24h = 12,000/day, which is
         three machines for 33,000 -- tight, not wrong."""
         cache = tmp_path / "cache.json"
-        report = fill_cache([_CONTEXT], cache, _always(self._reply(500.0)),
-                            demands={_CONTEXT.key: Decimal(33_000)})
+        report = fill_cache([_CLUSTER], cache, _always(self._reply(500.0)),
+                            demands={_CLUSTER.key: Decimal(33_000)})
         assert (report.filled, report.failed) == (1, [])
 
     def test_equipment_with_no_rate_is_not_gated(self, tmp_path: Path) -> None:
@@ -336,15 +343,15 @@ class TestTheScaleGate:
         cache = tmp_path / "cache.json"
         reply = _reply(_record(1, throughput_limited=False, production_units_per_hour=None),
                        _record(2, throughput_limited=False, production_units_per_hour=None))
-        report = fill_cache([_CONTEXT], cache, _always(reply),
-                            demands={_CONTEXT.key: Decimal(33_000)})
+        report = fill_cache([_CLUSTER], cache, _always(reply),
+                            demands={_CLUSTER.key: Decimal(33_000)})
         assert (report.filled, report.failed) == (1, [])
 
     def test_a_context_with_no_stated_demand_is_not_gated(self, tmp_path: Path) -> None:
         """The gate needs a number to compare against. Without one it must let
         the answer through rather than invent a demand to reject it by."""
         cache = tmp_path / "cache.json"
-        report = fill_cache([_CONTEXT], cache, _always(self._reply(2.0)))
+        report = fill_cache([_CLUSTER], cache, _always(self._reply(2.0)))
         assert (report.filled, report.failed) == (1, [])
 
     def test_the_refusal_names_the_size_it_wanted(self, tmp_path: Path) -> None:
@@ -357,7 +364,7 @@ class TestTheScaleGate:
             seen.append(prompt)
             return self._reply(2.0)
 
-        fill_cache([_CONTEXT], cache, _watch, demands={_CONTEXT.key: Decimal(33_000)})
+        fill_cache([_CLUSTER], cache, _watch, demands={_CLUSTER.key: Decimal(33_000)})
         assert len(seen) > 1, "a refused answer is asked again"
         assert "33,000" in seen[-1] or "33000" in seen[-1]
 
@@ -384,16 +391,16 @@ class TestWhatItRefuses:
         """Never patched up. A gap is visible in the workbook; an invented
         model is not."""
         cache = tmp_path / "cache.json"
-        report = fill_cache([_CONTEXT], cache, _always(reply))
+        report = fill_cache([_CLUSTER], cache, _always(reply))
         assert report.filled == 0, why
         assert len(report.failed) == 1, why
-        assert VendorCache.load(cache).ranked(_CONTEXT, 1) is None
+        assert VendorCache.load(cache).ranked(_CLUSTER.key, 1) is None
 
     def test_a_missing_required_field_is_refused(self, tmp_path: Path) -> None:
         short = _record(1)
         del short["manufacturer"]
         reply = json.dumps([short, _record(2)])
-        report = fill_cache([_CONTEXT], tmp_path / "c.json", _always(reply))
+        report = fill_cache([_CLUSTER], tmp_path / "c.json", _always(reply))
         assert report.filled == 0
         assert "manufacturer" in report.failed[0][1]
 
@@ -405,7 +412,7 @@ class TestWhatItRefuses:
             calls["n"] += 1
             return "rubbish"
 
-        fill_cache([_CONTEXT], tmp_path / "c.json", flaky)
+        fill_cache([_CLUSTER], tmp_path / "c.json", flaky)
         assert calls["n"] == MAX_ATTEMPTS
 
     def test_a_later_attempt_can_succeed(self, tmp_path: Path) -> None:
@@ -414,7 +421,7 @@ class TestWhatItRefuses:
         def recovering(_prompt: str) -> str:
             return next(replies)
 
-        report = fill_cache([_CONTEXT], tmp_path / "c.json", recovering)
+        report = fill_cache([_CLUSTER], tmp_path / "c.json", recovering)
         assert report.filled == 1
 
 
@@ -422,48 +429,48 @@ class TestTheCacheIsTheWholePoint:
     def test_an_answered_context_is_not_asked_again(self, tmp_path: Path) -> None:
         """The reason the output is stable: a context is answered once, ever."""
         cache = tmp_path / "cache.json"
-        fill_cache([_CONTEXT], cache, _always(_reply(_record(1), _record(2))))
+        fill_cache([_CLUSTER], cache, _always(_reply(_record(1), _record(2))))
 
         def refuse(_prompt: str) -> str:
             raise AssertionError("a cached context must not be asked again")
 
-        report = fill_cache([_CONTEXT], cache, refuse)
+        report = fill_cache([_CLUSTER], cache, refuse)
         assert (report.reused, report.asked) == (1, 0)
 
     def test_refresh_asks_again_and_replaces(self, tmp_path: Path) -> None:
         """Re-quoting changes prices, which changes counts, which changes the
         drawing -- so it is explicit, never a side effect of rerunning."""
         cache = tmp_path / "cache.json"
-        fill_cache([_CONTEXT], cache, _always(_reply(_record(1), _record(2))))
+        fill_cache([_CLUSTER], cache, _always(_reply(_record(1), _record(2))))
         fresh = _reply(
             _record(1, equipment_model_name="Newer-1"), _record(2, equipment_model_name="Newer-2")
         )
-        report = fill_cache([_CONTEXT], cache, _always(fresh), refresh=True)
+        report = fill_cache([_CLUSTER], cache, _always(fresh), refresh=True)
         assert report.asked == 1
-        model = VendorCache.load(cache).ranked(_CONTEXT, 1)
+        model = VendorCache.load(cache).ranked(_CLUSTER.key, 1)
         assert model is not None
         assert model.model == "Newer-1"
 
     def test_progress_survives_a_failure_partway_through(self, tmp_path: Path) -> None:
         """Ninety-four calls that die on the ninetieth must not discard
         eighty-nine answers."""
-        second = Context("Other Line", "Other Op", "fn", "form", "1 - Premium")
-        replies = {_CONTEXT.key: _reply(_record(1), _record(2)), second.key: "rubbish"}
+        second = Cluster("Other Line", "No", "steel; yes", "CIP", "positive", "power", "Grade B")
+        replies = {_CLUSTER.key: _reply(_record(1), _record(2)), second.key: "rubbish"}
 
         def by_context(prompt: str) -> str:
-            return replies[_CONTEXT.key] if _CONTEXT.operation in prompt else replies[second.key]
+            return replies[_CLUSTER.key] if _CLUSTER.category in prompt else replies[second.key]
 
         cache = tmp_path / "cache.json"
-        report = fill_cache([_CONTEXT, second], cache, by_context)
+        report = fill_cache([_CLUSTER, second], cache, by_context)
         assert report.filled == 1
         assert len(report.failed) == 1
-        assert VendorCache.load(cache).ranked(_CONTEXT, 1) is not None
+        assert VendorCache.load(cache).ranked(_CLUSTER.key, 1) is not None
 
     def test_a_stale_key_is_reported(self, tmp_path: Path) -> None:
         cache = tmp_path / "cache.json"
-        fill_cache([_CONTEXT], cache, _always(_reply(_record(1), _record(2))))
-        other = Context("Renamed", "Op", "fn", "form", "1 - Premium")
-        assert verify(cache, [other]) == [_CONTEXT.key]
+        fill_cache([_CLUSTER], cache, _always(_reply(_record(1), _record(2))))
+        other = Cluster("Renamed", "No", "steel; yes", "CIP", "positive", "power", "Grade B")
+        assert verify(cache, [other]) == [_CLUSTER.key]
 
 
 class TestTheKeyNeverBecomesAnArgument:

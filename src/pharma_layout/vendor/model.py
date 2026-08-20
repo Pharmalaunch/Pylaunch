@@ -1,10 +1,7 @@
 """Step 3 §7.3 -- the ranked model and the frozen cache that holds it.
 
 Moved out of `vendors.py`, which the 500-line rule put over budget the moment
-this module's six evidence fields were added to it. `Context` and `cache_key`
-come with it because `VendorCache.ranked` is keyed on a `Context`, and this
-module must not import `vendors` to get one back -- that would be the cycle
-`vendors.py` importing `model.py` creates in the other direction. `Sizing` and
+this module's six evidence fields were added to it. `Sizing` and
 `units_required` come with it too: both exist only to read a model's
 throughput, so they belong beside the model rather than in the file that
 assembles the vendor list. The same was true of the seven `_dimension` /
@@ -29,7 +26,6 @@ from pathlib import Path
 from typing import Any, Final
 
 from pharma_layout.config.resolved import ResolvedConfig
-from pharma_layout.matrix.combine import DELIMITER
 from pharma_layout.model.throughput import is_comparable
 from pharma_layout.vendor.evidence import STATUSES, UNSTATED
 
@@ -39,11 +35,9 @@ __all__ = [
     "DEFAULT_WORKING_DAYS",
     "DIMENSIONS_UNAVAILABLE",
     "LOOKUP_FAILED",
-    "Context",
     "Sizing",
     "VendorCache",
     "VendorModel",
-    "cache_key",
     "units_required",
 ]
 
@@ -62,42 +56,6 @@ LOOKUP_FAILED: Final = "AI_LOOKUP_FAILED"
 #: same in Dimension Source and in Notes so a reader filtering on either finds
 #: the same rows.
 DIMENSIONS_UNAVAILABLE: Final = "unavailable"
-
-
-@dataclass(frozen=True, slots=True)
-class Context:
-    """One distinct manufacturing context -- what a single lookup answers."""
-
-    category: str
-    operation: str
-    function: str
-    dosage_form: str
-    option: str
-
-    @property
-    def key(self) -> str:
-        return cache_key(
-            self.category, self.operation, self.function, self.dosage_form, self.option
-        )
-
-
-def cache_key(category: str, operation: str, function: str, dosage_form: str, option: str) -> str:
-    """§7.2's key: the five fields that determine the equipment, folded.
-
-    One string rather than a tuple because the cache is a JSON file a person is
-    expected to open and correct -- a tuple key would have to be encoded, and an
-    encoding is a thing that can be got wrong on the way back in.
-
-    Each part is taken up to its first ``;``. A combined row's dosage form names
-    every form its machine serves, so keying on the whole cell would give a
-    shared machine a different key from the same machine unshared, and adding a
-    third drug would invalidate a cached answer for equipment that had not
-    changed -- which is the opposite of what a cache is for. The first member is
-    the one the group was keyed from, the same convention §5b uses everywhere
-    else.
-    """
-    parts = (category, operation, function, dosage_form, option)
-    return "|".join(part.split(DELIMITER)[0].strip().casefold() for part in parts)
 
 
 @dataclass(frozen=True, slots=True)
@@ -288,8 +246,18 @@ class VendorCache:
             entries[key] = [VendorModel.from_json(model) for model in models]
         return cls(entries=entries, source=path)
 
-    def ranked(self, context: Context, choice: int) -> VendorModel | None:
-        models = self.entries.get(context.key, [])
+    def ranked(self, key: str, choice: int) -> VendorModel | None:
+        """The model ranked ``choice`` under ``key`` -- §6's cluster key now,
+        wherever this is read from the live Vendor Options path.
+
+        A plain string rather than a `Context`: the type that used to key this
+        method was five drug-level fields folded together, one of which was
+        Dosage Form; §6 replaced it with the Research Cluster's seven
+        compatibility axes, and nothing about this method cared which shape of
+        key it was ever given, only that the same one is used to write and to
+        read.
+        """
+        models = self.entries.get(key, [])
         return next((model for model in models if model.rank == choice), None)
 
 

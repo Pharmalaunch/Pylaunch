@@ -6,17 +6,17 @@ cache and never writes it; this writes the cache and never draws anything. Two
 programs, one file between them, and the boundary is what lets the same drugs
 list produce the same factory tomorrow.
 
-**What it asks, and what it accepts.** §7.4's prompt, filled from the five
-fields of the context. The reply must be strict JSON: an array of exactly two
+**What it asks, and what it accepts.** §7.4's prompt, filled from one §6
+cluster's seven axes. The reply must be strict JSON: an array of exactly two
 objects, ranked, each carrying §7.3's nine fields. Anything else is retried and
 then recorded as a failure -- never patched up, never half-read. A model name
 invented to fill a gap is worse than a gap, because a gap is visible.
 
 **Temperature zero, and asked once.** §7.4 asks for a deterministic call and
-§7.2 for a cache; together they mean a context is answered once, ever, and every
-later run reads the answer rather than re-asking. The cache file is the record:
-plain sorted JSON, one entry per context, each stamped with where it came from
-and when, so a reviewer can see what was quoted and correct it by hand.
+§7.2 for a cache; together they mean a cluster is answered once, ever, and
+every later run reads the answer rather than re-asking. The cache file is the
+record: plain sorted JSON, one entry per cluster, stamped with where it came
+from and when, so a reviewer can see what was quoted and correct it by hand.
 
 **The transport is injected**, and there are two of them. One speaks the
 Anthropic Messages API over the standard library and needs an API key; the other
@@ -46,9 +46,10 @@ from typing import Any, Final
 
 from pharma_layout.errors import MatrixError
 from pharma_layout.vendor.capability import as_json, capability_of
+from pharma_layout.vendor.clusters import Cluster
 from pharma_layout.vendor.evidence import LEVELS, may_state_exact_model
 from pharma_layout.vendor.prompt import PROMPT
-from pharma_layout.vendor.vendors import CHOICES, Context, VendorCache
+from pharma_layout.vendor.vendors import CHOICES, VendorCache
 
 __all__ = [
     "SEARCHING_TRANSPORTS",
@@ -151,28 +152,19 @@ _RATING_CEILING: Final = 5.0
 
 #: How many of one model a plant may need before the model is the wrong answer.
 #:
-#: §7.4 already asks for this in words -- "if meeting the stated daily volume
-#: would take more than two or three of a model, name the inline or automated
-#: system a plant of that size would actually install". Measured against a real
-#: refill, the sentence did not hold: the lookup returned a 2.5 m2 pilot
-#: lyophilizer for a commercial line and a 600 L tote for a plant's annual
-#: volume, and §8 correctly divided the demand and asked for 977 of it. The
-#: arithmetic was right and the equipment was wrong -- the same defect this
-#: package fixed once before, re-introduced the moment the lookup began reading
-#: the web, because pilot equipment is what manufacturers publish specifications
-#: for.
-#:
-#: A sentence in a prompt is a request. This is the gate.
+#: §7.4 already asks for this in words -- name the inline/automated system a
+#: plant of that size would install rather than more than two or three of a
+#: model. Measured against a real refill, the sentence did not hold: the
+#: lookup returned a 2.5 m2 pilot lyophilizer for a commercial line and §8
+#: correctly divided the demand and asked for 977 of it. A sentence in a
+#: prompt is a request. This is the gate.
 MAX_UNITS: Final = 3
 
-#: Hours a day the bound assumes. Deliberately the whole day, and deliberately
-#: not §8's operating hours or its OEE derating.
-#:
-#: This is not a second sizing calculation and must never become one. It asks
-#: only whether the named machine *could* meet the demand under the most
-#: favourable assumptions available -- so it fires on a machine of the wrong
-#: size and stays silent on one that is merely tight. §8 remains the only place
-#: a machine count is decided.
+#: Hours a day the bound assumes -- the whole day, deliberately not §8's
+#: operating hours or its OEE derating. Not a second sizing calculation: it
+#: asks only whether the named machine *could* meet the demand under the most
+#: favourable assumptions available, so it fires on a machine of the wrong
+#: size and stays silent on one that is merely tight.
 _BOUND_HOURS: Final = Decimal(24)
 
 @dataclass(slots=True)
@@ -185,8 +177,8 @@ class FillReport:
     failed: list[tuple[str, str]] = field(default_factory=list)
 
 
-def prompt_for(context: Context, stage: str = "", scale: str = "") -> str:
-    """§7.4's prompt, filled from one context.
+def prompt_for(cluster: Cluster, stage: str = "", scale: str = "") -> str:
+    """§7.4's prompt, filled from one §6 cluster.
 
     **The scale line is an addition to §7.4's template, and a deliberate one.**
     As published, the prompt says what the operation is but never how much of it
@@ -199,12 +191,14 @@ def prompt_for(context: Context, stage: str = "", scale: str = "") -> str:
     stated and the deviation recorded here.
     """
     return PROMPT.format(
-        dosage_form=context.dosage_form or "not stated",
         manufacturing_stage=stage or "not stated",
-        manufacturing_operation=context.operation,
-        equipment_category=context.category,
-        equipment_function=context.function or "not stated",
-        option_tier=context.option,
+        equipment_category=cluster.category,
+        sterile_boundary=cluster.sterile or "not stated",
+        product_contact=cluster.contact or "not stated",
+        cleaning=cluster.cleaning or "not stated",
+        containment=cluster.containment or "not stated",
+        utilities=cluster.utilities or "not stated",
+        cleanroom=cluster.cleanroom or "not stated",
         scale=scale or "not stated",
     )
 
@@ -411,13 +405,13 @@ def _parse(reply: str) -> list[dict[str, Any]]:
 
 
 def _ask(
-    context: Context,
+    cluster: Cluster,
     transport: Transport,
     stage: str,
     scale: str = "",
     demand_per_day: Decimal | None = None,
 ) -> tuple[list[dict[str, Any]], str]:
-    """One context, retried per §7.5. Returns the models, or the last error.
+    """One cluster, retried per §7.5. Returns the models, or the last error.
 
     A reply that parses can still be refused. §7.4 asks for equipment matched to
     the production scale, and an answer naming a machine that would take dozens
@@ -426,7 +420,7 @@ def _ask(
     arithmetic: the first ask states the scale in words, and the second states
     how many machines the last answer implied.
     """
-    prompt = prompt_for(context, stage, scale)
+    prompt = prompt_for(cluster, stage, scale)
     problem = ""
     for attempt in range(MAX_ATTEMPTS):
         try:
@@ -436,7 +430,7 @@ def _ask(
                 return records, ""
             problem = f"scale: {refusal}"
             prompt = (
-                f"{prompt_for(context, stage, scale)}\n\n"
+                f"{prompt_for(cluster, stage, scale)}\n\n"
                 f"The previous answer was refused. {refusal}"
             )
         except (
@@ -454,7 +448,7 @@ def _ask(
 
 
 def fill_cache(
-    contexts: Iterable[Context],
+    clusters: Iterable[Cluster],
     cache_path: Path,
     transport: Transport,
     *,
@@ -466,23 +460,23 @@ def fill_cache(
     workers: int = DEFAULT_WORKERS,
     progress: Callable[[int, int], None] | None = None,
 ) -> FillReport:
-    """Answer every context the cache does not already hold.
+    """Answer every §6 cluster the cache does not already hold.
 
     Reuse is the default and refresh is explicit, because a re-quote changes
     prices, which changes machine counts, which changes room sizes, which
     changes every coordinate on the drawing. That should be something a person
     decided, not something a rerun did.
 
-    ``demands`` is the daily volume each context has to carry, and is what makes
+    ``demands`` is the daily volume each cluster has to carry, and is what makes
     the scale gate possible: ``scales`` states the production scale in words for
     the prompt to read, and this states it as a number for the answer to be
-    checked against. A context absent from it is answered ungated, because the
+    checked against. A cluster absent from it is answered ungated, because the
     gate needs a figure to compare with rather than one to assume.
 
-    **Asked concurrently.** The contexts are independent questions -- nothing
+    **Asked concurrently.** The clusters are independent questions -- nothing
     one answer says changes another -- and each call spends its twenty seconds
     waiting on a remote model rather than working. Asking them one at a time
-    made a ninety-four context fill a half-hour job for no reason. Threads
+    made a ninety-four cluster fill a half-hour job for no reason. Threads
     rather than processes because the work is entirely I/O.
     """
     existing = json.loads(cache_path.read_text("utf-8")) if cache_path.is_file() else {}
@@ -493,31 +487,31 @@ def fill_cache(
     lock = threading.Lock()
 
     pending = []
-    for context in contexts:
-        entry = existing.get(context.key)
+    for cluster in clusters:
+        entry = existing.get(cluster.key)
         if entry and entry.get("models") and not refresh:
             report.reused += 1
         else:
-            pending.append(context)
+            pending.append(cluster)
 
-    def answer(context: Context) -> tuple[Context, list[dict[str, Any]], str]:
+    def answer(cluster: Cluster) -> tuple[Cluster, list[dict[str, Any]], str]:
         models, problem = _ask(
-            context,
+            cluster,
             transport,
-            stages.get(context.key, ""),
-            scales.get(context.key, ""),
-            demands.get(context.key),
+            stages.get(cluster.key, ""),
+            scales.get(cluster.key, ""),
+            demands.get(cluster.key),
         )
-        return context, models, problem
+        return cluster, models, problem
 
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        for context, models, problem in pool.map(answer, pending):
+        for cluster, models, problem in pool.map(answer, pending):
             with lock:
                 report.asked += 1
                 if not models:
-                    report.failed.append((context.key, problem))
+                    report.failed.append((cluster.key, problem))
                 else:
-                    existing[context.key] = _entry(context, models, model_name)
+                    existing[cluster.key] = _entry(cluster, models, model_name)
                     report.filled += 1
                 # Written after every answer, not at the end: a batch of
                 # ninety-four calls that dies on the ninetieth should not
@@ -609,7 +603,7 @@ def recommend_search(cache_path: Path, *, refresh: bool) -> SearchAdvice:
     )
 
 
-def _entry(context: Context, models: list[dict[str, Any]], model_name: str) -> dict[str, Any]:
+def _entry(cluster: Cluster, models: list[dict[str, Any]], model_name: str) -> dict[str, Any]:
     return {
         "source": model_name,
         "fetched": datetime.now(UTC).date().isoformat(),
@@ -619,11 +613,13 @@ def _entry(context: Context, models: list[dict[str, Any]], model_name: str) -> d
         # reads them.
         "capability": as_json(capability_of(model_name)),
         "asked": {
-            "equipment_category": context.category,
-            "manufacturing_operation": context.operation,
-            "equipment_function": context.function,
-            "dosage_form": context.dosage_form,
-            "option_tier": context.option,
+            "equipment_category": cluster.category,
+            "sterile_boundary": cluster.sterile,
+            "product_contact": cluster.contact,
+            "cleaning": cluster.cleaning,
+            "containment": cluster.containment,
+            "utilities": cluster.utilities,
+            "cleanroom": cluster.cleanroom,
         },
         "models": models,
     }
@@ -638,10 +634,10 @@ def _write(path: Path, entries: dict[str, Any]) -> None:
     )
 
 
-def verify(cache_path: Path, contexts: Iterable[Context]) -> list[str]:
-    """Keys the cache holds that no context asks for -- stale after a rename."""
+def verify(cache_path: Path, clusters: Iterable[Cluster]) -> list[str]:
+    """Keys the cache holds that no cluster asks for -- stale after a rename."""
     cache = VendorCache.load(cache_path)
-    wanted = {context.key for context in contexts}
+    wanted = {cluster.key for cluster in clusters}
     return sorted(key for key in cache.entries if key not in wanted)
 
 

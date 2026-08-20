@@ -85,3 +85,118 @@ class TestItRecordsWhatSectionFifteenNames:
         stated = {str(row[0]).casefold(): row[1] for row in summary_rows(source, rows)}
         key = next(k for k in stated if "row status counts" in k)
         assert int(stated[key]) == len(rows)
+
+
+class TestTheEvidenceItemsAreComputedNow:
+    """§1A's six items, no longer `_PENDING` -- read off the cache Task 6
+    connects `option_rows` to."""
+
+    def test_with_no_cache_every_item_still_states_unresolved(self, built) -> None:
+        """A summary built with no cache in scope has nothing to compute
+        these from, and a zero here would be indistinguishable from a
+        measured count of zero."""
+        source, rows = built
+        stated = {str(row[0]).casefold(): row[1] for row in summary_rows(source, rows)}
+        for wanted in (
+            "capability mode",
+            "approval-free searches",
+            "accessible source retrievals",
+            "canonical domains",
+            "research-budget extensions",
+        ):
+            key = next(k for k in stated if wanted in k)
+            assert stated[key] == UNRESOLVED, wanted
+
+    def test_a_filled_cache_states_real_counts(self, built) -> None:
+        from decimal import Decimal  # noqa: PLC0415
+
+        from pharma_layout.vendor.clusters import cluster_of  # noqa: PLC0415
+        from pharma_layout.vendor.model import VendorModel  # noqa: PLC0415
+
+        source, rows = built
+        key = cluster_of(source.requirements[0]).key
+        researched = VendorModel(
+            rank=1,
+            model="M-1",
+            manufacturer="Maker",
+            cost_inr=1_000_000,
+            market_rating=Decimal("4.0"),
+            capacity_display="500 vials/hour",
+            throughput_per_hour=Decimal(500),
+            throughput_unit="vials",
+            production_per_hour=Decimal(500),
+            throughput_limited=True,
+            evidence_level="E1",
+            source_url="https://maker.test/m-1",
+            source_domain="maker.test",
+            source_status="OK",
+        )
+        blocked = VendorModel(
+            rank=2,
+            model="M-2",
+            manufacturer="Maker Two",
+            cost_inr=1_500_000,
+            market_rating=Decimal("4.0"),
+            capacity_display="500 vials/hour",
+            throughput_per_hour=Decimal(500),
+            throughput_unit="vials",
+            production_per_hour=Decimal(500),
+            throughput_limited=True,
+            evidence_level="E5",
+            source_status="SOURCE_BLOCKED",
+        )
+        cache = VendorCache(entries={key: [researched, blocked]})
+        stated = {
+            str(row[0]).casefold(): row[1]
+            for row in summary_rows(source, rows, cache=cache)
+        }
+
+        mode_key = next(k for k in stated if "capability mode" in k)
+        assert stated[mode_key] == "SAFE_LOCAL + SAFE_RESEARCH"
+
+        searches_key = next(k for k in stated if "approval-free searches" in k)
+        assert int(stated[searches_key]) >= 1
+
+        retrievals_key = next(k for k in stated if "accessible source retrievals" in k)
+        assert int(stated[retrievals_key]) >= 1
+
+        domains_key = next(k for k in stated if "canonical domains" in k)
+        assert int(stated[domains_key]) >= 1
+
+        events_key = next(k for k in stated if "source_blocked" in k)
+        assert int(stated[events_key]) >= 1
+
+    def test_a_cluster_over_the_shortlist_is_a_research_budget_extension(
+        self, built
+    ) -> None:
+        """§7's shortlist is at most four; a migrated cluster three old
+        entries reached can carry more, and that is what an extension is."""
+        from decimal import Decimal  # noqa: PLC0415
+
+        from pharma_layout.vendor.clusters import cluster_of  # noqa: PLC0415
+        from pharma_layout.vendor.model import VendorModel  # noqa: PLC0415
+
+        source, rows = built
+        key = cluster_of(source.requirements[0]).key
+        models = [
+            VendorModel(
+                rank=n,
+                model=f"M-{n}",
+                manufacturer=f"Maker-{n}",
+                cost_inr=1_000_000,
+                market_rating=Decimal("4.0"),
+                capacity_display="500 vials/hour",
+                throughput_per_hour=Decimal(500),
+                throughput_unit="vials",
+                production_per_hour=Decimal(500),
+                throughput_limited=True,
+            )
+            for n in range(1, 6)
+        ]
+        cache = VendorCache(entries={key: models})
+        stated = {
+            str(row[0]).casefold(): row[1]
+            for row in summary_rows(source, rows, cache=cache)
+        }
+        key_row = next(k for k in stated if "research-budget extensions" in k)
+        assert int(stated[key_row]) >= 1

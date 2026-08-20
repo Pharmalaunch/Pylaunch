@@ -67,6 +67,7 @@ from pharma_layout.ingest.workbook import options_in, sheets_in
 from pharma_layout.matrix.build import build as build_matrix
 from pharma_layout.matrix.build import read_drugs
 from pharma_layout.matrix.combine import combine
+from pharma_layout.matrix.plantsource import read_plant
 from pharma_layout.matrix.release import write_release
 from pharma_layout.matrix.workbook import write_matrix
 from pharma_layout.model.entities import ProvenanceNote
@@ -85,6 +86,7 @@ from pharma_layout.stages.runner import (
     run_selected,
 )
 from pharma_layout.validate.gate import registry
+from pharma_layout.vendor.clusters import cluster_of, clusters_in
 from pharma_layout.vendor.filler import (
     SEARCH_MARK,
     SEARCHING_TRANSPORTS,
@@ -100,7 +102,6 @@ from pharma_layout.vendor.keystore import KeyStatus, KeyStore
 from pharma_layout.vendor.probe import KEY_ENV, Availability, probe_api, probe_cli
 from pharma_layout.vendor.vendors import (
     VendorCache,
-    contexts_in,
     demands_for,
     missing_contexts,
     scales_for,
@@ -1069,18 +1070,20 @@ class _Handler(BaseHTTPRequestHandler):
         advice = recommend_search(cache, refresh=refresh)
         search = advice.use if payload.get("search") is None else bool(payload["search"])
         try:
-            result = combine(source)
-            # A refresh asks every context, not only the unanswered ones: that
+            plant = read_plant(source)
+            # A refresh asks every cluster, not only the unanswered ones: that
             # is the whole difference between topping a cache up and re-quoting
             # it, and asking a subset would leave the cache half old and half
             # new with nothing recording which was which.
-            contexts = contexts_in(result) if refresh else missing_contexts(
-                result, _cache_of(cache)
+            clusters = (
+                [cluster_of(members[0]) for members in clusters_in(plant).values()]
+                if refresh
+                else missing_contexts(plant, _cache_of(cache))
             )
         except PharmaLayoutError as exc:
             self._json(HTTPStatus.OK, {"ok": False, "error": exc.render()})
             return
-        if not contexts:
+        if not clusters:
             self._json(HTTPStatus.OK, {"ok": True, "started": False, "pending": 0})
             return
 
@@ -1092,25 +1095,25 @@ class _Handler(BaseHTTPRequestHandler):
         verb = "re-quoting" if refresh else "answering"
         started, why = self.session.jobs.start(
             token,
-            f"{verb} {len(contexts)} vendor context(s)",
+            f"{verb} {len(clusters)} vendor cluster(s)",
             lambda report: fill_cache(
-                contexts,
+                clusters,
                 cache,
                 transport,
                 model_name=named,
-                scales=scales_for(result),
-                demands=demands_for(result),
+                scales=scales_for(plant),
+                demands=demands_for(plant),
                 refresh=refresh,
                 progress=report,
             ),
-            total=len(contexts),
+            total=len(clusters),
         )
         self._json(
             HTTPStatus.OK,
             {
                 "ok": started,
                 "started": started,
-                "pending": len(contexts),
+                "pending": len(clusters),
                 "refresh": refresh,
                 "search": search,
                 "error": why,
@@ -1281,9 +1284,9 @@ def _lookup_state(source: Path, cache_path: Path) -> dict[str, Any]:
     tell a long job from a stuck one.
     """
     try:
-        result = combine(source)
-        total = len(contexts_in(result))
-        pending = len(missing_contexts(result, _cache_of(cache_path)))
+        plant = read_plant(source)
+        total = len(clusters_in(plant))
+        pending = len(missing_contexts(plant, _cache_of(cache_path)))
     except PharmaLayoutError:
         # A workbook the combiner refuses is a workbook the review is about to
         # refuse too, with a better message. Reporting nothing here lets that

@@ -43,6 +43,7 @@ from pharma_layout.errors import (
 )
 from pharma_layout.matrix.build import build, read_drugs
 from pharma_layout.matrix.combine import combine, group_sizes
+from pharma_layout.matrix.plantsource import read_plant
 from pharma_layout.matrix.release import write_release
 from pharma_layout.matrix.tiers import TIERS
 from pharma_layout.matrix.workbook import write_matrix
@@ -51,6 +52,7 @@ from pharma_layout.model.vendorjoin import BY_POSITION
 from pharma_layout.selfcheck import check, required
 from pharma_layout.stages.contracts import assert_vendor_list
 from pharma_layout.stages.runner import FACILITY_DIR, ORDER, VENDOR_LIST_NAME, StageId
+from pharma_layout.vendor.clusters import cluster_of, clusters_in
 from pharma_layout.vendor.filler import (
     SEARCH_MARK,
     TRANSPORTS,
@@ -60,6 +62,7 @@ from pharma_layout.vendor.filler import (
     fill_cache,
     require_key,
 )
+from pharma_layout.vendor.migrate import migrate
 from pharma_layout.vendor.probe import KEY_ENV, probe_api, probe_cli
 from pharma_layout.vendor.release import write_vendor_release
 from pharma_layout.vendor.vendors import (
@@ -68,7 +71,6 @@ from pharma_layout.vendor.vendors import (
     DEFAULT_WORKING_DAYS,
     VendorCache,
     cache_template,
-    contexts_in,
     demands_for,
     missing_contexts,
     scales_for,
@@ -238,6 +240,13 @@ def _add_vendor_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser])
     )
     vendors.add_argument(
         "--operating-hours", type=int, default=DEFAULT_OPERATING_HOURS, metavar="N"
+    )
+    migrate_group = vendors.add_argument_group("cache migration")
+    migrate_group.add_argument(
+        "--migrate-cache",
+        type=Path,
+        metavar="FILE",
+        help="re-file an existing cache onto §6's cluster key and write it here",
     )
     _add_config_flags(vendors)
 
@@ -874,42 +883,55 @@ def _cmd_vendors(args: argparse.Namespace) -> int:
     "what machines does this facility buy" -- but they stay two operations: a
     build never fills, so a run that forgets `--fill` reports the gap rather
     than quietly reaching for the network.
+
+    ``--migrate-cache`` is a third, exclusive operation: it re-files
+    ``--cache`` onto §6's cluster key and stops, rather than also trying to
+    build or fill against a cache that is not clustered yet.
     """
-    result = combine(args.matrix)
-    contexts = contexts_in(result)
-    print(f"{len(contexts)} distinct lookup context(s) across {result.groups} combined row(s).")
+    if args.migrate_cache:
+        migrated = migrate(args.cache, args.matrix, args.migrate_cache)
+        print(
+            f"migrated -- {migrated.carried} cluster(s) carried, {migrated.models} model(s), "
+            f"{len(migrated.stranded)} stranded, {len(migrated.unreachable)} unreachable."
+        )
+        return EXIT_CLEAN
+
+    source = read_plant(args.matrix)
+    clusters = [cluster_of(members[0]) for members in clusters_in(source).values()]
+    print(f"{len(clusters)} distinct research cluster(s) across {len(source.requirements)} "
+          "requirement(s).")
 
     if args.fill or args.refresh:
         transport, named = _transport(args)
-        print(f"answering {len(contexts)} context(s) via {args.via}...")
+        print(f"answering {len(clusters)} cluster(s) via {args.via}...")
         report = fill_cache(
-            contexts,
+            clusters,
             args.cache,
             transport,
             model_name=named,
-            scales=scales_for(result, working_days=args.working_days),
-            demands=demands_for(result, working_days=args.working_days),
+            scales=scales_for(source, working_days=args.working_days),
+            demands=demands_for(source, working_days=args.working_days),
             refresh=args.refresh,
         )
         print(
             f"cache: {report.reused} reused, {report.asked} asked, {report.filled} filled, "
             f"{len(report.failed)} failed."
         )
-        for context_key, problem in report.failed:
-            print(f"  unanswered  {context_key}\n              {problem}", file=sys.stderr)
+        for cluster_key, problem in report.failed:
+            print(f"  unanswered  {cluster_key}\n              {problem}", file=sys.stderr)
     elif not args.cache.is_file():
         args.cache.with_suffix(".template.json").write_text(
-            cache_template(contexts), encoding="utf-8"
+            cache_template(clusters), encoding="utf-8"
         )
         print(
             f"no cache at {args.cache}; wrote a fillable template beside it. "
-            f"Re-run with --fill to answer every context."
+            f"Re-run with --fill to answer every cluster."
         )
 
     cache = VendorCache.load(args.cache)
-    outstanding = missing_contexts(result, cache)
+    outstanding = missing_contexts(source, cache)
     if outstanding:
-        print(f"{len(outstanding)} context(s) unanswered; their rows will be flagged.")
+        print(f"{len(outstanding)} cluster(s) unanswered; their rows will be flagged.")
 
     if args.out:
         target = _vendor_list_path(args.out)

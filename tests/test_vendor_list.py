@@ -24,6 +24,7 @@ from pharma_layout.matrix.build import build, read_drugs
 from pharma_layout.matrix.combine import combine
 from pharma_layout.matrix.workbook import write_matrix
 from pharma_layout.model.lineid import LINE_ID_HEADER
+from pharma_layout.vendor.clusters import Cluster
 from pharma_layout.vendor.filler import PROMPT, REQUIRED_FIELDS
 from pharma_layout.vendor.vendors import (
     CHOICES,
@@ -31,13 +32,10 @@ from pharma_layout.vendor.vendors import (
     DEFAULT_OEE,
     LOOKUP_FAILED,
     SPEC_COLUMNS,
-    Context,
     VendorCache,
     VendorModel,
     build_vendor_list,
-    cache_key,
-    contexts_in,
-    missing_contexts,
+    legacy_keys_in,
     units_required,
     write_vendor_list,
 )
@@ -82,9 +80,9 @@ def cache() -> VendorCache:
 
 @pytest.fixture
 def full_cache(combined) -> VendorCache:
-    """A cache answering every context, so the plumbing can be exercised."""
+    """A cache answering every key, so the plumbing can be exercised."""
     entries = {
-        context.key: [_model(1, 2500), _model(2, 1800)] for context in contexts_in(combined)
+        key: [_model(1, 2500), _model(2, 1800)] for key in legacy_keys_in(combined)
     }
     return VendorCache(entries=entries)
 
@@ -240,22 +238,21 @@ class TestTheSizingFormula:
 
 
 class TestTheCacheKey:
-    def test_it_folds_case_and_trims(self) -> None:
-        assert cache_key(" A ", "B", "c", "D", "E") == cache_key("a", " b", "C", "d", "e")
-
-    def test_two_option_tiers_are_different_contexts(self) -> None:
-        """§7.2 puts the option tier in the key: the same operation at a premium
-        and a budget tier is a different question with a different answer."""
-        assert cache_key("a", "b", "c", "d", "1 - Premium") != cache_key(
-            "a", "b", "c", "d", "2 - Budget"
-        )
+    """The pre-cluster key `build_vendor_list` still reads a `Combined` row
+    by (`legacy_keys_in`/`vendors._legacy_key`). Its folding and its
+    Option-sensitivity are what `cache_key`/`Context` used to be tested for
+    here; both moved with the live path onto §6's Research Cluster, and are
+    covered there now (`tests/test_vendor_clusters.py`). What is still this
+    module's to test is `VendorCache` itself: that a key -- whichever shape
+    it is -- round-trips through the JSON file a person edits by hand.
+    """
 
     def test_a_cache_round_trips_through_json(self, tmp_path: Path) -> None:
         """The file is meant to be opened and corrected by hand, so it has to
         survive being read back."""
-        context = Context("Cat", "Op", "Fn", "Form", "1 - Premium")
+        cluster = Cluster("Cat", "sterile", "steel; yes", "CIP", "positive", "power", "grade b")
         payload = {
-            context.key: {
+            cluster.key: {
                 "source": "test",
                 "models": [
                     {
@@ -274,7 +271,7 @@ class TestTheCacheKey:
         }
         path = tmp_path / "cache.json"
         path.write_text(json.dumps(payload), encoding="utf-8")
-        loaded = VendorCache.load(path).ranked(context, 1)
+        loaded = VendorCache.load(path).ranked(cluster.key, 1)
         assert loaded is not None
         assert (loaded.model, loaded.cost_inr) == ("M", 500000)
         assert loaded.throughput_per_hour == Decimal(2500)
@@ -378,10 +375,10 @@ class TestTheOutputShape:
 
 
 class TestNothingIsFabricated:
-    def test_an_empty_cache_flags_every_context_rather_than_inventing_one(
-        self, combined
-    ) -> None:
-        assert len(missing_contexts(combined, VendorCache())) == len(contexts_in(combined))
+    def test_an_empty_cache_answers_nothing_for_every_key(self, combined) -> None:
+        rows, _flags = build_vendor_list(combined, VendorCache(), config=CONFIG)
+        assert rows
+        assert all(row["Equipment Model Name"] == "" for row in rows)
 
     def test_an_unanswered_row_leaves_the_sourced_fields_blank_and_says_so(
         self, combined
@@ -395,12 +392,12 @@ class TestNothingIsFabricated:
         assert any(LOOKUP_FAILED in flag for flag in flags)
 
     def test_a_half_filled_cache_answers_what_it_can(self, combined) -> None:
-        contexts = contexts_in(combined)
-        partial = VendorCache(entries={contexts[0].key: [_model(1, 2500), _model(2, 1800)]})
+        keys = legacy_keys_in(combined)
+        partial = VendorCache(entries={keys[0]: [_model(1, 2500), _model(2, 1800)]})
         rows, flags = build_vendor_list(combined, partial, config=CONFIG)
         answered = [row for row in rows if row["Equipment Model Name"]]
         assert len(answered) == len(CHOICES)
-        assert len(flags) >= (len(contexts) - 1) * len(CHOICES)
+        assert len(flags) >= (len(keys) - 1) * len(CHOICES)
 
 
 class TestDeterminism:
