@@ -45,6 +45,8 @@ from pathlib import Path
 from typing import Any, Final
 
 from pharma_layout.errors import MatrixError
+from pharma_layout.vendor.evidence import LEVELS, may_state_exact_model
+from pharma_layout.vendor.prompt import PROMPT
 from pharma_layout.vendor.vendors import CHOICES, Context, VendorCache
 
 __all__ = [
@@ -116,7 +118,23 @@ REQUIRED_FIELDS: Final = (
     "source_model_reference",
     "service_clearance",
     "throughput_limited",
+    # §7's ladder. Required rather than optional because an answer that omits
+    # it is an answer whose evidence nobody can audit -- and finding that out at
+    # fill time, when the question can be asked again, beats finding it out in a
+    # purchase decision.
+    "evidence_level",
+    "source_title",
+    # §15 column 13. A model a manufacturer has discontinued is a model the
+    # plant cannot buy, whatever its datasheet says.
+    "model_availability",
 )
+
+#: §7's levels that state a fact about something other than the model named.
+#: E4 is "Comparable model in same manufacturer/product family" and must say
+#: which; E5 is an engineering bound and says so in `dimension_source`, so it is
+#: not here -- demanding a reference of an estimate would make the honest answer
+#: the unspeakable one.
+_DERIVED_LEVELS: Final = ("E4",)
 
 _ENDPOINT: Final = "https://api.anthropic.com/v1/messages"
 _API_VERSION: Final = "2023-06-01"
@@ -155,144 +173,6 @@ MAX_UNITS: Final = 3
 #: size and stays silent on one that is merely tight. §8 remains the only place
 #: a machine count is decided.
 _BOUND_HOURS: Final = Decimal(24)
-
-#: §7.4's template. Kept verbatim rather than paraphrased: the wording is part
-#: of the specification, and a reworded prompt is a different question.
-#:
-#: **The five fields are stated last, and that is a reordering rather than a
-#: rewording.** §7.4 opens with them, which reads well and caches not at all:
-#: a cache hit on the API route is a prefix match, so the shared prefix ends at
-#: the first byte that differs between two contexts -- the dosage form, in the
-#: fourth line. That leaves a prefix far shorter than the minimum the cache will
-#: store, so every context pays full price for the two thousand words of schema
-#: it shares with all the others. Ninety-four of them on the tracked chain.
-#: Stated last, the schema is the prefix and only the seven lines that actually
-#: differ are new. The question is unchanged; the opening sentence says where
-#: to look for the operation, and that is the whole of the edit.
-PROMPT: Final = """You are a pharmaceutical manufacturing equipment specialist.
-For the manufacturing operation stated at the end of this message, name the TWO
-most industry-standard, commercially available equipment models suitable for it,
-ranked best first. They must be two genuinely different products (ideally
-different manufacturers).
-
-Return STRICT JSON exactly matching this schema and nothing else -- no prose,
-no code fence:
-
-[
-  {{
-    "rank": 1,
-    "equipment_model_name": "<real commercial model name/number>",
-    "manufacturer": "<company that makes it>",
-    "approx_cost_inr": <integer, best single estimate of purchase price in INR>,
-    "cost_low_inr": <integer, low end of a realistic range, or null>,
-    "cost_high_inr": <integer, high end of a realistic range, or null>,
-    "cost_basis": "<quotation|published list price|comparable model|
-                    professional estimate>",
-    "market_rating": <number 0.0-5.0, higher = better>,
-    "rated_capacity_display": "<human-readable capacity, e.g. '30,000 vials/day'>",
-    "source_url": "<url the figures came from, or null if none was read>",
-    "rated_throughput_per_hour": <number or null>,
-    "throughput_unit": "<e.g. vials, units, or null>",
-    "production_units_per_hour": <number or null>,
-    "throughput_limited": <true|false>,
-    "length_m": <number in metres, or null>,
-    "width_m": <number in metres, or null>,
-    "height_m": <number in metres, or null>,
-    "dimension_source": "<manufacturer datasheet|comparable model|
-                          professional estimate|unavailable>",
-    "source_model_reference": "<the model these dimensions describe>",
-    "service_clearance": "<e.g. '1.0 m all sides' or 'front 1.5 m, sides 1.0 m, rear 0.8 m'>"
-  }},
-  {{ "rank": 2, ... same fields ... }}
-]
-
-Costs in INR. Give realistic current market estimates; if unknown, best
-professional estimate.
-
-**Say where the cost came from, and do not dress an estimate as a price.**
-Pharmaceutical capital equipment is quoted against a configuration and
-negotiated, so almost nothing is published: `cost_basis` will usually be
-"professional estimate", and that is the honest answer rather than a failure.
-Use "quotation" or "published list price" only where the figure was actually
-read from one, "comparable model" where it is a real price for a different
-machine of the same class, and "professional estimate" otherwise. The same rule
-that governs `source_url` governs this: a stated basis that is not true is worse
-than a modest one that is.
-
-Give `cost_low_inr` and `cost_high_inr` as the band you would actually defend --
-wider where the configuration drives the price, narrower where the machine is a
-catalogue item. A point estimate with no band reads as a quotation, which is
-what this is not. Null both only where you cannot bound the figure at all.
-
-If the equipment is not production-rate-limited
-(storage racks, QC/LIMS workflow, goods receipt, sampling/dispensing booths),
-set throughput_limited=false and rated_throughput_per_hour=null.
-
-throughput_limited asks one question: does daily production volume decide how
-many of these the plant buys? Set it false whenever the equipment tests or
-handles a statistical sample rather than the full output -- AQL sampling,
-batch-release or at-line QC testing, container-closure integrity testing on a
-sample plan. Such an instrument has a real hourly rate, but that rate is
-measured against the sample, not against production, so dividing the day's
-output by it would size the plant against a unit it does not share.
-
-equipment_model_name must be a SPECIFIC, ORDERABLE model -- the designation a
-buyer would put on a purchase order. A product family or a range is not an
-answer: "Filling Line", "FLC Series" and "single-use pump platform" name a
-catalogue page, not a machine, and nothing downstream can price or size a
-catalogue page. Where you have web access, read the manufacturer's own page and
-quote what it calls the model, then put that page in source_url. Where you do
-not, give the most specific designation you are confident of and set source_url
-to null -- a null there is honest and a fabricated URL is not.
-
-Name equipment appropriate to the production scale stated above. A benchtop or
-laboratory instrument is the wrong answer for a commercial line: if meeting the
-stated daily volume would take more than two or three of a model, name the
-inline or automated system a plant of that size would actually install.
-
-length_m, width_m and height_m are the overall installed dimensions of the model
-you named, in metres. The rooms are laid out from these, so a figure here moves
-a wall. Give the manufacturer's own published figures where you have read them
-and set dimension_source to "manufacturer datasheet". Where you have not, give
-the closest comparable model's figures, name that model in
-source_model_reference, and set dimension_source to "comparable model" -- a real
-machine of the same class and scale is a far better answer than a guess. Only
-where no comparable figures exist at all, return null for all three and set
-dimension_source to "unavailable"; that is honest and the room falls back to a
-category estimate. Never return two of the three.
-
-service_clearance is the operating and maintenance space the model needs around
-it, as its documentation states it -- "1.0 m all sides", or a per-face
-breakdown. It is added to the footprint when the room is sized, so a machine
-that opens at the front needs that said.
-
-production_units_per_hour is how many FINISHED PRODUCT UNITS -- the same thing
-the production scale above is counted in -- this machine yields per hour. Give
-it whenever the machine is production-rate-limited, including when its natural
-rating is in something else: a dryer rated 50 kg/hr, a pump rated 500 L/hr and a
-palletizer rated 120 cases/hour all yield some number of units an hour, and that
-number is what decides how many the plant buys. Convert using the batch size,
-fill volume or units-per-case implied by the operation and say the converted
-figure here; leave rated_throughput_per_hour and throughput_unit as the
-machine's own nameplate.
-
-This matters more than any other field. The plant is sized by dividing the daily
-production volume by this rate, and a rate in kilograms divided into a demand in
-vials produces a number that looks like a machine count and is not one. Set it
-null only if the machine is genuinely not production-rate-limited, or if no
-honest conversion exists -- a null is read as "unresolved" and reported, which
-is the correct outcome; a guess is not.
-
-The operation to answer for:
-  Dosage form:            {dosage_form}
-  Manufacturing stage:    {manufacturing_stage}
-  Manufacturing operation:{manufacturing_operation}
-  Equipment category:     {equipment_category}
-  Equipment function:     {equipment_function}
-  Cost/automation tier:   {option_tier}
-  Production scale:       {scale}
-"""
-
 
 @dataclass(slots=True)
 class FillReport:
@@ -502,6 +382,26 @@ def _parse(reply: str) -> list[dict[str, Any]]:
             raise ValueError(msg)
         if record["throughput_limited"] and not record["rated_throughput_per_hour"]:
             msg = "throughput_limited is true but no rate was given"
+            raise ValueError(msg)
+        level = str(record["evidence_level"]).strip()
+        if level not in LEVELS:
+            msg = f"evidence level {level!r} is not one of §7's {', '.join(LEVELS)}"
+            raise ValueError(msg)
+        if may_state_exact_model(level) and not record.get("source_url"):
+            msg = (
+                "E1 states exact model evidence but names no source; §7 calls a "
+                "result that only identifies a source discovery evidence, which "
+                "cannot verify an exact specification"
+            )
+            raise ValueError(msg)
+        if level in _DERIVED_LEVELS and not str(
+            record.get("source_model_reference", "")
+        ).strip():
+            msg = (
+                f"{level} is derived evidence and names nothing it was derived "
+                "from; §7 forbids presenting family-level or comparable data as "
+                "an exact manufacturer specification"
+            )
             raise ValueError(msg)
     if sorted(int(record["rank"]) for record in models) != list(CHOICES):
         msg = "the two records are not ranked 1 and 2"

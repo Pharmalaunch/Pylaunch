@@ -56,6 +56,11 @@ def _record(rank: int, **over: object) -> dict[str, object]:
         "market_rating": 4.4,
         "rated_capacity_display": "6,600 units/hr",
         "source_url": None,
+        "source_title": "",
+        # E2 rather than E1: the default record's source_url is None, and E1
+        # with no source is exactly what the evidence gate refuses.
+        "evidence_level": "E2",
+        "model_availability": "current",
         "rated_throughput_per_hour": 6600,
         "throughput_unit": "vials",
         "production_units_per_hour": 6600,
@@ -566,6 +571,121 @@ class TestTheSearchFlagReachesTheCommand:
         assert with_search.count("WebSearch") == 2
         assert "--tools" in with_search and "--allowedTools" in with_search
         assert "WebSearch" not in without
+
+
+class TestTheEvidenceGate:
+    """§7's rules, as refusals rather than as instructions in a prompt.
+
+    A prompt is a request and a gate is a guarantee. The model is asked for its
+    evidence level in Step 3 below; this is what happens when it answers with
+    one §7 does not have, or with a combination §7 forbids.
+    """
+
+    def _record(self, **overrides: object) -> dict[str, object]:
+        record = {
+            "rank": 1,
+            "equipment_model_name": "M-1",
+            "manufacturer": "Maker",
+            "approx_cost_inr": 1_000_000,
+            "cost_basis": "professional estimate",
+            "cost_low_inr": None,
+            "cost_high_inr": None,
+            "market_rating": 4.0,
+            "rated_capacity_display": "500 vials/hour",
+            "source_url": "https://maker.test/m-1",
+            "source_title": "M-1 datasheet",
+            "evidence_level": "E1",
+            "model_availability": "current",
+            "rated_throughput_per_hour": 500,
+            "throughput_unit": "vials",
+            "production_units_per_hour": 500,
+            "length_m": 2.0,
+            "width_m": 1.0,
+            "height_m": 2.0,
+            "dimension_source": "manufacturer datasheet",
+            "source_model_reference": "M-1",
+            "service_clearance": "1.0 m all sides",
+            "throughput_limited": True,
+        }
+        record.update(overrides)
+        return record
+
+    def _reply(self, *records: dict[str, object]) -> str:
+        import json  # noqa: PLC0415
+
+        return json.dumps(list(records))
+
+    def test_a_level_outside_section_sevens_five_is_refused(self) -> None:
+        from pharma_layout.vendor.filler import _parse  # noqa: PLC0415
+
+        reply = self._reply(
+            self._record(evidence_level="E6"), self._record(rank=2)
+        )
+        with pytest.raises(ValueError, match="evidence level"):
+            _parse(reply)
+
+    def test_e1_without_a_source_is_refused(self) -> None:
+        """§7: a result that names a source without exposing its content "is
+        discovery evidence only and cannot verify an exact specification". An
+        E1 with nothing to point at is that, mislabelled."""
+        from pharma_layout.vendor.filler import _parse  # noqa: PLC0415
+
+        reply = self._reply(
+            self._record(source_url=None), self._record(rank=2)
+        )
+        with pytest.raises(ValueError, match="E1"):
+            _parse(reply)
+
+    def test_a_comparable_model_level_must_name_what_it_compared_to(self) -> None:
+        """§7: "Never present inferred, scaled, estimated or family-level data
+        as an exact manufacturer specification." E4 that names no reference is
+        indistinguishable from an exact claim."""
+        from pharma_layout.vendor.filler import _parse  # noqa: PLC0415
+
+        reply = self._reply(
+            self._record(evidence_level="E4", source_model_reference=""),
+            self._record(rank=2),
+        )
+        with pytest.raises(ValueError, match="E4"):
+            _parse(reply)
+
+    def test_a_well_formed_answer_passes(self) -> None:
+        from pharma_layout.vendor.filler import _parse  # noqa: PLC0415
+
+        found = _parse(self._reply(self._record(), self._record(rank=2)))
+        assert [record["evidence_level"] for record in found] == ["E1", "E1"]
+
+    def test_an_estimate_needs_no_source(self) -> None:
+        """E5 is "Conservative professional engineering estimate/bound" -- it
+        has no source by definition, and demanding one would make the honest
+        answer the unspeakable one."""
+        from pharma_layout.vendor.filler import _parse  # noqa: PLC0415
+
+        found = _parse(
+            self._reply(
+                self._record(evidence_level="E5", source_url=None, source_title=""),
+                self._record(rank=2),
+            )
+        )
+        assert found[0]["evidence_level"] == "E5"
+
+
+class TestThePromptAsksForIt:
+    def test_it_names_every_level_the_gate_accepts(self) -> None:
+        """A gate that refuses what the prompt never asked for is a gate that
+        fails every answer."""
+        from pharma_layout.vendor.evidence import LEVELS  # noqa: PLC0415
+        from pharma_layout.vendor.filler import PROMPT  # noqa: PLC0415
+
+        for level in LEVELS:
+            assert level in PROMPT, level
+
+    def test_it_states_the_one_way_boundary(self) -> None:
+        """§7's sentence, in the prompt, because the model doing the
+        classifying is the one that has to honour it."""
+        from pharma_layout.vendor.filler import PROMPT  # noqa: PLC0415
+
+        assert "never elevate" in PROMPT.casefold()
 
 
 def _cache_with(tmp_path: Path, stamp: str) -> Path:
