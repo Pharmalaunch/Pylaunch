@@ -693,13 +693,24 @@ boundary, product-contact/MOC, cleaning/CIP/SIP, containment, utilities and
 cleanroom architecture". All seven are columns Tab 1 carries, which is why the
 cluster is a function of a `Requirement` and needs nothing else.
 
-**Option stays in the key.** §6 says not to re-search merely because the Option
-changed — but it also says to "independently test every Option/Variant against
-its demand and hard requirements", and §9's NO COMPLIANCE DOWNGRADE means a tier
-may change automation and not architecture. Keeping Option in the key is the
-conservative reading: it costs cache reuse and cannot produce a Premium answer
-against a Lowest-cost requirement. §6's "when uncertain, keep clusters separate"
-is the instruction that settles it.
+**Neither `Equipment Function` nor `Option` is an axis, and both were in an
+earlier draft of this plan.** Measured against the tracked matrix: with both in,
+90 requirements produced 90 clusters — no saving at all, which makes the concept
+a rename of the per-requirement key.
+
+`Equipment Function` is not a class. Step 1 writes a per-operation sentence
+there — "Bulk Hold within the Intermediate Holding stage." — and §6 asks to
+cluster on "equipment technology/function *class*". `Equipment Category` is what
+carries that class here: 29 of them across 90 requirements.
+
+`Option` is excluded because §6 says so outright: "Do not perform a new
+discovery search merely because Option changes unless the cached pool has no
+compliant candidate for that Option/Variant." Keeping it cost 87 clusters
+against 29 — three times the research — to buy a safety §6 assigns to the very
+next sentence: "Map the pool back to each Equipment Requirement ID and
+independently test every Option/Variant against its demand and hard
+requirements." The pool is shared; the per-Option test is Stage C3's hard gates,
+and §9's NO COMPLIANCE DOWNGRADE is what that test enforces.
 
 - [ ] **Step 1: Write the failing test**
 
