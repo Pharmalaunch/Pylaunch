@@ -17,7 +17,8 @@ import pytest
 
 from pharma_layout.config.loader import load_config
 from pharma_layout.matrix.build import build, read_drugs
-from pharma_layout.matrix.combine import combine, write_combined
+from pharma_layout.matrix.combine import combine
+from pharma_layout.matrix.release import write_release
 from pharma_layout.matrix.workbook import write_matrix
 from pharma_layout.model.dim import DimFormatter
 from pharma_layout.model.enums import ZoneClass
@@ -45,7 +46,7 @@ def two_tab(drugs_list: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
     """The Step 2 workbook the whole chain is built from."""
     tmp = tmp_path_factory.mktemp("chain")
     flat = write_matrix(build(read_drugs(drugs_list)), tmp / "em1.xlsx")
-    return write_combined(combine(flat), tmp / "em2.xlsx")
+    return write_release(combine(flat), tmp / "em2.xlsx")
 
 
 @pytest.fixture(scope="module")

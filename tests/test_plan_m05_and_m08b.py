@@ -17,7 +17,8 @@ from openpyxl import load_workbook
 
 from pharma_layout.config.loader import load_config
 from pharma_layout.matrix.build import build, read_drugs
-from pharma_layout.matrix.combine import combine, write_combined
+from pharma_layout.matrix.combine import combine
+from pharma_layout.matrix.release import write_release
 from pharma_layout.matrix.workbook import write_matrix
 from pharma_layout.model.dim import DimFormatter
 from pharma_layout.model.units import Scale
@@ -38,7 +39,7 @@ def config():
 def plan(drugs_list: Path, config, tmp_path_factory: pytest.TempPathFactory) -> PlanningModel:
     tmp = tmp_path_factory.mktemp("m05m08b")
     flat = write_matrix(build(read_drugs(drugs_list)), tmp / "em1.xlsx")
-    two_tab = write_combined(combine(flat), tmp / "em2.xlsx")
+    two_tab = write_release(combine(flat), tmp / "em2.xlsx")
     ctx = RunContext.build(config, tmp / "facility", option=_OPTION)
     facility = generate(two_tab, ctx).model
     return build_plan(

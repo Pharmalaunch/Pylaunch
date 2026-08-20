@@ -45,7 +45,8 @@ from pharma_layout.errors import MatrixError
 from pharma_layout.ingest.sources import has_source_tabs
 from pharma_layout.matrix.build import build as build_matrix
 from pharma_layout.matrix.build import read_drugs
-from pharma_layout.matrix.combine import SOURCE_TABS, combine, write_combined
+from pharma_layout.matrix.combine import SOURCE_TABS, combine
+from pharma_layout.matrix.release import write_release
 from pharma_layout.matrix.workbook import write_matrix
 from pharma_layout.vendor.filler import FillReport, Transport, fill_cache
 from pharma_layout.vendor.overlay import write_enriched_pair
@@ -373,9 +374,11 @@ def _workbooks(
     readable = matrix_path if matrix_path is not None else source
     result = combine(readable)
     combined_path = out_dir / EM2_NAME
-    write_combined(
-        result, combined_path, rules=config.mapping("gmp_normalisation")
-    )
+    # §10 step 1: "Run A1-A13 in memory ... before writing." The tabs are built,
+    # judged, and the same objects written -- so nothing reaches disk that the
+    # halt rule forbids releasing, and a later stage cannot read a workbook this
+    # one refused. §10's assertions had no caller at all before this line.
+    write_release(result, combined_path, rules=config.mapping("gmp_normalisation"))
     reports.append(
         StageReport(
             Stage.COMBINE,

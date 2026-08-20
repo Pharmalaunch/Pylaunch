@@ -17,12 +17,13 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Final
 
+from pharma_layout.errors import MatrixError
 from pharma_layout.matrix import checks
 from pharma_layout.matrix.combine import SUMMARY_TAB
 from pharma_layout.matrix.tabs import Read, fold, read, text
 from pharma_layout.report.xlsx import Sheet
 
-__all__ = ["BLOCKING", "Assertion", "check_all"]
+__all__ = ["BLOCKING", "Assertion", "check_all", "refuse_on_blocking"]
 
 #: §10's halt rule: these block a PASS. A13 does not.
 BLOCKING: Final = tuple(f"A{n}" for n in range(1, 13))
@@ -101,3 +102,34 @@ def check_all(sheets: Sequence[Sheet]) -> tuple[Assertion, ...]:
     failed = [found.aid for found in found if found.aid in BLOCKING and not found.passed]
     found.append(Assertion("A13", "SUMMARY/RELEASE", *_a13(workbook, failed)))
     return tuple(found)
+
+
+def refuse_on_blocking(found: Sequence[Assertion]) -> None:
+    """§10's halt rule, as a refusal a caller cannot ignore.
+
+    "A1-A12 are blocking. Do not release PASS until corrected." A returned list
+    of results is a report; a report only stops a release if somebody reads it,
+    and for as long as this module had no caller in `src/` nobody did -- thirteen
+    assertions with a full test suite, and a chain that printed "every gate
+    passed" having never asked them anything.
+
+    A13 is deliberately not blocking. It judges the *report* rather than the
+    data, and refusing a workbook whose every data assertion passed because its
+    Summary is short a count would halt a run over something a reader can see
+    and act on.
+
+    Every failure is named, not just the first. A halt that reveals one problem
+    per run turns a single review into as many runs as there are faults.
+    """
+    failed = [item for item in found if item.aid in BLOCKING and not item.passed]
+    if not failed:
+        return
+    raise MatrixError(
+        "E-MTX-026",
+        "§10's blocking assertions failed: "
+        + "; ".join(f"{item.aid} {item.title} -- {item.detail}" for item in failed),
+        remediation="§10's halt rule forbids releasing a workbook while one of "
+        "A1-A12 fails. Each message above names what the tab states and what §10 "
+        "requires of it; correct the input or the rule it breaks and re-run.",
+        context={"failed": ", ".join(item.aid for item in failed)},
+    )

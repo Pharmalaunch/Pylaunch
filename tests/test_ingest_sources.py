@@ -20,7 +20,8 @@ from pharma_layout.errors import IngestError
 from pharma_layout.ingest.sources import has_source_tabs, read_sources
 from pharma_layout.ingest.workbook import read_matrix
 from pharma_layout.matrix.build import build, read_drugs
-from pharma_layout.matrix.combine import DELIMITER, combine, write_combined
+from pharma_layout.matrix.combine import DELIMITER, combine
+from pharma_layout.matrix.release import write_release
 from pharma_layout.matrix.workbook import write_matrix
 from pharma_layout.model.lineid import LINE_ID_HEADER, line_id
 from pharma_layout.model.vendorjoin import JoinAmbiguous
@@ -43,7 +44,7 @@ def flat(drugs_list: Path, tmp_path: Path) -> Path:
 @pytest.fixture
 def two_tab(flat: Path, tmp_path: Path) -> Path:
     """The Step 2 workbook, carrying the master and combined tabs."""
-    return write_combined(combine(flat), tmp_path / "em2.xlsx")
+    return write_release(combine(flat), tmp_path / "em2.xlsx")
 
 
 _VENDOR_COLUMNS = [

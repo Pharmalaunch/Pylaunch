@@ -27,7 +27,7 @@ formulas for it.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
@@ -49,7 +49,7 @@ __all__ = [
     "SUMMARY_TAB",
     "Combined",
     "combine",
-    "write_combined",
+    "write_sheets",
 ]
 
 #: The three tab names, exact. Excel refuses a workbook whose sheet name runs
@@ -466,15 +466,22 @@ def sheets(result: Combined, *, rules: Mapping[str, Any] | None = None) -> tuple
     )
 
 
-def write_combined(
-    result: Combined, path: Path, *, rules: Mapping[str, Any] | None = None
-) -> Path:
-    """Write the three-tab workbook and return its path.
+def write_sheets(built: Sequence[Sheet], path: Path) -> Path:
+    """Write tabs already built, and return the path.
 
-    ``rules`` is forwarded to :func:`sheets`, and carries the same warning: a
-    stage that writes a shipped workbook passes the real §6 pack.
+    The bytes-on-disk half of a release, and deliberately not the whole of one.
+    §10 makes writing a Step 2 workbook conditional -- "Run A1-A13 in memory ...
+    before writing", "do not release PASS until corrected" -- so what a caller
+    should reach for is
+    :func:`~pharma_layout.matrix.release.write_release`, which judges the tabs
+    and then calls this with the same objects it judged.
+
+    This took the name `write_combined` while there was nothing to judge, which
+    made the ungated writer the obvious one to call. The gate lives a module
+    above (`matrix.assertions` reads this module's tab names, so the dependency
+    only runs one way), and the plainest name now belongs to the gated call.
     """
-    path.write_bytes(serialize_workbook(workbook_of(sheets(result, rules=rules))))
+    path.write_bytes(serialize_workbook(workbook_of(built)))
     return path
 
 

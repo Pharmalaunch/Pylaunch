@@ -14,7 +14,8 @@ from pathlib import Path
 import pytest
 from openpyxl import load_workbook
 
-from pharma_layout.matrix.combine import combine, write_combined
+from pharma_layout.matrix.combine import combine
+from pharma_layout.matrix.release import write_release
 from pharma_layout.vendor.overlay import (
     write_combined_with_vendors,
     write_enriched_pair,
@@ -131,7 +132,7 @@ class TestTheOverlayFills:
         openpyxl pads rather than raising, so every cell would have read back
         under the wrong column instead of failing.
         """
-        plain = write_combined(combine(matrix), tmp_path / "plain.xlsx")
+        plain = write_release(combine(matrix), tmp_path / "plain.xlsx")
         out = write_combined_with_vendors(matrix, full_cache, tmp_path / "enriched.xlsx")
         assert _cells(out, "Equipment and process combined") == _cells(
             plain, "Equipment and process combined"

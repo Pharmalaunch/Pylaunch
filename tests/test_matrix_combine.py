@@ -32,10 +32,10 @@ from pharma_layout.matrix.combine import (
     SUMMARY_TAB,
     combine,
     sheets,
-    write_combined,
 )
 from pharma_layout.matrix.identity import source_record_ids
 from pharma_layout.matrix.plant import PLANT_COLUMNS, plant_rows
+from pharma_layout.matrix.release import write_release
 from pharma_layout.matrix.workbook import write_matrix
 
 _MAX_SHEET_NAME = 31
@@ -286,13 +286,14 @@ class TestAgainstTheTrackedMatrix:
         """
         from openpyxl import load_workbook  # noqa: PLC0415
 
-        from pharma_layout.matrix.combine import FULL_TAB, write_combined  # noqa: PLC0415
+        from pharma_layout.matrix.combine import FULL_TAB  # noqa: PLC0415
+        from pharma_layout.matrix.release import write_release  # noqa: PLC0415
         from pharma_layout.model.lineid import LINE_ID_HEADER, line_id  # noqa: PLC0415
 
         at = {name: position for position, name in enumerate(combined.columns)}
         stamped = [str(row[at[LINE_ID_HEADER]]) for row in combined.combined_rows]
 
-        path = write_combined(combined, tmp_path / "em2.xlsx")
+        path = write_release(combined, tmp_path / "em2.xlsx")
         book = load_workbook(path)
         rows = list(book[FULL_TAB].iter_rows(values_only=True))
         book.close()
@@ -318,7 +319,7 @@ class TestAgainstTheTrackedMatrix:
 
 class TestTheWorkbook:
     def test_it_has_exactly_three_tabs_in_order(self, combined, tmp_path: Path) -> None:
-        path = write_combined(combined, tmp_path / "combined.xlsx")
+        path = write_release(combined, tmp_path / "combined.xlsx")
         assert load_workbook(path).sheetnames == [COMBINED_TAB, FULL_TAB, SUMMARY_TAB]
 
     def test_every_sheet_name_opens_in_excel(self) -> None:
@@ -330,7 +331,7 @@ class TestTheWorkbook:
     def test_no_cell_is_written_as_a_formula(self, combined, tmp_path: Path) -> None:
         """§3.3 -- static values only, which is also what lets the next stage
         read the file without a spreadsheet application to evaluate it."""
-        path = write_combined(combined, tmp_path / "combined.xlsx")
+        path = write_release(combined, tmp_path / "combined.xlsx")
         book = load_workbook(path, data_only=False)
         for sheet in book:
             for row in sheet.iter_rows(values_only=True):
@@ -342,7 +343,7 @@ class TestTheWorkbook:
         """§8 fixes their spelling and their order, and Step 3 has read them by
         it. §9's counts are appended beneath -- so this asserts the three lead,
         not that they are alone, which is what it meant before §9 landed."""
-        path = write_combined(combined, tmp_path / "combined.xlsx")
+        path = write_release(combined, tmp_path / "combined.xlsx")
         rows = list(load_workbook(path)[SUMMARY_TAB].iter_rows(values_only=True))
         assert [str(row[0]) for row in rows[1:4]] == [
             "Total records processed in input file",
@@ -356,8 +357,8 @@ class TestTheWorkbook:
         ]
 
     def test_two_writes_are_byte_identical(self, combined, tmp_path: Path) -> None:
-        first = write_combined(combined, tmp_path / "a.xlsx")
-        second = write_combined(combined, tmp_path / "b.xlsx")
+        first = write_release(combined, tmp_path / "a.xlsx")
+        second = write_release(combined, tmp_path / "b.xlsx")
         assert first.read_bytes() == second.read_bytes()
 
 
@@ -369,7 +370,7 @@ class TestEitherShapeOfTheMatrix:
     """
 
     def test_a_step_two_workbook_is_accepted(self, matrix_path: Path, tmp_path: Path) -> None:
-        second = write_combined(combine(matrix_path), tmp_path / "em2.xlsx")
+        second = write_release(combine(matrix_path), tmp_path / "em2.xlsx")
         assert combine(second).groups == combine(matrix_path).groups
 
     def test_it_reproduces_the_grouping_rather_than_regrouping(
@@ -378,7 +379,7 @@ class TestEitherShapeOfTheMatrix:
         """A re-read that grouped differently would mean the chain's answer
         depended on how many times it had been round-tripped."""
         first = combine(matrix_path)
-        again = combine(write_combined(first, tmp_path / "em2.xlsx"))
+        again = combine(write_release(first, tmp_path / "em2.xlsx"))
         assert again.columns == first.columns
         assert again.combined_rows == first.combined_rows
         assert again.all_rows == first.all_rows
@@ -390,8 +391,8 @@ class TestEitherShapeOfTheMatrix:
 
     def test_the_round_trip_is_byte_identical(self, matrix_path: Path, tmp_path: Path) -> None:
         first = combine(matrix_path)
-        once = write_combined(first, tmp_path / "once.xlsx")
-        twice = write_combined(combine(once), tmp_path / "twice.xlsx")
+        once = write_release(first, tmp_path / "once.xlsx")
+        twice = write_release(combine(once), tmp_path / "twice.xlsx")
         assert once.read_bytes() == twice.read_bytes()
 
 

@@ -66,7 +66,8 @@ from pharma_layout.errors import PharmaLayoutError
 from pharma_layout.ingest.workbook import options_in, sheets_in
 from pharma_layout.matrix.build import build as build_matrix
 from pharma_layout.matrix.build import read_drugs
-from pharma_layout.matrix.combine import combine, write_combined
+from pharma_layout.matrix.combine import combine
+from pharma_layout.matrix.release import write_release
 from pharma_layout.matrix.workbook import write_matrix
 from pharma_layout.model.entities import ProvenanceNote
 from pharma_layout.model.vendorjoin import BY_POSITION
@@ -1264,7 +1265,7 @@ def _normalised(source: Path, entry: Entry, out: Path) -> tuple[Path, bool]:
     if entry is Entry.COMBINED:
         return source, True
     rules = load_config(project_dir=source.parent).mapping("gmp_normalisation")
-    return write_combined(combine(matrix), out / EM2_NAME, rules=rules), True
+    return write_release(combine(matrix), out / EM2_NAME, rules=rules), True
 
 
 def _cache_of(path: Path) -> VendorCache:

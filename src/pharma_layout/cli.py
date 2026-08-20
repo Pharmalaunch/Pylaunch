@@ -42,7 +42,8 @@ from pharma_layout.errors import (
     PharmaLayoutError,
 )
 from pharma_layout.matrix.build import build, read_drugs
-from pharma_layout.matrix.combine import combine, group_sizes, write_combined
+from pharma_layout.matrix.combine import combine, group_sizes
+from pharma_layout.matrix.release import write_release
 from pharma_layout.matrix.tiers import TIERS
 from pharma_layout.matrix.workbook import write_matrix
 from pharma_layout.model.enums import GateStatus
@@ -166,7 +167,7 @@ def _cmd_matrix(args: argparse.Namespace) -> int:
 def _cmd_combine(args: argparse.Namespace) -> int:
     result = combine(args.matrix)
     rules = _resolve(args, project_dir=args.matrix.parent).mapping("gmp_normalisation")
-    write_combined(result, args.out, rules=rules)
+    write_release(result, args.out, rules=rules)
     sizes = group_sizes(result)
     shared = sum(count for size, count in sizes.items() if size > 1)
     print(

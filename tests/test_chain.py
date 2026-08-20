@@ -18,7 +18,8 @@ from pharma_layout.chain import Entry, Stage, entry_of, run_chain
 from pharma_layout.config.loader import load_config
 from pharma_layout.errors import MatrixError
 from pharma_layout.matrix.build import build, read_drugs
-from pharma_layout.matrix.combine import combine, write_combined
+from pharma_layout.matrix.combine import combine
+from pharma_layout.matrix.release import write_release
 from pharma_layout.matrix.workbook import write_matrix
 from pharma_layout.vendor.vendors import contexts_in
 
@@ -38,7 +39,7 @@ def workbooks(drugs_list: Path, tmp_path_factory: pytest.TempPathFactory) -> dic
     return {
         "drugs": drugs_list,
         "matrix": flat,
-        "combined": write_combined(combine(flat), tmp / "em2.xlsx"),
+        "combined": write_release(combine(flat), tmp / "em2.xlsx"),
     }
 
 
@@ -202,3 +203,78 @@ class TestTheChainAndTheCommandsAreTheSameRun:
 
     def test_the_option_reaches_every_stage(self, run) -> None:
         assert run.option == _OPTION
+
+
+class TestSectionTensGateActuallyRuns:
+    """§10 implements thirteen mandatory assertions. Until now nothing called
+    them.
+
+    `check_all` had a full test suite and no caller anywhere in `src/`, so the
+    chain printed "every gate passed" having never asked §10 anything. A gate
+    that is only ever exercised by its own tests protects nothing -- and A13,
+    whose entire job is to stop a release over a blocking failure, could not
+    stop one it was never asked about.
+    """
+
+    def test_a_blocking_failure_halts_the_run(
+        self, drugs_list: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """§10's halt rule, on the path a run takes. The assertions are forced
+        to fail rather than a failing workbook constructed, because this
+        generator cannot produce one -- which is the point of the gate: it is
+        there for the input that eventually can."""
+        from pharma_layout.matrix import release as release_module  # noqa: PLC0415
+        from pharma_layout.matrix.assertions import Assertion  # noqa: PLC0415
+
+        monkeypatch.setattr(
+            release_module,
+            "check_all",
+            lambda _sheets: (Assertion("A3", "PLANT VIEW", False, "a drug column"),),
+        )
+        with pytest.raises(MatrixError) as caught:
+            run_chain(drugs_list, load_config(), tmp_path, option=_OPTION)
+        assert caught.value.code == "E-MTX-026"
+        assert "A3" in caught.value.message
+
+    def test_the_workbook_is_not_written_when_the_gate_refuses(
+        self, drugs_list: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """§10 step 1 runs the assertions *before* writing. A workbook on disk
+        that failed a blocking assertion is the release the halt rule forbids,
+        and it is the file a later stage would happily read."""
+        from pharma_layout.matrix import release as release_module  # noqa: PLC0415
+        from pharma_layout.matrix.assertions import Assertion  # noqa: PLC0415
+
+        monkeypatch.setattr(
+            release_module,
+            "check_all",
+            lambda _sheets: (Assertion("A1", "SOURCE COVERAGE", False, "a record lost"),),
+        )
+        with pytest.raises(MatrixError):
+            run_chain(drugs_list, load_config(), tmp_path, option=_OPTION)
+        assert not list(tmp_path.glob("Equipment_Matrix_2.xlsx"))
+
+    def test_a13_alone_does_not_halt(
+        self, drugs_list: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """§10 makes A1-A12 blocking and A13 not. A13 reports on the release
+        rather than on the data, and halting on it would refuse a workbook
+        whose every data assertion passed."""
+        from pharma_layout.matrix import release as release_module  # noqa: PLC0415
+        from pharma_layout.matrix.assertions import Assertion  # noqa: PLC0415
+
+        monkeypatch.setattr(
+            release_module,
+            "check_all",
+            lambda _sheets: (Assertion("A13", "SUMMARY/RELEASE", False, "a count missing"),),
+        )
+        run_chain(drugs_list, load_config(), tmp_path, option=_OPTION)
+        assert (tmp_path / "Equipment_Matrix_2.xlsx").exists()
+
+    def test_the_real_run_passes_the_gate(
+        self, drugs_list: Path, tmp_path: Path, config
+    ) -> None:
+        """Unforced. The gate has to be one a conformant run gets through, or
+        it would have been switched off the first time it fired."""
+        run_chain(drugs_list, config, tmp_path, option=_OPTION)
+        assert (tmp_path / "Equipment_Matrix_2.xlsx").exists()
