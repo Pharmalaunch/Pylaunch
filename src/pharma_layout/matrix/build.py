@@ -120,6 +120,8 @@ class Drug:
     #: matched, kept beside the archetype derived from it because the gate has
     #: to compare the two.
     dosage_pattern: str = ""
+    #: §12 -- whether §4's documented default supplied the archetype.
+    defaulted: bool = False
 
     @property
     def daily(self) -> Decimal:
@@ -280,6 +282,7 @@ def _normalise(
         batch_size=annual / Decimal(_BATCH_DIVISOR) if annual else Decimal(0),
         archetype=classification.archetype,
         dosage_pattern=classification.pattern,
+        defaulted=classification.defaulted,
         notes=tuple(notes),
     )
 

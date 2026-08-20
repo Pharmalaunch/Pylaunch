@@ -14,10 +14,12 @@ from __future__ import annotations
 from decimal import Decimal
 
 import pytest
+from openpyxl import load_workbook
 
 from pharma_layout.errors import MatrixError
 from pharma_layout.matrix.archetype import classify
-from pharma_layout.matrix.build import Drug, Plan, _gate
+from pharma_layout.matrix.build import Drug, Plan, _gate, build, read_drugs
+from pharma_layout.matrix.workbook import write_matrix
 
 _POWDER = "Sterile parenteral -- powder-fill sub-path (no lyophilization)"
 _LYO = "Sterile parenteral -- liquid-fill-and-lyophilize sub-path"
@@ -254,3 +256,64 @@ class TestSectionTenE:
     def test_a_populated_row_passes(self) -> None:
         plan = _plan([_drug("A")], {"A": ["Filling"]}, totals={"A": dict.fromkeys(_OPTIONS, 10)})
         _gate(plan)
+
+
+class TestSectionTwelveAppendix:
+    """§12 -- "required in every deliverable", and it names eleven items.
+
+    Four were missing or partial. The one that matters most is the
+    Maximal-Inclusion exclusion log: §10(h) says an exclusion "is only valid if
+    the checksum table itself is updated", so an appendix with no exclusion
+    section is the only honest report of a run that took none -- but it has to
+    say so, or a reader cannot tell that from an appendix that simply forgot.
+    """
+
+    def _appendix_rows(self, path):
+        book = load_workbook(path, data_only=True)
+        rows = [
+            [("" if cell is None else str(cell)) for cell in row]
+            for row in book["Basis & Assumptions"].iter_rows(values_only=True)
+        ]
+        book.close()
+        return rows
+
+    @pytest.fixture
+    def appendix(self, drugs_list, tmp_path):
+        return self._appendix_rows(
+            write_matrix(build(read_drugs(drugs_list)), tmp_path / "em1.xlsx")
+        )
+
+    def test_it_states_how_many_drugs_hit_the_section_four_default(self, appendix) -> None:
+        """§12: "including how many drugs hit the Section 4 documented default".
+        The archetype distribution alone cannot show this -- a drug that was
+        *determined* to be lyophilise and one that *defaulted* to it are the
+        same row in that table, and only one of them is an inference."""
+        labels = " ".join(row[0].casefold() for row in appendix)
+        assert "documented default" in labels
+
+    def test_it_confirms_the_section_ten_i_check(self, appendix) -> None:
+        """§12: "confirmation of the archetype-mix check per Section 10(i)".
+        A distribution table is evidence for the check; it is not the check's
+        verdict."""
+        stated = {row[0].casefold(): row[1] for row in appendix if row[0]}
+        key = next((k for k in stated if "archetype-mix check" in k), None)
+        assert key is not None, sorted(stated)
+        assert "confirmed" in stated[key].casefold() or "passed" in stated[key].casefold()
+
+    def test_it_logs_the_maximal_inclusion_exclusions(self, appendix) -> None:
+        labels = " ".join(row[0].casefold() for row in appendix)
+        assert "maximal-inclusion" in labels
+
+    def test_it_restates_the_basis_sheet_values(self, appendix) -> None:
+        """§12: "the Basis-sheet values and formula pattern used for Section 9".
+        We state the formula deviation but never the values it replaced."""
+        labels = " ".join(row[0].casefold() for row in appendix)
+        assert "basis-sheet values" in labels or "basis sheet values" in labels
+
+    def test_no_row_misquotes_the_specification(self, appendix) -> None:
+        """The §2 deviation row claimed the section's "own table lists 42". The
+        table ends at "| 40 | Engineering Notes |". A workbook that misquotes
+        the document it claims to follow is worse than one that stays silent,
+        because a reader checking the deviation checks the quote first."""
+        text = " ".join(cell for row in appendix for cell in row)
+        assert "table lists 42" not in text

@@ -40,6 +40,11 @@ class Classification:
     #: more than one dosage form -- that would be comparing the derived value
     #: against itself. Defaulted so a `Classification` built by hand still works.
     pattern: str = "unmatched"
+    #: §12 -- whether §4's documented default supplied this archetype rather
+    #: than the source text determining it. A flag, not something inferred from
+    #: the note text: §12 asks for a count, and counting drugs by grepping their
+    #: own prose breaks the first time the sentence is reworded.
+    defaulted: bool = False
 
 
 def _words(*fields: str) -> str:
@@ -110,7 +115,7 @@ def classify(name: str, dosage_form: str = "", equivalent: str = "") -> Classifi
         "Archetype: no dosage-form keyword matched; fell back to the generic "
         "oral-solid sequence per §4, and the Oral solid row of the §5.3 checksum."
     )
-    return Classification(Archetype.ORAL_SOLID, tuple(notes), pattern="unmatched")
+    return Classification(Archetype.ORAL_SOLID, tuple(notes), pattern="unmatched", defaulted=True)
 
 
 #: The one dosage-form family whose sub-paths §4 resolves separately. Named
@@ -149,4 +154,6 @@ def _parenteral(text: str, notes: list[str]) -> Classification:
         "common industrial route across the sterile-injectable category. "
         "Defaulted, not determined from source."
     )
-    return Classification(Archetype.LYOPHILISE, tuple(notes), pattern=_PARENTERAL_PATTERN)
+    return Classification(
+        Archetype.LYOPHILISE, tuple(notes), pattern=_PARENTERAL_PATTERN, defaulted=True
+    )

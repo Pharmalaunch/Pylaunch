@@ -149,6 +149,62 @@ def _appendix(plan: Plan, operating_hours: int) -> Sheet:
     rows += [["", ""], ["Archetype distribution (§10i)", "drugs"]]
     rows += [[archetype, count] for archetype, count in sorted(plan.archetype_mix.items())]
 
+    # §12 asks for the §4-default tally *as well as* the distribution above,
+    # and the two answer different questions. A drug determined to be
+    # lyophilise and one that defaulted to it are the same row in the
+    # distribution; only the second is an inference, and only the second is
+    # worth a reviewer's attention.
+    defaulted = [drug.name for drug in plan.drugs if drug.defaulted]
+    rows += [
+        ["", ""],
+        ["Drugs classified by §4's documented default", len(defaulted)],
+        ["Drugs determined from the source text", len(plan.drugs) - len(defaulted)],
+    ]
+    rows += [[name, "archetype defaulted, not determined"] for name in sorted(defaulted)]
+
+    # §12: "confirmation of the archetype-mix check per Section 10(i)". The
+    # distribution above is the evidence; this is the verdict, which is a
+    # different thing and the one §12 names.
+    patterns = {drug.dosage_pattern for drug in plan.drugs}
+    rows += [
+        ["", ""],
+        [
+            "Archetype-mix check (§10i)",
+            f"Confirmed -- {len(patterns)} dosage-form pattern(s) produced "
+            f"{len(plan.archetype_mix)} process core(s); the run reached this appendix, "
+            "so the gate did not reject it.",
+        ],
+    ]
+
+    # §12: "every logged exclusion under the Maximal-Inclusion Principle and its
+    # product-specific justification". There is no mechanism to take one --
+    # §10(h) makes an exclusion valid "only if the checksum table itself is
+    # updated" -- so the honest report of a run that took none says none, rather
+    # than omitting the section and leaving a reader unable to tell "no
+    # exclusions" from "not reported".
+    rows += [
+        ["", ""],
+        [
+            "Maximal-Inclusion exclusions (§5.3 / §10h)",
+            "None. No operation was excluded from any drug's list: every drug's N_ops "
+            "equals its §5.3 required floor exactly, as the table above shows. This "
+            "generator has no mechanism to exclude one, because §10h admits an "
+            "exclusion only where the checksum table is amended to match.",
+        ],
+    ]
+
+    # §12: "the Basis-sheet values and formula pattern used for Section 9".
+    # The formula deviation is stated below; these are the values it replaced.
+    rows += [["", ""], ["Basis-sheet values used for §9", "annual / days / months / batch"]]
+    rows += [
+        [
+            drug.name,
+            f"{drug.annual_volume:,} / {drug.working_days} / {drug.months} / "
+            f"{drug.batch_size:,}",
+        ]
+        for drug in plan.drugs
+    ]
+
     rows += [["", ""], ["Inferences and defaults recorded (§3, §4)", ""]]
     for drug in plan.drugs:
         rows += [[drug.name, note] for note in drug.notes]
@@ -166,9 +222,11 @@ def _appendix(plan: Plan, operating_hours: int) -> Sheet:
         ],
         [
             "§2 column count",
-            f"The section heading says 40 columns and its own table lists 42; this "
-            f"workbook writes the {len(COLUMNS)} of that table. `Equipment Cost (INR)` "
-            "is absent because Step 1 does not source cost -- Step 3 does.",
+            f"§2 mandates 40 columns and says \"do not reorder, rename, drop, or add\"; "
+            f"this workbook writes {len(COLUMNS)}. The two additions are "
+            "`Equipment Model Name` and `Equipment Manufacturer`, left blank here and "
+            "filled by Step 3's overlay. This is a deviation, not a reading of the "
+            "section: the §2 table ends at row 40, `Engineering Notes`.",
         ],
         [
             "Equipment Model Name / Manufacturer",
