@@ -21,7 +21,7 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
-__all__ = ["normalise_em", "normalise_hvac", "normalise_sip"]
+__all__ = ["normalise_em", "normalise_hvac", "normalise_pressure", "normalise_sip"]
 
 _SIP_NOTE = (
     "SIP normalised to No: the unit performs a sterilisation or depyrogenation "
@@ -32,6 +32,10 @@ _EM_NOTE = (
     "by frequency (§6.2)."
 )
 _HVAC_NOTE = "HVAC value labelled a design basis rather than a regulatory constant (§6.3)."
+_PRESSURE_NOTE = (
+    "Differential pressure stated as a conceptual design basis rather than a "
+    "regulatory constant (§6.3)."
+)
 
 
 def normalise_sip(
@@ -114,17 +118,44 @@ def normalise_hvac(value: str, rules: Mapping[str, Any]) -> tuple[str, str]:
     Anything that fails either check, including an empty value, is returned
     unchanged with an empty note.
     """
+    return _design_basis(value, rules, "hvac", _HVAC_NOTE)
+
+
+def normalise_pressure(value: str, rules: Mapping[str, Any]) -> tuple[str, str]:
+    """§6.3 -- a differential-pressure planning figure is a design basis.
+
+    The same judgement `normalise_hvac` makes, over the same section, on the
+    column beside it. "10-15 Pa" is a figure an engineer chose; "Grade C
+    positive to adjacent Grade D" is a cascade direction the source stated, and
+    labelling the second tells a reader that something verified is an
+    assumption. See :func:`_design_basis` for why they share a body.
+    """
+    return _design_basis(value, rules, "pressure", _PRESSURE_NOTE)
+
+
+def _design_basis(
+    value: str, rules: Mapping[str, Any], block: str, note: str
+) -> tuple[str, str]:
+    r"""§6.3's rule, over whichever column's markers ``block`` names.
+
+    Shared rather than copied because the judgement is one judgement, and
+    because the regex carries two fixes this codebase found the hard way: the
+    lookarounds (R11 -- "particulate" contains "pa", and labelling an ISO
+    classification is the mislabelling §6.3 exists to prevent) and the optional
+    plural (R13 -- "12 pascals" is not less of a design basis than "12 Pa").
+    A second copy would mean the next fix lands in one of them.
+
+    Anything failing either test, including an empty value or an unconfigured
+    label, comes back unchanged with an empty note.
+    """
     text = str(value).strip()
-    if not text:
-        return text, ""
-    hvac = rules.get("hvac", {})
-    label = str(hvac.get("label", "")).strip()
-    markers = hvac.get("numeric_markers", ())
-    if not label or not re.search(r"\d", text):
+    settings = rules.get(block, {})
+    label = str(settings.get("label", "")).strip()
+    if not text or not label or not re.search(r"\d", text):
         return text, ""
     if not any(
         re.search(rf"(?<!\w){re.escape(str(marker))}(?:s)?(?!\w)", text, re.IGNORECASE)
-        for marker in markers
+        for marker in settings.get("numeric_markers", ())
     ):
         return text, ""
-    return f"{text} — {label}", _HVAC_NOTE
+    return f"{text} — {label}", note

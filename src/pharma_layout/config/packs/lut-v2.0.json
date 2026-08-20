@@ -5,7 +5,7 @@
   },
   "programme": {
     "wall_partition_fraction": 0.07,
-    "technical_space_fraction": 0.30,
+    "technical_space_fraction": 0.3,
     "sqft_per_sqm": 10.7639,
     "feet_per_metre": 3.28084
   },
@@ -3561,23 +3561,168 @@
       "absenteeism_pct": 5
     },
     "roster": [
-      {"role": "Production Operator — Grade A/B (aseptic)", "qualification": "ITI/Diploma + aseptic gowning & Annex-1 training", "area": "A/B", "shifts": 3, "per_shift": 8, "total": 30, "code": "P-OPR-A"},
-      {"role": "Production Operator — Grade C/D", "qualification": "ITI/Diploma + GMP training", "area": "C/D", "shifts": 2, "per_shift": 6, "total": 15, "code": "P-OPR-C"},
-      {"role": "Warehouse / Dispensing Operator", "qualification": "ITI + warehouse GMP + dispensing", "area": "CNC", "shifts": 2, "per_shift": 3, "total": 8, "code": "P-WH"},
-      {"role": "Shift Supervisor / Line Leader", "qualification": "Diploma/B.Pharm + GMP + supervisory", "area": "All", "shifts": 2, "per_shift": 2, "total": 5, "code": "P-SUP"},
-      {"role": "QA Officer (in-process / line clearance)", "qualification": "B.Pharm/M.Pharm + GMP/QMS", "area": "All", "shifts": 2, "per_shift": 2, "total": 5, "code": "P-QA"},
-      {"role": "QC Analyst (chemical / micro)", "qualification": "B.Sc/M.Sc/B.Pharm + analytical/micro", "area": "All", "shifts": 2, "per_shift": 3, "total": 8, "code": "P-QC"},
-      {"role": "Engineering / Utility Technician", "qualification": "ITI/Diploma E&M + utility O&M", "area": "All", "shifts": 3, "per_shift": 1, "total": 4, "code": "P-ENG"},
-      {"role": "Material Handler / Airlock Operator", "qualification": "GMP + material-transfer training", "area": "All", "shifts": 2, "per_shift": 2, "total": 5, "code": "P-MH"},
-      {"role": "Housekeeping / Cleaning (classified)", "qualification": "GMP cleaning + gowning", "area": "All", "shifts": 2, "per_shift": 2, "total": 5, "code": "P-HK"}
+      {
+        "role": "Production Operator — Grade A/B (aseptic)",
+        "qualification": "ITI/Diploma + aseptic gowning & Annex-1 training",
+        "area": "A/B",
+        "shifts": 3,
+        "per_shift": 8,
+        "total": 30,
+        "code": "P-OPR-A"
+      },
+      {
+        "role": "Production Operator — Grade C/D",
+        "qualification": "ITI/Diploma + GMP training",
+        "area": "C/D",
+        "shifts": 2,
+        "per_shift": 6,
+        "total": 15,
+        "code": "P-OPR-C"
+      },
+      {
+        "role": "Warehouse / Dispensing Operator",
+        "qualification": "ITI + warehouse GMP + dispensing",
+        "area": "CNC",
+        "shifts": 2,
+        "per_shift": 3,
+        "total": 8,
+        "code": "P-WH"
+      },
+      {
+        "role": "Shift Supervisor / Line Leader",
+        "qualification": "Diploma/B.Pharm + GMP + supervisory",
+        "area": "All",
+        "shifts": 2,
+        "per_shift": 2,
+        "total": 5,
+        "code": "P-SUP"
+      },
+      {
+        "role": "QA Officer (in-process / line clearance)",
+        "qualification": "B.Pharm/M.Pharm + GMP/QMS",
+        "area": "All",
+        "shifts": 2,
+        "per_shift": 2,
+        "total": 5,
+        "code": "P-QA"
+      },
+      {
+        "role": "QC Analyst (chemical / micro)",
+        "qualification": "B.Sc/M.Sc/B.Pharm + analytical/micro",
+        "area": "All",
+        "shifts": 2,
+        "per_shift": 3,
+        "total": 8,
+        "code": "P-QC"
+      },
+      {
+        "role": "Engineering / Utility Technician",
+        "qualification": "ITI/Diploma E&M + utility O&M",
+        "area": "All",
+        "shifts": 3,
+        "per_shift": 1,
+        "total": 4,
+        "code": "P-ENG"
+      },
+      {
+        "role": "Material Handler / Airlock Operator",
+        "qualification": "GMP + material-transfer training",
+        "area": "All",
+        "shifts": 2,
+        "per_shift": 2,
+        "total": 5,
+        "code": "P-MH"
+      },
+      {
+        "role": "Housekeeping / Cleaning (classified)",
+        "qualification": "GMP cleaning + gowning",
+        "area": "All",
+        "shifts": 2,
+        "per_shift": 2,
+        "total": 5,
+        "code": "P-HK"
+      }
     ],
-    "personnel_common_codes": ["P-MH", "P-SUP", "P-HK"],
+    "personnel_common_codes": [
+      "P-MH",
+      "P-SUP",
+      "P-HK"
+    ],
     "personnel_role_rules": [
-      {"keywords": ["qc release", "visual inspection"], "codes": ["P-QC"]},
-      {"keywords": ["controlled storage", "post-release"], "codes": ["P-WH", "P-QC"]},
-      {"keywords": ["receipt", "quarantine", "labeling", "primary pack", "case packing", "palletization", "finished goods", "dispatch"], "codes": ["P-WH"]},
-      {"keywords": ["sampling", "dispensing", "weighing", "compounding", "prefiltration", "solution preparation", "bulk hold", "bulk transfer", "container washing", "ccit", "container closure integrity", "stoppering", "sealing", "sterilization", "autoclave"], "codes": ["operator_by_grade", "P-QA"]},
-      {"keywords": ["blending", "sizing", "sterile powder transfer", "vial washing", "depyrogenation", "aseptic", "filling", "capping", "crimping"], "codes": ["operator_by_grade", "P-QA"]}
+      {
+        "keywords": [
+          "qc release",
+          "visual inspection"
+        ],
+        "codes": [
+          "P-QC"
+        ]
+      },
+      {
+        "keywords": [
+          "controlled storage",
+          "post-release"
+        ],
+        "codes": [
+          "P-WH",
+          "P-QC"
+        ]
+      },
+      {
+        "keywords": [
+          "receipt",
+          "quarantine",
+          "labeling",
+          "primary pack",
+          "case packing",
+          "palletization",
+          "finished goods",
+          "dispatch"
+        ],
+        "codes": [
+          "P-WH"
+        ]
+      },
+      {
+        "keywords": [
+          "sampling",
+          "dispensing",
+          "weighing",
+          "compounding",
+          "prefiltration",
+          "solution preparation",
+          "bulk hold",
+          "bulk transfer",
+          "container washing",
+          "ccit",
+          "container closure integrity",
+          "stoppering",
+          "sealing",
+          "sterilization",
+          "autoclave"
+        ],
+        "codes": [
+          "operator_by_grade",
+          "P-QA"
+        ]
+      },
+      {
+        "keywords": [
+          "blending",
+          "sizing",
+          "sterile powder transfer",
+          "vial washing",
+          "depyrogenation",
+          "aseptic",
+          "filling",
+          "capping",
+          "crimping"
+        ],
+        "codes": [
+          "operator_by_grade",
+          "P-QA"
+        ]
+      }
     ],
     "personnel_entry_label": "Personnel Entry / Airlock",
     "hvac_options": {
@@ -3590,61 +3735,191 @@
         "UNCLASSIFIED_CNC": "Controlled Not Classified (CNC)"
       },
       "items_by_key": {
-        "GRADE_A": ["ahu", "hepa", "fan", "chiller", "dehumidifier", "bms"],
-        "GRADE_B": ["ahu", "hepa", "fan", "chiller", "dehumidifier", "bms"],
-        "GRADE_C": ["ahu", "hepa", "fan", "chiller", "bms"],
-        "GRADE_D": ["ahu", "hepa", "fan", "chiller", "bms"],
-        "AIRLOCK": ["ahu", "hepa", "fan", "chiller", "bms"],
-        "UNCLASSIFIED_CNC": ["ahu", "fan", "bms"]
+        "GRADE_A": [
+          "ahu",
+          "hepa",
+          "fan",
+          "chiller",
+          "dehumidifier",
+          "bms"
+        ],
+        "GRADE_B": [
+          "ahu",
+          "hepa",
+          "fan",
+          "chiller",
+          "dehumidifier",
+          "bms"
+        ],
+        "GRADE_C": [
+          "ahu",
+          "hepa",
+          "fan",
+          "chiller",
+          "bms"
+        ],
+        "GRADE_D": [
+          "ahu",
+          "hepa",
+          "fan",
+          "chiller",
+          "bms"
+        ],
+        "AIRLOCK": [
+          "ahu",
+          "hepa",
+          "fan",
+          "chiller",
+          "bms"
+        ],
+        "UNCLASSIFIED_CNC": [
+          "ahu",
+          "fan",
+          "bms"
+        ]
       },
-      "airlock_keywords": ["airlock", "gowning", "change"],
+      "airlock_keywords": [
+        "airlock",
+        "gowning",
+        "change"
+      ],
       "items": {
         "ahu": {
           "required": "Air-handling unit (double-skin, hygienic)",
           "options": [
-            {"model": "ZECO ZAHU-DS series (double-skin)", "manufacturer": "Zeco Aircon (India)", "cost_inr": 450000, "rating": "Double-skin 25mm PUF; EC plug-fan; F7+F9 prefiltration"},
-            {"model": "Waves Aircon WA-Pharma DS AHU", "manufacturer": "Waves Aircon (India)", "cost_inr": 620000, "rating": "Double-skin; thermal-break; DIDW/plug fan; F7+F9"},
-            {"model": "Fabtech Hygienic AHU (GMP)", "manufacturer": "Fabtech Technologies (India)", "cost_inr": 780000, "rating": "GMP hygienic; SS-304 internals; VFD plug fan; F7+F9"}
+            {
+              "model": "ZECO ZAHU-DS series (double-skin)",
+              "manufacturer": "Zeco Aircon (India)",
+              "cost_inr": 450000,
+              "rating": "Double-skin 25mm PUF; EC plug-fan; F7+F9 prefiltration"
+            },
+            {
+              "model": "Waves Aircon WA-Pharma DS AHU",
+              "manufacturer": "Waves Aircon (India)",
+              "cost_inr": 620000,
+              "rating": "Double-skin; thermal-break; DIDW/plug fan; F7+F9"
+            },
+            {
+              "model": "Fabtech Hygienic AHU (GMP)",
+              "manufacturer": "Fabtech Technologies (India)",
+              "cost_inr": 780000,
+              "rating": "GMP hygienic; SS-304 internals; VFD plug fan; F7+F9"
+            }
           ]
         },
         "hepa": {
           "required": "Terminal HEPA filter housing (H14/H13)",
           "options": [
-            {"model": "EEC Terminal Filter Box 610x610", "manufacturer": "EEC Air Filters (India)", "cost_inr": 9500, "rating": "Terminal HEPA H14 box housing; gel-seal; DOP port"},
-            {"model": "Camfil Cleanseal terminal housing", "manufacturer": "Camfil (India)", "cost_inr": 18000, "rating": "Terminal HEPA H14; gel-seal; DOP test port"},
-            {"model": "AAF AstroCel terminal module", "manufacturer": "AAF Flanders (India)", "cost_inr": 26000, "rating": "HEPA H14 module; scanning port; low-leak"}
+            {
+              "model": "EEC Terminal Filter Box 610x610",
+              "manufacturer": "EEC Air Filters (India)",
+              "cost_inr": 9500,
+              "rating": "Terminal HEPA H14 box housing; gel-seal; DOP port"
+            },
+            {
+              "model": "Camfil Cleanseal terminal housing",
+              "manufacturer": "Camfil (India)",
+              "cost_inr": 18000,
+              "rating": "Terminal HEPA H14; gel-seal; DOP test port"
+            },
+            {
+              "model": "AAF AstroCel terminal module",
+              "manufacturer": "AAF Flanders (India)",
+              "cost_inr": 26000,
+              "rating": "HEPA H14 module; scanning port; low-leak"
+            }
           ]
         },
         "fan": {
           "required": "Supply/return fan (AHU-integrated)",
           "options": [
-            {"model": "Nicotra Gebhardt ADH DIDW blower", "manufacturer": "Nicotra India", "cost_inr": 85000, "rating": "DIDW backward-curved; AMCA; for 6000-10000 m3/h"},
-            {"model": "Kruger BSB centrifugal blower", "manufacturer": "Kruger Ventilation (India)", "cost_inr": 110000, "rating": "Backward-inclined; high static; class-II construction"},
-            {"model": "Nicotra Gebhardt RDH EC plug-fan", "manufacturer": "Nicotra India", "cost_inr": 160000, "rating": "EC direct-drive plug fan; variable speed"}
+            {
+              "model": "Nicotra Gebhardt ADH DIDW blower",
+              "manufacturer": "Nicotra India",
+              "cost_inr": 85000,
+              "rating": "DIDW backward-curved; AMCA; for 6000-10000 m3/h"
+            },
+            {
+              "model": "Kruger BSB centrifugal blower",
+              "manufacturer": "Kruger Ventilation (India)",
+              "cost_inr": 110000,
+              "rating": "Backward-inclined; high static; class-II construction"
+            },
+            {
+              "model": "Nicotra Gebhardt RDH EC plug-fan",
+              "manufacturer": "Nicotra India",
+              "cost_inr": 160000,
+              "rating": "EC direct-drive plug fan; variable speed"
+            }
           ]
         },
         "chiller": {
           "required": "Chilled-water / process chiller (shared)",
           "options": [
-            {"model": "Blue Star scroll process chiller", "manufacturer": "Blue Star Ltd (India)", "cost_inr": 275000, "rating": "Air-cooled scroll; 8-20 TR; microprocessor control"},
-            {"model": "Voltas air-cooled screw chiller", "manufacturer": "Voltas Ltd (India)", "cost_inr": 650000, "rating": "Air-cooled screw; 30-60 TR; energy-efficient"},
-            {"model": "Trane CGAM air-cooled chiller", "manufacturer": "Trane (Ingersoll Rand, India)", "cost_inr": 1250000, "rating": "Air-cooled scroll/screw; 40-110 TR; high COP"}
+            {
+              "model": "Blue Star scroll process chiller",
+              "manufacturer": "Blue Star Ltd (India)",
+              "cost_inr": 275000,
+              "rating": "Air-cooled scroll; 8-20 TR; microprocessor control"
+            },
+            {
+              "model": "Voltas air-cooled screw chiller",
+              "manufacturer": "Voltas Ltd (India)",
+              "cost_inr": 650000,
+              "rating": "Air-cooled screw; 30-60 TR; energy-efficient"
+            },
+            {
+              "model": "Trane CGAM air-cooled chiller",
+              "manufacturer": "Trane (Ingersoll Rand, India)",
+              "cost_inr": 1250000,
+              "rating": "Air-cooled scroll/screw; 40-110 TR; high COP"
+            }
           ]
         },
         "dehumidifier": {
           "required": "Desiccant dehumidifier",
           "options": [
-            {"model": "Bry-Air FFB compact desiccant dehumidifier", "manufacturer": "Bry-Air (Asia) Pvt Ltd", "cost_inr": 150000, "rating": "Rotary desiccant; compact; low-RH; 300-600 m3/h"},
-            {"model": "Bry-Air FLi desiccant dehumidifier", "manufacturer": "Bry-Air (Asia) Pvt Ltd", "cost_inr": 420000, "rating": "Rotary desiccant; PLC; validated; 1000-2500 m3/h"},
-            {"model": "Munters MG/HC desiccant dehumidifier", "manufacturer": "Munters (India)", "cost_inr": 680000, "rating": "Rotary desiccant; low dew-point; energy-recovery"}
+            {
+              "model": "Bry-Air FFB compact desiccant dehumidifier",
+              "manufacturer": "Bry-Air (Asia) Pvt Ltd",
+              "cost_inr": 150000,
+              "rating": "Rotary desiccant; compact; low-RH; 300-600 m3/h"
+            },
+            {
+              "model": "Bry-Air FLi desiccant dehumidifier",
+              "manufacturer": "Bry-Air (Asia) Pvt Ltd",
+              "cost_inr": 420000,
+              "rating": "Rotary desiccant; PLC; validated; 1000-2500 m3/h"
+            },
+            {
+              "model": "Munters MG/HC desiccant dehumidifier",
+              "manufacturer": "Munters (India)",
+              "cost_inr": 680000,
+              "rating": "Rotary desiccant; low dew-point; energy-recovery"
+            }
           ]
         },
         "bms": {
           "required": "BMS / EMS controls & DP monitoring",
           "options": [
-            {"model": "Honeywell WEBs/Spyder HVAC controls", "manufacturer": "Honeywell Automation India", "cost_inr": 56000, "rating": "DDC controllers; HVAC/AHU automation; per-room DP"},
-            {"model": "Siemens Desigo PXC BMS", "manufacturer": "Siemens Ltd (India)", "cost_inr": 95000, "rating": "BACnet DDC; cleanroom monitoring; audit-trail"},
-            {"model": "Schneider EcoStruxure BMS", "manufacturer": "Schneider Electric (India)", "cost_inr": 120000, "rating": "Room-pressure/EMS integration; 21 CFR Part 11"}
+            {
+              "model": "Honeywell WEBs/Spyder HVAC controls",
+              "manufacturer": "Honeywell Automation India",
+              "cost_inr": 56000,
+              "rating": "DDC controllers; HVAC/AHU automation; per-room DP"
+            },
+            {
+              "model": "Siemens Desigo PXC BMS",
+              "manufacturer": "Siemens Ltd (India)",
+              "cost_inr": 95000,
+              "rating": "BACnet DDC; cleanroom monitoring; audit-trail"
+            },
+            {
+              "model": "Schneider EcoStruxure BMS",
+              "manufacturer": "Schneider Electric (India)",
+              "cost_inr": 120000,
+              "rating": "Room-pressure/EMS integration; 21 CFR Part 11"
+            }
           ]
         }
       }
@@ -3997,7 +4272,25 @@
     },
     "hvac": {
       "label": "DESIGN BASIS - VERIFY BY CCS/HVAC DESIGN/RECOVERY STUDY",
-      "numeric_markers": ["ach", "air change", "pa", "pascal", "m3/h", "cfm", "l/s"]
+      "numeric_markers": [
+        "ach",
+        "air change",
+        "pa",
+        "pascal",
+        "m3/h",
+        "cfm",
+        "l/s"
+      ]
+    },
+    "pressure": {
+      "label": "DESIGN BASIS",
+      "numeric_markers": [
+        "Pa",
+        "pascal",
+        "mbar",
+        "mmH2O",
+        "inWC"
+      ]
     }
   }
 }

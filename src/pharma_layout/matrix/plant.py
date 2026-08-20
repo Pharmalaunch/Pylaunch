@@ -26,7 +26,12 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any, Final
 
-from pharma_layout.matrix.gmp_rules import normalise_em, normalise_hvac, normalise_sip
+from pharma_layout.matrix.gmp_rules import (
+    normalise_em,
+    normalise_hvac,
+    normalise_pressure,
+    normalise_sip,
+)
 from pharma_layout.matrix.identity import Requirement, assign_identity, equipment_base
 
 __all__ = ["PLANT_COLUMNS", "plant_rows"]
@@ -233,7 +238,12 @@ def _row(
         rules,
     )
     hvac_value, hvac_note = normalise_hvac(_text(first[index["HVAC Classification"]]), rules)
-    notes = _DELIMITER.join(note for note in (sip_note, em_note, hvac_note) if note)
+    pressure_value, pressure_note = normalise_pressure(
+        _text(first[index["Differential Pressure Requirement"]]), rules
+    )
+    notes = _DELIMITER.join(
+        note for note in (sip_note, em_note, hvac_note, pressure_note) if note
+    )
 
     conceptual, status = _equipment_count(members, rows, index)
 
@@ -262,9 +272,7 @@ def _row(
         "Utility Requirements": _text(first[index["Utility Requirements"]]),
         "HVAC Classification / Design Basis": hvac_value,
         "Cleanroom Grade": _text(first[index["Cleanroom Grade"]]),
-        "Differential Pressure / Containment Requirement": _text(
-            first[index["Differential Pressure Requirement"]]
-        ),
+        "Differential Pressure / Containment Requirement": pressure_value,
         "Environmental Monitoring Requirement": em_value,
         "Validation Requirement": _text(first[index["Validation Requirement"]]),
         "IQ/OQ/PQ Required": _text(first[index["IQ/OQ/PQ Required"]]),

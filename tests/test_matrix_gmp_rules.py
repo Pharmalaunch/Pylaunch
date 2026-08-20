@@ -8,7 +8,12 @@ normalisation nobody can check.
 
 from __future__ import annotations
 
-from pharma_layout.matrix.gmp_rules import normalise_em, normalise_hvac, normalise_sip
+from pharma_layout.matrix.gmp_rules import (
+    normalise_em,
+    normalise_hvac,
+    normalise_pressure,
+    normalise_sip,
+)
 
 _RULES = {
     "sip": {"cycle_equipment": ["autoclave", "washer", "dry-heat", "depyrogenation tunnel"]},
@@ -275,3 +280,55 @@ class TestControllerRulingR13:
         )
         assert value == "No"
         assert note
+
+
+_PRESSURE_RULES = {"pressure": {"label": "DESIGN BASIS", "numeric_markers": ["Pa", "pascal"]}}
+
+
+class TestPressureNormalisation:
+    """§6.3 covers differential pressure the way it covers HVAC: a planning
+    figure an engineer chose is a design basis, a requirement the source stated
+    is not. `gmp_rules` had three normalisers and passed this column through
+    raw, which is roughly half of §6's remaining work by volume -- the reference
+    workbook applies 123 pressure labels against 141 HVAC ones.
+    """
+
+
+    def test_a_numeric_pressure_earns_the_label(self) -> None:
+        value, note = normalise_pressure("10-15 Pa positive to corridor", _PRESSURE_RULES)
+        assert value.endswith("DESIGN BASIS")
+        assert note
+
+    def test_a_cascade_direction_with_no_figure_is_left_alone(self) -> None:
+        """"Grade C positive to adjacent Grade D" is a stated requirement.
+        Labelling it tells a reader that something verified is an assumption."""
+        value, note = normalise_pressure("Grade C positive to adjacent Grade D", _PRESSURE_RULES)
+        assert value == "Grade C positive to adjacent Grade D"
+        assert note == ""
+
+    def test_a_marker_inside_a_longer_word_does_not_count(self) -> None:
+        """The defect `normalise_hvac` already carries a fix for (R11):
+        "particulate" contains "pa"."""
+        value, note = normalise_pressure("ISO 8 area, no particulate control", _PRESSURE_RULES)
+        assert value == "ISO 8 area, no particulate control"
+        assert note == ""
+
+    def test_a_plural_marker_reads_like_its_singular(self) -> None:
+        """R13, which HVAC also carries: a design basis is not less of one for
+        being written in the plural."""
+        value, _ = normalise_pressure("12 pascals differential", _PRESSURE_RULES)
+        assert value.endswith("DESIGN BASIS")
+
+    def test_an_empty_value_is_returned_unchanged(self) -> None:
+        assert normalise_pressure("", _PRESSURE_RULES) == ("", "")
+
+    def test_no_label_configured_means_no_change(self) -> None:
+        assert normalise_pressure("10 Pa", {"pressure": {}}) == ("10 Pa", "")
+
+    def test_hvac_still_behaves_exactly_as_it_did(self) -> None:
+        """The two rules share a body now. This is the guard that sharing it did
+        not quietly change the one that already worked."""
+        rules = {"hvac": {"label": "DESIGN BASIS", "numeric_markers": ["ACH", "Pa"]}}
+        assert normalise_hvac("20 ACH", rules)[0].endswith("DESIGN BASIS")
+        assert normalise_hvac("ISO 5 (Grade A)", rules) == ("ISO 5 (Grade A)", "")
+        assert normalise_hvac("ISO 8 area, no particulate control", rules)[1] == ""

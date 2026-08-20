@@ -225,6 +225,7 @@ Step 2 §6 -- plant-level wording rules for SIP, environmental monitoring and HV
 | --- | --- | :-: | --- | --- |
 | `gmp_normalisation.em` | object |  |  | §6.2 -- Grade A environmental monitoring wording, stated per operation and CCS rather than reduced to a sampling frequency. |
 | `gmp_normalisation.hvac` | object |  |  | §6.3 -- the label appended to a numeric HVAC value to mark it a design basis rather than a regulatory constant. |
+| `gmp_normalisation.pressure` | object |  |  | §6.3 -- the label appended to a numeric differential-pressure value to mark it a design basis rather than a stated requirement, and the unit markers that identify one. A cascade direction carrying no figure is a requirement the source stated and is left alone. |
 | `gmp_normalisation.sip` | object |  |  | §6.1 -- terms that mark equipment as running a sterilisation or depyrogenation cycle, which is not the same claim as an installed process circuit being sterilised in place. |
 
 ## icons

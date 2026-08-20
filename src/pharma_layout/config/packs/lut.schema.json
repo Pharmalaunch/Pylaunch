@@ -690,7 +690,10 @@
           "description": "Title-block approver. Left blank until a reviewer signs off."
         },
         "effective_date": {
-          "type": ["string", "null"],
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "The date the document takes effect, as text, in whatever form the site's document control uses. Null where the project has not set one, and the cover then says the document is effective on approval rather than printing a date. Never taken from the clock: a generated date would change the bytes on every run and make two identical packages look like two different revisions."
         }
       }
@@ -3013,6 +3016,11 @@
         "hvac": {
           "type": "object",
           "description": "§6.3 -- the label appended to a numeric HVAC value to mark it a design basis rather than a regulatory constant.",
+          "additionalProperties": true
+        },
+        "pressure": {
+          "type": "object",
+          "description": "§6.3 -- the label appended to a numeric differential-pressure value to mark it a design basis rather than a stated requirement, and the unit markers that identify one. A cascade direction carrying no figure is a requirement the source stated and is left alone.",
           "additionalProperties": true
         }
       }

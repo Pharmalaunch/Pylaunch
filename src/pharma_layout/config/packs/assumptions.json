@@ -2106,6 +2106,24 @@
       "rationale": "The unit-token list matrix.gmp_rules.normalise_hvac requires a match against before it will attach the DESIGN BASIS label (A-230) to a numeric HVAC value. §6.3 names the concept -- 'Air-change rates, specific pressure differentials and similar numeric HVAC values' -- but supplies no vocabulary; none of 'air change', 'pascal' or 'cfm' appears anywhere in the section as a matching term. This list is this implementation's own enumeration of the units such a figure is ordinarily written in. It exists because the obvious alternative -- flag any HVAC cell containing a digit -- labelled every ISO classification (e.g. 'ISO 5 (Grade A)') a design basis too, which §6.3 explicitly forbids conflating: 'Cleanroom Grade is the regulatory/quality classification requirement carried from source,' distinct from a numeric planning value. Cost if wrong: a genuine planning figure written in a unit absent from this list goes unlabelled and reads on the sheet as a carried regulatory constant rather than a design basis awaiting CCS/HVAC/recovery-study verification.",
       "evidence": "Step 2 §6.3. No token vocabulary is given in the section; the seven markers are this implementation's own.",
       "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-235",
+      "key": "gmp_normalisation.pressure.label",
+      "tag": "ASSUMED",
+      "spec_ref": "Step 2 §6.3",
+      "review_status": "pending_reviewer",
+      "evidence": "The same label §6.3 asks for on an HVAC planning figure (A-231), applied to the column beside it. The reference Step 2 workbook applies 123 pressure labels against 141 HVAC ones, spelled identically.",
+      "rationale": "§6.3 asks for planning figures to be marked as design bases rather than carried as regulatory constants, and does not distinguish HVAC from differential pressure in doing so. One label for both is what makes the two readable as the same class of statement; two spellings would suggest a distinction the section does not draw."
+    },
+    {
+      "id": "A-236",
+      "key": "gmp_normalisation.pressure.numeric_markers",
+      "tag": "ASSUMED",
+      "spec_ref": "Step 2 §6.3",
+      "review_status": "pending_reviewer",
+      "evidence": "Pa and pascal are the units a differential-pressure figure is written in throughout the referenced standards; mbar, mmH2O and inWC are the three other units a cleanroom pressure cascade is specified in.",
+      "rationale": "§6.3 does not enumerate the units a pressure figure may be written in, and a fixed marker list cannot express an open class: a figure in a unit absent from this list keeps its source wording and is not labelled. That failure direction is the conservative one -- an unlabelled figure reads as the stated requirement it was in the source, whereas labelling a stated requirement would tell a reader that something verified is an assumption, which is the mislabelling §6.3 exists to prevent."
     }
   ]
 }
