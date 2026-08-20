@@ -24,6 +24,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass, field
 from decimal import Decimal
+from itertools import pairwise
 from pathlib import Path
 from typing import Any, Final
 
@@ -139,6 +140,11 @@ class Plan:
     expected_rows: int
     per_drug_ops: dict[str, tuple[int, int]] = field(default_factory=dict)
     archetype_mix: Counter[str] = field(default_factory=Counter)
+    #: §10(g) -- each drug's total cost per Option label, summed across its
+    #: operations. Accumulated during expansion rather than read back off the
+    #: rows, because §7's price is what ranked the tiers and it is not one of
+    #: §2's forty columns; the row cannot be asked what it cost.
+    option_totals: dict[str, dict[str, int]] = field(default_factory=dict)
 
 
 def _cell_text(value: object) -> str:
@@ -299,6 +305,9 @@ def build(drugs: tuple[Drug, ...], *, operating_hours: int = DEFAULT_OPERATING_H
             attributes, gaps = derive(operation, drug.archetype, sterile=sterile)
             priced = rank(attributes["Equipment Category"], drug.daily, operating_hours)
             inversion = inversion_note(priced)
+            totals = plan.option_totals.setdefault(drug.name, {})
+            for entry in priced:
+                totals[entry.option] = totals.get(entry.option, 0) + entry.price
             rows.extend(
                 _row(
                     drug,
@@ -412,6 +421,12 @@ def _calibration(category: str) -> str:
     return "6-monthly calibration (temperature/pressure/flow/weight sensors as applicable)"
 
 
+#: §10(g)'s comparison order: cheapest label first. Spelled here rather than
+#: derived from `tiers.rank`'s return order, because the gate exists to catch a
+#: disagreement with that function and must not read its answer to do so.
+_COST_ORDER: Final = ("3 - Lowest-cost", "2 - Budget", "1 - Premium")
+
+
 def _gate(plan: Plan) -> None:
     """§10 -- the nine checks, all counting, before anything is written."""
     rows = plan.rows
@@ -455,6 +470,17 @@ def _gate(plan: Plan) -> None:
         _refuse("E-MTX-015",
                 f"Built {len(rows)} rows; the checksums require {plan.expected_rows}.",
                 "An operation or option was dropped or duplicated (§10f).")
+
+    for name, totals in plan.option_totals.items():
+        ordered = [totals.get(label, 0) for label in _COST_ORDER]
+        if any(cheaper > dearer for cheaper, dearer in pairwise(ordered)):
+            _refuse("E-MTX-017",
+                    f"{name}: option totals {', '.join(str(total) for total in ordered)} are not "
+                    "in cost order.",
+                    "§10g requires Option 3 total <= Option 2 total <= Option 1 total for every "
+                    "drug; §7 asks for the arithmetic to be verified rather than assumed from "
+                    "the per-operation ranking.",
+                    {"drug": name, **dict(zip(_COST_ORDER, ordered, strict=True))})
 
     for name, (built, required) in plan.per_drug_ops.items():
         if built != required:
