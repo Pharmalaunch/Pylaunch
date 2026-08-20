@@ -210,9 +210,22 @@ def _notes(
 ) -> str:
     """§15's Secondary Source / Notes -- and where an absence is explained.
 
-    Three different absences reach this cell and a reader has to be able to tell
-    them apart: no record cited, no cached answer for the context, or a cached
-    answer that named no source.
+    Three cases reach this cell and a reader has to be able to tell them
+    apart: no record cited, no cached answer for the context, or a cached
+    answer whose only lead is a *comparable* model rather than a source.
+
+    **A comparable-model reference is not a source citation, and must not be
+    handed back as though it were one.** `VendorModel.source_model_reference`
+    is the superseded output's `Source Model/Reference` column (see
+    `vendors.py`'s `COLUMNS`): the comparable model whose figures were
+    borrowed, at §7's E4 evidence level -- "[p]rovisional capacity/dimensions
+    only; never exact model claim." Returning it bare would answer "what is
+    the source of this row's facts" with exactly the substitution §7
+    forbids: "When exact-model primary evidence is inaccessible, do not
+    silently copy specifications from a similar model or distributor
+    listing." The actual citation belongs in column 38, `Primary
+    Manufacturer Source`, which this stage already leaves `UNRESOLVED` for
+    Stage C2 to gather.
     """
     if context is None:
         return (
@@ -221,4 +234,14 @@ def _notes(
         )
     if model is None:
         return f"{LOOKUP_FAILED}: no cached model for {requirement.rid} at this Choice."
-    return model.source_model_reference or "Cached model states no source (§7)."
+    if model.source_model_reference:
+        return (
+            "Cached model borrows figures from a comparable model, "
+            f"{model.source_model_reference} (§7 E4) -- not a primary source; "
+            "Primary Manufacturer Source (column 38) carries the citation once "
+            "Stage C2 gathers evidence."
+        )
+    return (
+        "Cached model records no primary manufacturer source; Primary Manufacturer "
+        "Source (column 38) carries it once Stage C2 gathers evidence."
+    )

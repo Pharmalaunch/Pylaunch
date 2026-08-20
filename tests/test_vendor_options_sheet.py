@@ -8,6 +8,7 @@ into the code for exactly as long as nobody revises the specification.
 from __future__ import annotations
 
 import re
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -16,7 +17,7 @@ from pharma_layout.matrix.combine import combine
 from pharma_layout.matrix.release import write_release
 from pharma_layout.vendor.options import OPTION_COLUMNS, UNRESOLVED, option_rows
 from pharma_layout.vendor.plantsource import read_plant
-from pharma_layout.vendor.vendors import CHOICES, VendorCache
+from pharma_layout.vendor.vendors import CHOICES, VendorCache, VendorModel
 
 
 def _text(cell: object) -> str:
@@ -137,3 +138,42 @@ class TestWhatTabOneDecides:
         rows = option_rows(source, VendorCache(), config=None)
         at = OPTION_COLUMNS.index("Equipment Requirement ID")
         assert {str(row[at]) for row in rows} == {r.rid for r in source.requirements}
+
+
+class TestACachedComparableModelReferenceIsNotPresentedAsASource:
+    def test_it_is_named_as_a_comparable_model_reference_not_returned_bare(
+        self, source
+    ) -> None:
+        """§7's E4: a comparable model's figures are "[p]rovisional
+        capacity/dimensions only; never exact model claim" -- not a source
+        citation. Column 38, `Primary Manufacturer Source`, is where a real
+        citation belongs, and this stage already leaves that column
+        `UNRESOLVED`; `Secondary Source / Notes` must not quietly stand in
+        for it by handing back `source_model_reference` bare."""
+        requirement = next(r for r in source.requirements if source.context(r) is not None)
+        context = source.context(requirement)
+        model = VendorModel(
+            rank=1,
+            model="Model-X",
+            manufacturer="Maker-X",
+            cost_inr=1_000_000,
+            market_rating=Decimal("4.5"),
+            capacity_display="100 units/hr",
+            throughput_per_hour=None,
+            throughput_unit=None,
+            production_per_hour=None,
+            throughput_limited=False,
+            source_model_reference="Comparable Model Y-200",
+        )
+        cache = VendorCache(entries={context.key: [model]})
+        rows = option_rows(source, cache, config=None)
+
+        rid_at = OPTION_COLUMNS.index("Equipment Requirement ID")
+        choice_at = OPTION_COLUMNS.index("Choice")
+        notes_at = OPTION_COLUMNS.index("Secondary Source / Notes")
+        row = next(r for r in rows if r[rid_at] == requirement.rid and r[choice_at] == 1)
+
+        note = str(row[notes_at])
+        assert "Comparable Model Y-200" in note
+        assert note != "Comparable Model Y-200", "the bare reference is not a citation"
+        assert "comparable" in note.casefold()
