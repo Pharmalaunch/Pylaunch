@@ -366,13 +366,44 @@ class TestTierWordingDerivedFromTheData:
         rows = self._rows("Goods-receipt bay", "Goods-receipt bay", "Goods-receipt bay")
         assert set(tier_bases(rows, _TIER_INDEX).values()) == {"Goods-receipt bay"}
 
-    def test_a_lone_row_keeps_its_name(self) -> None:
-        """One Option means no tier axis to compare along. A matrix carrying a
-        single tier must not have its equipment silently renamed."""
+    def test_a_lone_row_falls_back_to_step_ones_convention(self) -> None:
+        """One row means no Option axis to derive along, so the anchor uses
+        `equipment_base` -- Step 1 §5.4 Rule 4's prefix rule.
+
+        Not the whole name. A whole name cannot merge with a family whose base
+        *was* derived, so a requirement two drugs share would split whenever one
+        of them reached this branch. Here nothing is stripped because the
+        Automation Level cell is empty and no prefix matches, which is the rule
+        declining rather than the fallback being absent.
+        """
         rows = self._rows("Vial filling line - high-throughput automatic execution")
         assert tier_bases(rows, _TIER_INDEX)[0] == (
             "Vial filling line - high-throughput automatic execution"
         )
+
+    def test_a_lone_row_still_loses_a_step_one_tier_prefix(self) -> None:
+        """One row, no axis, but the name follows Rule 4 and the convention can
+        read it."""
+        rows = [("Artesunate", "Aseptic Filling", "10",
+                 "Fully Automated Vial Filling System", "Fully Automated")]
+        assert tier_bases(rows, _TIER_INDEX)[0] == "Vial Filling System"
+
+    def test_anchor_size_does_not_change_the_base_of_one_name(self) -> None:
+        """The regression that made this rule compose rather than choose.
+
+        Two anchors, the same equipment name, different numbers of rows. If the
+        derivation runs for one and the convention for the other, the two bases
+        differ by a tier prefix and one requirement becomes two families.
+        """
+        alone = [("Artesunate", "Mixing", "10",
+                  "Fully Automated Vial Filling System", "Fully Automated")]
+        together = [
+            ("Artesunate", "Filling", "10",
+             "Fully Automated Vial Filling System", "Fully Automated"),
+            ("Artesunate", "Filling", "10",
+             "Fully Automated Vial Filling System", "Fully Automated"),
+        ]
+        assert tier_bases(alone, _TIER_INDEX)[0] == tier_bases(together, _TIER_INDEX)[0]
 
     def test_the_match_is_whole_word(self) -> None:
         """A character-level comparison cuts mid-word: three names sharing
@@ -408,3 +439,60 @@ class TestTierWordingDerivedFromTheData:
     def test_a_separator_left_stranded_is_trimmed(self) -> None:
         rows = self._rows("Cartoner, tamper-evident - fast", "Cartoner, tamper-evident - slow")
         assert set(tier_bases(rows, _TIER_INDEX).values()) == {"Cartoner, tamper-evident"}
+
+
+_BASE_COLS = ("Drug Name", "Manufacturing Operation", "Process Sequence Number",
+              "Equipment Name", "Automation Level", "Option (1/2/3)",
+              "Manufacturing Stage", "Equipment Category", "Equipment Function", *GMP_FIELDS)
+_BASE_INDEX = {name: position for position, name in enumerate(_BASE_COLS)}
+
+
+def _tiered_rows():
+    rows = []
+    for option, tier in (("1", "high-throughput automatic execution"),
+                         ("2", "mid-throughput automatic execution"),
+                         ("3", "compact lower-throughput execution")):
+        values = {name: f"{name}-value" for name in _BASE_COLS}
+        values.update({
+            "Drug Name": "Artesunate", "Manufacturing Operation": "Aseptic Filling",
+            "Process Sequence Number": "10", "Option (1/2/3)": option,
+            "Equipment Category": "Vial Filling System",
+            "Equipment Function": "Filling", "Automation Level": "",
+            "Equipment Name": f"Vial filling line with isolator - {tier}",
+        })
+        rows.append(tuple(values[name] for name in _BASE_COLS))
+    return rows
+
+
+class TestTheDerivedBaseReachesTheKey:
+    """Controller ruling R1's route, for the reason R1 exists: a base derived
+    for one purpose and a key grouped on another would put two rows in one Tab-1
+    row while their ids said they were different requirements."""
+
+    def test_without_the_base_the_three_tiers_are_three_families(self) -> None:
+        """The failure this closes, asserted so it cannot return unnoticed."""
+        assert len(assign_identity(_tiered_rows(), _BASE_INDEX)) == 3
+
+    def test_with_the_base_they_are_one_requirement(self) -> None:
+        rows = _tiered_rows()
+        found = assign_identity(rows, _BASE_INDEX, base_by_position=tier_bases(rows, _BASE_INDEX))
+        assert len(found) == 1
+        assert found[0].rid == "ER-0001"
+        assert len(found[0].positions) == 3
+
+    def test_the_id_is_the_same_under_every_option(self) -> None:
+        """§4, and A4. The whole point of the exercise."""
+        rows = _tiered_rows()
+        found = assign_identity(rows, _BASE_INDEX, base_by_position=tier_bases(rows, _BASE_INDEX))
+        assert len({q.rid for q in found}) == 1
+
+    def test_a_base_and_a_sip_correction_compose(self) -> None:
+        """Both corrections travel the same route. Neither may overwrite the
+        other on a row that needs both."""
+        rows = _tiered_rows()
+        found = assign_identity(
+            rows, _BASE_INDEX,
+            sip_by_position={0: "No"},
+            base_by_position=tier_bases(rows, _BASE_INDEX),
+        )
+        assert len(found) == 2

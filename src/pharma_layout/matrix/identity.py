@@ -132,8 +132,21 @@ def equipment_base(row: tuple[object, ...], index: Mapping[str, int]) -> str:
     "Manual" against "Manually Operated ..." -- is not the tier wording and
     must not be stripped, or real letters come off a real machine's name.
     """
-    name = " ".join(_text(row[index["Equipment Name"]]).split())
-    level = " ".join(_text(row[index["Automation Level"]]).split())
+    return _without_level(
+        _text(row[index["Equipment Name"]]), _text(row[index["Automation Level"]])
+    )
+
+
+def _without_level(name: str, level: str) -> str:
+    """``name`` with ``level`` removed from its front, on a word boundary.
+
+    Split out of :func:`equipment_base` so :func:`tier_bases` can apply the same
+    rule to a name it derived rather than read. The two must not disagree: a
+    derived base and a convention-stripped one that differ by a tier prefix are
+    two families where there is one requirement.
+    """
+    name = " ".join(name.split())
+    level = " ".join(level.split())
     if level and name.casefold().startswith(level.casefold()):
         rest = name[len(level):]
         if not rest or rest[0].isspace():
@@ -222,7 +235,21 @@ def tier_bases(
         anchored.setdefault(key, []).append(position)
     derived: dict[int, str] = {}
     for members in anchored.values():
-        base = _shared_words([_text(rows[p][index["Equipment Name"]]) for p in members])
+        names = [_text(rows[p][index["Equipment Name"]]) for p in members]
+        # Both rules, in order, rather than one or the other. The Option axis is
+        # the better evidence and runs first; Step 1 §5.4 Rule 4's prefix is then
+        # stripped from whatever survives.
+        #
+        # Composing them is not tidiness. Choosing between them made the base
+        # depend on how many rows an anchor happened to hold: an anchor of one,
+        # or one whose names already agree, kept a tier prefix that a
+        # three-tier anchor had removed -- so two rows with the *same*
+        # equipment name landed in different families. Applying the convention
+        # to the derived name costs nothing where it does not match, which is
+        # every supplied matrix that spells its tier some other way.
+        base = _without_level(
+            _shared_words(names), _text(rows[members[0]][index["Automation Level"]])
+        )
         for position in members:
             derived[position] = base
     return derived
@@ -253,11 +280,19 @@ def family_key(
     index: Mapping[str, int],
     *,
     sip: str | None = None,
+    base: str | None = None,
 ) -> FamilyKey:
-    """The option-independent family this row belongs to."""
+    """The option-independent family this row belongs to.
+
+    ``base`` overrides the name :func:`equipment_base` would read, where
+    :func:`tier_bases` has derived the tier-invariant part from the data
+    instead of from Step 1's naming convention. The key must group on the
+    derived value, or a matrix spelling its tier in a trailing clause gets one
+    family per Option -- which is no identity at all.
+    """
     return FamilyKey(
         category=_fold(row[index["Equipment Category"]]),
-        equipment_base=_fold(equipment_base(row, index)),
+        equipment_base=_fold(equipment_base(row, index) if base is None else base),
         function=_fold(row[index["Equipment Function"]]),
         gmp=gmp_signature(row, index, sip=sip),
     )
@@ -268,6 +303,7 @@ def group_families(
     index: Mapping[str, int],
     *,
     sip_by_position: Mapping[int, str] | None = None,
+    base_by_position: Mapping[int, str] | None = None,
 ) -> dict[FamilyKey, list[int]]:
     """Row positions by family, each list in source order.
 
@@ -288,7 +324,8 @@ def group_families(
     families: dict[FamilyKey, list[int]] = {}
     for position, row in enumerate(rows):
         sip = None if sip_by_position is None else sip_by_position.get(position)
-        families.setdefault(family_key(row, index, sip=sip), []).append(position)
+        base = None if base_by_position is None else base_by_position.get(position)
+        families.setdefault(family_key(row, index, sip=sip, base=base), []).append(position)
     return families
 
 
@@ -313,6 +350,7 @@ def assign_identity(
     index: Mapping[str, int],
     *,
     sip_by_position: Mapping[int, str] | None = None,
+    base_by_position: Mapping[int, str] | None = None,
 ) -> tuple[Requirement, ...]:
     """§4's Sequence Number and `ER-NNNN`, assigned after families are settled.
 
@@ -330,7 +368,9 @@ def assign_identity(
     holds those rules is a later task that owns the plant-level view -- so the
     normalised value arrives from outside rather than being computed here.
     """
-    families = group_families(rows, index, sip_by_position=sip_by_position)
+    families = group_families(
+        rows, index, sip_by_position=sip_by_position, base_by_position=base_by_position
+    )
 
     def order(item: tuple[FamilyKey, list[int]]) -> tuple[object, ...]:
         key, positions = item

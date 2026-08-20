@@ -32,7 +32,12 @@ from pharma_layout.matrix.gmp_rules import (
     normalise_pressure,
     normalise_sip,
 )
-from pharma_layout.matrix.identity import Requirement, assign_identity, equipment_base
+from pharma_layout.matrix.identity import (
+    Requirement,
+    assign_identity,
+    equipment_base,
+    tier_bases,
+)
 
 __all__ = ["PLANT_COLUMNS", "plant_rows"]
 
@@ -315,7 +320,10 @@ def plant_rows(
         if note:
             sip_by_position[position] = value
 
-    requirements = assign_identity(rows, index, sip_by_position=sip_by_position)
+    requirements = assign_identity(
+        rows, index, sip_by_position=sip_by_position,
+        base_by_position=tier_bases(rows, index),
+    )
 
     built: list[tuple[object, ...]] = []
     for requirement in requirements:
