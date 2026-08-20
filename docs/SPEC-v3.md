@@ -4,6 +4,7 @@
   Newest design: four output files produced by a modular, checkpointed tool-budget
   pipeline; adds an engineered facility area-programme + plot-fit document. Successor of SPEC-v2.
   Source: "Facility_Generator_Instruction_Script.docx"
+  Source committed as: docs/scripts/facility-v3-facility-generator.docx
   Source last modified: 2026-08-02 04:45. Extracted with python-docx.
   Word Heading 1/2 map to Markdown ##/###; List styles to bullets; inline formatting flattened.
   NOTE: newest design; not yet implemented by the code.

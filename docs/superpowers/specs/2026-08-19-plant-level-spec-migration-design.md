@@ -4,7 +4,8 @@
 
 Two new instruction scripts — `Step_2_Plant_Level_Equipment_Matrix_Combined.docx`
 and `Step 3 - Vendor listing _Instruction_Script-2.docx`, both dated 19 Aug 2026 —
-replace the Step 2 and Step 3 specifications this tool implements.
+replace the Step 2 and Step 3 specifications this tool implements. Both are now
+committed, with the pair they replace, under [`docs/scripts/`](../../scripts/README.md).
 
 They are not a revision. Step 2 stops being a drug register and becomes a plant
 equipment register: `Drug Name`, `Ingredient` and `Strength` are prohibited in

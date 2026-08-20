@@ -5,6 +5,7 @@
   schematic .doc and a floor-plan SVG. This is the design the code is actively being
   built to -- see the `spec-v2` commit scope. Successor of SPEC-v1, predecessor of SPEC-v3.
   Source: "Room_Register_Equipment_Register_Schematic_Diagram_Script.docx"
+  Source committed as: docs/scripts/facility-v2-room-and-equipment-registers.docx
   Source last modified: 2026-08-01 23:53. Extracted with python-docx.
   Word Heading 1/2 map to Markdown ##/###; List styles to bullets; inline formatting flattened.
   See docs/SPEC-evolution.md for how v1 -> v2 -> v3 relate.

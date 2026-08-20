@@ -3,6 +3,7 @@
 
   Verbatim extraction of the source-of-truth Word spec the generator implements.
   Source: "Room_driven_Layout_Block_diagram_script used for pylaunch build 30:7.docx"
+  Source committed as: docs/scripts/facility-v1-room-driven-layout.docx
   Source last modified: 2026-07-30 09:44 (build 30/7). Extracted with python-docx.
   Headings (Word Heading 1/2) map to Markdown ##/###; inline formatting is flattened.
   No tables in the source. This file is the diffable baseline — bump to SPEC-v2.md on
