@@ -52,6 +52,7 @@ class TestItRecordsWhatSectionFifteenNames:
             "provisional",
             "not-ready",
             "interactive_access_skipped",
+            "tool_action_skipped",
             "research-budget extensions",
             "row status counts",
             "facility input release status",
