@@ -201,3 +201,56 @@ class TestTheDosageFormPattern:
 
     def test_a_tablet_and_an_injectable_differ(self) -> None:
         assert classify("Something 10 mg tablet").pattern != classify("Something injection").pattern
+
+
+class TestSectionTenE:
+    """§10(e): "No row has a blank Drug Name, Option, Ingredient, Manufacturing
+    Stage, Manufacturing Operation, Equipment Name, **or production value**."
+
+    The six named columns were checked; the trailing clause was not. A drug
+    whose Annual Volume did not parse reaches `_volume`'s `Decimal(0)` fallback
+    and produces a full matrix of rows sized against nothing -- which is the
+    failure that looks most like success, since every row is present and only
+    the numbers are empty.
+    """
+
+    _PRODUCTION = (
+        "Annual Production",
+        "Monthly Production",
+        "Daily Production",
+        "Recommended Batch Size",
+    )
+
+    def _plan_missing(self, column: str, value: object) -> Plan:
+        plan = _plan([_drug("A")], {"A": ["Filling"]}, totals={"A": dict.fromkeys(_OPTIONS, 10)})
+        for row in plan.rows:
+            row[column] = value
+        return plan
+
+    @pytest.mark.parametrize("column", _PRODUCTION)
+    def test_a_blank_production_value_is_refused(self, column: str) -> None:
+        with pytest.raises(MatrixError) as caught:
+            _gate(self._plan_missing(column, ""))
+        assert caught.value.code == "E-MTX-014"
+        assert column in str(caught.value)
+
+    @pytest.mark.parametrize("column", _PRODUCTION)
+    def test_a_none_production_value_is_refused(self, column: str) -> None:
+        """`None` renders as the string "None" under `str()`, which is not
+        blank and would slip past a naive check."""
+        with pytest.raises(MatrixError) as caught:
+            _gate(self._plan_missing(column, None))
+        assert caught.value.code == "E-MTX-014"
+
+    @pytest.mark.parametrize("column", _PRODUCTION)
+    def test_a_zero_production_value_is_refused(self, column: str) -> None:
+        """Zero is the shape the defect actually takes. `_volume` returns
+        `Decimal(0)` for an unparseable Annual Volume, so the row is not blank
+        -- it is present, numeric, and sized against nothing."""
+        with pytest.raises(MatrixError) as caught:
+            _gate(self._plan_missing(column, 0))
+        assert caught.value.code == "E-MTX-014"
+
+    def test_a_populated_row_passes(self) -> None:
+        plan = _plan([_drug("A")], {"A": ["Filling"]}, totals={"A": dict.fromkeys(_OPTIONS, 10)})
+        _gate(plan)

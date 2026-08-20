@@ -23,7 +23,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from dataclasses import dataclass, field
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from itertools import pairwise
 from pathlib import Path
 from typing import Any, Final
@@ -426,6 +426,33 @@ def _calibration(category: str) -> str:
     return "6-monthly calibration (temperature/pressure/flow/weight sensors as applicable)"
 
 
+#: §10(e)'s "production value" -- the four columns §9 derives from the Basis
+#: sheet. Named here because the clause does not name them and the reader of a
+#: refusal needs to know which four were checked.
+_PRODUCTION_COLUMNS: Final = (
+    "Annual Production",
+    "Monthly Production",
+    "Daily Production",
+    "Recommended Batch Size",
+)
+
+
+def _positive(value: object) -> bool:
+    """Whether a production cell states a number above zero.
+
+    Blank, `None` and unparseable all read as absent. So does zero: §9 sizes
+    every tier from these figures, and a zero volume prices three tiers at one
+    unit each and ranks them by a tie -- an answer, arrived at from nothing.
+    """
+    text = _cell_text(value)
+    if not text:
+        return False
+    try:
+        return Decimal(text.replace(",", "")) > 0
+    except InvalidOperation:
+        return False
+
+
 #: §10(g)'s comparison order: cheapest label first. Spelled here rather than
 #: derived from `tiers.rank`'s return order, because the gate exists to catch a
 #: disagreement with that function and must not read its answer to do so.
@@ -465,10 +492,18 @@ def _gate(plan: Plan) -> None:
     required_blank = ("Drug Name", "Option (1/2/3)", "Ingredient", "Manufacturing Stage",
                       "Manufacturing Operation", "Equipment Name")
     for row in rows:
-        empty = [field_ for field_ in required_blank if not str(row[field_]).strip()]
+        empty = [field_ for field_ in required_blank if not _cell_text(row[field_])]
+        # §10(e) ends "or production value", which is a different test from the
+        # six above: these columns are numbers, and the value that fails is not
+        # a blank cell but a zero. `_volume` returns Decimal(0) for an Annual
+        # Volume it could not parse, so an unreadable input produces a complete
+        # matrix sized against nothing -- every row present, only the arithmetic
+        # empty, which is the shape a reader is least likely to question.
+        empty += [column for column in _PRODUCTION_COLUMNS if not _positive(row.get(column))]
         if empty:
             _refuse("E-MTX-014", f"A row leaves {', '.join(empty)} blank.",
-                    "These columns are never empty (§10e).",
+                    "These columns are never empty, and a production value is never zero "
+                    "(§10e).",
                     {"drug": row["Drug Name"], "operation": row["Manufacturing Operation"]})
 
     if len(rows) != plan.expected_rows:
