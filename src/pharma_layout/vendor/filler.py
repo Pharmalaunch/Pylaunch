@@ -45,6 +45,7 @@ from pathlib import Path
 from typing import Any, Final
 
 from pharma_layout.errors import MatrixError
+from pharma_layout.vendor.capability import as_json, capability_of
 from pharma_layout.vendor.evidence import LEVELS, may_state_exact_model
 from pharma_layout.vendor.prompt import PROMPT
 from pharma_layout.vendor.vendors import CHOICES, Context, VendorCache
@@ -612,6 +613,11 @@ def _entry(context: Context, models: list[dict[str, Any]], model_name: str) -> d
     return {
         "source": model_name,
         "fetched": datetime.now(UTC).date().isoformat(),
+        # §1A -- the capability map of the fill that produced this answer.
+        # Recorded rather than derived at read time: A20 asks what the run that
+        # produced these answers did, and that run is over by the time anything
+        # reads them.
+        "capability": as_json(capability_of(model_name)),
         "asked": {
             "equipment_category": context.category,
             "manufacturing_operation": context.operation,
