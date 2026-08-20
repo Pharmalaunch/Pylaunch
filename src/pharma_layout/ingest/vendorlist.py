@@ -22,7 +22,7 @@ sentence added: the path of the file it is about, which the join is never told.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
@@ -36,6 +36,7 @@ from pharma_layout.ingest.workbook import RawRow
 from pharma_layout.model.vendorjoin import (
     JoinAmbiguous,
     for_requirement,
+    refuse_unpaired,
     vendor_row,
 )
 from pharma_layout.text import norm
@@ -127,10 +128,48 @@ def price(
     rank = _rank(choice)
     try:
         rows, fields = _read(path, config)
+        _refuse_foreign(rows, requirements)
+        refuse_unpaired(rows)
     except JoinAmbiguous as refusal:
         refusal.context.setdefault("vendor list", str(path))
         raise
     return Priced(rows=rows, requirements=requirements, fields=fields, choice=rank)
+
+
+def _refuse_foreign(
+    rows: Sequence[Mapping[str, str]], requirements: Mapping[str, tuple[str, str, str]]
+) -> None:
+    """Refuse a file priced against a different matrix, rather than matching nothing.
+
+    A Vendor Options sheet whose rows name requirements this matrix does not
+    have indexes perfectly and then misses every lookup, which a caller reads as
+    a matrix whose machines are simply unpriced. That is the one thing an
+    unmatched row may not mean, and it is the silence this module exists to end
+    -- the superseded revision refused it as `E-JOIN-008` when a stated
+    `Line ID` named no line here, and §18 changes the key, not the guarantee.
+    """
+    known = set(requirements.values())
+    if not known or not rows:
+        return
+    folded = {tuple(part.strip().casefold() for part in key) for key in known}
+    for number, row in enumerate(rows, start=_FIRST_DATA_ROW):
+        stated = tuple(
+            str(row.get(column, "")).strip().casefold()
+            for column in ("Equipment Requirement ID", "Option", "Configuration Variant")
+        )
+        if not any(stated):
+            continue
+        if stated not in folded:
+            raise JoinAmbiguous(
+                "E-JOIN-014",
+                f"Vendor row {number} prices requirement {stated[0]!r} at option "
+                f"{stated[1]!r}, which is not a requirement of the matrix beside it.",
+                remediation="§18 joins on Equipment Requirement ID + Option + "
+                "Configuration Variant + Choice. A row naming none of this matrix's "
+                "requirements means the file was priced against another one; re-run "
+                "the vendor stage against this matrix.",
+                context={"row": number, "requirement": stated[0]},
+            )
 
 
 def _read(

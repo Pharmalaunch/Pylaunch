@@ -320,12 +320,13 @@ class TestTheChainIsReachableFromTheCommandLine:
             ["vendors", str(em2), "--cache", str(tmp_path / "c.json"), "--out", str(vendors)]
         ) == EXIT_CLEAN
 
-        # What the supplied file looks like: §4.3 dropped the drug from a vendor
-        # row and put Sequence Number where it stood, so a file written before
-        # that carries the one and not the other.
+        # What the supplied file looks like: §18 joins on Equipment Requirement
+        # ID + Option + Configuration Variant + Choice, and a file written
+        # against the superseded drug-level revision states a Drug Name where
+        # the requirement should be -- so it carries the one and not the other.
         book = load_workbook(vendors)
         for cell in book.worksheets[0][1]:
-            if str(cell.value).strip().casefold() == "sequence number":
+            if str(cell.value).strip().casefold() == "equipment requirement id":
                 cell.value = "Drug Name"
         book.save(vendors)
 

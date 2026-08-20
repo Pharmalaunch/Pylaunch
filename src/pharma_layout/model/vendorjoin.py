@@ -48,6 +48,7 @@ __all__ = [
     "JoinAmbiguous",
     "VendorIndex",
     "build_vendor_index",
+    "refuse_unpaired",
     "vendor_row",
 ]
 
@@ -743,3 +744,69 @@ def for_requirement(
             context={"key": " / ".join(wanted), "rows": len(found)},
         )
     return found[0] if found else None
+
+
+def refuse_unpaired(rows: Sequence[Mapping[str, str]]) -> None:
+    """§13's two ranked Choices, checked over a Vendor Options sheet.
+
+    Two guarantees the `Line ID` index used to give and §18's tuple lookup does
+    not, because a lookup that misses simply answers `None`:
+
+    * A row stating a rank §13 does not rank. The options report prints one
+      CAPEX column per rank the file names, so a stray third adds a column
+      comparing nothing.
+    * A requirement priced at one rank and not the other. `for_requirement`
+      would answer `None` for the missing one, and `None` may not mean "this
+      machine was not priced" when the file plainly prices it at the other rank.
+
+    §13 makes two a ceiling rather than a floor -- "If only one complete
+    compliant solution is verified, output one and flag ONLY_ONE_VERIFIED_CHOICE"
+    -- so a single-Choice requirement is refused only when it carries no such
+    flag. A file that says why it holds one is doing what §13 asks.
+    """
+    seen: dict[tuple[str, str, str], set[str]] = {}
+    flagged: set[tuple[str, str, str]] = set()
+    for number, row in enumerate(rows, start=_FIRST_DATA_ROW):
+        key = tuple(
+            _header_key(str(row.get(column, "")))
+            for column in JOIN_KEY_COLUMNS[:_KEY_WITHOUT_CHOICE]
+        )
+        if not any(key):
+            continue
+        choice = _header_key(str(row.get(CHOICE_COLUMN, "")))
+        if choice not in {str(rank) for rank in _CHOICES}:
+            raise JoinAmbiguous(
+                "E-JOIN-005",
+                f"Vendor row {number} states choice {choice!r}; §13 ranks "
+                f"{' and '.join(str(rank) for rank in _CHOICES)}.",
+                remediation="A rank outside §13's two adds a column to the options "
+                "report comparing nothing. Re-run the vendor stage.",
+                context={"row": number, "choice": choice},
+            )
+        seen.setdefault(key, set()).add(choice)  # type: ignore[arg-type]
+        if _ONLY_ONE in str(row.get(_FLAGS_COLUMN, "")).upper():
+            flagged.add(key)  # type: ignore[arg-type]
+    short = sorted(key for key, ranks in seen.items() if len(ranks) < len(_CHOICES))
+    unexplained = [key for key in short if key not in flagged]
+    if unexplained:
+        raise JoinAmbiguous(
+            "E-JOIN-010",
+            f"{len(unexplained)} requirement(s) are priced at one Choice and not the "
+            f"other, the first being {unexplained[0]}, and none states "
+            f"{_ONLY_ONE}.",
+            remediation="§13 permits one Choice only when the file says so: "
+            f"'If only one complete compliant solution is verified, output one and "
+            f"flag {_ONLY_ONE}.' A rank silently absent reads downstream as a machine "
+            "nobody priced. Re-run the vendor stage.",
+            context={"requirements": len(unexplained)},
+        )
+
+
+#: §18's key minus the Choice -- what a pair of ranked rows shares.
+_KEY_WITHOUT_CHOICE: Final = 3
+
+#: §13's flag for a requirement with one verified solution.
+_ONLY_ONE: Final = "ONLY_ONE_VERIFIED_CHOICE"
+
+#: §15's column that flag is written in.
+_FLAGS_COLUMN: Final = "Status / Flags"

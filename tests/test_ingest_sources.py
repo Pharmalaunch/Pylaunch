@@ -21,9 +21,10 @@ from pharma_layout.ingest.sources import has_source_tabs, read_sources
 from pharma_layout.ingest.workbook import read_matrix
 from pharma_layout.matrix.build import build, read_drugs
 from pharma_layout.matrix.combine import DELIMITER, combine
+from pharma_layout.matrix.plantsource import read_plant
 from pharma_layout.matrix.release import write_release
 from pharma_layout.matrix.workbook import write_matrix
-from pharma_layout.model.lineid import LINE_ID_HEADER, line_id
+from pharma_layout.model.lineid import line_id
 from pharma_layout.model.vendorjoin import JoinAmbiguous
 from pharma_layout.pipeline import RunContext, generate
 
@@ -47,14 +48,18 @@ def two_tab(flat: Path, tmp_path: Path) -> Path:
     return write_release(combine(flat), tmp_path / "em2.xlsx").path
 
 
+#: §15's columns, so far as these tests need them. Not the whole forty-two:
+#: what is asserted here is the *join*, and §18's key plus the payload the
+#: facility reads off a matched row is the whole of what the join touches.
 _VENDOR_COLUMNS = [
     "Sequence Number",
+    "Equipment Requirement ID",
     "Option",
+    "Configuration Variant",
     "Choice",
-    "Manufacturing Process Name",
+    "Manufacturing Process(es) Served",
     "Equipment Model Name",
     "Equipment Category",
-    LINE_ID_HEADER,
 ]
 
 
@@ -183,23 +188,25 @@ def _stamp_tab_one(path: Path, column: str, value: str, *, option: str = _OPTION
 
 
 def _priced_rows(two_tab: Path) -> list[dict[str, str]]:
-    """One complete Vendor List's worth of rows for this matrix.
+    """One complete Vendor Options sheet's worth of rows for this matrix.
 
-    §4.1 writes exactly two per combined line, ranked in order, and the join
-    refuses a file that does not -- a Vendor List holding some other number of
-    rows is not of the matrix beside it. So a test that wants one line priced
-    differently starts from every line and edits the rows it means.
+    §15 writes one row per Equipment Requirement ID x Option x Configuration
+    Variant x Choice, and §16's A1 wants every one of them present -- so a test
+    that wants one requirement priced differently starts from every row and
+    edits the ones it means, rather than writing a file the contract refuses for
+    a reason it did not mean to test.
     """
     return [
         {
-            "Sequence Number": line.sequence,
-            "Option": line.option,
+            "Sequence Number": requirement.sequence,
+            "Equipment Requirement ID": requirement.rid,
+            "Option": requirement.option,
+            "Configuration Variant": requirement.variant,
             "Choice": str(choice),
-            "Manufacturing Process Name": line.operation,
-            "Equipment Category": line.category,
-            LINE_ID_HEADER: line.identity,
+            "Manufacturing Process(es) Served": requirement.processes,
+            "Equipment Category": requirement.category,
         }
-        for line in _lines(two_tab)
+        for requirement in read_plant(two_tab).requirements
         for choice in (1, 2)
     ]
 
@@ -398,28 +405,28 @@ class TestJoiningWithoutADrugName:
         assert merged.rows, "the master named no records"
         assert all(r.get("equipment_model") == "MODEL-1" for r in merged.rows)
 
-    def test_every_member_of_a_shared_machine_reads_the_same_vendor_row(
+    def test_every_record_of_a_shared_requirement_reads_the_same_vendor_row(
         self, two_tab: Path, tmp_path: Path, config
     ) -> None:
         """A shared machine has one vendor row and several matrix records. All
         of them must read that one row -- one enriched and one bare is the same
         room, the same machine, a model on one line and a blank on the next.
-        Every member recomputes the same identity, which is what makes it so;
-        a sequence number would reach only the member the group was keyed
-        from, because §6.3 gives a combined row its first member's."""
-        shared = next(
-            line
-            for line in _lines(two_tab)
-            if line.option == _OPTION and len(set(line.drugs)) > 1
-        )
-        members = sorted(set(shared.drugs))
-        operation, identity = shared.operation, shared.identity
 
+        §18 is what makes it so: every record of a requirement cites the same
+        Equipment Requirement ID, so all of them reach the row that prices it.
+        A sequence number could not do this, and neither could a drug name.
+        """
+        shared = next(
+            requirement
+            for requirement in read_plant(two_tab).requirements
+            if requirement.option == _OPTION and len(requirement.source_record_ids) > 1
+        )
         priced = _priced_rows(two_tab)
         for row in priced:
             row["Equipment Model Name"] = (
                 "SHARED-MACHINE-MODEL"
-                if row[LINE_ID_HEADER] == identity
+                if row["Equipment Requirement ID"] == shared.rid
+                and row["Option"] == shared.option
                 else "ANOTHER-MACHINE"
             )
         vendor = _vendor_list(tmp_path / "vendors.xlsx", priced)
@@ -427,16 +434,17 @@ class TestJoiningWithoutADrugName:
         merged = read_sources(
             two_tab, config, vendor_list=vendor, option=_OPTION, vendor_choice="1"
         )
-        for member in members:
-            row = next(
-                r
-                for r in merged.rows
-                if (r.get("drug") or "").strip().casefold() == member.casefold()
-                and (r.get("operation") or "").strip().casefold() == operation.casefold()
-            )
-            assert row.get("equipment_model") == "SHARED-MACHINE-MODEL", member
+        cited = {sid.strip().casefold() for sid in shared.source_record_ids}
+        reached = [
+            row
+            for row in merged.rows
+            if (row.get("source_record_id") or "").strip().casefold() in cited
+        ]
+        assert len(reached) == len(cited), (len(reached), len(cited))
+        for row in reached:
+            assert row.get("equipment_model") == "SHARED-MACHINE-MODEL"
 
-        assert len(base.rows) == len(merged.rows), "matching every member must not add records"
+        assert len(base.rows) == len(merged.rows), "matching every record must not add rows"
 
     def test_a_line_is_priced_although_its_sequence_number_moved(
         self, two_tab: Path, tmp_path: Path, config
@@ -460,45 +468,24 @@ class TestJoiningWithoutADrugName:
     def test_a_vendor_list_priced_against_another_matrix_is_refused(
         self, two_tab: Path, tmp_path: Path, config
     ) -> None:
-        """A Line ID names a line of one particular matrix. One that names none
-        of this matrix's lines means the two files are not of each other -- and
-        passing over it would report every machine as merely unpriced, which is
-        a facility that looks finished."""
+        """The quiet failure this exists for: a file that indexes cleanly and
+        then misses every lookup, which a caller reads as a matrix whose
+        machines are simply unpriced. That is the one thing an unmatched row may
+        not mean.
+
+        §18 changes the key, not the guarantee: where the superseded revision
+        refused a stated `Line ID` naming no line here, this refuses a stated
+        Equipment Requirement ID naming no requirement here.
+        """
         rows = _priced_rows(two_tab)
         for row in rows:
-            row[LINE_ID_HEADER] = "0123456789ab"
+            row["Equipment Requirement ID"] = "ER-9999"
         vendor = _vendor_list(tmp_path / "v.xlsx", rows)
         with pytest.raises(JoinAmbiguous) as caught:
             read_sources(
                 two_tab, config, option=_OPTION, vendor_list=vendor, vendor_choice="1"
             )
-        assert caught.value.code == "E-JOIN-008"
-
-    @pytest.mark.parametrize("stamped", [0, 1, "half"])
-    def test_a_file_not_stamped_throughout_falls_back_to_matching_by_position(
-        self, two_tab: Path, tmp_path: Path, config, stamped: int | str
-    ) -> None:
-        """A Vendor List written before the identity existed states none, and
-        pandas hands a blank cell over as the float NaN -- whose text is "nan",
-        three characters long and true. Read that way every row states an
-        identity, the file takes the line-id route and is refused as foreign.
-
-        The half-stamped file is the shape that actually decides between the
-        fallback and that refusal, and the one a half-migrated file has: the
-        route is taken only for a file *every* row of which states an id, so
-        one blank cell sends the whole file back to position."""
-        rows = _priced_rows(two_tab)
-        keep = len(rows) // 2 if stamped == "half" else int(stamped)
-        for position, row in enumerate(rows):
-            if position >= keep:
-                row[LINE_ID_HEADER] = ""
-            row["Equipment Model Name"] = "MATCHED-BY-POSITION"
-        vendor = _vendor_list(tmp_path / "v.xlsx", rows)
-        merged = read_sources(
-            two_tab, config, option=_OPTION, vendor_list=vendor, vendor_choice="1"
-        )
-        assert merged.rows, "the master named no records"
-        assert all(r.get("equipment_model") == "MATCHED-BY-POSITION" for r in merged.rows)
+        assert caught.value.code == "E-JOIN-014"
 
     def test_two_columns_of_one_name_that_disagree_are_refused(
         self, two_tab: Path, tmp_path: Path, config
@@ -512,7 +499,7 @@ class TestJoiningWithoutADrugName:
         rows = _priced_rows(two_tab)
         for row in rows:
             row["Equipment Model Name"] = "FIRST-COLUMN"
-            row["Equipment Model Name#7"] = "SECOND-COLUMN"
+            row["Equipment Model Name#8"] = "SECOND-COLUMN"
         vendor = _vendor_list(tmp_path / "v.xlsx", rows, extra=["Equipment Model Name"])
         with pytest.raises(JoinAmbiguous) as caught:
             read_sources(
@@ -529,7 +516,7 @@ class TestJoiningWithoutADrugName:
         rows = _priced_rows(two_tab)
         for row in rows:
             row["Equipment Model Name"] = "ONE-ANSWER"
-            row["Equipment Model Name#7"] = "ONE-ANSWER"
+            row["Equipment Model Name#8"] = "ONE-ANSWER"
         vendor = _vendor_list(tmp_path / "v.xlsx", rows, extra=["Equipment Model Name"])
         merged = read_sources(
             two_tab, config, option=_OPTION, vendor_list=vendor, vendor_choice="1"
@@ -545,7 +532,7 @@ class TestJoiningWithoutADrugName:
         which file is at fault."""
         rows = _priced_rows(two_tab)
         for row in rows:
-            row[LINE_ID_HEADER] = "0123456789ab"
+            row["Equipment Requirement ID"] = "ER-9999"
         vendor = _vendor_list(tmp_path / "v.xlsx", rows)
         with pytest.raises(JoinAmbiguous) as caught:
             read_sources(

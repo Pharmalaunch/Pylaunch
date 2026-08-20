@@ -31,7 +31,8 @@ from pharma_layout.sop.booklet import (
 from pharma_layout.sop.files import booklet_name
 from pharma_layout.tiers.model import build_tier_model
 from pharma_layout.tiers.source import read_source
-from pharma_layout.vendor.vendors import VendorCache, build_vendor_list, write_vendor_list
+from pharma_layout.vendor.release import write_vendor_release
+from pharma_layout.vendor.vendors import VendorCache
 
 _BLOCKS = (
     "Purpose",
@@ -57,8 +58,9 @@ def model(drugs_list: Path, config, tmp_path_factory: pytest.TempPathFactory):
     tmp = tmp_path_factory.mktemp("booklet")
     flat = write_matrix(build(read_drugs(drugs_list)), tmp / "em1.xlsx")
     two_tab = write_release(combine(flat), tmp / "em2.xlsx").path
-    rows, _ = build_vendor_list(combine(two_tab), VendorCache(), config=load_config())
-    vendor = write_vendor_list(rows, tmp / "vendors.xlsx")
+    vendor = write_vendor_release(
+        two_tab, VendorCache(), tmp / "vendors.xlsx", config=load_config()
+    ).path
     return build_tier_model(
         read_source(two_tab, vendor), config,
         working_days=300, operating_hours=16, oee=Decimal("0.80"),

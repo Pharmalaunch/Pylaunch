@@ -24,7 +24,8 @@ from pharma_layout.matrix.release import write_release
 from pharma_layout.matrix.workbook import write_matrix
 from pharma_layout.model.enums import GateStatus
 from pharma_layout.sop.orchestrator import build_sop_package
-from pharma_layout.vendor.vendors import VendorCache, build_vendor_list, write_vendor_list
+from pharma_layout.vendor.release import write_vendor_release
+from pharma_layout.vendor.vendors import VendorCache
 
 _OPTION = "1 - Premium"
 
@@ -39,8 +40,9 @@ def inputs(drugs_list: Path, tmp_path_factory: pytest.TempPathFactory) -> tuple[
     tmp = tmp_path_factory.mktemp("package")
     flat = write_matrix(build(read_drugs(drugs_list)), tmp / "em1.xlsx")
     two_tab = write_release(combine(flat), tmp / "em2.xlsx").path
-    rows, _ = build_vendor_list(combine(two_tab), VendorCache(), config=load_config())
-    return two_tab, write_vendor_list(rows, tmp / "vendors.xlsx")
+    return two_tab, write_vendor_release(
+        two_tab, VendorCache(), tmp / "vendors.xlsx", config=load_config()
+    ).path
 
 
 @pytest.fixture(scope="module")

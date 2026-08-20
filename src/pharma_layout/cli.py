@@ -61,18 +61,17 @@ from pharma_layout.vendor.filler import (
     require_key,
 )
 from pharma_layout.vendor.probe import KEY_ENV, probe_api, probe_cli
+from pharma_layout.vendor.release import write_vendor_release
 from pharma_layout.vendor.vendors import (
     DEFAULT_OEE,
     DEFAULT_OPERATING_HOURS,
     DEFAULT_WORKING_DAYS,
     VendorCache,
-    build_vendor_list,
     cache_template,
     contexts_in,
     demands_for,
     missing_contexts,
     scales_for,
-    write_vendor_list,
 )
 
 if TYPE_CHECKING:  # pragma: no cover - imported for annotations only
@@ -912,23 +911,23 @@ def _cmd_vendors(args: argparse.Namespace) -> int:
     if outstanding:
         print(f"{len(outstanding)} context(s) unanswered; their rows will be flagged.")
 
-    rows, flags = build_vendor_list(
-        result,
-        cache,
-        config=_resolve(args, project_dir=args.matrix.parent),
-        oee=args.oee if args.oee is not None else DEFAULT_OEE,
-        working_days=args.working_days or DEFAULT_WORKING_DAYS,
-        operating_hours=args.operating_hours or DEFAULT_OPERATING_HOURS,
-    )
     if args.out:
         target = _vendor_list_path(args.out)
         target.parent.mkdir(parents=True, exist_ok=True)
-        write_vendor_list(rows, target)
-        print(f"wrote {target} -- {len(rows)} row(s).")
-    for flag in flags[:_FLAGS_SHOWN]:
-        print(f"  {flag}", file=sys.stderr)
-    if len(flags) > _FLAGS_SHOWN:
-        print(f"  ... and {len(flags) - _FLAGS_SHOWN} more flag(s).", file=sys.stderr)
+        released = write_vendor_release(
+            args.matrix,
+            cache,
+            target,
+            config=_resolve(args, project_dir=args.matrix.parent),
+        )
+        print(f"wrote {target} -- {len(released.rows)} row(s).")
+        # §19's status, carried out of the release rather than composed here: it
+        # is a consequence of §16's twenty-one, and there is no `VendorRelease`
+        # without them having run.
+        print(released.text)
+        for found in released.assertions:
+            if not found.passed:
+                print(f"  {found.aid} {found.title}: {found.detail}", file=sys.stderr)
     return EXIT_CLEAN
 
 

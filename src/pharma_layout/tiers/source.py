@@ -54,7 +54,7 @@ from pharma_layout.errors import MatrixError
 from pharma_layout.matrix.combine import combine
 from pharma_layout.matrix.identity import source_record_ids
 from pharma_layout.matrix.plantsource import read_plant
-from pharma_layout.model.vendorjoin import for_requirement
+from pharma_layout.model.vendorjoin import JoinAmbiguous, for_requirement, refuse_unpaired
 from pharma_layout.text import parse_quantity
 from pharma_layout.tiers.vendorlist import VendorRow, rank, read_vendor_list, record
 
@@ -258,6 +258,11 @@ def read_source(matrix: Path, vendor_list: Path | None = None) -> Source:
             vendor_rows=(),
         )
     priced = read_vendor_list(vendor_list)
+    try:
+        refuse_unpaired(priced)
+    except JoinAmbiguous as refusal:
+        refusal.context.setdefault("vendor list", str(vendor_list))
+        raise
     plant = read_plant(matrix)
     return Source(
         matrix_path=matrix,

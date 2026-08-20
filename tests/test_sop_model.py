@@ -19,9 +19,9 @@ from openpyxl import load_workbook
 from pharma_layout.config.loader import load_config
 from pharma_layout.matrix.build import build, read_drugs
 from pharma_layout.matrix.combine import combine
+from pharma_layout.matrix.plantsource import read_plant
 from pharma_layout.matrix.release import write_release
 from pharma_layout.matrix.workbook import write_matrix
-from pharma_layout.model.lineid import LINE_ID_HEADER, line_id
 from pharma_layout.model.throughput import (
     AGGREGATE,
     BULK,
@@ -36,7 +36,8 @@ from pharma_layout.tiers.maco import BATCH, PDE, build_maco
 from pharma_layout.tiers.model import build_tier_model, section_letter
 from pharma_layout.tiers.sharing import build_clusters, shared_only
 from pharma_layout.tiers.source import read_source
-from pharma_layout.vendor.vendors import VendorCache, build_vendor_list, write_vendor_list
+from pharma_layout.vendor.release import write_vendor_release
+from pharma_layout.vendor.vendors import VendorCache
 
 
 @pytest.fixture(scope="module")
@@ -54,8 +55,9 @@ def inputs(drugs_list: Path, tmp_path_factory: pytest.TempPathFactory) -> tuple[
     tmp = tmp_path_factory.mktemp("sop")
     flat = write_matrix(build(read_drugs(drugs_list)), tmp / "em1.xlsx")
     two_tab = write_release(combine(flat), tmp / "em2.xlsx").path
-    rows, _ = build_vendor_list(combine(two_tab), VendorCache(), config=load_config())
-    vendor = write_vendor_list(rows, tmp / "vendors.xlsx")
+    vendor = write_vendor_release(
+        two_tab, VendorCache(), tmp / "vendors.xlsx", config=load_config()
+    ).path
     return two_tab, vendor
 
 
@@ -405,8 +407,8 @@ class TestAgainstAVendorListWithRealFigures:
     @pytest.fixture
     def sized(self, inputs: tuple[Path, Path], config, tmp_path: Path):
         two_tab, _ = inputs
-        rows = _vendor_rows(read_source(two_tab).for_option("1 - Premium"))
-        path = write_vendor_list(rows, tmp_path / "priced.xlsx")
+        rows = _vendor_rows(two_tab, "1 - Premium")
+        path = _write_rows(rows, tmp_path / "priced.xlsx")
         source = read_source(two_tab, path)
         return build_tier_model(
             source, config, working_days=300, operating_hours=16, oee=Decimal("0.80")
@@ -452,8 +454,8 @@ def _daily(row) -> Decimal | None:
     return parse_quantity(row.daily)
 
 
-def _vendor_rows(rows) -> list[dict[str, object]]:
-    """Two ranked choices per priced *line*, with figures chosen to be unmistakable.
+def _vendor_rows(two_tab: Path, option: str) -> list[dict[str, object]]:
+    """Two ranked choices per requirement, with figures chosen to be unmistakable.
 
     Choice 1: 500 vials/hour, three units, a million rupees each, rate-limited.
     Choice 2: the same stated rate, two units, four hundred thousand each, and
@@ -463,39 +465,61 @@ def _vendor_rows(rows) -> list[dict[str, object]]:
     The rate and unit are written as their own columns, which is the whole
     point: the capacity display beside them is prose, and nothing reads it.
 
-    Per line and not per record, because §4.3's output is a list of machines:
-    the records this is built from are the master tab's, so several of them
-    share one machine and would otherwise price it several times over. One row
-    per line per rank is what §5 writes, and the ``Line ID`` beside it is what
-    every one of those records matches back on.
+    Per *requirement* and not per record, because §15's output is a list of
+    machines: several master records share one requirement and would otherwise
+    price it several times over. §18's key is what every one of those records
+    matches back on -- through the Source Record ID §8 gave it.
+
+    Every requirement of every option, not only the option under test: §16's A1
+    wants each one represented, and `assert_vendor_list` refuses a file short of
+    that before any of these assertions get a chance to run.
     """
+    del option
     built: list[dict[str, object]] = []
-    for row in rows:
-        identity = line_id(
-            row.option, row.stage, row.operation, row.equipment_category, row.equipment_name
-        )
-        if any(one[LINE_ID_HEADER] == identity for one in built):
-            continue
+    for requirement in read_plant(two_tab).requirements:
         for choice, qty, cost, limited in (("1", 3, 1_000_000, "Yes"), ("2", 2, 400_000, "No")):
             built.append(
                 {
-                    "Sequence Number": row.sequence,
-                    "Option": row.option,
-                    "Manufacturing Process Name": row.operation,
+                    "Sequence Number": requirement.sequence,
+                    "Equipment Requirement ID": requirement.rid,
+                    "Option": requirement.option,
+                    "Configuration Variant": requirement.variant,
+                    "Choice": choice,
+                    "Manufacturing Process(es) Served": requirement.processes,
                     "Equipment Model Name": f"Model-{choice}",
                     "Equipment Manufacturer": f"Maker-{choice}",
-                    "Equipment Cost (INR)": cost,
+                    "Indicative Equipment Cost INR / Range": cost,
                     "Market Rating": 4.5,
-                    "Choice": choice,
                     "Equipment Capacity": "500 vials/hour",
                     "Rated Throughput (per hour)": 500,
                     "Throughput Unit": "vials",
                     "Number of Equipment Required": qty,
-                    "Equipment Category": row.equipment_category,
-                    "Equipment Function": row.equipment_function,
+                    "Equipment Category": requirement.category,
+                    "Equipment Function": requirement.function,
                     "Rate Limited": limited,
-                    "Notes": "",
-                    LINE_ID_HEADER: identity,
+                    "Secondary Source / Notes": "",
                 }
             )
     return built
+
+
+def _write_rows(rows: list[dict[str, object]], path: Path) -> Path:
+    """Hand-built vendor rows as a Vendor Options sheet.
+
+    Its own writer rather than `write_vendor_release`, because the point of
+    these rows is figures the cache does not hold -- a release built from an
+    empty cache would state `UNRESOLVED` everywhere and assert nothing.
+    """
+    from openpyxl import Workbook  # noqa: PLC0415
+
+    columns = list(dict.fromkeys(name for row in rows for name in row))
+    book = Workbook()
+    sheet = book.active
+    sheet.title = "Vendor Options"
+    sheet.append(columns)
+    for row in rows:
+        sheet.append([row.get(name, "") for name in columns])
+    book.create_sheet("Run Summary").append(["Item", "Value"])
+    book.save(path)
+    book.close()
+    return path
