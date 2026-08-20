@@ -18,7 +18,8 @@ from openpyxl import load_workbook
 
 from pharma_layout.errors import MatrixError
 from pharma_layout.matrix.archetype import classify
-from pharma_layout.matrix.build import Drug, Plan, _gate, build, read_drugs
+from pharma_layout.matrix.build import Drug, Plan, build, read_drugs
+from pharma_layout.matrix.gate import gate
 from pharma_layout.matrix.workbook import write_matrix
 
 _POWDER = "Sterile parenteral -- powder-fill sub-path (no lyophilization)"
@@ -86,25 +87,25 @@ class TestSectionTenG:
 
     def test_an_ordered_drug_passes(self) -> None:
         plan = _plan([_drug("A")], {"A": ["Filling"]}, totals=self._totals(10, 40, 100))
-        _gate(plan)
+        gate(plan)
 
     def test_equal_totals_pass(self) -> None:
         """§10(g) is `<=`, not `<`. Two tiers costing the same is ordinary --
         a batch-sized operation prices every tier at one unit."""
         plan = _plan([_drug("A")], {"A": ["Filling"]}, totals=self._totals(40, 40, 40))
-        _gate(plan)
+        gate(plan)
 
     def test_a_drug_whose_budget_beats_its_premium_is_refused(self) -> None:
         plan = _plan([_drug("A")], {"A": ["Filling"]}, totals=self._totals(10, 120, 100))
         with pytest.raises(MatrixError) as caught:
-            _gate(plan)
+            gate(plan)
         assert caught.value.code == "E-MTX-017"
         assert "A" in str(caught.value)
 
     def test_a_drug_whose_lowest_cost_beats_its_budget_is_refused(self) -> None:
         plan = _plan([_drug("A")], {"A": ["Filling"]}, totals=self._totals(50, 40, 100))
         with pytest.raises(MatrixError) as caught:
-            _gate(plan)
+            gate(plan)
         assert caught.value.code == "E-MTX-017"
 
     def test_the_refusal_names_the_offending_totals(self) -> None:
@@ -112,7 +113,7 @@ class TestSectionTenG:
         re-derive the arithmetic the gate just did."""
         plan = _plan([_drug("A")], {"A": ["Filling"]}, totals=self._totals(10, 120, 100))
         with pytest.raises(MatrixError) as caught:
-            _gate(plan)
+            gate(plan)
         assert "120" in str(caught.value) or "120" in str(caught.value.context)
 
 
@@ -149,13 +150,13 @@ class TestSectionTenI:
 
     def test_two_dosage_patterns_resolving_to_two_archetypes_pass(self) -> None:
         plan = self._plan_with(("parenteral", "oral"), (_POWDER, "Oral solid (tablet / capsule)"))
-        _gate(plan)
+        gate(plan)
 
     def test_two_dosage_patterns_collapsing_to_one_archetype_are_refused(self) -> None:
         """The §5.2 hash lookup was not consulted per drug."""
         plan = self._plan_with(("parenteral", "oral"), (_POWDER, _POWDER))
         with pytest.raises(MatrixError) as caught:
-            _gate(plan)
+            gate(plan)
         assert caught.value.code == "E-MTX-018"
 
     def test_one_dosage_pattern_collapsing_to_one_archetype_passes(self) -> None:
@@ -167,18 +168,18 @@ class TestSectionTenI:
             ("oral", "oral"),
             ("Oral solid (tablet / capsule)", "Oral solid (tablet / capsule)"),
         )
-        _gate(plan)
+        gate(plan)
 
     def test_a_single_drug_is_never_refused(self) -> None:
         plan = self._plan_with(("parenteral",), (_POWDER,))
-        _gate(plan)
+        gate(plan)
 
     def test_the_refusal_is_raised_not_recorded(self) -> None:
         """The whole defect: it used to write into `archetype_mix` and return,
         so a workbook was written from a run §10 says must be rejected."""
         plan = self._plan_with(("parenteral", "oral"), (_POWDER, _POWDER))
         with pytest.raises(MatrixError):
-            _gate(plan)
+            gate(plan)
         assert "single-archetype input" not in plan.archetype_mix
 
 
@@ -232,7 +233,7 @@ class TestSectionTenE:
     @pytest.mark.parametrize("column", _PRODUCTION)
     def test_a_blank_production_value_is_refused(self, column: str) -> None:
         with pytest.raises(MatrixError) as caught:
-            _gate(self._plan_missing(column, ""))
+            gate(self._plan_missing(column, ""))
         assert caught.value.code == "E-MTX-014"
         assert column in str(caught.value)
 
@@ -241,7 +242,7 @@ class TestSectionTenE:
         """`None` renders as the string "None" under `str()`, which is not
         blank and would slip past a naive check."""
         with pytest.raises(MatrixError) as caught:
-            _gate(self._plan_missing(column, None))
+            gate(self._plan_missing(column, None))
         assert caught.value.code == "E-MTX-014"
 
     @pytest.mark.parametrize("column", _PRODUCTION)
@@ -250,12 +251,12 @@ class TestSectionTenE:
         `Decimal(0)` for an unparseable Annual Volume, so the row is not blank
         -- it is present, numeric, and sized against nothing."""
         with pytest.raises(MatrixError) as caught:
-            _gate(self._plan_missing(column, 0))
+            gate(self._plan_missing(column, 0))
         assert caught.value.code == "E-MTX-014"
 
     def test_a_populated_row_passes(self) -> None:
         plan = _plan([_drug("A")], {"A": ["Filling"]}, totals={"A": dict.fromkeys(_OPTIONS, 10)})
-        _gate(plan)
+        gate(plan)
 
 
 class TestSectionTwelveAppendix:

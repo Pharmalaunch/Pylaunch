@@ -23,16 +23,15 @@ from __future__ import annotations
 import re
 from collections import Counter
 from dataclasses import dataclass, field
-from decimal import Decimal, InvalidOperation
-from itertools import pairwise
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Final
 
 from openpyxl import load_workbook
 
-from pharma_layout.errors import MatrixError
 from pharma_layout.matrix.archetype import classify
 from pharma_layout.matrix.attributes import derive, validation_requirement
+from pharma_layout.matrix.gate import TIERS_PER_OPERATION, gate, refuse
 from pharma_layout.matrix.operations import checksum, operations_for, sequence_numbers
 from pharma_layout.matrix.tiers import inversion_note, rank
 
@@ -73,9 +72,7 @@ _STEP_ONE_QTY: Final = 1
 #: §9 -- the recommended batch size, as a fraction of annual volume. An
 #: engineering estimate set once per drug on the Basis sheet, never per row.
 _BATCH_DIVISOR: Final = 100
-#: §7 -- every operation is offered at exactly three tiers, so every
-#: drug-operation pair owns exactly three rows. §10(c) gates on it.
-TIERS_PER_OPERATION: Final = 3
+
 
 #: The headers §3 looks for, by role. Matched on text, never position.
 _HEADERS: Final[dict[str, tuple[str, ...]]] = {
@@ -179,7 +176,7 @@ def _volume(raw: object) -> Decimal:
 def read_drugs(path: Path) -> tuple[Drug, ...]:
     """§3 -- read the workbook once and normalise every surviving row."""
     if not path.is_file():
-        _refuse(
+        refuse(
             "E-MTX-005",
             f"No such drugs list: {path}",
             "Check the path to the drugs workbook.",
@@ -189,7 +186,7 @@ def read_drugs(path: Path) -> tuple[Drug, ...]:
     rows = [row for row in sheet.iter_rows(values_only=True) if row and any(row)]
     workbook.close()
     if not rows:
-        _refuse(
+        refuse(
             "E-MTX-001", f"{path.name} holds no rows.", "Supply a drugs list with a header row."
         )
 
@@ -199,7 +196,7 @@ def read_drugs(path: Path) -> tuple[Drug, ...]:
         for role, aliases in _HEADERS.items()
     }
     if columns["name"] is None:
-        _refuse(
+        refuse(
             "E-MTX-002",
             f"{path.name} has no drug-name column.",
             f"One header must read one of: {', '.join(_HEADERS['name'])}.",
@@ -226,7 +223,7 @@ def read_drugs(path: Path) -> tuple[Drug, ...]:
             )
         )
     if not drugs:
-        _refuse(
+        refuse(
             "E-MTX-003",
             f"{path.name} holds no drug rows.",
             "Every row below the header was blank.",
@@ -297,7 +294,7 @@ def build(drugs: tuple[Drug, ...], *, operating_hours: int = DEFAULT_OPERATING_H
         operations = operations_for(drug.archetype)
         required = checksum(drug.archetype)
         if len(operations) != required:
-            _refuse(
+            refuse(
                 "E-MTX-004",
                 f"{drug.name}: built {len(operations)} operations, the §5.3 checksum requires "
                 f"{required}.",
@@ -331,7 +328,7 @@ def build(drugs: tuple[Drug, ...], *, operating_hours: int = DEFAULT_OPERATING_H
 
     plan.rows = tuple(rows)
     plan.expected_rows = expected
-    _gate(plan)
+    gate(plan)
     return plan
 
 
@@ -432,118 +429,3 @@ def _calibration(category: str) -> str:
 #: §10(e)'s "production value" -- the four columns §9 derives from the Basis
 #: sheet. Named here because the clause does not name them and the reader of a
 #: refusal needs to know which four were checked.
-_PRODUCTION_COLUMNS: Final = (
-    "Annual Production",
-    "Monthly Production",
-    "Daily Production",
-    "Recommended Batch Size",
-)
-
-
-def _positive(value: object) -> bool:
-    """Whether a production cell states a number above zero.
-
-    Blank, `None` and unparseable all read as absent. So does zero: §9 sizes
-    every tier from these figures, and a zero volume prices three tiers at one
-    unit each and ranks them by a tie -- an answer, arrived at from nothing.
-    """
-    text = _cell_text(value)
-    if not text:
-        return False
-    try:
-        return Decimal(text.replace(",", "")) > 0
-    except InvalidOperation:
-        return False
-
-
-#: §10(g)'s comparison order: cheapest label first. Spelled here rather than
-#: derived from `tiers.rank`'s return order, because the gate exists to catch a
-#: disagreement with that function and must not read its answer to do so.
-_COST_ORDER: Final = ("3 - Lowest-cost", "2 - Budget", "1 - Premium")
-
-
-def _gate(plan: Plan) -> None:
-    """§10 -- the nine checks, all counting, before anything is written."""
-    rows = plan.rows
-    names = {drug.name for drug in plan.drugs}
-
-    if len(names) != len(plan.drugs):
-        _refuse("E-MTX-010", "Two input rows carry the same drug name.",
-                "Drug names key every later join; make them distinct.")
-
-    produced = {row["Drug Name"] for row in rows}
-    if produced != names:
-        _refuse("E-MTX-011", f"{len(names - produced)} drug(s) produced no rows.",
-                "Every source drug must appear in the output (§10b).",
-                {"missing": ", ".join(sorted(names - produced))})
-
-    per_pair = Counter((row["Drug Name"], row["Manufacturing Operation"]) for row in rows)
-    wrong = {p: c for p, c in per_pair.items() if c != TIERS_PER_OPERATION}
-    if wrong:
-        pair, count = next(iter(wrong.items()))
-        _refuse("E-MTX-012", f"{len(wrong)} drug-operation pair(s) do not have exactly 3 options.",
-                "Each operation is offered at three tiers (§10c).",
-                {"example": f"{pair[1]} on {pair[0]} has {count}"})
-
-    keys = Counter((row["Drug Name"], row["Manufacturing Operation"], row["Option (1/2/3)"])
-                   for row in rows)
-    duplicates = [key for key, count in keys.items() if count > 1]
-    if duplicates:
-        _refuse("E-MTX-013", f"{len(duplicates)} duplicate (drug, operation, option) key(s).",
-                "Each combination appears once (§10d).", {"example": str(duplicates[0])})
-
-    required_blank = ("Drug Name", "Option (1/2/3)", "Ingredient", "Manufacturing Stage",
-                      "Manufacturing Operation", "Equipment Name")
-    for row in rows:
-        empty = [field_ for field_ in required_blank if not _cell_text(row[field_])]
-        # §10(e) ends "or production value", which is a different test from the
-        # six above: these columns are numbers, and the value that fails is not
-        # a blank cell but a zero. `_volume` returns Decimal(0) for an Annual
-        # Volume it could not parse, so an unreadable input produces a complete
-        # matrix sized against nothing -- every row present, only the arithmetic
-        # empty, which is the shape a reader is least likely to question.
-        empty += [column for column in _PRODUCTION_COLUMNS if not _positive(row.get(column))]
-        if empty:
-            _refuse("E-MTX-014", f"A row leaves {', '.join(empty)} blank.",
-                    "These columns are never empty, and a production value is never zero "
-                    "(§10e).",
-                    {"drug": row["Drug Name"], "operation": row["Manufacturing Operation"]})
-
-    if len(rows) != plan.expected_rows:
-        _refuse("E-MTX-015",
-                f"Built {len(rows)} rows; the checksums require {plan.expected_rows}.",
-                "An operation or option was dropped or duplicated (§10f).")
-
-    for name, totals in plan.option_totals.items():
-        ordered = [totals.get(label, 0) for label in _COST_ORDER]
-        if any(cheaper > dearer for cheaper, dearer in pairwise(ordered)):
-            _refuse("E-MTX-017",
-                    f"{name}: option totals {', '.join(str(total) for total in ordered)} are not "
-                    "in cost order.",
-                    "§10g requires Option 3 total <= Option 2 total <= Option 1 total for every "
-                    "drug; §7 asks for the arithmetic to be verified rather than assumed from "
-                    "the per-operation ranking.",
-                    {"drug": name, **dict(zip(_COST_ORDER, ordered, strict=True))})
-
-    for name, (built, required) in plan.per_drug_ops.items():
-        if built != required:
-            _refuse("E-MTX-016",
-                    f"{name}: {built} operations against a required floor of {required}.",
-                    "The floor-size checksum is a numeric equality, not a guideline (§10h).")
-
-    patterns = {drug.dosage_pattern for drug in plan.drugs}
-    cores = {drug.archetype for drug in plan.drugs}
-    if len(patterns) > 1 and len(cores) == 1:
-        _refuse("E-MTX-018",
-                f"{len(plan.drugs)} drugs span {len(patterns)} dosage-form patterns but received "
-                f"one process core ({next(iter(cores))}).",
-                "§10i rejects the run: the §5.2 hash lookup was not consulted per drug. The "
-                "trigger is the *input's* dosage-form patterns, not the archetypes derived from "
-                "them -- two tablets of different strengths share both and are not a failure.",
-                {"patterns": ", ".join(sorted(patterns)), "core": next(iter(cores))})
-
-
-def _refuse(
-    code: str, message: str, remediation: str, context: dict[str, object] | None = None
-) -> None:
-    raise MatrixError(code, message, remediation=remediation, context=context)
