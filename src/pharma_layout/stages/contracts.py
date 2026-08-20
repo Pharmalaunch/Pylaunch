@@ -61,12 +61,15 @@ from pharma_layout.matrix.combine import (
 )
 from pharma_layout.model.lineid import LINE_ID_HEADER
 from pharma_layout.model.vendorjoin import (
-    VENDOR_KEY_COLUMNS,
+    BY_REQUIREMENT,
+    JOIN_KEY_COLUMNS,
     JoinAmbiguous,
-    build_vendor_index,
     vendor_row,
 )
+from pharma_layout.model.vendorjoin import _header_key as _fold_header
 from pharma_layout.text import norm
+from pharma_layout.vendor.plantsource import read_plant
+from pharma_layout.vendor.vendors import CHOICES
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from pharma_layout.model.dim import DimFormatter
@@ -81,7 +84,7 @@ __all__ = [
     "MAKE_VENDOR_LIST",
     "MASTER_COLUMNS",
     "REMEDIATION_COMMANDS",
-    "VENDOR_JOIN_COLUMNS",
+    "VENDOR_OPTIONS_COLUMNS",
     "VENDOR_PAYLOAD_COLUMNS",
     "FacilityInputs",
     "FacilityResult",
@@ -181,8 +184,8 @@ MASTER_COLUMNS: Final[tuple[str, ...]] = (*KEY_COLUMNS, SEQUENCE_COLUMN)
 #: cannot drift at all; deriving both from their reader's own names is what makes
 #: the two halves the same kind of promise. Folded here because a header is
 #: matched folded, and named there as §4.3 spells it.
-VENDOR_JOIN_COLUMNS: Final[tuple[str, ...]] = tuple(
-    name.strip().casefold() for name in VENDOR_KEY_COLUMNS
+VENDOR_OPTIONS_COLUMNS: Final[tuple[str, ...]] = tuple(
+    name.strip().casefold() for name in JOIN_KEY_COLUMNS
 )
 
 #: What the downstream reads off a matched row. Absent, the facility is built
@@ -198,9 +201,13 @@ VENDOR_JOIN_COLUMNS: Final[tuple[str, ...]] = tuple(
 #: The test beside this asks the reader what it makes up from an empty row rather
 #: than trusting this list to have thought of it.
 VENDOR_PAYLOAD_COLUMNS: Final[tuple[str, ...]] = (
+    # §15's first column, and one the tier reader substitutes 0 for when it is
+    # absent -- the same silent-invention hazard the quantity note below
+    # describes, so the contract asks for it rather than letting a file omit it.
+    "sequence number",
     "equipment model name",
     "equipment manufacturer",
-    "equipment cost (inr)",
+    "indicative equipment cost inr / range",
     "choice",
     "number of equipment required",
 )
@@ -424,9 +431,9 @@ def assert_vendor_list(path: Path, *, em2: Path | None = None) -> str:
     folded = {cell.strip().casefold() for cell in header}
 
     for group, code, why in (
-        (VENDOR_JOIN_COLUMNS, "E-STG-004", "A file stating no 'Line ID' is matched to "
-         "the matrix on these; without them neither route can match it, and both readers "
-         "report that as a file holding no rows."),
+        (VENDOR_OPTIONS_COLUMNS, "E-STG-004", "§18 joins a vendor row to the matrix "
+         "on these four; without them nothing downstream can say which requirement a "
+         "row prices, and both readers report that as a file holding no rows."),
         (VENDOR_PAYLOAD_COLUMNS, "E-STG-005", "These are what the facility and the "
          "options report read off a matched row, and one of them the tier model "
          "silently replaces with 1 rather than leaving blank."),
@@ -459,12 +466,41 @@ def _assert_joins(path: Path, em2: Path) -> str:
     end.
     """
     assert_em2(em2)
-    at, lines = _combined_lines(em2)
-    try:
-        index = build_vendor_index(_vendor_rows(path), lines, combined_at=at)
-    except JoinAmbiguous as refusal:
-        raise _cannot_join(path, em2, refusal) from refusal
-    return index.route
+    plant = read_plant(em2)
+    wanted = {requirement.key for requirement in plant.requirements}
+    rows = _vendor_rows(path)
+    stated = {
+        tuple(_fold_header(str(row.get(column, ""))) for column in JOIN_KEY_COLUMNS)
+        for row in rows
+    }
+    # The whole of §18's key, Choice included. A file short one Choice states
+    # every requirement and still leaves a lookup answering `None`, which the
+    # facility reads as a machine nobody priced -- §13 makes two Choices the
+    # ceiling, and one is a flagged outcome (`ONLY_ONE_VERIFIED_CHOICE`), not a
+    # row a downstream reader may silently not find.
+    folded = {
+        (*(_fold_header(part) for part in key), _fold_header(str(choice)))
+        for key in wanted
+        for choice in CHOICES
+    }
+    missing = sorted(folded - stated)
+    if missing:
+        raise _cannot_join(
+            path,
+            em2,
+            JoinAmbiguous(
+                "E-JOIN-013",
+                f"{len(missing)} requirement configuration(s) of the matrix have no "
+                f"Vendor Options row at the stated Choice, the first being "
+                f"{missing[0]}.",
+                remediation="§16's A1 requires every Equipment Requirement ID + Option "
+                "+ Variant to be represented by a complete solution, an explicit "
+                "unresolved, or a blocked row. A configuration with no row at all is "
+                "none of the three.",
+                context={"missing": len(missing)},
+            ),
+        )
+    return BY_REQUIREMENT
 
 
 def _cannot_join(path: Path, em2: Path, refusal: JoinAmbiguous) -> StageContractError:

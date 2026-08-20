@@ -49,18 +49,18 @@ from pharma_layout.matrix.combine import SOURCE_TABS, combine
 from pharma_layout.matrix.release import Release, write_release
 from pharma_layout.matrix.workbook import write_matrix
 from pharma_layout.vendor.filler import FillReport, Transport, fill_cache
+from pharma_layout.vendor.options import OPTION_COLUMNS, UNRESOLVED
 from pharma_layout.vendor.overlay import write_enriched_pair
+from pharma_layout.vendor.release import write_vendor_release
 from pharma_layout.vendor.vendors import (
     DEFAULT_OEE,
     DEFAULT_OPERATING_HOURS,
     DEFAULT_WORKING_DAYS,
     VendorCache,
-    build_vendor_list,
     contexts_in,
     demands_for,
     missing_contexts,
     scales_for,
-    write_vendor_list,
 )
 
 __all__ = [
@@ -452,16 +452,13 @@ def _vendors(
     cache = VendorCache.load(cache_path) if cache_path.is_file() else VendorCache()
     unanswered = tuple(sorted(context.key for context in missing_contexts(result, cache)))
 
-    rows, _flags = build_vendor_list(
-        result,
-        cache,
-        config=config,
-        oee=oee,
-        working_days=working_days,
-        operating_hours=operating_hours,
-    )
     vendor_path = out_dir / VENDOR_LIST_NAME
-    write_vendor_list(rows, vendor_path)
+    # Step 3 §17 steps 14-16: build both sheets, run §16's twenty-one in memory,
+    # write once, reopen once, verify. The release carries §19's PASS/PARTIAL/FAIL
+    # text, which is a consequence of the assertion set rather than a sentence
+    # this stage composes for itself.
+    released = write_vendor_release(combined_path, cache, vendor_path, config=config)
+    rows = released.rows
 
     # Vendor-enriched copies of Matrix 1 and 2, beside the originals rather
     # than in place of them. The base workbooks are deterministic and stay
@@ -496,7 +493,11 @@ def _vendors(
             ),
         )
 
-    answered = len(rows) - sum(1 for row in rows if row.get("Equipment Model Name") in ("", None))
+    # §15's rows are tuples in `OPTION_COLUMNS` order, not dicts. A row counts as
+    # answered when the cache named a manufacturer for it -- `UNRESOLVED` is what
+    # a row says when it did not, and §1 forbids leaving that blank.
+    at = OPTION_COLUMNS.index("Equipment Manufacturer")
+    answered = sum(1 for row in rows if str(row[at]) != UNRESOLVED)
     # The cache is listed only where one exists. An offline run against a cache
     # nobody has filled writes no such file, and naming it would send a reader
     # looking for something the run deliberately did not create.

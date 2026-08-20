@@ -52,9 +52,11 @@ from pathlib import Path
 
 from pharma_layout.errors import MatrixError
 from pharma_layout.matrix.combine import combine
-from pharma_layout.model.vendorjoin import JoinAmbiguous, VendorIndex, build_vendor_index
+from pharma_layout.matrix.identity import source_record_ids
+from pharma_layout.model.vendorjoin import for_requirement
 from pharma_layout.text import parse_quantity
 from pharma_layout.tiers.vendorlist import VendorRow, rank, read_vendor_list, record
+from pharma_layout.vendor.plantsource import read_plant
 
 __all__ = ["Row", "Source", "VendorRow", "read_source"]
 
@@ -69,6 +71,8 @@ class Row:
     """One row of the master tab: one drug, one option, one operation."""
 
     index: int
+    #: §8's id for this record, and the bridge §18 joins a vendor row through.
+    source_record_id: str
     drug: str
     ingredient: str
     strength: str
@@ -142,7 +146,12 @@ class Source:
     #: caller who forgot the field, and that fallback answers ``None`` to every
     #: lookup -- the one thing ``None`` is allowed to mean here. Stating it is
     #: cheap; arriving at it by omission is not.
-    prices: VendorIndex | None
+    #: §18's key per Source Record ID, and the Vendor Options rows to look it
+    #: up in. Replaces the `VendorIndex` the superseded revision built: §18 joins
+    #: on Equipment Requirement ID + Option + Configuration Variant + Choice,
+    #: which are stated on both sides, so there is no digest to index by.
+    requirements: Mapping[str, tuple[str, str, str]]
+    vendor_rows: tuple[Mapping[str, str], ...]
 
     @property
     def options(self) -> tuple[str, ...]:
@@ -176,24 +185,21 @@ class Source:
         return tuple(sorted(chosen, key=lambda r: (order.get(r.drug, 0), r.sequence, r.index)))
 
     def vendor_for(self, row: Row, choice: str) -> VendorRow | None:
-        """The Vendor List row for one matrix record at one ranked choice.
+        """The Vendor Options row for one matrix record at one ranked choice.
 
-        Matched on the identity this record computes from its own five key
-        fields, which is the identity every other member of the same machine
-        computes too. ``None`` says the Vendor List holds no row for that line,
-        and says nothing else: every way these two files can fail to match
-        raised while :func:`read_source` built the index.
+        Matched by §18's key, which this record reaches through the Source
+        Record ID §8 gave it: the id names the requirement, and the requirement
+        plus Option, Variant and Choice names the vendor row. Every member of a
+        shared machine cites the same requirement, so all of them reach the one
+        row that prices it. ``None`` says the file holds no row for that
+        requirement, and says nothing else.
         """
-        if self.prices is None:
+        if not self.vendor_rows:
             return None
-        found = self.prices.for_record(
-            row.option,
-            row.stage,
-            row.operation,
-            row.equipment_category,
-            row.equipment_name,
-            choice=rank(choice),
-        )
+        key = self.requirements.get(row.source_record_id.strip().casefold())
+        if key is None:
+            return None
+        found = for_requirement(self.vendor_rows, *key, choice=rank(choice))
         return None if found is None else record(found)
 
     def choices(self) -> tuple[str, ...]:
@@ -227,9 +233,12 @@ def read_source(matrix: Path, vendor_list: Path | None = None) -> Source:
     # `all_rows`, which are the input's records in the input's column
     # order. The two lists diverged when the sequence moved to the front.
     columns = list(result.source_columns)
+    ids = source_record_ids(result.all_rows)
     rows = tuple(
-        _row(index, dict(zip(columns, values, strict=False)))
-        for index, values in enumerate(result.all_rows, start=2)
+        _row(index, sid, dict(zip(columns, values, strict=False)))
+        for index, (sid, values) in enumerate(
+            zip(ids, result.all_rows, strict=True), start=2
+        )
     )
     if not rows:
         raise MatrixError(
@@ -241,33 +250,36 @@ def read_source(matrix: Path, vendor_list: Path | None = None) -> Source:
         )
     if vendor_list is None:
         return Source(
-            matrix_path=matrix, vendor_path=None, rows=rows, vendors=(), prices=None
+            matrix_path=matrix,
+            vendor_path=None,
+            rows=rows,
+            vendors=(),
+            requirements={},
+            vendor_rows=(),
         )
     priced = read_vendor_list(vendor_list)
-    try:
-        prices = build_vendor_index(
-            priced,
-            result.combined_rows,
-            combined_at={header: at for at, header in enumerate(result.columns)},
-        )
-    except JoinAmbiguous as refusal:
-        refusal.context.setdefault("vendor list", str(vendor_list))
-        raise
+    plant = read_plant(matrix)
     return Source(
         matrix_path=matrix,
         vendor_path=vendor_list,
         rows=rows,
         vendors=tuple(record(row) for row in priced),
-        prices=prices,
+        requirements={
+            sid.strip().casefold(): requirement.key
+            for requirement in plant.requirements
+            for sid in requirement.source_record_ids
+        },
+        vendor_rows=tuple(priced),
     )
 
 
-def _row(index: int, values: Mapping[str, object]) -> Row:
+def _row(index: int, source_record_id: str, values: Mapping[str, object]) -> Row:
     def text(*names: str) -> str:
         return next((_cell(values[name]) for name in names if name in values), "")
 
     return Row(
         index=index,
+        source_record_id=source_record_id,
         drug=text("Drug Name"),
         ingredient=text("Ingredient"),
         strength=text("Strength"),

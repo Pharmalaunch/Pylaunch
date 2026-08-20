@@ -22,7 +22,7 @@ sentence added: the path of the file it is about, which the join is never told.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
@@ -35,8 +35,7 @@ from pharma_layout.ingest.headers import columns_by_position
 from pharma_layout.ingest.workbook import RawRow
 from pharma_layout.model.vendorjoin import (
     JoinAmbiguous,
-    VendorIndex,
-    build_vendor_index,
+    for_requirement,
     vendor_row,
 )
 from pharma_layout.text import norm
@@ -64,36 +63,50 @@ _FIRST_DATA_ROW: Final = 2
 
 @dataclass(frozen=True, slots=True)
 class Priced:
-    """A Vendor List indexed by line identity, ready to enrich a record."""
+    """A Vendor Options sheet indexed by §18's key, ready to enrich a record.
 
-    index: VendorIndex
+    §18: "Vendor selection is joined by Equipment Requirement ID + Option +
+    Configuration Variant + Choice. Do not use Drug Name as the vendor-matching
+    key." All four are columns on the sheet, so the `Line ID` digest the
+    superseded revision needed -- a Vendor List whose rows named no drug had
+    nothing else to match on -- gives way to a tuple lookup.
+
+    A product record reaches that key through the bridge §8 built and Step 2's
+    Tab 1 cites: its own Source Record ID names the requirement it belongs to.
+    `requirements` is that map, built once by `read_plant` rather than
+    recomputed per row.
+    """
+
+    rows: tuple[Mapping[str, str], ...]
+    #: Source Record ID (folded) -> that record's (rid, option, variant).
+    requirements: Mapping[str, tuple[str, str, str]]
     #: the file's own header text -> the canonical field that header enriches
     fields: Mapping[str, str]
     choice: int
 
     def match(self, row: RawRow) -> tuple[dict[str, str], int] | None:
-        """The vendor row pricing this record's machine, as fields it can take.
+        """The vendor row pricing this record's requirement, as fields it can take.
 
-        Position 0, unlike a combined-tab match: §4.3 collapsed the constituent
-        drugs before the Vendor List was written, so a row there stands for one
-        machine and has no members to align a token against.
+        Position 0, unlike a Tab 1 match: §15 gives one row per requirement per
+        Choice, so a row there stands for one machine and has no members to
+        align a token against.
         """
-        found = self.index.for_record(
-            row.get("option"),
-            row.get("stage"),
-            row.get("operation"),
-            row.get("equipment_category"),
-            row.get("equipment_name"),
-            choice=self.choice,
-        )
+        sid = _folded(row.get("source_record_id"))
+        key = self.requirements.get(sid)
+        if key is None:
+            return None
+        found = for_requirement(self.rows, *key, choice=self.choice)
         return None if found is None else (_enrichment(found, self.fields), 0)
+
+
+def _folded(text: str | None) -> str:
+    return "" if text is None else text.strip().casefold()
 
 
 def price(
     path: Path,
-    combined_cells: Sequence[Sequence[str]],
+    requirements: Mapping[str, tuple[str, str, str]],
     *,
-    combined_at: Mapping[str, int],
     config: ResolvedConfig,
     choice: str | None,
 ) -> Priced:
@@ -114,11 +127,10 @@ def price(
     rank = _rank(choice)
     try:
         rows, fields = _read(path, config)
-        index = build_vendor_index(rows, combined_cells, combined_at=combined_at)
     except JoinAmbiguous as refusal:
         refusal.context.setdefault("vendor list", str(path))
         raise
-    return Priced(index=index, fields=fields, choice=rank)
+    return Priced(rows=rows, requirements=requirements, fields=fields, choice=rank)
 
 
 def _read(

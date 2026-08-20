@@ -21,7 +21,7 @@ from pharma_layout.errors import StageContractError
 from pharma_layout.ingest.sources import COMBINED_SHEET, MASTER_SHEET
 from pharma_layout.matrix.combine import COMBINED_TAB, FULL_TAB, SUMMARY_TAB
 from pharma_layout.model.lineid import LINE_ID_HEADER
-from pharma_layout.model.vendorjoin import BY_LINE_ID, BY_POSITION
+from pharma_layout.model.vendorjoin import BY_REQUIREMENT
 from pharma_layout.stages import contracts
 from pharma_layout.stages.contracts import (
     COMBINED_COLUMNS,
@@ -29,7 +29,7 @@ from pharma_layout.stages.contracts import (
     MAKE_VENDOR_LIST,
     MASTER_COLUMNS,
     REMEDIATION_COMMANDS,
-    VENDOR_JOIN_COLUMNS,
+    VENDOR_OPTIONS_COLUMNS,
     VENDOR_PAYLOAD_COLUMNS,
     assert_em2,
     assert_source_workbook,
@@ -197,7 +197,7 @@ class TestTheEmTwoContract:
 
 
 class TestTheVendorListContract:
-    @pytest.mark.parametrize("column", VENDOR_JOIN_COLUMNS + VENDOR_PAYLOAD_COLUMNS)
+    @pytest.mark.parametrize("column", VENDOR_OPTIONS_COLUMNS + VENDOR_PAYLOAD_COLUMNS)
     def test_dropping_any_required_column_is_refused(
         self, column: str, canned: dict[str, Path], tmp_path: Path
     ) -> None:
@@ -243,10 +243,10 @@ class TestTheContractsDoNotDriftBelowTheirReaders:
         need would pass a file that joins to nothing. Checking both required
         groups against what §4.3's writer actually emits is what keeps this
         contract on the narrow path between the two."""
-        from pharma_layout.vendor.vendors import COLUMNS  # noqa: PLC0415
+        from pharma_layout.vendor.options import OPTION_COLUMNS  # noqa: PLC0415
 
-        written = {name.strip().casefold() for name in COLUMNS}
-        required = set(VENDOR_JOIN_COLUMNS) | set(VENDOR_PAYLOAD_COLUMNS)
+        written = {name.strip().casefold() for name in OPTION_COLUMNS}
+        required = set(VENDOR_OPTIONS_COLUMNS) | set(VENDOR_PAYLOAD_COLUMNS)
         assert required <= written, sorted(required - written)
 
     def test_the_payload_columns_are_what_the_downstream_reads(self) -> None:
@@ -261,18 +261,15 @@ class TestTheContractsDoNotDriftBelowTheirReaders:
         a column short of its own reader -- which is exactly what it was: the
         join read 'Equipment Category' off a vendor row and the contract did not
         ask for it, so a replacement Step 3 could omit it, be certified here, and
-        fail in the join. `VENDOR_JOIN_COLUMNS` is now `VENDOR_KEY_COLUMNS`
-        itself, folded, so that half can no longer drift at all; what this still
-        has teeth on is `CHOICE_COLUMN`, which the join reads and which the
-        *payload* list is what covers.
+        fail in the join. `VENDOR_OPTIONS_COLUMNS` is now §18's
+        `JOIN_KEY_COLUMNS` itself, folded, so it cannot drift from what the join
+        reads at all -- and §18's key carries the Choice, which the superseded
+        revision read from a separate column the *payload* list had to cover.
         """
-        from pharma_layout.model.vendorjoin import (  # noqa: PLC0415
-            CHOICE_COLUMN,
-            VENDOR_KEY_COLUMNS,
-        )
+        from pharma_layout.model.vendorjoin import JOIN_KEY_COLUMNS  # noqa: PLC0415
 
-        reads = {name.strip().casefold() for name in (*VENDOR_KEY_COLUMNS, CHOICE_COLUMN)}
-        required = set(VENDOR_JOIN_COLUMNS) | set(VENDOR_PAYLOAD_COLUMNS)
+        reads = {name.strip().casefold() for name in JOIN_KEY_COLUMNS}
+        required = set(VENDOR_OPTIONS_COLUMNS) | set(VENDOR_PAYLOAD_COLUMNS)
         assert reads <= required, sorted(reads - required)
 
     def test_the_line_id_is_the_one_column_deliberately_not_required(self) -> None:
@@ -284,7 +281,7 @@ class TestTheContractsDoNotDriftBelowTheirReaders:
         written before it existed, and every matrix that predates the column --
         which is why neither contract asks for it.
         """
-        required = set(VENDOR_JOIN_COLUMNS) | set(VENDOR_PAYLOAD_COLUMNS)
+        required = set(VENDOR_OPTIONS_COLUMNS) | set(VENDOR_PAYLOAD_COLUMNS)
         assert LINE_ID_HEADER.strip().casefold() not in required
         assert LINE_ID_HEADER.strip().casefold() not in {
             name.strip().casefold() for name in COMBINED_COLUMNS
@@ -311,7 +308,7 @@ class TestTheContractsDoNotDriftBelowTheirReaders:
         assert invented, "the probe found no substituted field; has record() changed shape?"
 
         columns = {header for header, field in _COLUMNS.items() if field in invented}
-        required = set(VENDOR_JOIN_COLUMNS) | set(VENDOR_PAYLOAD_COLUMNS)
+        required = set(VENDOR_OPTIONS_COLUMNS) | set(VENDOR_PAYLOAD_COLUMNS)
         assert columns <= required, sorted(columns - required)
 
     def test_the_probe_can_see_a_field_that_defaults_to_a_zero(self) -> None:
@@ -373,69 +370,58 @@ class TestTheVendorListCanBeJoined:
     """
 
     def test_a_freshly_written_pair_joins(self, canned: dict[str, Path]) -> None:
-        """And says how. Which route matched is reported rather than assumed:
-        the two differ in what they can catch, so a reader deciding whether to
-        trust a price should be told which one answered."""
-        assert assert_vendor_list(canned["vendor_list"], em2=canned["em2"]) == BY_LINE_ID
+        """And says how. §18 leaves one route -- Equipment Requirement ID +
+        Option + Configuration Variant + Choice, all four stated on both sides --
+        where the superseded revision had two, because a Vendor List whose rows
+        named no drug had only a digest and row order to match on."""
+        assert assert_vendor_list(canned["vendor_list"], em2=canned["em2"]) == BY_REQUIREMENT
 
-    def test_a_pair_carrying_no_line_id_says_it_joined_by_position(
+    def test_a_pair_missing_a_requirement_configuration_is_refused(
         self, canned: dict[str, Path], tmp_path: Path
     ) -> None:
-        """The fallback is not a courtesy -- it is what a file written by
-        another tool takes -- and the route it took is the fact a reader needs
-        in order to know row order was load-bearing."""
-        target = _copy(canned["vendor_list"], tmp_path)
-        _rename_header(target, LINE_ID_HEADER, "Was the line id")
-        assert assert_vendor_list(target, em2=canned["em2"]) == BY_POSITION
+        """§16's A1: every Equipment Requirement ID + Option + Variant must be
+        represented by a complete solution, an explicit unresolved, or a blocked
+        row. A configuration with no row at all is none of the three, and a
+        facility sized from that file is short a machine with nothing saying so.
 
-    def test_a_vendor_list_of_the_wrong_length_is_refused(
-        self, canned: dict[str, Path], tmp_path: Path
-    ) -> None:
-        """A row short of the pair §4.1 writes leaves one line priced at one
-        rank and not the other, which `for_record` would otherwise answer
-        `None` to -- the one thing `None` may not mean.
-
-        The assertion was `"E-JOIN" in message or code.startswith("E-STG")`,
-        which is true of every `StageContractError` this function raises and so
-        held whatever the refusal turned out to be. It names both codes now:
-        the stage's, and the join's underneath it.
+        This replaces the position-route test. §18 names four columns both files
+        carry, so there is no row order left to fall back to -- and the failure
+        worth catching is no longer "these two files are not of each other" but
+        "this file does not cover that requirement".
         """
-        target = _without_the_first_row(canned["vendor_list"], tmp_path)
+        target = _copy(canned["vendor_list"], tmp_path)
+        book = load_workbook(target)
+        sheet = book.worksheets[0]
+        sheet.delete_rows(2, 2)
+        book.save(target)
         with pytest.raises(StageContractError) as caught:
             assert_vendor_list(target, em2=canned["em2"])
         assert caught.value.code == "E-STG-010"
-        assert caught.value.context["join refusal"] == "E-JOIN-010"
+        assert caught.value.context["join refusal"] == "E-JOIN-013"
         assert target.name in caught.value.message
 
     def test_a_vendor_list_priced_against_another_matrix_is_refused(
         self, canned: dict[str, Path], tmp_path: Path
     ) -> None:
-        """The quiet failure this exists for: well-formed ids naming lines of
-        some other file. It indexes cleanly and then misses every lookup, which
-        reads downstream as a matrix nobody priced."""
-        em2 = _copy(canned["em2"], tmp_path)
-        book = load_workbook(em2)
-        sheet = book[FULL_TAB]
+        """The quiet failure this exists for: a file that indexes cleanly and
+        then misses every lookup, which reads downstream as a matrix nobody
+        priced. Under §18 that shows up as requirement configurations the file
+        states no row for, which is what A1 forbids."""
+        target = _copy(canned["vendor_list"], tmp_path)
+        book = load_workbook(target)
+        sheet = book.worksheets[0]
         at = next(
             cell.column
             for cell in sheet[1]
-            if str(cell.value).strip().casefold() == "equipment name"
+            if str(cell.value).strip().casefold() == "equipment requirement id"
         )
-        # Tab 2 holds one row per *record*, so renaming a single row leaves the
-        # line it belonged to standing wherever another record shares it, and
-        # the Vendor List's ids all still resolve. Renaming every record that
-        # states this name is what makes one line of the matrix a machine the
-        # Vendor List was never priced against.
-        was = sheet.cell(row=2, column=at).value
         for row in range(2, sheet.max_row + 1):
-            if sheet.cell(row=row, column=at).value == was:
-                sheet.cell(row=row, column=at).value = "A machine by another name"
-        book.save(em2)
+            sheet.cell(row=row, column=at).value = "ER-9999"
+        book.save(target)
         with pytest.raises(StageContractError) as caught:
-            assert_vendor_list(canned["vendor_list"], em2=em2)
-        assert caught.value.code == "E-STG-010"
-        assert canned["vendor_list"].name in caught.value.message
-        assert em2.name in caught.value.message
+            assert_vendor_list(target, em2=canned["em2"])
+        assert caught.value.context["join refusal"] == "E-JOIN-013"
+        assert target.name in caught.value.message
 
     def test_the_column_check_still_runs_without_a_matrix(
         self, canned: dict[str, Path]
@@ -480,7 +466,7 @@ class TestTheRefusalIsActionable:
         target = _without_the_first_row(canned["vendor_list"], tmp_path)
         with pytest.raises(StageContractError) as caught:
             assert_vendor_list(target, em2=canned["em2"])
-        assert caught.value.context["join refusal"] == "E-JOIN-010"
+        assert caught.value.context["join refusal"] == "E-JOIN-013"
         assert "vendor stage" in caught.value.render()
 
 

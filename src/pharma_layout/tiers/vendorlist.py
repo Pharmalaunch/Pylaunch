@@ -55,9 +55,14 @@ _COLUMNS: Final[dict[str, str]] = {
     "option": "option",
     "manufacturing process name": "operation",
     "manufacturing operation": "operation",
+    # §15's spelling. The two above are the superseded revision's, kept so a
+    # Vendor List written before §15 still reads rather than reporting a file
+    # of rows with no operation.
+    "manufacturing process(es) served": "operation",
     "equipment model name": "model",
     "equipment manufacturer": "manufacturer",
     "equipment cost (inr)": "cost",
+    "indicative equipment cost inr / range": "cost",
     "market rating": "rating",
     "choice": "choice",
     "equipment capacity": "capacity",
@@ -68,6 +73,7 @@ _COLUMNS: Final[dict[str, str]] = {
     "rated throughput (per hour)": "rated_throughput",
     "throughput unit": "throughput_unit",
     "notes": "notes",
+    "secondary source / notes": "notes",
 }
 
 

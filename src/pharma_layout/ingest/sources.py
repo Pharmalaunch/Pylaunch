@@ -66,6 +66,7 @@ from pharma_layout.ingest.headers import columns_by_position
 from pharma_layout.ingest.vendorlist import Priced, price
 from pharma_layout.ingest.workbook import RawRow, RawTable, read_matrix
 from pharma_layout.text import norm
+from pharma_layout.vendor.plantsource import read_plant
 
 __all__ = ["COMBINED_SHEET", "MASTER_SHEET", "has_source_tabs", "read_sources"]
 
@@ -270,10 +271,14 @@ def _priced(
     the same order the lines were built with -- so the list it checks against is
     the list Step 3 priced.
     """
-    tab = _read_combined(path, master, config)
-    return price(
-        vendor_list, tab.cells, combined_at=tab.at, config=config, choice=choice
-    )
+    del master
+    plant = read_plant(path)
+    requirements = {
+        sid.strip().casefold(): requirement.key
+        for requirement in plant.requirements
+        for sid in requirement.source_record_ids
+    }
+    return price(vendor_list, requirements, config=config, choice=choice)
 
 
 def read_sources(

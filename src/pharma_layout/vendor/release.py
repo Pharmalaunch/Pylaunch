@@ -53,6 +53,11 @@ class VendorRelease:
     path: Path
     assertions: tuple[Assertion, ...]
     text: str
+    #: The Vendor Options rows as they were written, in §15's column order.
+    #: Carried because the chain reports counts off them and the options report
+    #: reads them -- re-deriving either from the file would be a second reading
+    #: of a workbook this stage already holds in memory.
+    rows: tuple[tuple[object, ...], ...] = ()
 
 
 def write_vendor_release(
@@ -80,7 +85,9 @@ def write_vendor_release(
     )
     written = write_sheets(built, path)
     _verify(built, written)
-    return VendorRelease(path=written, assertions=found, text=release_text(found))
+    return VendorRelease(
+        path=written, assertions=found, text=release_text(found), rows=rows
+    )
 
 
 def _verify(built: tuple[Sheet, ...], path: Path) -> None:

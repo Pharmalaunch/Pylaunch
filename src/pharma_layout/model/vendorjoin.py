@@ -42,6 +42,7 @@ from pharma_layout.model.lineid import LINE_ID_HEADER, fallback_key, line_id
 __all__ = [
     "BY_LINE_ID",
     "BY_POSITION",
+    "BY_REQUIREMENT",
     "CHOICE_COLUMN",
     "VENDOR_KEY_COLUMNS",
     "JoinAmbiguous",
@@ -50,6 +51,10 @@ __all__ = [
     "vendor_row",
 ]
 
+#: §18's route: Equipment Requirement ID + Option + Configuration Variant +
+#: Choice, all four stated on both sides. The two below are the superseded
+#: revision's, kept while `tiers.source` still reads a drug-level list.
+BY_REQUIREMENT: Final = "requirement"
 BY_LINE_ID: Final = "line id"
 BY_POSITION: Final = "position"
 
