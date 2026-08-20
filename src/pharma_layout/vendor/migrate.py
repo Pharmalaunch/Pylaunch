@@ -2,18 +2,39 @@
 
 The keys either side of this are built from different things -- the old one from
 five fields including Dosage Form, the new one from §6's seven compatibility
-axes plus the Option -- so nothing about the key text can be converted. What
-converts is the *requirement*: Stage 1's reader gives every requirement both a
-cluster and, through its Source Record IDs into Tab 2, the drug-level context
-the old key was built from. An entry filed under that context belongs to that
+axes -- so nothing about the key text can be converted. What converts is the
+*requirement*: Stage 1's reader gives every requirement both a cluster and,
+through its Source Record IDs into Tab 2, the drug-level context the old key
+was built from. An entry filed under that context belongs to that
 requirement's cluster.
 
-**Nothing is invented on the way across.** An entry carried over keeps exactly
-the fields it had, which for the tracked cache is nine of the twenty the schema
-now names, and no evidence level at all. §16's A4 will fail on those rows, which
-is the true report: the model that answered was never asked where its figures
-came from, and stamping a level onto them here would manufacture the audit trail
-that assertion exists to check for.
+**Several old entries can land in one cluster, and their models are merged,
+not chosen among.** Dropping Option from the cluster key (see `clusters.py`)
+means the old cache's per-Option answers for one piece of equipment -- up to
+three -- now target the same cluster. §7 shortlists at most four candidates
+per *researched* cluster; that is a discovery budget for Stage C2's filling,
+not a ceiling on what a migration may carry across, so every surviving model
+from every contributing old entry is kept, deduplicated on the machine it
+names (folded manufacturer + model name -- the same machine answered for two
+Options is one candidate, not two) and re-ranked 1..N in the order the
+register reaches its contributors. A cluster that three old entries reach
+therefore migrates with up to three times the candidate pool one of them held
+alone.
+
+The merged entry's provenance (`source`, `fetched`, `asked`) is the first
+contributing entry's, in the register's own order -- which makes Choice 1 for
+that cluster whichever Option's answer the register reaches first. That is
+tier-arbitrary, and exactly as tier-arbitrary as keeping a single old entry
+already was; it decides nothing GMP depends on, because §6 leaves the
+per-Option compliance test to Stage C3's hard gates regardless of which
+Option's provenance metadata is carried on the merged entry's header fields.
+
+**Nothing is invented on the way across.** A merged model keeps exactly the
+fields its own old entry had, which for the tracked cache is nine of the
+twenty the schema now names, and no evidence level at all. §16's A4 will fail
+on those rows, which is the true report: the model that answered was never
+asked where its figures came from, and stamping a level onto it here would
+manufacture the audit trail that assertion exists to check for.
 """
 
 from __future__ import annotations
@@ -21,6 +42,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from pharma_layout.matrix.plantsource import read_plant
 from pharma_layout.vendor.clusters import cluster_of
@@ -33,13 +55,62 @@ __all__ = ["MigrationReport", "migrate"]
 class MigrationReport:
     """What crossed, and what did not."""
 
+    #: Distinct clusters an old answer reached.
     carried: int
+    #: Total models across every carried cluster, after merging and
+    #: deduplication. What `carried` alone hides: a cluster three old entries
+    #: reach counts once in `carried` but should count several models here.
+    models: int
     #: Old keys that name no requirement of this matrix -- answers for a plant
     #: this workbook does not describe.
     stranded: tuple[str, ...]
     #: Requirements whose old key the cache never held. Not a failure: they were
     #: never answered, and the fill will ask them.
     unreachable: tuple[str, ...]
+
+
+def _fold(value: str) -> str:
+    """One identity field reduced to the spelling deduplication compares it as."""
+    return " ".join(value.split()).casefold()
+
+
+def _models_of(entry: object) -> list[dict[str, Any]]:
+    """The model list inside one legacy entry, whichever shape it is stored in.
+
+    Mirrors `VendorCache.load`'s own reading of the same file: a dict carrying
+    a "models" key, or a bare list of models.
+    """
+    models = entry.get("models", entry) if isinstance(entry, dict) else entry
+    return list(models) if isinstance(models, list) else []
+
+
+def _merged_entry(entries: list[object]) -> object:
+    """Every contributing entry's models, deduplicated and re-ranked.
+
+    ``entries`` is already in the register's own order, so both the surviving
+    model order and which entry's provenance wins are the register's, not an
+    artifact of dict or set ordering.
+    """
+    seen: set[tuple[str, str]] = set()
+    merged: list[dict[str, Any]] = []
+    for entry in entries:
+        for model in _models_of(entry):
+            identity = (
+                _fold(str(model.get("manufacturer", ""))),
+                _fold(str(model.get("equipment_model_name", ""))),
+            )
+            if identity in seen:
+                continue
+            seen.add(identity)
+            merged.append(model)
+    ranked = [dict(model, rank=n) for n, model in enumerate(merged, start=1)]
+
+    first = entries[0]
+    if isinstance(first, dict):
+        result = dict(first)
+        result["models"] = ranked
+        return result
+    return ranked
 
 
 def migrate(cache: Path, em2: Path, out: Path) -> MigrationReport:
@@ -52,7 +123,8 @@ def migrate(cache: Path, em2: Path, out: Path) -> MigrationReport:
     legacy = json.loads(cache.read_text("utf-8")) if cache.is_file() else {}
     source = read_plant(em2)
 
-    moved: dict[str, object] = {}
+    contributed: dict[str, set[str]] = {}
+    contributors: dict[str, list[object]] = {}
     placed: set[str] = set()
     unreachable: list[str] = []
     for requirement in source.requirements:
@@ -61,7 +133,15 @@ def migrate(cache: Path, em2: Path, out: Path) -> MigrationReport:
             unreachable.append(requirement.rid)
             continue
         placed.add(context.key)
-        moved.setdefault(cluster_of(requirement).key, legacy[context.key])
+        cluster_key = cluster_of(requirement).key
+        already = contributed.setdefault(cluster_key, set())
+        if context.key not in already:
+            already.add(context.key)
+            contributors.setdefault(cluster_key, []).append(legacy[context.key])
+
+    moved: dict[str, object] = {
+        cluster_key: _merged_entry(entries) for cluster_key, entries in contributors.items()
+    }
 
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(
@@ -70,6 +150,7 @@ def migrate(cache: Path, em2: Path, out: Path) -> MigrationReport:
     )
     return MigrationReport(
         carried=len(moved),
+        models=sum(len(_models_of(entry)) for entry in moved.values()),
         stranded=tuple(sorted(set(legacy) - placed)),
         unreachable=tuple(sorted(set(unreachable))),
     )

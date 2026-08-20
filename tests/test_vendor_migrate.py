@@ -82,3 +82,47 @@ class TestItCarriesWhatItCan:
         before = legacy.read_bytes()
         migrate(legacy, em2, tmp_path / "clustered.json")
         assert legacy.read_bytes() == before
+
+
+class TestItMergesRatherThanPicks:
+    """Option collapsing out of the cluster key (Ruling 1) means several old
+    per-Option entries now reach the same cluster. §7's four-candidate
+    shortlist is a research budget for Stage C2's discovery, not a ceiling on
+    what a migration may carry across -- so a shared cluster's migrated entry
+    must hold every contributor's models, not one contributor's chosen over
+    the rest."""
+
+    def test_a_shared_cluster_gains_more_than_any_one_old_entry_had(
+        self, em2: Path, tmp_path: Path
+    ) -> None:
+        from pharma_layout.matrix.plantsource import read_plant  # noqa: PLC0415
+        from pharma_layout.vendor.clusters import cluster_of  # noqa: PLC0415
+        from pharma_layout.vendor.options import context_for  # noqa: PLC0415
+
+        legacy_path = Path("artifacts_phase0_3/04_PHASE3_vendor_cache.json")
+        legacy = json.loads(legacy_path.read_text())
+        source = read_plant(em2)
+
+        per_cluster: dict[str, set[str]] = {}
+        for requirement in source.requirements:
+            context = context_for(source, requirement)
+            if context is not None and context.key in legacy:
+                per_cluster.setdefault(cluster_of(requirement).key, set()).add(context.key)
+        shared = {key: keys for key, keys in per_cluster.items() if len(keys) > 1}
+        assert shared, "the tracked matrix no longer has a cluster more than one old key reaches"
+        cluster_key, old_keys = next(iter(shared.items()))
+        largest_single = max(len(legacy[key].get("models", [])) for key in old_keys)
+
+        out = tmp_path / "clustered.json"
+        migrate(legacy_path, em2, out)
+        merged = json.loads(out.read_text())[cluster_key]
+        assert len(merged["models"]) > largest_single
+
+    def test_the_ranks_are_contiguous_from_one(self, em2: Path, tmp_path: Path) -> None:
+        """`VendorCache.ranked` finds a model by scanning for its rank; a gap
+        or a restart mid-cluster would make Choice 2 or 3 resolve to nothing."""
+        out = tmp_path / "clustered.json"
+        migrate(Path("artifacts_phase0_3/04_PHASE3_vendor_cache.json"), em2, out)
+        for entry in json.loads(out.read_text()).values():
+            ranks = [model["rank"] for model in entry["models"]]
+            assert ranks == list(range(1, len(ranks) + 1))
