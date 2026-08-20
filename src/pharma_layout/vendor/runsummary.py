@@ -17,13 +17,11 @@ from collections import Counter
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Final
 
+from pharma_layout.vendor.assertions import release_text
 from pharma_layout.vendor.options import OPTION_COLUMNS, UNRESOLVED
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
-    # Task 4 creates `pharma_layout.vendor.assertions`. Until it lands, mypy
-    # cannot resolve this import; the ignore names the task that resolves it
-    # rather than inventing a placeholder module to satisfy the checker.
-    from pharma_layout.vendor.assertions import Assertion  # type: ignore[import-not-found]
+    from pharma_layout.vendor.assertions import Assertion
     from pharma_layout.vendor.plantsource import PlantSource
 
 __all__ = ["RUN_SUMMARY_COLUMNS", "summary_rows"]
@@ -85,6 +83,15 @@ def summary_rows(
     # -- "0 passed, 0 failed" is what's true before Task 4 supplies real ones,
     # not a gap to suppress the way the `_PENDING` lines are.
     built.append(["Assertion results", _tally(assertions)])
+    # Guarded, unlike the tally above: `release_text` treats an empty sequence
+    # as vacuously PASS (`all(item.passed for item in ())` is `True`), which
+    # would misreport "nothing was checked" as "everything passed" -- exactly
+    # the fabrication this module's convention forbids. With no assertions to
+    # judge from, the status itself is an unresolved fact, not a computed one,
+    # so it states `UNRESOLVED` rather than a value the empty input cannot back.
+    built.append(
+        ["Overall release status", release_text(assertions) if assertions else UNRESOLVED]
+    )
     return built
 
 

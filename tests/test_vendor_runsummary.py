@@ -34,8 +34,13 @@ class TestItRecordsWhatSectionFifteenNames:
         assert RUN_SUMMARY_COLUMNS == ("Item", "Value")
 
     def test_it_names_every_item_the_section_lists(self, built) -> None:
+        from pharma_layout.vendor.assertions import check_all  # noqa: PLC0415
+
         source, rows = built
-        stated = {str(row[0]).casefold() for row in summary_rows(source, rows)}
+        stated = {
+            str(row[0]).casefold()
+            for row in summary_rows(source, rows, assertions=check_all(source, rows))
+        }
         for wanted in (
             "requirement ids",
             "requirement structure",
@@ -57,10 +62,7 @@ class TestItRecordsWhatSectionFifteenNames:
             "row status counts",
             "facility input release status",
             "assertion results",
-            # "overall" is deliberately omitted here: the `Overall release
-            # status` row is Task 4's, because §19's status is decided by the
-            # assertion set (assertions.py, not yet built) and not by the
-            # summary itself. Task 4 adds both the row and this expectation.
+            "overall",
         ):
             assert any(wanted in item for item in stated), wanted
 
