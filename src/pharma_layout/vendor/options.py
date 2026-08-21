@@ -30,6 +30,7 @@ from pharma_layout.vendor.structure import structures_in
 from pharma_layout.vendor.vendors import (
     CHOICES,
     LOOKUP_FAILED,
+    ONLY_ONE_VERIFIED_CHOICE,
     VendorCache,
     VendorModel,
 )
@@ -38,7 +39,7 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
     from pharma_layout.config.resolved import ResolvedConfig
     from pharma_layout.vendor.model import Sizing
 
-__all__ = ["OPTION_COLUMNS", "UNRESOLVED", "cluster_for", "option_rows"]
+__all__ = ["OPTION_COLUMNS", "UNRESOLVED", "choices_for", "cluster_for", "option_rows"]
 
 
 def cluster_for(source: PlantSource, requirement: Requirement) -> str:
@@ -136,11 +137,67 @@ def option_rows(
     cannot be read off a single requirement.
     """
     structures = structures_in(source)
-    return tuple(
-        _row(requirement, source, cache, choice=choice, config=config, structures=structures)
-        for requirement in source.requirements
+    rows: list[tuple[object, ...]] = []
+    for requirement in source.requirements:
+        structure = structures[requirement.key]
+        choices = choices_for(
+            requirement,
+            cache,
+            cluster_for(source, requirement),
+            structure=structure,
+            config=config,
+        )
+        rows.extend(
+            _row(
+                requirement,
+                source,
+                cache,
+                choice=choice,
+                config=config,
+                structure=structure,
+                sole=len(choices) == 1,
+            )
+            for choice in choices
+        )
+    return tuple(rows)
+
+
+def choices_for(
+    requirement: Requirement,
+    cache: VendorCache,
+    key: str,
+    *,
+    structure: str,
+    config: ResolvedConfig | None,
+) -> tuple[int, ...]:
+    """§13's Choice numbers for one requirement -- two as a ceiling, not a count.
+
+    Three cases, and the third is the one a naive reading gets wrong:
+
+    * **two released candidates** -- both Choices, unflagged;
+    * **exactly one released** -- one Choice, flagged ONLY_ONE_VERIFIED_CHOICE;
+    * **none released** -- **both slots**, unresolved.
+
+    §13's flag is for a *verified* single solution. A cluster nobody researched
+    has verified nothing, and collapsing it to one row would state a §13 finding
+    the evidence does not support -- while §16's A1 COVERAGE asks for exactly
+    that case to be "explicitly unresolved". So the unresearched row keeps both
+    slots and says `UNRESOLVED` in them, which is what it is.
+    """
+    released = [
+        choice
         for choice in CHOICES
-    )
+        if (model := cache.ranked(key, choice)) is not None
+        and gate_report(
+            requirement,
+            model,
+            structure=structure,
+            sizing=_sizing_for(requirement, model, config),
+        ).released
+    ]
+    if len(released) == 1:
+        return (released[0],)
+    return CHOICES
 
 
 def _sizing_for(
@@ -172,11 +229,11 @@ def _row(
     *,
     choice: int,
     config: ResolvedConfig | None,
-    structures: dict[tuple[str, str, str], str],
+    structure: str,
+    sole: bool,
 ) -> tuple[object, ...]:
     key = cluster_for(source, requirement)
     model = cache.ranked(key, choice)
-    structure = structures[requirement.key]
     sizing = _sizing_for(requirement, model, config)
     report = gate_report(requirement, model, structure=structure, sizing=sizing)
     score = None if model is None else fit_score(model, report=report, sizing=sizing)
@@ -217,6 +274,7 @@ def _row(
                 report, "cleaning / CIP", "sterilization / SIP"
             ),
             "Technical Fit Score": _fit(score, report),
+            "Status / Flags": ONLY_ONE_VERIFIED_CHOICE if sole else UNRESOLVED,
             "Utility Compatibility": _compat(report, "utilities"),
             "HVAC / Cleanroom / Containment Compatibility": _compat(
                 report, "aseptic barrier / sterile path", "containment", "environment"

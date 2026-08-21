@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Final
 
 from pharma_layout.vendor.evidence import LEVELS, STATUSES, UNSTATED, may_state_exact_model
 from pharma_layout.vendor.options import OPTION_COLUMNS, UNRESOLVED
-from pharma_layout.vendor.vendors import CHOICES
+from pharma_layout.vendor.vendors import CHOICES, ONLY_ONE_VERIFIED_CHOICE
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from pharma_layout.matrix.plantsource import PlantSource
@@ -137,18 +137,34 @@ def a3(_source: PlantSource, rows: Sequence[Sequence[object]]) -> Result:
 
 
 def a11(_source: PlantSource, rows: Sequence[Sequence[object]]) -> Result:
-    """A11 CHOICE -- Choice 1 and 2 are distinct, and one-choice cases flagged."""
-    seen: dict[tuple[str, str, str], set[str]] = {}
+    """A11 CHOICE -- two are distinct where two are claimed; one is flagged.
+
+    §13 makes two a ceiling conditioned on verification, so "fewer than two" is
+    no longer a defect on its own -- it was, while `option_rows` emitted both
+    slots unconditionally. What is a defect now is a single Choice that does not
+    say *why* it is single, and two Choices naming the same model, which is
+    §16's A5 "no second choice is fabricated" seen from the sheet.
+    """
+    seen: dict[tuple[str, str, str], list[Sequence[object]]] = {}
     for row in rows:
         key = (
             str(row[_at("Equipment Requirement ID")]),
             str(row[_at("Option")]),
             str(row[_at("Configuration Variant")]),
         )
-        seen.setdefault(key, set()).add(str(row[_at("Choice")]))
-    short = sorted(key for key, choices in seen.items() if len(choices) < len(CHOICES))
-    if short:
-        return False, f"{short[0]} states fewer than two Choices and is not flagged."
+        seen.setdefault(key, []).append(row)
+    for key, group in sorted(seen.items()):
+        if len(group) > len(CHOICES):
+            return False, f"{key} states {len(group)} Choices; §13 allows at most two."
+        flags = str(group[0][_at("Status / Flags")])
+        if len(group) == 1 and ONLY_ONE_VERIFIED_CHOICE not in flags:
+            return False, f"{key} states one Choice without {ONLY_ONE_VERIFIED_CHOICE}."
+        named = [str(row[_at("Equipment Model Name")]) for row in group]
+        # Two rows both stating UNRESOLVED are not two claims of one model --
+        # they are two unanswered slots, which A1 reports and A11 does not.
+        answered = [name for name in named if name != UNRESOLVED]
+        if len(set(answered)) < len(answered):
+            return False, f"{key} states two Choices naming the same model."
     return True, ""
 
 

@@ -21,6 +21,7 @@ from pharma_layout.vendor.assertions import (
     FAIL_TEXT,
     PARTIAL_TEXT,
     PASS_TEXT,
+    a11,
     check_all,
     release_text,
 )
@@ -185,3 +186,56 @@ class TestTheAssertionsAreRealNow:
         found = {a.aid: a for a in check_all(source, rows)}
         for aid in ("A18", "A19", "A20"):
             assert found[aid].passed, (aid, found[aid].detail)
+
+
+class TestA11UnderSectionThirteensCeiling:
+    """§13 makes two Choices a ceiling conditioned on verification, so A11's
+    question changed: not "does every key have two", but "does a single Choice
+    say why it is single"."""
+
+    def _keyed(self, rows, key_at=(1, 2, 3)):
+        head = tuple(rows[0][n] for n in key_at)
+        return [r for r in rows if tuple(r[n] for n in key_at) == head]
+
+    def _blank_flags(self, rows):
+        at = OPTION_COLUMNS.index("Status / Flags")
+        return [tuple("" if n == at else v for n, v in enumerate(r)) for r in rows]
+
+    def test_both_slots_unresolved_still_passes(self, source) -> None:
+        """The unresearched case: two slots, neither claiming a model. A1
+        reports the gap; A11 has nothing to object to."""
+        rows = option_rows(source, VendorCache(), config=None)
+        assert a11(source, rows)[0] is True
+
+    def test_a_flagged_single_choice_passes(self, source) -> None:
+        rows = option_rows(source, VendorCache(), config=None)
+        group = self._keyed(rows)
+        at = OPTION_COLUMNS.index("Status / Flags")
+        flagged = tuple(
+            "ONLY_ONE_VERIFIED_CHOICE" if n == at else v for n, v in enumerate(group[0])
+        )
+        assert a11(source, [flagged])[0] is True
+
+    def test_an_unflagged_single_choice_fails(self, source) -> None:
+        rows = option_rows(source, VendorCache(), config=None)
+        bare = self._blank_flags(self._keyed(rows))[:1]
+        passed, detail = a11(source, bare)
+        assert passed is False
+        assert "ONLY_ONE_VERIFIED_CHOICE" in detail
+
+    def test_two_choices_naming_one_model_fails(self, source) -> None:
+        """§16's A5 -- "no second choice is fabricated" -- seen from the sheet."""
+        rows = option_rows(source, VendorCache(), config=None)
+        group = self._keyed(rows)
+        at = OPTION_COLUMNS.index("Equipment Model Name")
+        same = [tuple("M-1" if n == at else v for n, v in enumerate(r)) for r in group]
+        passed, detail = a11(source, same)
+        assert passed is False
+        assert "same model" in detail
+
+    def test_more_than_two_choices_fails(self, source) -> None:
+        rows = option_rows(source, VendorCache(), config=None)
+        group = self._keyed(rows)
+        passed, detail = a11(source, [*group, group[0]])
+        assert passed is False
+        assert "at most two" in detail

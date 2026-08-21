@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from pharma_layout.config.loader import load_config
 from pharma_layout.matrix.combine import combine
 from pharma_layout.matrix.plantsource import read_plant
 from pharma_layout.matrix.release import write_release
@@ -244,3 +245,97 @@ class TestTheEvidenceColumns:
         rows = option_rows(source, VendorCache(), config=None)
         at = OPTION_COLUMNS.index("Evidence Confidence")
         assert all(str(row[at]) == UNRESOLVED for row in rows)
+
+
+#: §9's nine capability verdicts, which decide whether a candidate is released.
+_SUPPORT_FIELDS = (
+    "supports_moc",
+    "supports_cleaning",
+    "supports_sterilisation",
+    "supports_barrier",
+    "supports_containment",
+    "supports_automation",
+    "supports_utilities",
+    "supports_environment",
+    "supports_qualification",
+)
+
+
+def _released_model(rank: int, **overrides: object) -> VendorModel:
+    """A candidate that passes every gate -- what a re-filled cache holds."""
+    return VendorModel.from_json(
+        {
+            "rank": rank,
+            "equipment_model_name": f"M-{rank}",
+            "manufacturer": f"Maker-{rank}",
+            "approx_cost_inr": 1_000_000 * rank,
+            "market_rating": 4.0,
+            "rated_capacity_display": "500 vials/hour",
+            "throughput_limited": False,
+            "evidence_level": "E1",
+            "source_url": f"https://maker-{rank}.test/m",
+            **{**dict.fromkeys(_SUPPORT_FIELDS, "supported"), **overrides},
+        }
+    )
+
+
+class TestChoiceCardinality:
+    """§13: "Choice 2 is a distinct second-ranked complete compliant solution
+    **when verified**. If only one complete compliant solution is verified,
+    output one and flag ONLY_ONE_VERIFIED_CHOICE"."""
+
+    def _rows_for(self, source, models: list[VendorModel]):
+        """Every requirement sharing one cluster's pool, so the whole sheet
+        exercises the same cardinality case.
+
+        A real config, not `None`: §9's capacity gate needs a sizing, and
+        without one every candidate is HARD_GATE_UNRESOLVED and nothing is ever
+        released -- which would make all three cardinality cases look alike.
+        """
+        keys = {cluster_for(source, r) for r in source.requirements}
+        cache = VendorCache(entries=dict.fromkeys(keys, models))
+        return option_rows(source, cache, config=load_config())
+
+    def _first_group(self, rows):
+        head = (rows[0][1], rows[0][2], rows[0][3])
+        return [r for r in rows if (r[1], r[2], r[3]) == head]
+
+    def test_two_released_candidates_emit_two_choices(self, source) -> None:
+        rows = self._rows_for(source, [_released_model(1), _released_model(2)])
+        group = self._first_group(rows)
+        at = OPTION_COLUMNS.index("Choice")
+        assert [r[at] for r in group] == [1, 2]
+        flags = OPTION_COLUMNS.index("Status / Flags")
+        assert all("ONLY_ONE_VERIFIED_CHOICE" not in _text(r[flags]) for r in group)
+
+    def test_one_released_candidate_emits_one_and_flags_it(self, source) -> None:
+        # `utilities` rather than a product gate: §9's barrier and sterility
+        # gates are NOT_APPLICABLE on an unclassified, non-contact requirement,
+        # so failing one there would not un-release the candidate. Utilities
+        # binds on every row the register writes.
+        rows = self._rows_for(
+            source, [_released_model(1), _released_model(2, supports_utilities="not_supported")]
+        )
+        group = self._first_group(rows)
+        at = OPTION_COLUMNS.index("Choice")
+        assert [r[at] for r in group] == [1]
+        flags = OPTION_COLUMNS.index("Status / Flags")
+        assert "ONLY_ONE_VERIFIED_CHOICE" in _text(group[0][flags])
+
+    def test_no_released_candidate_still_emits_both_slots(self, source) -> None:
+        """A1 COVERAGE wants an unresearched requirement "explicitly
+        unresolved", not collapsed to a §13 finding the evidence cannot
+        support: nobody verified one solution, so nothing is flagged."""
+        rows = option_rows(source, VendorCache(), config=None)
+        group = self._first_group(rows)
+        at = OPTION_COLUMNS.index("Choice")
+        assert [r[at] for r in group] == list(CHOICES)
+        flags = OPTION_COLUMNS.index("Status / Flags")
+        assert all("ONLY_ONE_VERIFIED_CHOICE" not in _text(r[flags]) for r in group)
+
+    def test_the_tracked_register_still_emits_two_rows_per_requirement(
+        self, source
+    ) -> None:
+        """The legacy cache releases nothing, so the sheet does not halve."""
+        rows = option_rows(source, VendorCache(), config=None)
+        assert len(rows) == len(source.requirements) * len(CHOICES)
