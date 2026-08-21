@@ -47,11 +47,19 @@ from typing import Any, Final
 from pharma_layout.errors import MatrixError
 from pharma_layout.vendor.capability import as_json, capability_of
 from pharma_layout.vendor.clusters import Cluster
-from pharma_layout.vendor.evidence import LEVELS, may_state_exact_model
 from pharma_layout.vendor.prompt import PROMPT
-from pharma_layout.vendor.vendors import CHOICES, VendorCache
+
+# Re-exported, not used here: `REQUIRED_FIELDS` is part of this module's
+# published surface -- the schema a reply must satisfy is what callers and tests
+# ask this module about -- and moving it to `reply.py` for the line budget must
+# not move it out of `filler`'s namespace.
+from pharma_layout.vendor.reply import REQUIRED_FIELDS
+from pharma_layout.vendor.reply import parse as _parse
+from pharma_layout.vendor.reply import scale_refusal as _scale_refusal
+from pharma_layout.vendor.vendors import VendorCache
 
 __all__ = [
+    "REQUIRED_FIELDS",
     "SEARCHING_TRANSPORTS",
     "SEARCH_MARK",
     "TRANSPORTS",
@@ -81,62 +89,7 @@ DEFAULT_WORKERS: Final = 6
 #: and a stuck context should surface rather than stall the run.
 BACKOFF_SECONDS: Final = 2.0
 
-#: §7.3 -- every field a model record must carry. A reply missing one is
-#: malformed, not partially usable.
-REQUIRED_FIELDS: Final = (
-    "rank",
-    "equipment_model_name",
-    "manufacturer",
-    "approx_cost_inr",
-    "cost_basis",
-    "cost_low_inr",
-    "cost_high_inr",
-    "market_rating",
-    "rated_capacity_display",
-    # Where the figures came from, or null. Not used by any calculation: it is
-    # what lets a reviewer months later tell a quoted price from a remembered
-    # one, which is the difference between a number that can be checked and a
-    # number that has to be trusted.
-    "source_url",
-    "rated_throughput_per_hour",
-    "throughput_unit",
-    # The rate in the unit the demand is counted in, which is the only one §8
-    # can divide by. Required rather than optional: a reply that omits it is a
-    # reply that leaves the sizing unresolved, and finding that out at fill time
-    # -- when the answer can be asked for again -- beats finding it out in a
-    # room register three stages later. `null` is a legitimate value and means
-    # "no honest conversion exists"; absent means the schema was not followed.
-    "production_units_per_hour",
-    # §7.3 -- the physical footprint of the named model. Required rather than
-    # optional for the same reason the conversion is: the rooms are sized from
-    # these, and a reply that omits them leaves a room sized from an estimate
-    # of a machine nobody measured. `null` is legitimate and means no
-    # comparable model's figures exist; absent means the schema was not
-    # followed.
-    "length_m",
-    "width_m",
-    "height_m",
-    "dimension_source",
-    "source_model_reference",
-    "service_clearance",
-    "throughput_limited",
-    # §7's ladder. Required rather than optional because an answer that omits
-    # it is an answer whose evidence nobody can audit -- and finding that out at
-    # fill time, when the question can be asked again, beats finding it out in a
-    # purchase decision.
-    "evidence_level",
-    "source_title",
-    # §15 column 13. A model a manufacturer has discontinued is a model the
-    # plant cannot buy, whatever its datasheet says.
-    "model_availability",
-)
 
-#: §7's levels that state a fact about something other than the model named.
-#: E4 is "Comparable model in same manufacturer/product family" and must say
-#: which; E5 is an engineering bound and says so in `dimension_source`, so it is
-#: not here -- demanding a reference of an estimate would make the honest answer
-#: the unspeakable one.
-_DERIVED_LEVELS: Final = ("E4",)
 
 _ENDPOINT: Final = "https://api.anthropic.com/v1/messages"
 _API_VERSION: Final = "2023-06-01"
@@ -148,24 +101,7 @@ _API_VERSION: Final = "2023-06-01"
 #: `_parse` correctly refuses and `fill_cache` correctly retries, so a
 #: ceiling too low is paid for twice and still files nothing.
 _MAX_TOKENS: Final = 8000
-_RATING_CEILING: Final = 5.0
 
-#: How many of one model a plant may need before the model is the wrong answer.
-#:
-#: §7.4 already asks for this in words -- name the inline/automated system a
-#: plant of that size would install rather than more than two or three of a
-#: model. Measured against a real refill, the sentence did not hold: the
-#: lookup returned a 2.5 m2 pilot lyophilizer for a commercial line and §8
-#: correctly divided the demand and asked for 977 of it. A sentence in a
-#: prompt is a request. This is the gate.
-MAX_UNITS: Final = 3
-
-#: Hours a day the bound assumes -- the whole day, deliberately not §8's
-#: operating hours or its OEE derating. Not a second sizing calculation: it
-#: asks only whether the named machine *could* meet the demand under the most
-#: favourable assumptions available, so it fires on a machine of the wrong
-#: size and stays silent on one that is merely tight.
-_BOUND_HOURS: Final = Decimal(24)
 
 @dataclass(slots=True)
 class FillReport:
@@ -308,100 +244,6 @@ TRANSPORTS: Final = ("cli", "api")
 #: flag -- and the two disagreeing shows a ticked box whose answer comes back
 #: recalled, which is the one outcome the stamp exists to make visible.
 SEARCHING_TRANSPORTS: Final = ("cli",)
-
-
-def _scale_refusal(records: list[dict[str, Any]], demand_per_day: Decimal | None) -> str:
-    """Why this answer names equipment of the wrong size, or "" where it does not.
-
-    Only rate-limited equipment can be judged this way. Storage, a sampling
-    booth or a QC workflow takes one unit whatever the volume, so there is no
-    count to reason about -- and a context with no stated demand is not judged
-    at all, because the gate needs a number to compare against and inventing one
-    to reject by would be worse than letting the answer through.
-    """
-    if demand_per_day is None or demand_per_day <= 0:
-        return ""
-    for record in records:
-        if not record.get("throughput_limited"):
-            continue
-        rate = record.get("production_units_per_hour") or record.get(
-            "rated_throughput_per_hour"
-        )
-        if rate is None:
-            continue
-        try:
-            per_day = Decimal(str(rate)) * _BOUND_HOURS
-        except (ArithmeticError, ValueError):
-            continue
-        if per_day <= 0:
-            continue
-        units = int(-(-demand_per_day // per_day))
-        if units > MAX_UNITS:
-            name = record.get("equipment_model_name", "the model named")
-            return (
-                f"{name!r} is rated at {rate} units an hour. Meeting the stated "
-                f"{demand_per_day:,.0f} units a day would take {units} of them even "
-                f"running {_BOUND_HOURS} hours with no derating, so it is equipment "
-                f"of the wrong scale for this line rather than a sizing question."
-            )
-    return ""
-
-
-def _parse(reply: str) -> list[dict[str, Any]]:
-    """§7.3 -- read the reply as two ranked records, or refuse it.
-
-    Parsed defensively per §7.4: a fenced block is unwrapped and leading prose
-    is trimmed to the first bracket, because those are the two ways a model
-    ordinarily decorates JSON. Anything past that is malformed and retried.
-    """
-    text = reply.strip()
-    if text.startswith("```"):
-        text = text.split("```")[1] if "```" in text[3:] else text[3:]
-        text = text.removeprefix("json").strip()
-    start, end = text.find("["), text.rfind("]")
-    if start < 0 or end < start:
-        msg = "no JSON array in the reply"
-        raise ValueError(msg)
-    models = json.loads(text[start : end + 1])
-
-    if not isinstance(models, list) or len(models) != len(CHOICES):
-        msg = f"expected {len(CHOICES)} ranked models, got {len(models)}"
-        raise ValueError(msg)
-    for record in models:
-        missing = [field for field in REQUIRED_FIELDS if field not in record]
-        if missing:
-            msg = f"model record is missing {', '.join(missing)}"
-            raise ValueError(msg)
-        if not 0 <= float(record["market_rating"]) <= _RATING_CEILING:
-            msg = f"market_rating {record['market_rating']} is outside 0.0-5.0"
-            raise ValueError(msg)
-        if record["throughput_limited"] and not record["rated_throughput_per_hour"]:
-            msg = "throughput_limited is true but no rate was given"
-            raise ValueError(msg)
-        level = str(record["evidence_level"]).strip()
-        if level not in LEVELS:
-            msg = f"evidence level {level!r} is not one of §7's {', '.join(LEVELS)}"
-            raise ValueError(msg)
-        if may_state_exact_model(level) and not record.get("source_url"):
-            msg = (
-                "E1 states exact model evidence but names no source; §7 calls a "
-                "result that only identifies a source discovery evidence, which "
-                "cannot verify an exact specification"
-            )
-            raise ValueError(msg)
-        if level in _DERIVED_LEVELS and not str(
-            record.get("source_model_reference", "")
-        ).strip():
-            msg = (
-                f"{level} is derived evidence and names nothing it was derived "
-                "from; §7 forbids presenting family-level or comparable data as "
-                "an exact manufacturer specification"
-            )
-            raise ValueError(msg)
-    if sorted(int(record["rank"]) for record in models) != list(CHOICES):
-        msg = "the two records are not ranked 1 and 2"
-        raise ValueError(msg)
-    return sorted(models, key=lambda record: int(record["rank"]))
 
 
 def _ask(

@@ -66,7 +66,17 @@ no code fence:
     "dimension_source": "<manufacturer datasheet|comparable model|
                           professional estimate|unavailable>",
     "source_model_reference": "<the model these dimensions describe>",
-    "service_clearance": "<e.g. '1.0 m all sides' or 'front 1.5 m, sides 1.0 m, rear 0.8 m'>"
+    "service_clearance": "<e.g. '1.0 m all sides' or 'front 1.5 m, sides 1.0 m, rear 0.8 m'>",
+    "supports_moc": "<supported|not_supported|unknown>",
+    "supports_cleaning": "<supported|not_supported|unknown>",
+    "supports_sterilisation": "<supported|not_supported|unknown>",
+    "supports_barrier": "<supported|not_supported|unknown>",
+    "supports_containment": "<supported|not_supported|unknown>",
+    "supports_automation": "<supported|not_supported|unknown>",
+    "supports_utilities": "<supported|not_supported|unknown>",
+    "supports_environment": "<supported|not_supported|unknown>",
+    "supports_qualification": "<supported|not_supported|unknown>",
+    "gate_notes": "<one sentence on what the verdicts above rest on>"
   }},
   {{ "rank": 2, ... same fields ... }}
 ]
@@ -170,6 +180,21 @@ Both null is correct for E5 and wrong for E1.
 model_availability says whether the model is current, superseded, or
 discontinued as far as you can tell. A discontinued model is a model the plant
 cannot buy.
+
+**Judge each supports_* against the GMP architecture stated at the end of this
+message, not against the machine in general.** The operation below names its
+sterile boundary, product-contact/MOC, cleaning/CIP/SIP, containment, utilities
+and cleanroom architecture; each verdict answers one question -- does this
+specific model satisfy *that* stated requirement. supports_barrier covers the
+isolator/RABS/closed sterile path, supports_environment the cleanroom grade,
+supports_qualification whether the vendor's documentation and service can carry
+DQ/IQ/OQ/PQ.
+
+**"unknown" is a correct answer and is preferred to a guess.** A model whose
+sterilisation architecture you cannot establish is unknown, not supported.
+Claiming a support that is not established puts a non-compliant machine into a
+sterile process; the run treats unknown as unresolved and withholds the row
+rather than rejecting the model, so nothing is lost by saying so.
 
 The equipment to answer for:
   Manufacturing stage:       {manufacturing_stage}

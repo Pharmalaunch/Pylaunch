@@ -35,11 +35,20 @@ __all__ = [
     "DEFAULT_WORKING_DAYS",
     "DIMENSIONS_UNAVAILABLE",
     "LOOKUP_FAILED",
+    "SUPPORT_UNKNOWN",
+    "SUPPORT_VALUES",
     "Sizing",
     "VendorCache",
     "VendorModel",
     "units_required",
 ]
+
+#: §9's three verdicts, for the capability side of each hard gate. `unknown` is
+#: not a failure state: §9 names HARD_GATE_UNRESOLVED as an outcome distinct
+#: from rejection, so a researcher that could not establish a gate says so and
+#: the row is withheld rather than reported non-compliant.
+SUPPORT_VALUES: Final[tuple[str, ...]] = ("supported", "not_supported", "unknown")
+SUPPORT_UNKNOWN: Final = "unknown"
 
 #: §6 -- the three planning parameters, with the defaults §6 states. Prompted or
 #: configured per run, and recorded in the output so any count can be re-derived.
@@ -138,6 +147,30 @@ class VendorModel:
     source_status: str = "OK"
     #: §15 column 13.
     model_availability: str = ""
+    #: §9's eleven gates need a capability to compare each demand against, and
+    #: before Stage C3 the cache carried none: Tab 1 says what the requirement
+    #: demands, and nothing said what the candidate supports. Each is one of
+    #: `SUPPORT_VALUES`, judged by the researcher against the cluster's own GMP
+    #: axes -- which the prompt states, because §6's key is built from exactly
+    #: those seven.
+    #:
+    #: Defaulted so the tracked cache's ninety-four entries still load, for the
+    #: same reason `evidence_level` defaults to `UNSTATED`: they were bought
+    #: before the question existed and must not be given an answer they never
+    #: gave.
+    supports_moc: str = SUPPORT_UNKNOWN
+    supports_cleaning: str = SUPPORT_UNKNOWN
+    supports_sterilisation: str = SUPPORT_UNKNOWN
+    supports_barrier: str = SUPPORT_UNKNOWN
+    supports_containment: str = SUPPORT_UNKNOWN
+    supports_automation: str = SUPPORT_UNKNOWN
+    supports_utilities: str = SUPPORT_UNKNOWN
+    supports_environment: str = SUPPORT_UNKNOWN
+    supports_qualification: str = SUPPORT_UNKNOWN
+    #: What the verdicts rest on, in the researcher's own words. Prose, because
+    #: a gate that is `not_supported` is a purchasing decision and the reader
+    #: needs the reason, not only the verdict.
+    gate_notes: str = ""
 
     @property
     def has_dimensions(self) -> bool:
@@ -182,7 +215,30 @@ class VendorModel:
             evidence_level=_text_or_empty(raw.get("evidence_level")) or UNSTATED,
             source_status=_text_or_empty(raw.get("source_status")) or STATUSES[0],
             model_availability=_text_or_empty(raw.get("model_availability")),
+            supports_moc=_support(raw.get("supports_moc")),
+            supports_cleaning=_support(raw.get("supports_cleaning")),
+            supports_sterilisation=_support(raw.get("supports_sterilisation")),
+            supports_barrier=_support(raw.get("supports_barrier")),
+            supports_containment=_support(raw.get("supports_containment")),
+            supports_automation=_support(raw.get("supports_automation")),
+            supports_utilities=_support(raw.get("supports_utilities")),
+            supports_environment=_support(raw.get("supports_environment")),
+            supports_qualification=_support(raw.get("supports_qualification")),
+            gate_notes=_text_or_empty(raw.get("gate_notes")),
         )
+
+
+def _support(raw: object) -> str:
+    """One §9 gate verdict, or `unknown` for anything outside `SUPPORT_VALUES`.
+
+    Narrowing rather than accepting. A reply that answers "yes" has not answered
+    the question §9 asks, and reading it as support is how a hard gate passes on
+    a word nobody defined. `unknown` is the safe reading because it withholds
+    release rather than granting it -- and because §9 names the unresolved
+    outcome itself, saying so costs the candidate nothing it had earned.
+    """
+    text = "" if raw is None else str(raw).strip().casefold().replace(" ", "_")
+    return text if text in SUPPORT_VALUES else SUPPORT_UNKNOWN
 
 
 def _text_or_empty(raw: object) -> str:

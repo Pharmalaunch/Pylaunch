@@ -47,6 +47,20 @@ _CLUSTER = Cluster(
 )
 
 
+#: §9's nine capability verdicts, required of every reply since Stage C3.
+_SUPPORT_FIELDS = (
+    "supports_moc",
+    "supports_cleaning",
+    "supports_sterilisation",
+    "supports_barrier",
+    "supports_containment",
+    "supports_automation",
+    "supports_utilities",
+    "supports_environment",
+    "supports_qualification",
+)
+
+
 def _record(rank: int, **over: object) -> dict[str, object]:
     base: dict[str, object] = {
         "rank": rank,
@@ -74,6 +88,11 @@ def _record(rank: int, **over: object) -> dict[str, object]:
         "dimension_source": "manufacturer datasheet",
         "source_model_reference": f"Model-{rank}",
         "service_clearance": "1.0 m all sides",
+        # §9's capability side, required since Stage C3. `unknown` rather than
+        # `supported`: this fixture exists to exercise the *reply* gates, and a
+        # record claiming nine supports it never established would quietly make
+        # every §9 gate in a downstream test pass.
+        **dict.fromkeys(_SUPPORT_FIELDS, "unknown"),
     }
     return base | over
 
@@ -613,6 +632,7 @@ class TestTheEvidenceGate:
             "source_model_reference": "M-1",
             "service_clearance": "1.0 m all sides",
             "throughput_limited": True,
+            **dict.fromkeys(_SUPPORT_FIELDS, "unknown"),
         }
         record.update(overrides)
         return record
