@@ -69,14 +69,15 @@ class TestTheTable:
             assert found[aid].passed, (aid, found[aid].detail)
 
     def test_the_evidence_assertions_fail_and_name_what_they_need(self, built) -> None:
-        """A6, A7, A9, A12, A17 need judgements Stages 3 and 4 make. Passing
-        them now would be the release claiming a control it does not have.
+        """A8, A9, A12 and A17 need judgements Stage C4 makes. Passing them now
+        would be the release claiming a control it does not have.
 
-        A4 is not among them any more: it is real now (`TestTheAssertionsAreRealNow`),
-        and on `built`'s empty cache it passes vacuously -- no model is emitted
-        for it to catch stating no evidence."""
+        A4 is not among them any more, and neither are A6, A7 and A10: all four
+        are real since Stage C3. On `built`'s empty cache the three C3 ones pass
+        vacuously -- nothing is released for them to catch -- which is what
+        `TestA6PassesVacuouslyAndSaysSo` pins."""
         found = {a.aid: a for a in check_all(*built)}
-        for aid in ("A6", "A7", "A9", "A12", "A17"):
+        for aid in ("A8", "A9", "A12", "A17"):
             assert not found[aid].passed, aid
             assert "§" in found[aid].detail, (aid, found[aid].detail)
 
@@ -239,3 +240,26 @@ class TestA11UnderSectionThirteensCeiling:
         passed, detail = a11(source, [*group, group[0]])
         assert passed is False
         assert "at most two" in detail
+
+
+class TestA6PassesVacuouslyAndSaysSo:
+    """§9's gates cannot release a candidate the cache never described, so on a
+    cache that answered no gate A6's "every released Choice passes" is true of
+    an empty set.
+
+    That is the correct report and not a defect -- but a reader seeing PASS
+    would otherwise conclude the gates were satisfied, so the detail line states
+    what the pass rests on. This is the plan's stated risk, pinned."""
+
+    def test_it_passes_with_nothing_released(self, built) -> None:
+        found = {a.aid: a for a in check_all(*built)}
+        assert found["A6"].passed is True
+
+    def test_the_detail_names_the_released_count(self, built) -> None:
+        found = {a.aid: a for a in check_all(*built)}
+        assert "0 released" in found["A6"].detail
+
+    def test_a7_and_a10_state_what_they_counted(self, built) -> None:
+        found = {a.aid: a for a in check_all(*built)}
+        assert "composite configuration" in found["A7"].detail
+        assert "multi-unit row" in found["A10"].detail

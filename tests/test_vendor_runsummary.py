@@ -71,7 +71,9 @@ class TestItRecordsWhatSectionFifteenNames:
         are not implemented" are different facts and only one of them is true."""
         source, rows = built
         stated = {str(row[0]).casefold(): str(row[1]) for row in summary_rows(source, rows)}
-        key = next(k for k in stated if "hard-gate rejections" in k)
+        # "Hard-gate rejections" is computed since Stage C3; the four that
+        # remain pending are §10's, §12's and §14's.
+        key = next(k for k in stated if "capacity-unit unresolved cases" in k)
         assert stated[key] == UNRESOLVED
 
     def test_the_requirement_count_matches_the_input(self, built) -> None:
@@ -200,3 +202,41 @@ class TestTheEvidenceItemsAreComputedNow:
         }
         key_row = next(k for k in stated if "research-budget extensions" in k)
         assert int(stated[key_row]) >= 1
+
+
+class TestTheThreeItemsStageCThreeComputes:
+    """§4's structures and composites, and §9's rejections, stop being pending."""
+
+    def test_they_are_no_longer_pending(self) -> None:
+        from pharma_layout.vendor.runsummary import _PENDING  # noqa: PLC0415
+
+        pending = {item for item, _ in _PENDING}
+        assert "Requirement structure classification" not in pending
+        assert "Hard-gate rejections" not in pending
+        assert "Composite configurations" not in pending
+
+    def test_the_four_that_remain_are_stage_c4s(self) -> None:
+        from pharma_layout.vendor.runsummary import _PENDING  # noqa: PLC0415
+
+        assert {item for item, _ in _PENDING} == {
+            "Capacity-unit unresolved cases",
+            "Provisional rows",
+            "Not-ready rows",
+            "Facility Input Release Status",
+        }
+
+    def test_the_structure_tally_is_stated_per_structure(self, built) -> None:
+        """"90" answers nothing a reader wanted to know; which of §4's five the
+        register fell into is the whole point of classifying it."""
+        source, rows = built
+        stated = {str(row[0]): str(row[1]) for row in summary_rows(source, rows)}
+        tally = stated["Requirement structure classification"]
+        assert "SINGLE" in tally
+        assert any(ch.isdigit() for ch in tally)
+
+    def test_rejections_are_counted_not_guessed(self, built) -> None:
+        """A cache that established no gate rejects nothing -- unresolved is not
+        rejected, and reporting it as such would invent a purchasing finding."""
+        source, rows = built
+        stated = {str(row[0]): str(row[1]) for row in summary_rows(source, rows)}
+        assert stated["Hard-gate rejections"] == "0"

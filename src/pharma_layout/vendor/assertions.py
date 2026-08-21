@@ -20,8 +20,13 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
 from pharma_layout.vendor.evidence import LEVELS, STATUSES, UNSTATED, may_state_exact_model
-from pharma_layout.vendor.options import OPTION_COLUMNS, UNRESOLVED
-from pharma_layout.vendor.vendors import CHOICES, ONLY_ONE_VERIFIED_CHOICE
+from pharma_layout.vendor.gmpchecks import a6, a7, a10
+from pharma_layout.vendor.options import (
+    ONLY_ONE_VERIFIED_CHOICE,
+    OPTION_COLUMNS,
+    UNRESOLVED,
+)
+from pharma_layout.vendor.vendors import CHOICES
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from pharma_layout.matrix.plantsource import PlantSource
@@ -374,11 +379,11 @@ _CHECKS: Final[tuple[tuple[str, str, Check], ...]] = (
     ("A3", "PLANT VIEW", a3),
     ("A4", "PRIMARY EVIDENCE", a4),
     ("A5", "AUTHENTICITY", a5),
-    ("A6", "GMP FIT", _deferred("§9's hard gates", "Stage C3")),
-    ("A7", "COMPLETE SOLUTION", _deferred("§4's decomposition", "Stage C3")),
+    ("A6", "GMP FIT", a6),
+    ("A7", "COMPLETE SOLUTION", a7),
     ("A8", "CAPACITY", _deferred("§10's unit reconciliation", "Stage C4")),
     ("A9", "FACILITY READY", _deferred("§12's Facility Use Status", "Stage C4")),
-    ("A10", "MULTI-UNIT", _deferred("§4's composite handling", "Stage C3")),
+    ("A10", "MULTI-UNIT", a10),
     ("A11", "CHOICE", a11),
     ("A12", "CONFIG RELEASE", _deferred("§14's release gate", "Stage C4")),
     ("A13", "EFFICIENCY", a13),

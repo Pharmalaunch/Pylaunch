@@ -22,6 +22,7 @@ from pharma_layout.vendor.budgets import SHORTLIST
 from pharma_layout.vendor.clusters import clusters_in
 from pharma_layout.vendor.evidence import STATUSES, UNSTATED
 from pharma_layout.vendor.options import OPTION_COLUMNS, UNRESOLVED
+from pharma_layout.vendor.structure import STRUCTURES, structures_in
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from pharma_layout.matrix.plantsource import PlantSource
@@ -36,10 +37,7 @@ RUN_SUMMARY_COLUMNS: Final[tuple[str, ...]] = ("Item", "Value")
 #: rather than omitted, and stated with the reason: a reader deciding whether to
 #: trust a blank needs to know it is a gap and not a zero.
 _PENDING: Final[tuple[tuple[str, str], ...]] = (
-    ("Requirement structure classification", "§4 -- requirement decomposition"),
-    ("Hard-gate rejections", "§9 -- the hard technical/GMP gates"),
     ("Capacity-unit unresolved cases", "§10 -- capacity and unit reconciliation"),
-    ("Composite configurations", "§4 -- COMPOSITE_MANDATORY handling"),
     ("Provisional rows", "§12 -- row-level Facility Use Status"),
     ("Not-ready rows", "§12 -- row-level Facility Use Status"),
     ("Facility Input Release Status", "§14 -- the configuration release gate"),
@@ -77,6 +75,7 @@ def summary_rows(
         ],
     ]
     built.extend(_evidence_rows(cache))
+    built.extend(_structure_rows(source, rows))
     built.extend([f"{item} -- pending {owner}", UNRESOLVED] for item, owner in _PENDING)
     built.extend(
         [f"Assertion {found.aid} {found.title}", "PASS" if found.passed else "FAIL"]
@@ -143,3 +142,41 @@ def _evidence_rows(cache: VendorCache | None) -> list[list[object]]:
         [_EVIDENCE_ITEMS[4], events],
         ["Research-budget extensions", extensions],
     ]
+
+
+#: What a compatibility cell starts with when §9's gate rejected the candidate,
+#: as opposed to merely failing to establish it. The two are counted apart
+#: because they call for different actions: one is a purchasing finding, the
+#: other is a research gap.
+_REJECTED: Final = "NOT_SUPPORTED"
+
+
+def _structure_rows(
+    source: PlantSource, rows: Sequence[Sequence[object]]
+) -> list[list[object]]:
+    """§4's and §9's three items, which Stage C3 can now compute.
+
+    The structure tally is stated per structure rather than as a total: "90"
+    answers nothing a reader wanted to know, and which of §4's five the register
+    fell into is the whole point of classifying it.
+    """
+    found = structures_in(source)
+    counted = Counter(found.values())
+    tally = ", ".join(f"{name} {counted[name]}" for name in STRUCTURES if counted[name])
+    compat = [OPTION_COLUMNS.index(column) for column in _COMPAT_COLUMNS]
+    rejected = sum(1 for row in rows if any(str(row[n]).startswith(_REJECTED) for n in compat))
+    return [
+        ["Requirement structure classification", tally or UNRESOLVED],
+        ["Hard-gate rejections", rejected],
+        ["Composite configurations", counted["COMPOSITE_MANDATORY"]],
+    ]
+
+
+#: §15's five compatibility columns, which carry §9's verdicts onto the sheet.
+_COMPAT_COLUMNS: Final[tuple[str, ...]] = (
+    "Automation / Control Configuration",
+    "Material / Product-Contact Compatibility",
+    "Cleaning / CIP / SIP Compatibility",
+    "Utility Compatibility",
+    "HVAC / Cleanroom / Containment Compatibility",
+)

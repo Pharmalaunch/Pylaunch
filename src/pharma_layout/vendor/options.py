@@ -26,11 +26,10 @@ from pharma_layout.vendor.evidence import STATUSES
 from pharma_layout.vendor.gates import GateReport, gate_report
 from pharma_layout.vendor.model import units_required
 from pharma_layout.vendor.ranking import Score, fit_score
-from pharma_layout.vendor.structure import structures_in
+from pharma_layout.vendor.structure import components_of, structures_in
 from pharma_layout.vendor.vendors import (
     CHOICES,
     LOOKUP_FAILED,
-    ONLY_ONE_VERIFIED_CHOICE,
     VendorCache,
     VendorModel,
 )
@@ -39,7 +38,14 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
     from pharma_layout.config.resolved import ResolvedConfig
     from pharma_layout.vendor.model import Sizing
 
-__all__ = ["OPTION_COLUMNS", "UNRESOLVED", "choices_for", "cluster_for", "option_rows"]
+__all__ = [
+    "ONLY_ONE_VERIFIED_CHOICE",
+    "OPTION_COLUMNS",
+    "UNRESOLVED",
+    "choices_for",
+    "cluster_for",
+    "option_rows",
+]
 
 
 def cluster_for(source: PlantSource, requirement: Requirement) -> str:
@@ -105,6 +111,12 @@ OPTION_COLUMNS: Final[tuple[str, ...]] = (
 #: countable by §16's assertions, and impossible to mistake for a field that is
 #: legitimately empty.
 UNRESOLVED: Final = "UNRESOLVED"
+
+#: §13: "If only one complete compliant solution is verified, output one and
+#: flag ONLY_ONE_VERIFIED_CHOICE." It lives here rather than beside `CHOICES`
+#: because `choices_for` is what decides a row earns it -- `CHOICES` is the
+#: research target, and the two were being read as one number.
+ONLY_ONE_VERIFIED_CHOICE: Final = "ONLY_ONE_VERIFIED_CHOICE"
 
 #: The columns Stage 1 cannot decide. Named here rather than left to fall
 #: through a default, so the set is a list a reader can check against the stage
@@ -264,7 +276,8 @@ def _row(
             "Indicative Equipment Cost INR / Range": _cost(model),
             "Evidence Confidence": _sourced(None if model is None else model.evidence_level),
             "Primary Manufacturer Source": _source_cell(model),
-            "Secondary Source / Notes": _notes(requirement, model),
+            "Secondary Source / Notes": _components(requirement, structure)
+            + _notes(requirement, model),
             "Customer Selection": "",
             "Automation / Control Configuration": _compat(
                 report, "automation / data integrity"
@@ -282,6 +295,23 @@ def _row(
         }
     )
     return tuple(values[column] for column in OPTION_COLUMNS)
+
+
+def _components(requirement: Requirement, structure: str) -> str:
+    """§4's Component IDs, for a composite requirement only.
+
+    §4: "retain the original Equipment Requirement ID and add deterministic
+    Component IDs such as C01, C02 internally/output notes" and "preserve each
+    component as a separate physical unit record in the row notes". This is that
+    record, and §16's A10 checks it is here -- without it a composite arrives
+    downstream as one machine and the layout is short a body.
+    """
+    if structure != "COMPOSITE_MANDATORY":
+        return ""
+    parts = components_of(requirement)
+    if not parts:
+        return ""
+    return f"{structure}: {'; '.join(parts)}. "
 
 
 def _fit(score: Score | None, report: GateReport) -> str:

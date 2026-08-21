@@ -88,23 +88,10 @@ __all__ = [
     "units_required",
 ]
 
-#: The *research* target: how many ranked models a cluster is asked for, and
-#: the slots a row occupies while nothing has been verified. `filler.py` asks
-#: for two and `overlay.py` reads the first.
-#:
-#: **It is not the emitted count.** §13 makes two a ceiling conditioned on
-#: verification -- "Choice 2 is a distinct second-ranked complete compliant
-#: solution *when verified*" -- so `options.choices_for` decides how many
-#: Choices a requirement actually states, and may state one.
+#: The *research* target: how many ranked models a cluster is asked for. **Not
+#: the emitted count** -- §13 makes two a ceiling conditioned on verification,
+#: and `options.choices_for` decides how many Choices a row actually states.
 CHOICES: Final = (1, 2)
-
-#: §13's ceiling on emitted Choices, named separately from the research target
-#: so a reader can tell which of the two a call site meant.
-MAX_CHOICES: Final = 2
-
-#: §13: "If only one complete compliant solution is verified, output one and
-#: flag ONLY_ONE_VERIFIED_CHOICE."
-ONLY_ONE_VERIFIED_CHOICE: Final = "ONLY_ONE_VERIFIED_CHOICE"
 
 #: §4.3 -- the output columns a to r, in order, then Notes.
 #:
