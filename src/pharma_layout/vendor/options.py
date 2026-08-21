@@ -25,7 +25,10 @@ from pharma_layout.vendor.capacity import capacity_report
 from pharma_layout.vendor.cells import (
     ONLY_ONE_VERIFIED_CHOICE,
     UNRESOLVED,
+    automation_cell,
     compat_cell,
+    cost_cell,
+    cost_note,
     fit_cell,
     flags_cell,
 )
@@ -297,17 +300,16 @@ def _row(
             "Installed Layout Envelope W (m)": _metres(envelope, "width_m"),
             "Installed Layout Envelope Area per Unit (m2)": _metres(envelope, "area_m2"),
             "Transport / Installation Requirement": _installation(envelope, structure),
-            "Indicative Equipment Cost INR / Range": _cost(model),
+            "Indicative Equipment Cost INR / Range": cost_cell(model),
             "Evidence Confidence": _sourced(None if model is None else model.evidence_level),
             "Primary Manufacturer Source": _source_cell(model),
             "Secondary Source / Notes": _components(requirement, structure)
+            + cost_note(model)
             + _notes(requirement, model),
             "Customer Selection": "",
             "Facility Use Status": status,
             "Status / Flags": flags_cell(sole=sole, capacity=report_c, why=why),
-            "Automation / Control Configuration": compat_cell(
-                report, "automation / data integrity"
-            ),
+            "Automation / Control Configuration": automation_cell(requirement, report),
             "Material / Product-Contact Compatibility": compat_cell(
                 report, "product contact / MOC"
             ),
@@ -403,14 +405,6 @@ def _installation(envelope: Envelope | None, structure: str) -> str:
     if envelope is None:
         return UNRESOLVED
     return envelope.installation or UNRESOLVED
-
-
-def _cost(model: VendorModel | None) -> object:
-    if model is None:
-        return UNRESOLVED
-    if model.cost_low_inr is not None and model.cost_high_inr is not None:
-        return f"{model.cost_low_inr}-{model.cost_high_inr}"
-    return model.cost_inr
 
 
 def _notes(requirement: Requirement, model: VendorModel | None) -> str:

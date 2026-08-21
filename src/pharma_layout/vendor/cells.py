@@ -12,14 +12,19 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Final
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
+    from pharma_layout.matrix.plantsource import Requirement
     from pharma_layout.vendor.capacity import CapacityReport
     from pharma_layout.vendor.gates import GateReport
+    from pharma_layout.vendor.model import VendorModel
     from pharma_layout.vendor.ranking import Score
 
 __all__ = [
     "ONLY_ONE_VERIFIED_CHOICE",
     "UNRESOLVED",
+    "automation_cell",
     "compat_cell",
+    "cost_cell",
+    "cost_note",
     "fit_cell",
     "flags_cell",
 ]
@@ -88,3 +93,47 @@ def compat_cell(report: GateReport, *gates: str) -> str:
     if all(verdict.outcome == "NOT_APPLICABLE" for verdict in verdicts):
         return "NOT_APPLICABLE"
     return "SUPPORTED"
+
+
+def cost_cell(model: VendorModel | None) -> object:
+    """§15 column 35 -- one figure, so the column can be added up.
+
+    The band went to :func:`cost_note`. A cell reading "900000-2500000" is not
+    a cost; it is two costs and an invitation to pick one, and a plant total
+    built from such a column cannot be defended line by line -- which is what a
+    capital budget has to be.
+    """
+    return UNRESOLVED if model is None else model.cost_inr
+
+
+def cost_note(model: VendorModel | None) -> str:
+    """The band, the basis, and the URL where the basis claims one.
+
+    Stated beside the figure rather than instead of it: a reader summing the
+    column needs one number, and a reader challenging the sum needs to know
+    which lines are published prices and which are engineering judgement.
+    """
+    if model is None:
+        return ""
+    parts = [f"cost basis: {model.cost_basis}"]
+    if model.cost_low_inr is not None and model.cost_high_inr is not None:
+        parts.append(f"band {model.cost_low_inr:,}-{model.cost_high_inr:,} INR")
+    if model.price_source_url:
+        parts.append(model.price_source_url)
+    if model.market_tier:
+        parts.append(f"tier: {model.market_tier}")
+    return "; ".join(parts) + ". "
+
+
+def automation_cell(requirement: Requirement, report: GateReport) -> str:
+    """§15 column 18 -- what this Option's machine is, and whether it fits.
+
+    Two facts, because §13 asks for both: the Option-specific configuration
+    delta ("what is different about this tier's machine") and §9's verdict on
+    it. Before Stage C5 the cell carried only the verdict, which said whether
+    the machine passed without ever saying which machine it was -- and all
+    three Options carried the same one.
+    """
+    verdict = compat_cell(report, "automation / data integrity")
+    stated = " ".join(requirement.automation.split())
+    return f"{stated} -- {verdict}" if stated else verdict

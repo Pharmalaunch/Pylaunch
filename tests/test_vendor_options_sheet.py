@@ -558,3 +558,94 @@ class TestTheEmittedChoiceIsNotTheCacheRank:
             for row in rows:
                 groups.setdefault(tuple(str(row[n]) for n in at), []).append(row[ch])
             assert all(1 in v for v in groups.values()), models
+
+
+def _priced_model(**overrides: object) -> VendorModel:
+    return VendorModel.from_json(
+        {
+            "rank": 1,
+            "equipment_model_name": "M-1",
+            "manufacturer": "Maker",
+            "approx_cost_inr": 1_250_000,
+            "market_rating": 4.0,
+            "rated_capacity_display": "x",
+            "throughput_limited": False,
+            "cost_basis": "professional estimate",
+            **{**dict.fromkeys(_SUPPORT_FIELDS, "supported"), **overrides},
+        }
+    )
+
+
+class TestTheCostColumnIsAddable:
+    """§15 names column 35 "Indicative Equipment Cost INR / Range", and the
+    range is what made it unaddable: a cell reading "900000-2500000" is two
+    costs and an invitation to pick one, so a plant total built from the column
+    cannot be defended line by line. The band moves to the note."""
+
+    def _rows_with(self, source, model):
+        keys = {cluster_for(source, r) for r in source.requirements}
+        cache = VendorCache(entries={key: [model] for key in keys})
+        return option_rows(source, cache, config=load_config())
+
+    def test_it_states_one_integer_not_a_range(self, source) -> None:
+        rows = self._rows_with(source, _priced_model(cost_low_inr=900_000,
+                                                     cost_high_inr=2_500_000))
+        at = OPTION_COLUMNS.index("Indicative Equipment Cost INR / Range")
+        assert all(isinstance(row[at], int) for row in rows)
+        assert {row[at] for row in rows} == {1_250_000}
+
+    def test_the_column_totals(self, source) -> None:
+        """The property this whole task exists for."""
+        rows = self._rows_with(source, _priced_model())
+        at = OPTION_COLUMNS.index("Indicative Equipment Cost INR / Range")
+        priced = [row[at] for row in rows if isinstance(row[at], int)]
+        assert priced
+        assert sum(priced) == 1_250_000 * len(priced)
+
+    def test_the_band_survives_in_the_note(self, source) -> None:
+        rows = self._rows_with(source, _priced_model(cost_low_inr=900_000,
+                                                     cost_high_inr=2_500_000))
+        at = OPTION_COLUMNS.index("Secondary Source / Notes")
+        assert "900,000-2,500,000" in str(rows[0][at])
+
+    def test_the_basis_travels_with_the_figure(self, source) -> None:
+        """A published price and an estimate are both integers; a reader summing
+        them has to be able to tell which is which."""
+        rows = self._rows_with(source, _priced_model(cost_basis="published list price",
+                                                     price_source_url="https://x.test/p"))
+        at = OPTION_COLUMNS.index("Secondary Source / Notes")
+        assert "published list price" in str(rows[0][at])
+        assert "x.test/p" in str(rows[0][at])
+
+    def test_no_model_still_says_unresolved(self, source) -> None:
+        rows = option_rows(source, VendorCache(), config=None)
+        at = OPTION_COLUMNS.index("Indicative Equipment Cost INR / Range")
+        assert all(str(row[at]) == UNRESOLVED for row in rows)
+
+
+class TestSectionThirteensOptionDelta:
+    """§13: "state the Option-specific configuration delta". Column 18 carried
+    §9's verdict and nothing about which machine this Option actually gets."""
+
+    def test_the_cell_names_this_options_automation(self, source) -> None:
+        rows = option_rows(source, VendorCache(), config=None)
+        at = OPTION_COLUMNS.index("Automation / Control Configuration")
+        stated = {str(row[at]).split(" -- ")[0] for row in rows}
+        assert "Fully Automated" in stated
+        assert "Manual (Operator-Controlled)" in stated
+
+    def test_two_options_of_one_requirement_state_different_deltas(self, source) -> None:
+        """§13's delta, as an inequality -- what the supplied reference does and
+        this sheet did not."""
+        rows = option_rows(source, VendorCache(), config=None)
+        rid_at = OPTION_COLUMNS.index("Equipment Requirement ID")
+        at = OPTION_COLUMNS.index("Automation / Control Configuration")
+        first = str(rows[0][rid_at])
+        stated = {str(r[at]) for r in rows if str(r[rid_at]) == first}
+        assert len(stated) > 1, stated
+
+    def test_it_still_carries_the_gate_verdict(self, source) -> None:
+        """The delta is added to §9's verdict, not substituted for it."""
+        rows = option_rows(source, VendorCache(), config=None)
+        at = OPTION_COLUMNS.index("Automation / Control Configuration")
+        assert all("HARD_GATE_UNRESOLVED" in str(row[at]) for row in rows)
