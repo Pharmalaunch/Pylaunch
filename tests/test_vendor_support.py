@@ -46,6 +46,46 @@ def _raw(**overrides: object) -> dict[str, object]:
     return fields
 
 
+def _priced(**overrides: object) -> dict[str, object]:
+    """A full reply record, in the shape `reply.parse` validates."""
+    fields: dict[str, object] = {
+        "rank": 1,
+        "equipment_model_name": "M-1",
+        "manufacturer": "Maker",
+        "approx_cost_inr": 1_000_000,
+        "cost_basis": "professional estimate",
+        "cost_low_inr": None,
+        "cost_high_inr": None,
+        "price_source_url": None,
+        "market_tier": "indian domestic",
+        "market_rating": 4.0,
+        "rated_capacity_display": "x",
+        "source_url": None,
+        "source_title": "",
+        "evidence_level": "E5",
+        "model_availability": "current",
+        "rated_throughput_per_hour": None,
+        "throughput_unit": None,
+        "production_units_per_hour": None,
+        "throughput_limited": False,
+        "length_m": 2.0,
+        "width_m": 1.0,
+        "height_m": 2.0,
+        "dimension_source": "professional estimate",
+        "source_model_reference": "M-1",
+        "service_clearance": "1.0 m all sides",
+        **dict.fromkeys(_SUPPORT_FIELDS, "unknown"),
+    }
+    fields.update(overrides)
+    return fields
+
+
+def _reply(*records: dict[str, object]) -> str:
+    import json  # noqa: PLC0415
+
+    return json.dumps(list(records))
+
+
 class TestTheThreeVerdicts:
     def test_they_are_section_nines_three(self) -> None:
         """`unknown` is not a failure state. §9 names HARD_GATE_UNRESOLVED as
@@ -129,3 +169,118 @@ class TestTheFillerDemandsThem:
 
         assert "unknown" in PROMPT
         assert "preferred to a guess" in PROMPT
+
+
+class TestThePromptStatesAutomation:
+    """§6's eighth axis reaches the question, or the 87 clusters Stage C5
+    creates all ask the same thing and cost three times as much for it."""
+
+    def _cluster(self, automation: str):
+        from pharma_layout.vendor.clusters import Cluster  # noqa: PLC0415
+
+        return Cluster(
+            category="Vial Filling Line",
+            sterile="yes",
+            contact="ss316l; yes",
+            cleaning="cip then sip",
+            containment="positive",
+            utilities="wfi, clean steam",
+            cleanroom="grade a in b",
+            automation=automation,
+        )
+
+    def test_it_names_the_automation_demand(self) -> None:
+        from pharma_layout.vendor.filler import prompt_for  # noqa: PLC0415
+
+        assert "Fully Automated" in prompt_for(self._cluster("Fully Automated"))
+
+    def test_two_automation_levels_produce_different_prompts(self) -> None:
+        """The property that makes 87 clusters worth their cost."""
+        from pharma_layout.vendor.filler import prompt_for  # noqa: PLC0415
+
+        assert prompt_for(self._cluster("Fully Automated")) != prompt_for(
+            self._cluster("Manual (Operator-Controlled)")
+        )
+
+
+class TestThePromptNamesPriceSources:
+    """Measured: IndiaMART and TradeIndia publish an INR figure on nearly every
+    listing; Exapro on about one in ten; tier-1 OEM sites on none. A researcher
+    told none of that returns an estimate every time, which is what the supplied
+    reference did -- all 252 of its cost cells read NOT RETRIEVED."""
+
+    def test_it_names_the_indian_sources(self) -> None:
+        from pharma_layout.vendor.prompt import PROMPT  # noqa: PLC0415
+
+        for source in ("IndiaMART", "TradeIndia"):
+            assert source in PROMPT, source
+
+    def test_it_names_the_used_marketplaces(self) -> None:
+        from pharma_layout.vendor.prompt import PROMPT  # noqa: PLC0415
+
+        for source in ("Exapro", "EquipNet"):
+            assert source in PROMPT, source
+
+    def test_it_forbids_the_cross_tier_substitution(self) -> None:
+        """The one rule keeping a real price off the wrong machine."""
+        from pharma_layout.vendor.prompt import PROMPT  # noqa: PLC0415
+
+        assert "same market tier" in PROMPT
+        assert "worse than estimating" in PROMPT
+
+    def test_it_names_the_cost_bases_a_reply_may_claim(self) -> None:
+        from pharma_layout.vendor.model import COST_BASES  # noqa: PLC0415
+        from pharma_layout.vendor.prompt import PROMPT  # noqa: PLC0415
+
+        for basis in COST_BASES:
+            assert basis in PROMPT, basis
+
+
+class TestAPriceClaimNeedsItsUrl:
+    """§7 forbids presenting an estimate as a price. A sourced basis is a claim
+    about a document, so the document has to be named."""
+
+    @pytest.mark.parametrize(
+        "basis", ["published list price", "distributor listing", "used market listing"]
+    )
+    def test_a_sourced_basis_without_a_url_is_refused(self, basis: str) -> None:
+        from pharma_layout.vendor.reply import parse  # noqa: PLC0415
+
+        with pytest.raises(ValueError, match="price_source_url"):
+            parse(_reply(_priced(cost_basis=basis, price_source_url=None), _priced(rank=2)))
+
+    def test_an_estimate_needs_no_url(self) -> None:
+        from pharma_layout.vendor.reply import parse  # noqa: PLC0415
+
+        found = parse(
+            _reply(
+                _priced(cost_basis="professional estimate", price_source_url=None),
+                _priced(rank=2),
+            )
+        )
+        assert found[0]["cost_basis"] == "professional estimate"
+
+    def test_a_sourced_basis_with_a_url_passes(self) -> None:
+        from pharma_layout.vendor.reply import parse  # noqa: PLC0415
+
+        found = parse(
+            _reply(
+                _priced(
+                    cost_basis="published list price",
+                    price_source_url="https://www.indiamart.com/proddetail/x",
+                ),
+                _priced(rank=2),
+            )
+        )
+        assert found[0]["price_source_url"].startswith("https://")
+
+    def test_the_model_carries_the_url_and_the_tier(self) -> None:
+        found = VendorModel.from_json(
+            _raw(
+                cost_basis="published list price",
+                price_source_url="https://www.indiamart.com/proddetail/x",
+                market_tier="indian domestic",
+            )
+        )
+        assert found.price_source_url.endswith("/x")
+        assert found.market_tier == "indian domestic"

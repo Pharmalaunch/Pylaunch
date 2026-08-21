@@ -135,6 +135,7 @@ def prompt_for(cluster: Cluster, stage: str = "", scale: str = "") -> str:
         containment=cluster.containment or "not stated",
         utilities=cluster.utilities or "not stated",
         cleanroom=cluster.cleanroom or "not stated",
+        automation=cluster.automation or "not stated",
         scale=scale or "not stated",
     )
 

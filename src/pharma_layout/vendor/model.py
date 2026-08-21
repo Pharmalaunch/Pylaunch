@@ -19,22 +19,22 @@ never performs the lookup it holds the answer to.
 from __future__ import annotations
 
 import json
-import math
 from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Final
 
-from pharma_layout.config.resolved import ResolvedConfig
-from pharma_layout.model.throughput import is_comparable
 from pharma_layout.vendor.evidence import STATUSES, UNSTATED
+from pharma_layout.vendor.sizing import Sizing, units_required
 
 __all__ = [
+    "COST_BASES",
     "DEFAULT_OEE",
     "DEFAULT_OPERATING_HOURS",
     "DEFAULT_WORKING_DAYS",
     "DIMENSIONS_UNAVAILABLE",
     "LOOKUP_FAILED",
+    "SOURCED_BASES",
     "SUPPORT_UNKNOWN",
     "SUPPORT_VALUES",
     "Sizing",
@@ -49,6 +49,32 @@ __all__ = [
 #: the row is withheld rather than reported non-compliant.
 SUPPORT_VALUES: Final[tuple[str, ...]] = ("supported", "not_supported", "unknown")
 SUPPORT_UNKNOWN: Final = "unknown"
+
+#: §7 -- every basis a stated cost may claim, strongest first.
+COST_BASES: Final[tuple[str, ...]] = (
+    "quotation",
+    "published list price",
+    "distributor listing",
+    "used market listing",
+    "comparable model",
+    "professional estimate",
+)
+
+#: The subset of :data:`COST_BASES` that claims a figure somebody published.
+#: Such a claim is about a document, so the document has to be named -- three
+#: modules read this and a copy in each is how the three come to disagree:
+#: `reply.parse` refuses the claim without a URL, `cells.cost_note` labels it,
+#: and §16's A5 checks it on the written sheet.
+#:
+#: Measured before this list existed: IndiaMART and TradeIndia state an INR
+#: figure on nearly every listing, Exapro on about one in ten, and tier-1 OEM
+#: sites on none -- so most rows will still, correctly, be estimates.
+SOURCED_BASES: Final[tuple[str, ...]] = (
+    "quotation",
+    "published list price",
+    "distributor listing",
+    "used market listing",
+)
 
 #: §6 -- the three planning parameters, with the defaults §6 states. Prompted or
 #: configured per run, and recorded in the output so any count can be re-derived.
@@ -134,6 +160,15 @@ class VendorModel:
     #: total is worth trusting.
     cost_low_inr: int | None = None
     cost_high_inr: int | None = None
+    #: Where a *published* figure was read, for a `SOURCED_BASES` basis. Empty
+    #: for an estimate, which claims no document and needs none.
+    price_source_url: str = ""
+    #: Which market the figure and the model both come from: `indian domestic`,
+    #: `international oem` or `used/refurbished`. Recorded because a price and a
+    #: model must come from the same tier -- a Rs 6,00,000 Indian vial filler is
+    #: not a Bausch+Stroebel line, and attaching one figure to the other looks
+    #: checked while being invented.
+    market_tier: str = ""
     #: §15 column 38. Asked for by `filler.PROMPT`, required by
     #: `filler.REQUIRED_FIELDS`, recorded in the cache -- and dropped here until
     #: now, because there was no field to put it in.
@@ -200,6 +235,8 @@ class VendorModel:
             cost_basis=_text_or_empty(raw.get("cost_basis")) or "unstated",
             cost_low_inr=_int_or_none(raw.get("cost_low_inr")),
             cost_high_inr=_int_or_none(raw.get("cost_high_inr")),
+            price_source_url=_text_or_empty(raw.get("price_source_url")),
+            market_tier=_text_or_empty(raw.get("market_tier")),
             market_rating=Decimal(str(raw["market_rating"])),
             capacity_display=str(raw["rated_capacity_display"]),
             throughput_per_hour=None if rate is None else Decimal(str(rate)),
@@ -323,79 +360,6 @@ class VendorCache:
         """
         models = self.entries.get(key, [])
         return next((model for model in models if model.rank == choice), None)
-
-
-@dataclass(frozen=True, slots=True)
-class Sizing:
-    """How a count was arrived at, so the figure can be argued with."""
-
-    demand_per_day: Decimal
-    effective_capacity: Decimal | None
-    units: int
-    rate_limited: bool
-    #: The rate was stated in something the demand is not counted in -- a dryer
-    #: rated in kilograms an hour against a demand in vials a day. Distinct from
-    #: "no rate at all", because the remedy differs: one needs a lookup answered,
-    #: the other needs a conversion nobody has supplied.
-    unit_mismatch: str = ""
-
-
-def units_required(
-    demand_per_day: Decimal,
-    model: VendorModel | None,
-    *,
-    config: ResolvedConfig,
-    oee: Decimal = DEFAULT_OEE,
-    operating_hours: int = DEFAULT_OPERATING_HOURS,
-) -> Sizing:
-    """§8 -- how many of this model meet this demand.
-
-    Rated throughput is nameplate; OEE derates it to what a line sustains, and
-    the operating hours turn an hourly rate into a day's output. The ceiling
-    buys whole machines and the floor of one buys the step at all.
-
-    Equipment that is not production-rate-limited -- storage, a QC workflow, a
-    sampling booth -- takes one unit whatever the volume, because dividing a
-    daily demand by a throughput it does not have would size it to nothing.
-
-    **§8.5: the two must be counted in the same thing.** The demand is units of
-    product a day. A rate stated in kilograms an hour, litres an hour or cases
-    an hour is a rate for a different quantity, and dividing one by the other
-    produces a number with no meaning that nevertheless looks like a machine
-    count. The lookup answers in whatever unit the machine is really rated in --
-    of the frozen cache's models, fourteen are litres, ten cases, six cartons
-    and five kilograms -- so this is the common case, not the exotic one.
-
-    ``config`` is required rather than defaulted for that reason: a caller that
-    could omit the unit vocabulary would be a caller that could silently divide
-    vials by kilograms, which is precisely what this stage did before, and what
-    turned an ordinary product into a demand for sixty-six dryers.
-    """
-    if model is None or not model.throughput_limited:
-        return Sizing(demand_per_day, None, 1, rate_limited=False)
-    rate = model.throughput_per_hour
-    if rate is None or rate <= 0:
-        # §8.5 -- rate-limited but no rate is unresolved, not "one machine".
-        return Sizing(demand_per_day, None, 0, rate_limited=True)
-    if not is_comparable(model.throughput_unit, config):
-        # The nameplate is in something else. The lookup is asked for the same
-        # machine's rate in the unit the demand *is* counted in, precisely so a
-        # dryer in kilograms an hour is still sizeable; where it supplied one,
-        # that is what the division uses.
-        if model.production_per_hour is not None and model.production_per_hour > 0:
-            rate = model.production_per_hour
-        else:
-            # No honest conversion. Flagged, never divided.
-            return Sizing(
-                demand_per_day,
-                None,
-                0,
-                rate_limited=True,
-                unit_mismatch=model.throughput_unit or "not stated",
-            )
-    capacity = rate * Decimal(operating_hours) * oee
-    units = max(1, math.ceil(demand_per_day / capacity))
-    return Sizing(demand_per_day, capacity, units, rate_limited=True)
 
 
 def _dimension(model: VendorModel | None, field_name: str) -> object:

@@ -16,6 +16,7 @@ from decimal import Decimal
 from typing import Any, Final
 
 from pharma_layout.vendor.evidence import LEVELS, may_state_exact_model
+from pharma_layout.vendor.model import SOURCED_BASES
 from pharma_layout.vendor.vendors import CHOICES
 
 __all__ = ["MAX_UNITS", "REQUIRED_FIELDS", "parse", "scale_refusal"]
@@ -181,6 +182,15 @@ def parse(reply: str) -> list[dict[str, Any]]:
             raise ValueError(msg)
         if record["throughput_limited"] and not record["rated_throughput_per_hour"]:
             msg = "throughput_limited is true but no rate was given"
+            raise ValueError(msg)
+        basis = str(record.get("cost_basis", "")).strip().casefold()
+        stated_url = record.get("price_source_url")
+        cited = "" if stated_url is None else str(stated_url).strip()
+        if basis in SOURCED_BASES and not cited:
+            msg = (
+                f"cost_basis {basis!r} claims a published figure but names no "
+                "price_source_url; §7 forbids presenting an estimate as a price"
+            )
             raise ValueError(msg)
         level = str(record["evidence_level"]).strip()
         if level not in LEVELS:

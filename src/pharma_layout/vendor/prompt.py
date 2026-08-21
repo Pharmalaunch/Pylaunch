@@ -48,8 +48,8 @@ no code fence:
     "approx_cost_inr": <integer, best single estimate of purchase price in INR>,
     "cost_low_inr": <integer, low end of a realistic range, or null>,
     "cost_high_inr": <integer, high end of a realistic range, or null>,
-    "cost_basis": "<quotation|published list price|comparable model|
-                    professional estimate>",
+    "cost_basis": "<quotation|published list price|distributor listing|
+                    used market listing|comparable model|professional estimate>",
     "market_rating": <number 0.0-5.0, higher = better>,
     "rated_capacity_display": "<human-readable capacity, e.g. '30,000 vials/day'>",
     "source_url": "<url the figures came from, or null if none was read>",
@@ -76,7 +76,9 @@ no code fence:
     "supports_utilities": "<supported|not_supported|unknown>",
     "supports_environment": "<supported|not_supported|unknown>",
     "supports_qualification": "<supported|not_supported|unknown>",
-    "gate_notes": "<one sentence on what the verdicts above rest on>"
+    "gate_notes": "<one sentence on what the verdicts above rest on>",
+    "price_source_url": "<url the price figure was read from, or null>",
+    "market_tier": "<indian domestic|international oem|used/refurbished>"
   }},
   {{ "rank": 2, ... same fields ... }}
 ]
@@ -88,9 +90,10 @@ professional estimate.
 Pharmaceutical capital equipment is quoted against a configuration and
 negotiated, so almost nothing is published: `cost_basis` will usually be
 "professional estimate", and that is the honest answer rather than a failure.
-Use "quotation" or "published list price" only where the figure was actually
-read from one, "comparable model" where it is a real price for a different
-machine of the same class, and "professional estimate" otherwise. The same rule
+Use "quotation", "published list price", "distributor listing" or "used market
+listing" only where the figure was actually read from one and you can give its
+URL, "comparable model" where it is a real price for a different machine of the
+same class, and "professional estimate" otherwise. The same rule
 that governs `source_url` governs this: a stated basis that is not true is worse
 than a modest one that is.
 
@@ -196,6 +199,39 @@ Claiming a support that is not established puts a non-compliant machine into a
 sterile process; the run treats unknown as unresolved and withholds the row
 rather than rejecting the model, so nothing is lost by saying so.
 
+**Answer for the automation level stated below, not for the machine class in
+general.** A manual operator-controlled booth and a fully automated one are
+different products at different prices; naming the automated model for a manual
+requirement is the wrong machine, however good the model is.
+
+**Where to look for a price, and what you may claim from it.**
+
+Search in this order and stop at the first that gives a real figure for *this
+model or its direct equivalent*:
+
+1. The manufacturer's own site, or a distributor that states a figure.
+2. Indian-market equipment: IndiaMART, TradeIndia, ExportersIndia. These state
+   an INR figure against a named supplier on most listings.
+3. Imported or used equipment: Exapro, EquipNet, Machinio, LabX. Roughly one
+   listing in ten states a figure; the rest say "price on request".
+4. If none gives a figure, a professional estimate -- the honest and most
+   common answer for tier-1 OEM equipment, whose sites quote against a
+   configuration rather than publishing.
+
+`cost_basis` must be one of: quotation | published list price | distributor
+listing | used market listing | comparable model | professional estimate.
+
+**A price and a model must come from the same market tier.** A Rs 6,00,000
+Indian vial filler is not a Bausch+Stroebel line. If the only figure you can
+find belongs to a different tier of machine, do NOT put it on this model --
+either name the machine that figure belongs to as the model, or state a
+professional estimate for the model you did name. Attaching a real price to the
+wrong machine is worse than estimating, because it looks checked.
+
+`price_source_url` is REQUIRED whenever `cost_basis` is a published figure --
+quotation, published list price, distributor listing or used market listing. No
+URL, no claim.
+
 The equipment to answer for:
   Manufacturing stage:       {manufacturing_stage}
   Equipment category:        {equipment_category}
@@ -205,5 +241,6 @@ The equipment to answer for:
   Containment:               {containment}
   Utilities:                 {utilities}
   Cleanroom / architecture:  {cleanroom}
+  Automation / control:      {automation}
   Production scale:          {scale}
 """
