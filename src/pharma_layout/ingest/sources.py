@@ -71,12 +71,26 @@ __all__ = ["COMBINED_SHEET", "MASTER_SHEET", "has_source_tabs", "read_sources"]
 
 #: The token `vendor.options.UNRESOLVED` writes for a fact Stage C4 could not
 #: establish -- duplicated here, not imported, because `ingest` (group 3) may
-#: not import `vendor` (group 2; see `test_static_guards.py`). A Vendor List
-#: cell holding exactly this word is not "stated" in §5c's sense: it is the
-#: vendor stage saying it does not know, and letting it through as if it were a
-#: fact hands a typed field -- `qty` chief among them -- a string that fails
-#: validation in place of the base value that was already sitting there.
+#: not import `vendor` (group 2; see `test_static_guards.py`).
+#:
+#: **Scoped to `qty` alone.** Seven Vendor Options headers alias to a canonical
+#: field here, and four of them can carry this exact word: `qty`,
+#: `equipment_manufacturer`, `equipment_model` and `equipment_capacity` (the
+#: last three via `options._sourced`, which writes it on purpose wherever the
+#: cache named no model). For the three text fields that is the answer -- a
+#: reader sees `UNRESOLVED` in the cell whether it came from the sheet or from
+#: this merge, same as any other stated text, and enriching with it is correct.
+#: `qty` is different: it is not read by a person, it is fed straight into
+#: `normalize.rows`'s typed, required parse, and a string there is a crash
+#: (`E-ING-006`), not a readable placeholder. Widening this guard to the other
+#: three would silently change what a reader sees in those cells -- from
+#: Stage C4's own "unresolved" back to whatever the pre-vendor matrix said --
+#: for a failure mode only `qty` actually has.
 _VENDOR_UNRESOLVED: Final = "UNRESOLVED"
+
+#: The one field the guard above applies to. See the constant's docstring for
+#: why the other three enriched fields are deliberately left out of it.
+_QTY_FIELD: Final = "qty"
 
 #: The two tabs Step 2 writes and Step 5 reads. Matched leniently on a prefix,
 #: because §5a says tab names are matched by content rather than exact text and
@@ -375,13 +389,21 @@ def _resolve(
     Applied in §5's own priority order, lowest first, so the Vendor List's
     value survives where both sources state one.
 
-    A Vendor Options cell reading ``UNRESOLVED`` does not state something
-    either: it is Stage C4 saying a fact could not be established, not a fact.
-    Letting it overwrite the master's own value would prefer "I don't know" to
-    a real one -- Step 1 always writes a whole number in the master's own
-    `Number of Equipment Required`, so an unresearched cluster's row keeps that
-    figure, which a downstream numeric parse can still use, rather than gaining
-    a string that cannot.
+    For `qty` alone, a Vendor Options cell reading ``UNRESOLVED`` does not
+    state something either: it is Stage C4 saying a fact could not be
+    established, not a fact, and letting it overwrite the master's own value
+    would hand a typed, required parse a string that fails it
+    (`normalize.rows`'s `E-ING-006`). The field is dropped rather than left at
+    the master's own placeholder: Step 1's `Number of Equipment Required` is
+    always the same recorded-not-published `1` (see `matrix.build`'s
+    `_STEP_ONE_QTY`), so restoring it and calling it a stated quantity would be
+    exactly as ungrounded as the vendor cell it replaced, just quieter about
+    it. Dropping it instead routes the row through `normalize_rows`'s existing
+    absent-field default -- `1`, tagged `ASSUMED` and named in
+    `NormalizeResult.defaulted` -- which is the honest version of the same
+    number: a placeholder, marked as one, rather than a confirmed answer
+    nobody gave. See `_VENDOR_UNRESOLVED`'s own docstring for why the other
+    three fields this merge can enrich do not get this treatment.
 
     Neither source names a drug now. Tab 1 reaches this record by the id §8
     gave it, and the Vendor List by the line identity Step 2 stamped -- and
@@ -399,6 +421,10 @@ def _resolve(
         source, position = found
         for field, raw in source.items():
             text = _aligned(raw, position).strip()
-            if text and text != _VENDOR_UNRESOLVED:
-                values[field] = text
+            if not text:
+                continue
+            if field == _QTY_FIELD and text == _VENDOR_UNRESOLVED:
+                values.pop(field, None)
+                continue
+            values[field] = text
     return RawRow(index=row.index, values=tuple(values.items()))

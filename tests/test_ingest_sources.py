@@ -24,8 +24,10 @@ from pharma_layout.matrix.combine import DELIMITER, combine
 from pharma_layout.matrix.plantsource import read_plant
 from pharma_layout.matrix.release import write_release
 from pharma_layout.matrix.workbook import write_matrix
+from pharma_layout.model.enums import Confidence
 from pharma_layout.model.lineid import line_id
 from pharma_layout.model.vendorjoin import JoinAmbiguous
+from pharma_layout.normalize.rows import normalize_rows
 from pharma_layout.pipeline import RunContext, generate
 
 _OPTION = "1 - Premium"
@@ -296,18 +298,16 @@ class TestThePriorityOrder:
         for field in ("equipment_model", "equipment_category", "cleanroom_grade", "utilities"):
             assert merged.rows[0].get(field) == first.get(field), field
 
-    def test_an_unresolved_vendor_cell_does_not_erase_the_master(
+    def test_an_unresolved_vendor_qty_is_not_read_as_a_stated_value(
         self, two_tab: Path, tmp_path: Path, config
     ) -> None:
         """Stage C4's `UNRESOLVED` states that a fact could not be established,
         not the fact itself. §5c takes "the first source that has each" --
-        letting `UNRESOLVED` count as having one would prefer "I don't know"
-        to Step 1's own whole-number `qty`, and hand a typed field a string
-        that fails validation where a usable default already stood.
+        letting `UNRESOLVED` count as having one would hand `qty` a string
+        that fails the typed parse downstream, in place of a field that
+        should instead read as not-stated (see the two tests below for what
+        "not stated" resolves to).
         """
-        base = read_sources(two_tab, config, option=_OPTION)
-        first = base.rows[0]
-        assert first.get("qty"), "the master must state what UNRESOLVED could erase"
         rows = _priced_rows(two_tab)
         for row in rows:
             row["Number of Equipment Required"] = "UNRESOLVED"
@@ -317,7 +317,54 @@ class TestThePriorityOrder:
         merged = read_sources(
             two_tab, config, vendor_list=vendor, option=_OPTION, vendor_choice="1"
         )
-        assert merged.rows[0].get("qty") == first.get("qty")
+        assert merged.rows[0].get("qty") is None
+
+    def test_an_unresolved_vendor_qty_defaults_through_normalize_as_assumed(
+        self, two_tab: Path, tmp_path: Path, config
+    ) -> None:
+        """The crash this guards (`E-ING-006`) is real, but restoring Step 1's
+        placeholder `1` and calling it `CONFIRMED` would be a second, quieter
+        defect: a row the vendor stage explicitly refused to size would report
+        a *confirmed* quantity to the facility generator with nothing marking
+        it, erasing exactly the unpriced-row signal §10 exists to raise.
+        `qty` reading as not-stated is what routes it through
+        `normalize_rows`'s existing absent-field default instead -- `1`,
+        tagged `ASSUMED`, and named in `defaulted` -- the same treatment a
+        genuinely blank cell already gets.
+        """
+        rows = _priced_rows(two_tab)
+        for row in rows:
+            row["Number of Equipment Required"] = "UNRESOLVED"
+        vendor = _vendor_list(
+            tmp_path / "vendors.xlsx", rows, extra=["Number of Equipment Required"]
+        )
+        merged = read_sources(
+            two_tab, config, vendor_list=vendor, option=_OPTION, vendor_choice="1"
+        )
+        result = normalize_rows(merged, config)
+        record = result.records[0]
+        assert record.qty == 1
+        assert record.qty_confidence is Confidence.ASSUMED
+        assert ("qty", merged.rows[0].index) in result.defaulted
+
+    def test_the_guard_is_scoped_to_qty_alone(
+        self, two_tab: Path, tmp_path: Path, config
+    ) -> None:
+        """`equipment_manufacturer`, `equipment_model` and `equipment_capacity`
+        can carry `UNRESOLVED` too (`options._sourced` writes it on purpose),
+        but they are free text a reader interprets, not a typed parse that
+        crashes on it -- so an `UNRESOLVED` vendor cell for one of them
+        enriches the record exactly as any other stated text would, same as
+        before this guard existed.
+        """
+        rows = _priced_rows(two_tab)
+        for row in rows:
+            row["Equipment Model Name"] = "UNRESOLVED"
+        vendor = _vendor_list(tmp_path / "vendors.xlsx", rows)
+        merged = read_sources(
+            two_tab, config, vendor_list=vendor, option=_OPTION, vendor_choice="1"
+        )
+        assert merged.rows[0].get("equipment_model") == "UNRESOLVED"
 
     def test_a_vendor_row_at_another_choice_is_not_read(
         self, two_tab: Path, tmp_path: Path, config

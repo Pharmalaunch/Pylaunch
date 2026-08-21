@@ -339,3 +339,67 @@ class TestChoiceCardinality:
         """The legacy cache releases nothing, so the sheet does not halve."""
         rows = option_rows(source, VendorCache(), config=None)
         assert len(rows) == len(source.requirements) * len(CHOICES)
+
+
+class TestTheCapacityColumns:
+    """§10's three columns, wired from `capacity.capacity_report` -- Task 1's
+    own suite (`test_vendor_capacity.py`) pins `capacity_report` in isolation,
+    but nothing exercised `_row`'s wiring of it, so reverting to Tab 1's old
+    `_count` (or writing a bare ``0``) would still pass the whole run.
+    """
+
+    def _cache(self, key: str) -> VendorCache:
+        """One rate-limited model, in the unit the demand is already counted
+        in -- 1600 vials/hour derates (0.80 OEE, a 16h day) to 20480/day/unit,
+        which the fixture's own demand of 50000/day needs three of."""
+        model = VendorModel.from_json(
+            {
+                "rank": 1,
+                "equipment_model_name": "M-1",
+                "manufacturer": "Maker",
+                "approx_cost_inr": 1_000_000,
+                "market_rating": 4.0,
+                "rated_capacity_display": "1600 vials/hour",
+                "rated_throughput_per_hour": 1600,
+                "throughput_unit": "vials",
+                "throughput_limited": True,
+            }
+        )
+        return VendorCache(entries={key: [model]})
+
+    def test_the_three_columns_are_computed_not_copied(self, source) -> None:
+        """§10's arithmetic, not Tab 1's placeholder. `conftest`/Tab 1 states
+        this row's own conceptual count as ``1`` (Step 2's figure, computed
+        without a vendor); the vendor's own rate needs three, so a reversion
+        to `_count` reports a different, wrong quantity here."""
+        requirement = source.requirements[0]
+        assert requirement.demand_basis == "50000", "fixture's demand moved"
+        assert requirement.conceptual_count == "1", "fixture's Tab 1 count moved"
+        key = cluster_for(source, requirement)
+        rows = option_rows(source, self._cache(key), config=load_config())
+
+        rid_at = OPTION_COLUMNS.index("Equipment Requirement ID")
+        choice_at = OPTION_COLUMNS.index("Choice")
+        row = next(r for r in rows if r[rid_at] == requirement.rid and r[choice_at] == 1)
+
+        basis_at = OPTION_COLUMNS.index("Capacity Basis")
+        margin_at = OPTION_COLUMNS.index("Capacity Margin (%)")
+        qty_at = OPTION_COLUMNS.index("Number of Equipment Required")
+
+        assert row[qty_at] == 3
+        assert row[margin_at] == pytest.approx(22.9, abs=0.05)
+        assert "1600" in str(row[basis_at])
+        assert "vials" in str(row[basis_at])
+
+    def test_an_uncached_row_states_unresolved_capacity_and_quantity(self, source) -> None:
+        """§1: no fact stated where none was established -- and the point of
+        this whole column trio is that an unresearched cluster does not fall
+        back to Tab 1's conceptual count any more (§10 replaces it)."""
+        rows = option_rows(source, VendorCache(), config=load_config())
+        basis_at = OPTION_COLUMNS.index("Capacity Basis")
+        margin_at = OPTION_COLUMNS.index("Capacity Margin (%)")
+        qty_at = OPTION_COLUMNS.index("Number of Equipment Required")
+
+        assert all(str(row[basis_at]).startswith(UNRESOLVED) for row in rows)
+        assert all(row[margin_at] == UNRESOLVED for row in rows)
+        assert all(row[qty_at] == UNRESOLVED for row in rows)

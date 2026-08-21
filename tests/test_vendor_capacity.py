@@ -14,10 +14,12 @@ from pathlib import Path
 
 import pytest
 
+from pharma_layout.config.loader import load_config
 from pharma_layout.matrix.combine import combine
 from pharma_layout.matrix.plantsource import read_plant
 from pharma_layout.matrix.release import write_release
 from pharma_layout.vendor.capacity import (
+    BASES,
     CAPACITY_MARGIN_LOW,
     CAPACITY_UNIT_UNRESOLVED,
     capacity_report,
@@ -156,15 +158,77 @@ class TestTheMargin:
 
 
 class TestTheBasis:
-    """§10 names the bases and asks that the one used be recorded."""
+    """§10 names the bases and asks that the one used be recorded -- bullet 2's
+    process-relevant basis and bullet 4's "every conversion equation and
+    source basis". A hardcoded literal containing the word "hour" passed here
+    before regardless of what the model stated (§10 bullet 2's failure this
+    review caught on ER-0006: a 2,000 L working-volume mixing vessel reported
+    as if it were rated in "units/hour"), so every assertion below is pinned
+    against the model's *own* figures, not against a phrase every rate-limited
+    row would share.
+    """
 
-    def test_a_rate_limited_machine_states_a_throughput_basis(self, sterile) -> None:
-        found = capacity_report(sterile, _model(), _sizing(rate_limited=True))
-        assert "hour" in found.basis
+    def test_a_rate_limited_machine_names_its_own_rate_and_unit(self, sterile) -> None:
+        model = _model(rated_throughput_per_hour=500, throughput_unit="vials")
+        found = capacity_report(
+            sterile, model, _sizing(rate_limited=True, effective_capacity=Decimal(6400))
+        )
+        assert BASES[0] in found.basis
+        assert "500" in found.basis
+        assert "vials" in found.basis
+
+    def test_a_different_models_own_figures_are_named_not_a_shared_literal(
+        self, sterile
+    ) -> None:
+        """A basis that read the same for every rate-limited row would pass
+        the test above by coincidence -- the number and unit must vary with
+        the model, not with a template."""
+        model = _model(rated_throughput_per_hour=750, throughput_unit="tablets")
+        found = capacity_report(
+            sterile, model, _sizing(rate_limited=True, effective_capacity=Decimal(9600))
+        )
+        assert "750" in found.basis
+        assert "tablets" in found.basis
+        assert "500" not in found.basis
+        assert "vials" not in found.basis
+
+    def test_an_incomparable_nameplate_discloses_the_substitution(self, sterile) -> None:
+        """§10 bullet 4: `production_per_hour` stands in for a nameplate rate
+        stated in a unit the demand does not share (`units_required`'s §8.5).
+        Recording "every conversion equation and source basis" means both
+        figures belong in the cell -- the rate that could not be used, and
+        the one that was -- not just the number the arithmetic used."""
+        model = _model(
+            rated_throughput_per_hour=500,
+            throughput_unit="litres",
+            production_units_per_hour=3500,
+        )
+        found = capacity_report(
+            sterile,
+            model,
+            _sizing(rate_limited=True, effective_capacity=Decimal(44800)),
+            config=load_config(),
+        )
+        assert BASES[1] in found.basis
+        assert "500" in found.basis
+        assert "litres" in found.basis
+        assert "3500" in found.basis
+
+    def test_a_comparable_unit_is_not_reported_as_a_substitution(self, sterile) -> None:
+        model = _model(rated_throughput_per_hour=500, throughput_unit="vials")
+        found = capacity_report(
+            sterile,
+            model,
+            _sizing(rate_limited=True, effective_capacity=Decimal(6400)),
+            config=load_config(),
+        )
+        assert BASES[0] in found.basis
+        assert BASES[1] not in found.basis
 
     def test_a_non_rate_limited_machine_states_why_it_takes_one(self, sterile) -> None:
         """§8/§10: storage, a QC workflow or a sampling booth takes one unit
         whatever the volume, and the basis has to say so rather than implying
         a rate nobody used."""
         found = capacity_report(sterile, _model(), _sizing(rate_limited=False, units=1))
+        assert BASES[2] in found.basis
         assert "not rate-limited" in found.basis.casefold()
