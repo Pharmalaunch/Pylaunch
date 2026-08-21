@@ -17,11 +17,15 @@ question there to name.
 
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import TYPE_CHECKING, Final
 
 from pharma_layout.matrix.plantsource import PlantSource, Requirement
 from pharma_layout.vendor.clusters import cluster_of
 from pharma_layout.vendor.evidence import STATUSES
+from pharma_layout.vendor.gates import GateReport, gate_report
+from pharma_layout.vendor.model import units_required
+from pharma_layout.vendor.structure import structures_in
 from pharma_layout.vendor.vendors import (
     CHOICES,
     LOOKUP_FAILED,
@@ -31,6 +35,7 @@ from pharma_layout.vendor.vendors import (
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from pharma_layout.config.resolved import ResolvedConfig
+    from pharma_layout.vendor.model import Sizing
 
 __all__ = ["OPTION_COLUMNS", "UNRESOLVED", "cluster_for", "option_rows"]
 
@@ -106,11 +111,6 @@ UNRESOLVED: Final = "UNRESOLVED"
 _PENDING: Final[tuple[str, ...]] = (
     "Capacity Basis",
     "Capacity Margin (%)",
-    "Automation / Control Configuration",
-    "Material / Product-Contact Compatibility",
-    "Cleaning / CIP / SIP Compatibility",
-    "Utility Compatibility",
-    "HVAC / Cleanroom / Containment Compatibility",
     "Service Clearance Front (m)",
     "Service Clearance Rear (m)",
     "Service Clearance Left (m)",
@@ -128,12 +128,41 @@ _PENDING: Final[tuple[str, ...]] = (
 def option_rows(
     source: PlantSource, cache: VendorCache, *, config: ResolvedConfig | None
 ) -> tuple[tuple[object, ...], ...]:
-    """§15's rows: every requirement, at every Choice §13 ranks."""
+    """§15's rows: every requirement, at every Choice §13 ranks.
+
+    §4's structures are computed once for the whole register rather than per
+    row: ALTERNATIVE_ARCHITECTURE is decided by how many Configuration Variants
+    an Equipment Requirement ID carries, which is a property of the set and
+    cannot be read off a single requirement.
+    """
+    structures = structures_in(source)
     return tuple(
-        _row(requirement, source, cache, choice=choice, config=config)
+        _row(requirement, source, cache, choice=choice, config=config, structures=structures)
         for requirement in source.requirements
         for choice in CHOICES
     )
+
+
+def _sizing_for(
+    requirement: Requirement, model: VendorModel | None, config: ResolvedConfig | None
+) -> Sizing | None:
+    """§9's capacity gate needs a sizing; §10's columns are still C4's.
+
+    The gate asks whether aggregate plant demand is satisfiable, which is a
+    different question from §10's Capacity Basis and Capacity Margin cells --
+    so computing it here is not doing C4's work early, it is answering §9's
+    own gate. ``None`` where there is nothing to divide, which the gate reports
+    as unresolved rather than passing.
+    """
+    if model is None or config is None:
+        return None
+    try:
+        demand: Decimal = Decimal(requirement.demand_basis)
+    except (ArithmeticError, ValueError):
+        return None
+    if demand <= 0:
+        return None
+    return units_required(demand, model, config=config)
 
 
 def _row(
@@ -143,9 +172,17 @@ def _row(
     *,
     choice: int,
     config: ResolvedConfig | None,
+    structures: dict[tuple[str, str, str], str],
 ) -> tuple[object, ...]:
     key = cluster_for(source, requirement)
     model = cache.ranked(key, choice)
+    structure = structures[requirement.key]
+    report = gate_report(
+        requirement,
+        model,
+        structure=structure,
+        sizing=_sizing_for(requirement, model, config),
+    )
     values: dict[str, object] = dict.fromkeys(_PENDING, UNRESOLVED)
     values.update(
         {
@@ -175,14 +212,43 @@ def _row(
             "Primary Manufacturer Source": _source_cell(model),
             "Secondary Source / Notes": _notes(requirement, model),
             "Customer Selection": "",
+            "Automation / Control Configuration": _compat(
+                report, "automation / data integrity"
+            ),
+            "Material / Product-Contact Compatibility": _compat(report, "product contact / MOC"),
+            "Cleaning / CIP / SIP Compatibility": _compat(
+                report, "cleaning / CIP", "sterilization / SIP"
+            ),
+            "Utility Compatibility": _compat(report, "utilities"),
+            "HVAC / Cleanroom / Containment Compatibility": _compat(
+                report, "aseptic barrier / sterile path", "containment", "environment"
+            ),
         }
     )
-    # `config` is accepted and unused here on purpose: §10's vendor-specific
-    # sizing is Stage C4's, and `units_required` is the function that will need
-    # it. Threading it now means C4 changes one function rather than five
-    # signatures.
-    del config
     return tuple(values[column] for column in OPTION_COLUMNS)
+
+
+def _compat(report: GateReport, *gates: str) -> str:
+    """§15's compatibility cell for one or more of §9's gates.
+
+    Several of §15's columns cover more than one gate -- HVAC / Cleanroom /
+    Containment is three -- so the cell states the *worst* outcome among them
+    and names which gate produced it. A cell that summarised them any other way
+    would hide a rejection behind two passes, which is the one thing a
+    compatibility column must never do.
+
+    `NOT_APPLICABLE` is reported only when every gate the column covers is
+    inapplicable: a column with one binding gate has a real answer, and saying
+    "not applicable" would throw it away.
+    """
+    verdicts = [report.of(gate) for gate in gates]
+    for outcome, label in (("REJECT", "NOT_SUPPORTED"), ("UNRESOLVED", "HARD_GATE_UNRESOLVED")):
+        found = next((verdict for verdict in verdicts if verdict.outcome == outcome), None)
+        if found is not None:
+            return f"{label}: {found.gate} -- {found.detail}"
+    if all(verdict.outcome == "NOT_APPLICABLE" for verdict in verdicts):
+        return "NOT_APPLICABLE"
+    return "SUPPORTED"
 
 
 def _sourced(value: str | None) -> str:
