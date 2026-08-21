@@ -22,12 +22,19 @@ from typing import TYPE_CHECKING, Final
 
 from pharma_layout.matrix.plantsource import PlantSource, Requirement
 from pharma_layout.vendor.capacity import capacity_report
+from pharma_layout.vendor.cells import (
+    ONLY_ONE_VERIFIED_CHOICE,
+    UNRESOLVED,
+    compat_cell,
+    fit_cell,
+    flags_cell,
+)
 from pharma_layout.vendor.clusters import cluster_of
 from pharma_layout.vendor.envelope import envelope_of
 from pharma_layout.vendor.evidence import STATUSES
-from pharma_layout.vendor.gates import GateReport, gate_report
+from pharma_layout.vendor.gates import gate_report
 from pharma_layout.vendor.model import units_required
-from pharma_layout.vendor.ranking import Score, fit_score
+from pharma_layout.vendor.ranking import fit_score
 from pharma_layout.vendor.readiness import status_of
 from pharma_layout.vendor.structure import components_of, structures_in
 from pharma_layout.vendor.vendors import (
@@ -39,7 +46,6 @@ from pharma_layout.vendor.vendors import (
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from pharma_layout.config.resolved import ResolvedConfig
-    from pharma_layout.vendor.capacity import CapacityReport
     from pharma_layout.vendor.envelope import Envelope
     from pharma_layout.vendor.model import Sizing
 
@@ -111,17 +117,6 @@ OPTION_COLUMNS: Final[tuple[str, ...]] = (
     "Customer Selection",
     "Status / Flags",
 )
-
-#: What a cell says when the fact behind it has not been established. Filterable,
-#: countable by §16's assertions, and impossible to mistake for a field that is
-#: legitimately empty.
-UNRESOLVED: Final = "UNRESOLVED"
-
-#: §13: "If only one complete compliant solution is verified, output one and
-#: flag ONLY_ONE_VERIFIED_CHOICE." It lives here rather than beside `CHOICES`
-#: because `choices_for` is what decides a row earns it -- `CHOICES` is the
-#: research target, and the two were being read as one number.
-ONLY_ONE_VERIFIED_CHOICE: Final = "ONLY_ONE_VERIFIED_CHOICE"
 
 def option_rows(
     source: PlantSource, cache: VendorCache, *, config: ResolvedConfig | None
@@ -297,17 +292,19 @@ def _row(
             + _notes(requirement, model),
             "Customer Selection": "",
             "Facility Use Status": status,
-            "Status / Flags": _flags(sole=sole, capacity=report_c, why=why),
-            "Automation / Control Configuration": _compat(
+            "Status / Flags": flags_cell(sole=sole, capacity=report_c, why=why),
+            "Automation / Control Configuration": compat_cell(
                 report, "automation / data integrity"
             ),
-            "Material / Product-Contact Compatibility": _compat(report, "product contact / MOC"),
-            "Cleaning / CIP / SIP Compatibility": _compat(
+            "Material / Product-Contact Compatibility": compat_cell(
+                report, "product contact / MOC"
+            ),
+            "Cleaning / CIP / SIP Compatibility": compat_cell(
                 report, "cleaning / CIP", "sterilization / SIP"
             ),
-            "Technical Fit Score": _fit(score, report),
-            "Utility Compatibility": _compat(report, "utilities"),
-            "HVAC / Cleanroom / Containment Compatibility": _compat(
+            "Technical Fit Score": fit_cell(score, report),
+            "Utility Compatibility": compat_cell(report, "utilities"),
+            "HVAC / Cleanroom / Containment Compatibility": compat_cell(
                 report, "aseptic barrier / sterile path", "containment", "environment"
             ),
         }
@@ -334,57 +331,6 @@ def _components(requirement: Requirement, structure: str) -> str:
     if not parts:
         return ""
     return f"{structure}: {'; '.join(parts)}. "
-
-
-def _flags(*, sole: bool, capacity: CapacityReport, why: str) -> str:
-    """§15's Status / Flags -- every unresolved fact this row has to declare.
-
-    Joined in one cell because §15 gives the row one place to name them, and a
-    reader filtering on any one flag has to find the row whatever else it also
-    carries. Order is stable so two runs of the same cache compare byte for
-    byte: §13's choice flag, then §10's capacity flags, then §12's reason.
-    """
-    parts: list[str] = []
-    if sole:
-        parts.append(ONLY_ONE_VERIFIED_CHOICE)
-    parts.extend(capacity.flags)
-    if why:
-        parts.append(why)
-    return "; ".join(parts) if parts else UNRESOLVED
-
-
-def _fit(score: Score | None, report: GateReport) -> str:
-    """§15 column 36, or §9's reason there is no number.
-
-    §9: a row carrying an unresolved mandatory GMP condition "must not receive
-    an ordinary compliant Technical Fit Score". So the cell states the gate
-    status instead -- which is a fact about what was checked, where a number
-    would be a compliance claim the evidence does not carry.
-    """
-    return report.status if score is None else str(score.total)
-
-
-def _compat(report: GateReport, *gates: str) -> str:
-    """§15's compatibility cell for one or more of §9's gates.
-
-    Several of §15's columns cover more than one gate -- HVAC / Cleanroom /
-    Containment is three -- so the cell states the *worst* outcome among them
-    and names which gate produced it. A cell that summarised them any other way
-    would hide a rejection behind two passes, which is the one thing a
-    compatibility column must never do.
-
-    `NOT_APPLICABLE` is reported only when every gate the column covers is
-    inapplicable: a column with one binding gate has a real answer, and saying
-    "not applicable" would throw it away.
-    """
-    verdicts = [report.of(gate) for gate in gates]
-    for outcome, label in (("REJECT", "NOT_SUPPORTED"), ("UNRESOLVED", "HARD_GATE_UNRESOLVED")):
-        found = next((verdict for verdict in verdicts if verdict.outcome == outcome), None)
-        if found is not None:
-            return f"{label}: {found.gate} -- {found.detail}"
-    if all(verdict.outcome == "NOT_APPLICABLE" for verdict in verdicts):
-        return "NOT_APPLICABLE"
-    return "SUPPORTED"
 
 
 def _sourced(value: str | None) -> str:
