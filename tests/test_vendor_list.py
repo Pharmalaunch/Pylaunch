@@ -250,7 +250,10 @@ class TestTheCacheKey:
     def test_a_cache_round_trips_through_json(self, tmp_path: Path) -> None:
         """The file is meant to be opened and corrected by hand, so it has to
         survive being read back."""
-        cluster = Cluster("Cat", "sterile", "steel; yes", "CIP", "positive", "power", "grade b")
+        cluster = Cluster(
+            "Cat", "sterile", "steel; yes", "CIP",
+            "positive", "power", "grade b", "fully automated",
+        )
         payload = {
             cluster.key: {
                 "source": "test",

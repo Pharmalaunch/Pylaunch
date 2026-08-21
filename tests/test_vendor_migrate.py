@@ -126,3 +126,101 @@ class TestItMergesRatherThanPicks:
         for entry in json.loads(out.read_text()).values():
             ranks = [model["rank"] for model in entry["models"]]
             assert ranks == list(range(1, len(ranks) + 1))
+
+
+@pytest.fixture
+def plant(em2: Path):
+    """The register the seven-axis cache was keyed against."""
+    from pharma_layout.matrix.plantsource import read_plant  # noqa: PLC0415
+
+    return read_plant(em2)
+
+
+class TestTheSevenAxisMigration:
+    """Stage C5 added automation as §6's eighth axis, so a cache keyed on the
+    seven no longer matches anything.
+
+    The failure this guards is the pretend migration: copying an answer into
+    the three automation keys it now spans and calling it answered. The
+    question that produced it never mentioned automation, so it is a candidate
+    for all three and an answer to none -- and §9's gate has to see that.
+    """
+
+    def _seven_axis_cache(self, plant, tmp_path: Path) -> Path:
+        """A cache keyed the way Stage C4 left it: cluster key minus automation."""
+        from pharma_layout.vendor.clusters import cluster_of  # noqa: PLC0415
+
+        entries = {}
+        for requirement in plant.requirements:
+            seven = cluster_of(requirement).key.rsplit("|", 1)[0]
+            entries[seven] = {
+                "models": [
+                    {
+                        "rank": rank,
+                        "equipment_model_name": f"M-{rank}",
+                        "manufacturer": "Maker",
+                        "approx_cost_inr": 1_000_000,
+                        "market_rating": 4.0,
+                        "rated_capacity_display": "x",
+                        "throughput_limited": False,
+                        "length_m": 2.0,
+                        "width_m": 1.0,
+                        "height_m": 2.0,
+                        "service_clearance": "1.0 m all sides",
+                        "supports_automation": "supported",
+                    }
+                    for rank in (1, 2)
+                ]
+            }
+        path = tmp_path / "seven.json"
+        path.write_text(json.dumps(entries, indent=2), encoding="utf-8")
+        return path
+
+    def test_every_seven_axis_entry_reaches_its_automation_keys(
+        self, plant, em2: Path, tmp_path: Path
+    ) -> None:
+        cache = self._seven_axis_cache(plant, tmp_path)
+        report = migrate(cache, em2, tmp_path / "eight.json")
+        seven = len(json.loads(cache.read_text()))
+        assert report.carried == seven * 3
+
+    def test_a_carried_model_states_no_automation_verdict(
+        self, plant, em2: Path, tmp_path: Path
+    ) -> None:
+        """The heart of it. The cached record said `supported`; the question it
+        answered never named an automation architecture, so the carried copy
+        must not repeat the claim."""
+        cache = self._seven_axis_cache(plant, tmp_path)
+        migrate(cache, em2, tmp_path / "eight.json")
+        moved = json.loads((tmp_path / "eight.json").read_text())
+        for entry in moved.values():
+            for model in entry["models"]:
+                assert model["supports_automation"] == "unknown"
+                assert model["automation_stated"] is False
+
+    def test_the_physical_facts_survive(self, plant, em2: Path, tmp_path: Path) -> None:
+        """Dimensions and clearances are the least automation-dependent facts in
+        the entry and were paid for. Discarding them would make the migration a
+        deletion with extra steps."""
+        cache = self._seven_axis_cache(plant, tmp_path)
+        migrate(cache, em2, tmp_path / "eight.json")
+        moved = json.loads((tmp_path / "eight.json").read_text())
+        model = next(iter(moved.values()))["models"][0]
+        assert model["length_m"] == 2.0
+        assert model["service_clearance"] == "1.0 m all sides"
+
+    def test_a_carried_entry_is_withheld_by_section_nine(
+        self, plant, em2: Path, tmp_path: Path
+    ) -> None:
+        """The consequence that makes the flag worth having."""
+        from pharma_layout.vendor.gates import gate_report  # noqa: PLC0415
+        from pharma_layout.vendor.vendors import VendorCache  # noqa: PLC0415
+
+        cache = self._seven_axis_cache(plant, tmp_path)
+        migrate(cache, em2, tmp_path / "eight.json")
+        loaded = VendorCache.load(tmp_path / "eight.json")
+        model = next(iter(loaded.entries.values()))[0]
+        report = gate_report(
+            plant.requirements[0], model, structure="SINGLE", sizing=None
+        )
+        assert report.of("automation / data integrity").outcome == "UNRESOLVED"

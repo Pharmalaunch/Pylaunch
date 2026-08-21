@@ -171,6 +171,13 @@ class VendorModel:
     #: a gate that is `not_supported` is a purchasing decision and the reader
     #: needs the reason, not only the verdict.
     gate_notes: str = ""
+    #: Whether the question this answer came from stated an automation
+    #: architecture. `False` on every record carried across Stage C5's
+    #: seven-axis migration, and on anything written before it -- such a record
+    #: is a candidate for each automation level its old cluster spanned and an
+    #: answer to none, which is why `migrate` also forces `supports_automation`
+    #: to `unknown` on it.
+    automation_stated: bool = False
 
     @property
     def has_dimensions(self) -> bool:
@@ -225,6 +232,7 @@ class VendorModel:
             supports_environment=_support(raw.get("supports_environment")),
             supports_qualification=_support(raw.get("supports_qualification")),
             gate_notes=_text_or_empty(raw.get("gate_notes")),
+            automation_stated=bool(raw.get("automation_stated", False)),
         )
 
 

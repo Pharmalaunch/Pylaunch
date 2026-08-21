@@ -29,6 +29,19 @@ candidates, not a separate pool per Option. Keeping Option in the key cost
 three times the research for no compliance benefit: measured on the same file,
 87 clusters with Option in the key against 29 without it.
 
+**Automation is an axis; Option is not, and the two are not in tension.**
+Option is a commercial label and §6 says not to re-search for one. Automation
+is a technical property Tab 1 states on every row, and §6's own next clause is
+why it belongs here: a pool may be reused across Options "unless the cached
+pool has no compliant candidate for that Option/Variant". A manual downflow
+booth is not a fully automated one, so a pool holding one has no candidate for
+the other -- that is §6's stated exception, not a violation of its rule.
+
+Measured before the axis was added: 29 clusters, every one of them spanning all
+three automation levels, and all three Options of the plant totalling an
+identical Rs 293.99 Cr. With it, 87 clusters -- three times the research, for
+the reason §6 names rather than for a label.
+
 This replaces `vendors.cache_key`, which folded five fields one of which was
 Dosage Form -- product identity, and so a key that split one plant question into
 one question per drug.
@@ -71,6 +84,10 @@ class Cluster:
     containment: str
     utilities: str
     cleanroom: str
+    #: §6's eighth, added in Stage C5. Not one of the seven §6 lists as
+    #: *compatibility* axes -- it is the one that decides *which machine*, and
+    #: without it all three Options of a requirement shared one pool.
+    automation: str
 
     @property
     def key(self) -> str:
@@ -89,6 +106,7 @@ class Cluster:
                 self.containment,
                 self.utilities,
                 self.cleanroom,
+                self.automation,
             )
         )
 
@@ -103,6 +121,7 @@ def cluster_of(requirement: Requirement) -> Cluster:
         containment=_fold(requirement.pressure),
         utilities=_fold(requirement.utilities),
         cleanroom=_fold(requirement.grade),
+        automation=_fold(requirement.automation),
     )
 
 

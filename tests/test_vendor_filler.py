@@ -44,6 +44,7 @@ _CLUSTER = Cluster(
     containment="room-neutral",
     utilities="electrical power, compressed air",
     cleanroom="Grade C",
+    automation="Fully Automated",
 )
 
 
@@ -473,7 +474,10 @@ class TestTheCacheIsTheWholePoint:
     def test_progress_survives_a_failure_partway_through(self, tmp_path: Path) -> None:
         """Ninety-four calls that die on the ninetieth must not discard
         eighty-nine answers."""
-        second = Cluster("Other Line", "No", "steel; yes", "CIP", "positive", "power", "Grade B")
+        second = Cluster(
+            "Other Line", "No", "steel; yes", "CIP",
+            "positive", "power", "Grade B", "Fully Automated",
+        )
         replies = {_CLUSTER.key: _reply(_record(1), _record(2)), second.key: "rubbish"}
 
         def by_context(prompt: str) -> str:
@@ -488,7 +492,10 @@ class TestTheCacheIsTheWholePoint:
     def test_a_stale_key_is_reported(self, tmp_path: Path) -> None:
         cache = tmp_path / "cache.json"
         fill_cache([_CLUSTER], cache, _always(_reply(_record(1), _record(2))))
-        other = Cluster("Renamed", "No", "steel; yes", "CIP", "positive", "power", "Grade B")
+        other = Cluster(
+            "Renamed", "No", "steel; yes", "CIP",
+            "positive", "power", "Grade B", "Fully Automated",
+        )
         assert verify(cache, [other]) == [_CLUSTER.key]
 
 

@@ -42,7 +42,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
 from pharma_layout.matrix.combine import DELIMITER
 from pharma_layout.matrix.plantsource import read_plant
@@ -104,6 +104,63 @@ class MigrationReport:
     unreachable: tuple[str, ...]
 
 
+#: How many segments §6's key carries since Stage C5 added automation.
+_AXES: Final = 8
+
+
+def _is_seven_axis(key: str, cluster_key: str) -> bool:
+    """Whether this legacy key is a pre-C5 cluster key.
+
+    Compared against the requirement's own eight-segment key rather than
+    counted in isolation: an axis value could itself contain the separator,
+    and the prefix match is what actually establishes the relationship.
+    """
+    return key == cluster_key.rsplit("|", 1)[0]
+
+
+def _unstated(entry: object) -> object:
+    """One entry copied forward as a candidate rather than an answer.
+
+    §9's automation gate reads `supports_automation`, and a pre-C5 record
+    carries whatever the researcher said about a machine it was never told the
+    automation demand for. Forcing it to `unknown` makes the gate report
+    HARD_GATE_UNRESOLVED, which withholds the row -- the honest outcome, and
+    the same one C2's evidence migration produced for the same reason.
+
+    Everything else survives: the model name, the dimensions and the
+    clearances are what this cache cost, and they are the facts least changed
+    by an automation tier.
+    """
+    models = [
+        {**model, "supports_automation": "unknown", "automation_stated": False}
+        for model in _models_of(entry)
+    ]
+    if isinstance(entry, dict):
+        return {**entry, "models": models}
+    return models
+
+
+def _source_key(
+    source: PlantSource,
+    requirement: Requirement,
+    cluster_key: str,
+    legacy: dict[str, object],
+) -> str | None:
+    """The legacy key holding this requirement's answer, under either scheme.
+
+    Two shapes reach this migration now. A pre-cluster cache is keyed on the
+    five drug-level fields `legacy_key_for` rebuilds; a Stage C1-C4 cache is
+    keyed on §6's seven axes, which is this requirement's own key minus its
+    automation segment. Tried in that order because the drug-level key is the
+    more specific claim.
+    """
+    drug_level = legacy_key_for(source, requirement)
+    if drug_level is not None and drug_level in legacy:
+        return drug_level
+    seven = cluster_key.rsplit("|", 1)[0]
+    return seven if seven in legacy else None
+
+
 def _fold(value: str) -> str:
     """One identity field reduced to the spelling deduplication compares it as."""
     return " ".join(value.split()).casefold()
@@ -163,16 +220,22 @@ def migrate(cache: Path, em2: Path, out: Path) -> MigrationReport:
     placed: set[str] = set()
     unreachable: list[str] = []
     for requirement in source.requirements:
-        key = legacy_key_for(source, requirement)
-        if key is None or key not in legacy:
+        cluster_key = cluster_of(requirement).key
+        key = _source_key(source, requirement, cluster_key, legacy)
+        if key is None:
             unreachable.append(requirement.rid)
             continue
         placed.add(key)
-        cluster_key = cluster_of(requirement).key
         already = contributed.setdefault(cluster_key, set())
         if key not in already:
             already.add(key)
-            contributors.setdefault(cluster_key, []).append(legacy[key])
+            entry = legacy[key]
+            # A seven-axis entry answered a question that never named an
+            # automation architecture, so its copy is a candidate for each of
+            # the three levels it now spans and an answer to none of them.
+            contributors.setdefault(cluster_key, []).append(
+                _unstated(entry) if _is_seven_axis(key, cluster_key) else entry
+            )
 
     moved: dict[str, object] = {
         cluster_key: _merged_entry(entries) for cluster_key, entries in contributors.items()
