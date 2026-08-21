@@ -17,7 +17,7 @@
 | Stage | Sections | State |
 |---|---|---|
 | C1 | §1, §2, §3, §15, §16 (A1–A3, A11, A13–A16, A21), §17, §18, §19 | **Complete** — `f7886f1`..`db8a841` |
-| **C2 (this plan)** | §1A, §5 (M1–M3), §6, §7, §8 | this plan |
+| **C2 (this plan)** | §1A, §5 (M1–M3), §6, §7, §8 | **Complete** — `fa21abd`..`6efc5e7`; Run Summary reports 14 passed, 7 failed |
 | C3 | §4, §9, §13 | after C2 — the gates and the ranking read evidence levels |
 | C4 | §10, §11, §12, §14, and Step 2 §5's `C × Q` | after C3 |
 
@@ -138,7 +138,7 @@ did.
 matters most is the boundary: "Never elevate E2-E5 evidence to E1", and "A search
 result that only names or links the source is not E1."
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 """Step 3 §7 -- the evidence ladder, as data the cache can carry.
@@ -269,12 +269,12 @@ class TestTheOldImportsStillWork:
         assert vendors.VendorCache is model.VendorCache
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `./.venv/bin/python -m pytest tests/test_vendor_evidence.py -q`
 Expected: FAIL — `ModuleNotFoundError: No module named 'pharma_layout.vendor.evidence'`.
 
-- [ ] **Step 3: Write `evidence.py`**
+- [x] **Step 3: Write `evidence.py`**
 
 ```python
 """Step 3 §7 -- the evidence ladder, as data.
@@ -359,7 +359,7 @@ def may_state_exact_model(level: str) -> bool:
     return level in EXACT_MODEL_LEVELS
 ```
 
-- [ ] **Step 4: Move `VendorModel` and `VendorCache` into `model.py`**
+- [x] **Step 4: Move `VendorModel` and `VendorCache` into `model.py`**
 
 Cut `VendorModel`, `VendorCache`, `_text_or_empty`, `_int_or_none` and
 `_decimal_or_none` out of `vendors.py` into a new `model.py` **unchanged**, then
@@ -402,7 +402,7 @@ In `vendors.py`, replace the cut block with a re-export and say why:
 from pharma_layout.vendor.model import VendorCache, VendorModel
 ```
 
-- [ ] **Step 5: Run tests to verify they pass**
+- [x] **Step 5: Run tests to verify they pass**
 
 ```bash
 ./.venv/bin/python -m pytest tests/test_vendor_evidence.py -q
@@ -414,7 +414,7 @@ Expected: PASS, and **`vendors.py` under 500**. If it is not, the cut was too
 small — `Sizing` and `units_required` go with the model, since they are what a
 model's throughput is read for.
 
-- [ ] **Step 6: Run the full suite**
+- [x] **Step 6: Run the full suite**
 
 ```bash
 ./.venv/bin/python -m pytest -q > /tmp/c2-t1.log 2>&1; echo "EXIT=$?"; tail -5 /tmp/c2-t1.log
@@ -423,7 +423,7 @@ model's throughput is read for.
 Expected: exit 0. Eleven modules import these names; a move is exactly the
 change a suite catches and a focused run does not.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add src/pharma_layout/vendor/evidence.py src/pharma_layout/vendor/model.py \
@@ -449,7 +449,7 @@ git commit -m "feat(vendor): §7's evidence ladder, and a model that can carry i
 - "Never elevate E2-E5 evidence to E1." → **a level outside the five is not a level.**
 - "Never present inferred, scaled, estimated or family-level data as an exact manufacturer specification." → **E4/E5 must name what they were derived from**, which is the `source_model_reference` field the schema already has.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 class TestTheEvidenceGate:
@@ -567,12 +567,12 @@ class TestThePromptAsksForIt:
         assert "never elevate" in PROMPT.casefold()
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `./.venv/bin/python -m pytest tests/test_vendor_filler.py -q -k Evidence`
 Expected: FAIL — `_parse` accepts `evidence_level="E6"` because no rule reads it.
 
-- [ ] **Step 3: Extend `REQUIRED_FIELDS` and `_parse`**
+- [x] **Step 3: Extend `REQUIRED_FIELDS` and `_parse`**
 
 Add to `REQUIRED_FIELDS`, with the note the file's style uses:
 
@@ -622,7 +622,7 @@ with, beside the other constants:
 _DERIVED_LEVELS: Final = ("E4",)
 ```
 
-- [ ] **Step 4: Extend the prompt**
+- [x] **Step 4: Extend the prompt**
 
 Insert before "The operation to answer for:":
 
@@ -651,7 +651,7 @@ discontinued as far as you can tell. A discontinued model is a model the plant
 cannot buy.
 ```
 
-- [ ] **Step 5: Run tests to verify they pass**
+- [x] **Step 5: Run tests to verify they pass**
 
 ```bash
 ./.venv/bin/python -m pytest tests/test_vendor_filler.py -q
@@ -663,7 +663,7 @@ Expected: PASS. **`filler.py` was 755 lines and must not have grown past that.**
 If it has, move `PROMPT` to its own module — it is a document, not code, and it
 is more than a third of the file.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add src/pharma_layout/vendor/filler.py tests/test_vendor_filler.py
@@ -712,7 +712,7 @@ independently test every Option/Variant against its demand and hard
 requirements." The pool is shared; the per-Option test is Stage C3's hard gates,
 and §9's NO COMPLIANCE DOWNGRADE is what that test enforces.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 """Step 3 §6 -- Research Clusters.
@@ -801,12 +801,12 @@ class TestTheClusterMap:
 
 with `from dataclasses import replace` at the top.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `./.venv/bin/python -m pytest tests/test_vendor_clusters.py -q`
 Expected: FAIL — `ModuleNotFoundError: No module named 'pharma_layout.vendor.clusters'`.
 
-- [ ] **Step 3: Write `clusters.py`**
+- [x] **Step 3: Write `clusters.py`**
 
 ```python
 """Step 3 §6 -- Research Clusters.
@@ -915,7 +915,7 @@ def clusters_in(source: PlantSource) -> dict[str, tuple[Requirement, ...]]:
     return {key: tuple(members) for key, members in found.items()}
 ```
 
-- [ ] **Step 4: Write the migration test**
+- [x] **Step 4: Write the migration test**
 
 ```python
 """The one-time move of an existing cache onto §6's cluster key.
@@ -990,7 +990,7 @@ class TestItCarriesWhatItCan:
         assert legacy.read_bytes() == before
 ```
 
-- [ ] **Step 5: Write `migrate.py`**
+- [x] **Step 5: Write `migrate.py`**
 
 ```python
 """Moving an existing vendor cache onto §6's cluster key, once.
@@ -1070,7 +1070,7 @@ def migrate(cache: Path, em2: Path, out: Path) -> MigrationReport:
     )
 ```
 
-- [ ] **Step 6: Run tests and measure the migration**
+- [x] **Step 6: Run tests and measure the migration**
 
 ```bash
 ./.venv/bin/python -m pytest tests/test_vendor_clusters.py tests/test_vendor_migrate.py -q
@@ -1105,7 +1105,7 @@ print(f"carried {report.carried}, stranded {len(report.stranded)}, "
 PY
 ```
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add src/pharma_layout/vendor/clusters.py src/pharma_layout/vendor/migrate.py \
@@ -1125,7 +1125,7 @@ git commit -m "feat(vendor): §6's Research Clusters, and a migration for the ca
 - Consumes: `Requirement.contact_product`, **which does not exist yet** — Step 0 adds it.
 - Produces: `CLASSES: Final = ("A", "B", "C")`; `budget_of(requirement: Requirement) -> str`; `SHORTLIST: Final = 4`
 
-- [ ] **Step 0: Give `Requirement` the field §8 classifies on**
+- [x] **Step 0: Give `Requirement` the field §8 classifies on**
 
 `Contact Product? (Yes/No)` is column 13 of Tab 1 (`matrix/plant.py:68`) and
 Stage 1's `plantsource._FIELDS` never mapped it, so `Requirement` has no
@@ -1160,7 +1160,7 @@ from `matrix/plant.py` rather than retyping it.
 "facility/GMP-defining" (A), "standard process/packaging" (B), and "simple
 support/non-product-contact" (C) — all three decidable from Tab 1's GMP columns.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 """Step 3 §8 -- research budgets.
@@ -1235,12 +1235,12 @@ the rest:
 ./.venv/bin/python -c "import dataclasses; from pharma_layout.matrix.plantsource import Requirement; print(sorted(f.name for f in dataclasses.fields(Requirement)))"
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `./.venv/bin/python -m pytest tests/test_vendor_budgets.py -q`
 Expected: FAIL — `ModuleNotFoundError: No module named 'pharma_layout.vendor.budgets'`.
 
-- [ ] **Step 3: Write `budgets.py`**
+- [x] **Step 3: Write `budgets.py`**
 
 ```python
 """Step 3 §8 -- how much research a requirement earns.
@@ -1304,7 +1304,7 @@ def budget_of(requirement: Requirement) -> str:
     return "B"
 ```
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 ```bash
 ./.venv/bin/python -m pytest tests/test_vendor_budgets.py -q
@@ -1333,7 +1333,7 @@ print(Counter(budget_of(r) for r in read_plant(em2).requirements))
 PY
 ```
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/pharma_layout/vendor/budgets.py tests/test_vendor_budgets.py
@@ -1359,7 +1359,7 @@ therefore a fact about which transport answered. Recorded rather than derived at
 read time, because A20 asks what the run that produced these answers did, and
 that run is over.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 """Step 3 §1A -- the capability map, as a record rather than a runtime probe.
@@ -1425,12 +1425,12 @@ class TestItSurvivesTheCache:
         assert from_json({}) == Capability((), (), (), ())
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `./.venv/bin/python -m pytest tests/test_vendor_capability.py -q`
 Expected: FAIL — `ModuleNotFoundError: No module named 'pharma_layout.vendor.capability'`.
 
-- [ ] **Step 3: Write `capability.py`**
+- [x] **Step 3: Write `capability.py`**
 
 ```python
 """Step 3 §1A -- the permission-safe capability map.
@@ -1518,7 +1518,7 @@ def from_json(raw: object) -> Capability:
     )
 ```
 
-- [ ] **Step 4: Record it in the cache entry**
+- [x] **Step 4: Record it in the cache entry**
 
 In `filler._entry`, add beside `"source"` and `"fetched"`:
 
@@ -1530,14 +1530,14 @@ In `filler._entry`, add beside `"source"` and `"fetched"`:
         "capability": as_json(capability_of(model_name)),
 ```
 
-- [ ] **Step 5: Run tests to verify they pass**
+- [x] **Step 5: Run tests to verify they pass**
 
 ```bash
 ./.venv/bin/python -m pytest tests/test_vendor_capability.py tests/test_vendor_filler.py -q
 ./.venv/bin/python -m ruff check src tests && ./.venv/bin/python -m mypy src
 ```
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add src/pharma_layout/vendor/capability.py src/pharma_layout/vendor/filler.py \
@@ -1577,7 +1577,7 @@ verification; record it with INTERACTIVE_ACCESS_SKIPPED or SOURCE_BLOCKED in
 Secondary Source / Notes and Run Summary as applicable." So a row whose
 `source_status` is not `OK` writes the status into column 38, not the URL.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 class TestTheEvidenceColumns:
@@ -1675,12 +1675,12 @@ with `_full_cache` and `_unstated_cache` built from `self._cache` over every
 requirement's cluster key — one with `evidence_level="E1"`, one with the field
 left at its `UNSTATED` default.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `./.venv/bin/python -m pytest tests/test_vendor_options_sheet.py tests/test_vendor_assertions.py -q`
 Expected: FAIL — `cluster_for` does not exist, and A4 is still `_deferred`.
 
-- [ ] **Step 3: Re-key the cache and fill the columns**
+- [x] **Step 3: Re-key the cache and fill the columns**
 
 In `vendors.py`, `Context` and `cache_key` are replaced by the cluster key:
 delete both, change `contexts_in(result)` to `clusters_in(source)`, and change
@@ -1738,7 +1738,7 @@ def _source_cell(model: VendorModel | None) -> str:
     return model.source_url or UNRESOLVED
 ```
 
-- [ ] **Step 4: Make the five assertions real**
+- [x] **Step 4: Make the five assertions real**
 
 Replace the `_deferred` entries in `assertions._CHECKS` with:
 
@@ -1788,7 +1788,7 @@ and A18/A19/A20 reading the recorded capability map through the cache. Their
 detail lines name what the map said, so a failure is diagnosable from the
 Run Summary alone.
 
-- [ ] **Step 5: Compute six Run Summary items**
+- [x] **Step 5: Compute six Run Summary items**
 
 Remove from `runsummary._PENDING`: capability mode, approval-free searches,
 accessible source retrievals, canonical domains, research-budget extensions, and
@@ -1796,7 +1796,7 @@ the `INTERACTIVE_ACCESS_SKIPPED / TOOL_ACTION_SKIPPED / SOURCE_BLOCKED events`
 row. Compute each from the cache's recorded statuses and the cluster map. Keep
 the remaining seven exactly as they are — they are C3's and C4's.
 
-- [ ] **Step 6: Add `vendors --migrate-cache`**
+- [x] **Step 6: Add `vendors --migrate-cache`**
 
 ```python
     migrate_group = vendors.add_argument_group("cache migration")
@@ -1812,7 +1812,7 @@ running `migrate.migrate` and printing the report's three counts. A separate
 flag rather than an automatic upgrade on read: it rewrites a file that cost real
 money to fill, and the old keys cannot be re-derived once they are gone.
 
-- [ ] **Step 7: Run the suite and the chain**
+- [x] **Step 7: Run the suite and the chain**
 
 ```bash
 ./.venv/bin/python -m pytest -q > /tmp/c2-t6.log 2>&1; echo "EXIT=$?"; grep -cE "^FAILED" /tmp/c2-t6.log
@@ -1828,7 +1828,7 @@ Tests asserting the old `Context` shape must be **updated, not deleted** — a t
 that built a five-field context was testing something real, and its replacement
 should assert the cluster axis that took its place.
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add src/pharma_layout tests
