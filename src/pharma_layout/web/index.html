@@ -1018,6 +1018,13 @@ const STATS = [
 function counts(now, from) {
   const box = $('stats');
   box.textContent = '';
+  // The server omits `summary` whenever the equipment option is unresolved --
+  // an Equipment Matrix carries three tiers and it will not guess which. The
+  // counts are a courtesy; their absence must leave the rest of the page
+  // standing rather than throwing on `now[key]` and stranding the reviewer
+  // with "Could not re-read the workbook".
+  if (!now) { box.hidden = true; return; }
+  box.hidden = false;
   for (const [key, label] of STATS) {
     const s = el('div', 'stat');
     const b = el('b');
@@ -1085,7 +1092,7 @@ function render(d) {
   armed = false;
   lastTouched = null;
   coherence = d.coherence || [];
-  baseline = d.summary;
+  if (d.summary) baseline = d.summary;
   counts(d.summary, null);
   refuse('');
   $('notice').hidden = true;
@@ -1366,7 +1373,15 @@ async function review() {
     const res = await fetch('/review', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: prepared.token, settings: edits }),
+      // The option travels with it. `/review` cannot summarise a workbook whose
+      // equipment tier is unresolved, and an Equipment Matrix carries three --
+      // so a re-review that dropped it came back without `summary` and the
+      // repaint failed on a file that was perfectly fine.
+      body: JSON.stringify({
+        token: prepared.token,
+        settings: edits,
+        option: (prepared && prepared.option) || edits.option || undefined,
+      }),
     });
     const d = await res.json();
     if (d.ok) accept(d);
@@ -1924,7 +1939,15 @@ $('saveDefaults').addEventListener('click', async () => {
     const res = await fetch('/save-config', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: prepared.token, settings: edits }),
+      // The option travels with it. `/review` cannot summarise a workbook whose
+      // equipment tier is unresolved, and an Equipment Matrix carries three --
+      // so a re-review that dropped it came back without `summary` and the
+      // repaint failed on a file that was perfectly fine.
+      body: JSON.stringify({
+        token: prepared.token,
+        settings: edits,
+        option: (prepared && prepared.option) || edits.option || undefined,
+      }),
     });
     const d = await res.json();
     if (!d.ok) { $('saveHint').textContent = d.error || 'That did not work.'; return; }

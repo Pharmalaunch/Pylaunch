@@ -62,6 +62,14 @@ __all__ = [
 ]
 
 
+#: The rank a Choice slot carries when §13 verified no candidate for it. No
+#: cache entry is ranked 0, so `VendorCache.ranked` answers `None` and the row
+#: states `UNRESOLVED` throughout -- which is what §16's A1 means by
+#: "explicitly unresolved", and what keeps §13 from fabricating a second choice
+#: to fill §15's grid.
+_NO_CANDIDATE_RANK: Final = 0
+
+
 def cluster_for(source: PlantSource, requirement: Requirement) -> str:
     """§6's cluster key for this requirement, and so its cache key.
 
@@ -151,7 +159,10 @@ def option_rows(
                 rank=rank,
                 config=config,
                 structure=structure,
-                sole=len(choices) == 1,
+                # §13's flag belongs on both rows of a requirement where only
+                # one candidate verified: the reader of either needs to know
+                # the second slot is empty by finding, not by omission.
+                sole=any(rank == _NO_CANDIDATE_RANK for _, rank in choices),
             )
             for choice, rank in choices
         )
@@ -200,7 +211,15 @@ def choices_for(
         # sole survivor *is* that solution whatever rank the research gave it,
         # so it is stated as Choice 1 -- emitting it as Choice 2 would leave the
         # configuration with no leading row for §14 to judge.
-        return ((1, released[0]),)
+        #
+        # The second slot is still emitted, and that is §16's A1 rather than
+        # §13: every Equipment Requirement ID x Option x Variant x Choice must
+        # be "represented by a complete solution, explicitly unresolved, or
+        # blocked", and a row that is simply absent is none of the three. It is
+        # paired with rank 0, which no cache entry carries, so `cache.ranked`
+        # returns None and the row names no model -- §13's "no second choice is
+        # fabricated" holds, while §15's grid stays a grid.
+        return ((1, released[0]), (2, _NO_CANDIDATE_RANK))
     return tuple((choice, choice) for choice in CHOICES)
 
 

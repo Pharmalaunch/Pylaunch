@@ -336,9 +336,14 @@ class TestChoiceCardinality:
         )
         group = self._first_group(rows)
         at = OPTION_COLUMNS.index("Choice")
-        assert [r[at] for r in group] == [1]
+        # Both slots survive -- §16's A1 wants the unverified one "explicitly
+        # unresolved" rather than absent -- and both carry §13's flag so a
+        # reader of either knows the second is empty by finding, not omission.
+        assert [r[at] for r in group] == [1, 2]
         flags = OPTION_COLUMNS.index("Status / Flags")
-        assert "ONLY_ONE_VERIFIED_CHOICE" in _text(group[0][flags])
+        assert all("ONLY_ONE_VERIFIED_CHOICE" in _text(r[flags]) for r in group)
+        named = OPTION_COLUMNS.index("Equipment Model Name")
+        assert _text(group[1][named]) == UNRESOLVED
 
     def test_no_released_candidate_still_emits_both_slots(self, source) -> None:
         """A1 COVERAGE wants an unresearched requirement "explicitly
@@ -529,7 +534,11 @@ class TestTheEmittedChoiceIsNotTheCacheRank:
             ],
         )
         at = OPTION_COLUMNS.index("Choice")
-        assert {r[at] for r in rows} == {1}
+        # Choice 1 is the survivor; Choice 2 is the explicitly-unresolved slot.
+        assert {r[at] for r in rows} == {1, 2}
+        named = OPTION_COLUMNS.index("Equipment Model Name")
+        leading = [r for r in rows if r[at] == 1]
+        assert all(str(r[named]) == "M-2" for r in leading)
 
     def test_it_names_the_surviving_model_not_the_rejected_one(self, source) -> None:
         rows = self._rows_for(
@@ -540,7 +549,11 @@ class TestTheEmittedChoiceIsNotTheCacheRank:
             ],
         )
         at = OPTION_COLUMNS.index("Equipment Model Name")
-        assert {str(r[at]) for r in rows} == {"M-2"}
+        choice = OPTION_COLUMNS.index("Choice")
+        # The rejected rank-1 model must not appear anywhere; the empty second
+        # slot names nothing rather than naming it.
+        assert {str(r[at]) for r in rows} == {"M-2", UNRESOLVED}
+        assert all(str(r[at]) == "M-2" for r in rows if r[choice] == 1)
 
     def test_every_configuration_keeps_a_leading_row(self, source) -> None:
         """The invariant §14 depends on: whatever the gates decide, the sheet
@@ -591,8 +604,13 @@ class TestTheCostColumnIsAddable:
         rows = self._rows_with(source, _priced_model(cost_low_inr=900_000,
                                                      cost_high_inr=2_500_000))
         at = OPTION_COLUMNS.index("Indicative Equipment Cost INR / Range")
-        assert all(isinstance(row[at], int) for row in rows)
-        assert {row[at] for row in rows} == {1_250_000}
+        choice = OPTION_COLUMNS.index("Choice")
+        # Only one model is cached, so Choice 2 is the unresolved slot and
+        # states no figure -- the cells that *do* carry one are integers.
+        priced = [row[at] for row in rows if row[choice] == 1]
+        assert priced
+        assert all(isinstance(value, int) for value in priced)
+        assert set(priced) == {1_250_000}
 
     def test_the_column_totals(self, source) -> None:
         """The property this whole task exists for."""
@@ -649,3 +667,78 @@ class TestSectionThirteensOptionDelta:
         rows = option_rows(source, VendorCache(), config=None)
         at = OPTION_COLUMNS.index("Automation / Control Configuration")
         assert all("HARD_GATE_UNRESOLVED" in str(row[at]) for row in rows)
+
+
+class TestEveryRequirementKeepsBothChoiceSlots:
+    """§15 fixes the row grain at Equipment Requirement ID x Option x Variant x
+    Choice, and §16's A1 requires every one of those to be "represented by a
+    complete solution, explicitly unresolved, or blocked".
+
+    Stage C3 read §13's ceiling as licence to *omit* the second slot where only
+    one candidate verified. That is the one thing A1 forbids: a row that is
+    simply absent is none of the three. Measured on the searched cache, twelve
+    of thirty requirements came out at three, four or five rows instead of six,
+    so the sheet could not be read as a grid at all.
+
+    §13 is still honoured -- the unverified slot names no model and flags
+    ONLY_ONE_VERIFIED_CHOICE, so no second choice is fabricated.
+    """
+
+    def _rows_for(self, source, models):
+        keys = {cluster_for(source, r) for r in source.requirements}
+        cache = VendorCache(entries={key: list(models) for key in keys})
+        return option_rows(source, cache, config=load_config())
+
+    def _grid(self, rows):
+        rid = OPTION_COLUMNS.index("Equipment Requirement ID")
+        opt = OPTION_COLUMNS.index("Option")
+        var = OPTION_COLUMNS.index("Configuration Variant")
+        ch = OPTION_COLUMNS.index("Choice")
+        found: dict[tuple[str, str, str], list[object]] = {}
+        for row in rows:
+            key = (str(row[rid]), str(row[opt]), str(row[var]))
+            found.setdefault(key, []).append(row[ch])
+        return found
+
+    def test_two_released_candidates_give_two_choices(self, source) -> None:
+        rows = self._rows_for(source, [_released_model(1), _released_model(2)])
+        assert all(sorted(v) == [1, 2] for v in self._grid(rows).values())
+
+    def test_one_released_candidate_still_gives_two_slots(self, source) -> None:
+        """The regression. Choice 2 is present and explicitly unresolved."""
+        rows = self._rows_for(
+            source,
+            [_released_model(1), _released_model(2, supports_utilities="not_supported")],
+        )
+        assert all(sorted(v) == [1, 2] for v in self._grid(rows).values())
+
+    def test_no_released_candidate_still_gives_two_slots(self, source) -> None:
+        rows = option_rows(source, VendorCache(), config=None)
+        assert all(sorted(v) == [1, 2] for v in self._grid(rows).values())
+
+    def test_the_unverified_slot_names_no_model(self, source) -> None:
+        """§13's rule survives: no second choice is fabricated to fill a grid."""
+        rows = self._rows_for(
+            source,
+            [_released_model(1), _released_model(2, supports_utilities="not_supported")],
+        )
+        ch = OPTION_COLUMNS.index("Choice")
+        named = OPTION_COLUMNS.index("Equipment Model Name")
+        seconds = [r for r in rows if r[ch] == 2]
+        assert seconds
+        assert all(str(r[named]) == UNRESOLVED for r in seconds)
+
+    def test_the_unverified_slot_says_why(self, source) -> None:
+        rows = self._rows_for(
+            source,
+            [_released_model(1), _released_model(2, supports_utilities="not_supported")],
+        )
+        ch = OPTION_COLUMNS.index("Choice")
+        flags = OPTION_COLUMNS.index("Status / Flags")
+        seconds = [r for r in rows if r[ch] == 2]
+        assert all("ONLY_ONE_VERIFIED_CHOICE" in str(r[flags]) for r in seconds)
+
+    def test_the_sheet_is_a_full_grid(self, source) -> None:
+        """The property a reader actually needs: rows == requirements x 2."""
+        rows = option_rows(source, VendorCache(), config=None)
+        assert len(rows) == len(source.requirements) * 2
