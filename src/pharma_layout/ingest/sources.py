@@ -69,6 +69,15 @@ from pharma_layout.text import norm
 
 __all__ = ["COMBINED_SHEET", "MASTER_SHEET", "has_source_tabs", "read_sources"]
 
+#: The token `vendor.options.UNRESOLVED` writes for a fact Stage C4 could not
+#: establish -- duplicated here, not imported, because `ingest` (group 3) may
+#: not import `vendor` (group 2; see `test_static_guards.py`). A Vendor List
+#: cell holding exactly this word is not "stated" in §5c's sense: it is the
+#: vendor stage saying it does not know, and letting it through as if it were a
+#: fact hands a typed field -- `qty` chief among them -- a string that fails
+#: validation in place of the base value that was already sitting there.
+_VENDOR_UNRESOLVED: Final = "UNRESOLVED"
+
 #: The two tabs Step 2 writes and Step 5 reads. Matched leniently on a prefix,
 #: because §5a says tab names are matched by content rather than exact text and
 #: Excel's 31-character ceiling already forced one of them to be abbreviated.
@@ -366,6 +375,14 @@ def _resolve(
     Applied in §5's own priority order, lowest first, so the Vendor List's
     value survives where both sources state one.
 
+    A Vendor Options cell reading ``UNRESOLVED`` does not state something
+    either: it is Stage C4 saying a fact could not be established, not a fact.
+    Letting it overwrite the master's own value would prefer "I don't know" to
+    a real one -- Step 1 always writes a whole number in the master's own
+    `Number of Equipment Required`, so an unresearched cluster's row keeps that
+    figure, which a downstream numeric parse can still use, rather than gaining
+    a string that cannot.
+
     Neither source names a drug now. Tab 1 reaches this record by the id §8
     gave it, and the Vendor List by the line identity Step 2 stamped -- and
     each has its own rule for a joined cell, which is why the two are applied
@@ -381,6 +398,7 @@ def _resolve(
     if found:
         source, position = found
         for field, raw in source.items():
-            if text := _aligned(raw, position).strip():
+            text = _aligned(raw, position).strip()
+            if text and text != _VENDOR_UNRESOLVED:
                 values[field] = text
     return RawRow(index=row.index, values=tuple(values.items()))

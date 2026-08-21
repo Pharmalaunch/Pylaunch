@@ -21,6 +21,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, Final
 
 from pharma_layout.matrix.plantsource import PlantSource, Requirement
+from pharma_layout.vendor.capacity import capacity_report
 from pharma_layout.vendor.clusters import cluster_of
 from pharma_layout.vendor.evidence import STATUSES
 from pharma_layout.vendor.gates import GateReport, gate_report
@@ -123,8 +124,6 @@ ONLY_ONE_VERIFIED_CHOICE: Final = "ONLY_ONE_VERIFIED_CHOICE"
 #: map at the top of the plan rather than a consequence of which branches
 #: happened to be written.
 _PENDING: Final[tuple[str, ...]] = (
-    "Capacity Basis",
-    "Capacity Margin (%)",
     "Service Clearance Front (m)",
     "Service Clearance Rear (m)",
     "Service Clearance Left (m)",
@@ -249,6 +248,7 @@ def _row(
     sizing = _sizing_for(requirement, model, config)
     report = gate_report(requirement, model, structure=structure, sizing=sizing)
     score = None if model is None else fit_score(model, report=report, sizing=sizing)
+    report_c = capacity_report(requirement, model, sizing, config=config)
     values: dict[str, object] = dict.fromkeys(_PENDING, UNRESOLVED)
     values.update(
         {
@@ -268,7 +268,13 @@ def _row(
                 None if model is None else model.model_availability
             ),
             "Equipment Capacity": _sourced(model.capacity_display if model else None),
-            "Number of Equipment Required": _count(requirement, model),
+            "Capacity Basis": report_c.basis,
+            "Capacity Margin (%)": UNRESOLVED
+            if report_c.margin_pct is None
+            else round(report_c.margin_pct, 1),
+            "Number of Equipment Required": UNRESOLVED
+            if report_c.units is None
+            else report_c.units,
             "Equipment Length (m)": _dimension(model, "length_m"),
             "Equipment Width (m)": _dimension(model, "width_m"),
             "Equipment Height (m)": _dimension(model, "height_m"),
@@ -360,19 +366,6 @@ def _sourced(value: str | None) -> str:
     left to stringify blindly.
     """
     return value or UNRESOLVED
-
-
-def _count(requirement: Requirement, model: VendorModel | None) -> object:
-    """§10's quantity is C4's. Until then Tab 1's own conceptual count stands.
-
-    Copying it rather than recomputing is the honest interim: §7 already decided
-    whether the arithmetic resolved, and its `Capacity Calculation Status` says
-    which. A vendor-specific quantity needs the model's rated capacity
-    reconciled against the demand basis, which is exactly what §10 describes and
-    what C4 implements.
-    """
-    del model
-    return requirement.conceptual_count or UNRESOLVED
 
 
 def _dimension(model: VendorModel | None, field: str) -> object:

@@ -315,6 +315,7 @@ Hard ceilings, enforced at the stage that can first detect them. A bounded failu
 | Key | Type | Required | Constraints | Description |
 | --- | --- | :-: | --- | --- |
 | `limits.blank_run_terminator` | integer | yes | >= 1 | Consecutive all-blank rows that end the read. Guards against sheets declaring a million phantom rows for fifty real ones. |
+| `limits.capacity_headroom_min` | number | yes | >= 0, <= 1 | §10's practical-headroom floor; a configuration under it is flagged CAPACITY_MARGIN_LOW. |
 | `limits.max_cell_chars` | integer | yes | >= 1 | Longest accepted spreadsheet cell before clamping. |
 | `limits.max_equipment_items_per_room` | integer | yes | >= 1 | The equipment detail block has no '+N more' shorthand, so a room with hundreds of items produces a card taller than any sheet. |
 | `limits.max_equipment_qty_per_row` | integer | yes | >= 1 | The most machines one row may ask for, and only when `dimensions.honour_stated_quantity` is on. It catches the case that flag exists for: a number that counts output rather than machines. Twenty is roomy -- the largest real count in any supplied matrix is five -- and well under the 348 one of them reaches. |

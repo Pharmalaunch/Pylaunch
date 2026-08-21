@@ -779,7 +779,8 @@
         "regex_timeout_ms",
         "max_cell_chars",
         "blank_run_terminator",
-        "max_equipment_qty_per_row"
+        "max_equipment_qty_per_row",
+        "capacity_headroom_min"
       ],
       "additionalProperties": false,
       "properties": {
@@ -827,6 +828,12 @@
           "type": "integer",
           "minimum": 1,
           "description": "The most machines one row may ask for, and only when `dimensions.honour_stated_quantity` is on. It catches the case that flag exists for: a number that counts output rather than machines. Twenty is roomy -- the largest real count in any supplied matrix is five -- and well under the 348 one of them reaches."
+        },
+        "capacity_headroom_min": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "§10's practical-headroom floor; a configuration under it is flagged CAPACITY_MARGIN_LOW."
         }
       }
     },

@@ -296,6 +296,29 @@ class TestThePriorityOrder:
         for field in ("equipment_model", "equipment_category", "cleanroom_grade", "utilities"):
             assert merged.rows[0].get(field) == first.get(field), field
 
+    def test_an_unresolved_vendor_cell_does_not_erase_the_master(
+        self, two_tab: Path, tmp_path: Path, config
+    ) -> None:
+        """Stage C4's `UNRESOLVED` states that a fact could not be established,
+        not the fact itself. §5c takes "the first source that has each" --
+        letting `UNRESOLVED` count as having one would prefer "I don't know"
+        to Step 1's own whole-number `qty`, and hand a typed field a string
+        that fails validation where a usable default already stood.
+        """
+        base = read_sources(two_tab, config, option=_OPTION)
+        first = base.rows[0]
+        assert first.get("qty"), "the master must state what UNRESOLVED could erase"
+        rows = _priced_rows(two_tab)
+        for row in rows:
+            row["Number of Equipment Required"] = "UNRESOLVED"
+        vendor = _vendor_list(
+            tmp_path / "vendors.xlsx", rows, extra=["Number of Equipment Required"]
+        )
+        merged = read_sources(
+            two_tab, config, vendor_list=vendor, option=_OPTION, vendor_choice="1"
+        )
+        assert merged.rows[0].get("qty") == first.get("qty")
+
     def test_a_vendor_row_at_another_choice_is_not_read(
         self, two_tab: Path, tmp_path: Path, config
     ) -> None:

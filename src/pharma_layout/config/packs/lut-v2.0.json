@@ -42,7 +42,8 @@
     "max_equipment_qty_per_row": 20,
     "regex_timeout_ms": 250,
     "max_cell_chars": 8000,
-    "blank_run_terminator": 50
+    "blank_run_terminator": 50,
+    "capacity_headroom_min": 0.10
   },
   "zones": {
     "sequence": [

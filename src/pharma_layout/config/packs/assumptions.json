@@ -2124,6 +2124,13 @@
       "review_status": "pending_reviewer",
       "evidence": "Pa and pascal are the units a differential-pressure figure is written in throughout the referenced standards; mbar, mmH2O and inWC are the three other units a cleanroom pressure cascade is specified in.",
       "rationale": "§6.3 does not enumerate the units a pressure figure may be written in, and a fixed marker list cannot express an open class: a figure in a unit absent from this list keeps its source wording and is not labelled. That failure direction is the conservative one -- an unlabelled figure reads as the stated requirement it was in the source, whereas labelling a stated requirement would tell a reader that something verified is an assumption, which is the mislabelling §6.3 exists to prevent."
+    },
+    {
+      "id": "A-237",
+      "key": "limits.capacity_headroom_min",
+      "tag": "ASSUMED",
+      "spec_ref": "step-3 §10",
+      "rationale": "§10 requires 'practical headroom' and flags CAPACITY_MARGIN_LOW for 'marginal configurations' without naming a threshold. 10% is one shift's derating on a 16-hour day at the 0.80 OEE §6 already assumes -- below it a single unplanned stoppage puts the plant under demand, which is what 'marginal' means operationally."
     }
   ]
 }
