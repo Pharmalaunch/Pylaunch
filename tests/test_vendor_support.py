@@ -284,3 +284,67 @@ class TestAPriceClaimNeedsItsUrl:
         )
         assert found.price_source_url.endswith("/x")
         assert found.market_tier == "indian domestic"
+
+
+class TestTheShortlistIsFourNotTwo:
+    """§7: "shortlist no more than four technically plausible manufacturer/model
+    families unless all fail hard gates" -- `budgets.SHORTLIST` has said four
+    since Stage C2 while the reply schema demanded exactly two.
+
+    The failure this guards is the empty second slot. Measured on the searched
+    cache, 80 of 180 candidate slots were blocked by a gate the researcher
+    answered `unknown`; with only two candidates per cluster, one blocked
+    candidate leaves the Choice with no spare and the row states nothing.
+    """
+
+    def test_the_reply_accepts_four_ranked_models(self) -> None:
+        from pharma_layout.vendor.reply import parse  # noqa: PLC0415
+
+        found = parse(_reply(*[_priced(rank=n) for n in (1, 2, 3, 4)]))
+        assert [r["rank"] for r in found] == [1, 2, 3, 4]
+
+    def test_it_still_accepts_two(self) -> None:
+        """A cache filled before the shortlist grew must keep loading."""
+        from pharma_layout.vendor.reply import parse  # noqa: PLC0415
+
+        found = parse(_reply(_priced(rank=1), _priced(rank=2)))
+        assert [r["rank"] for r in found] == [1, 2]
+
+    def test_one_model_is_still_refused(self) -> None:
+        """§7 wants competing families, and one is not a comparison."""
+        from pharma_layout.vendor.reply import parse  # noqa: PLC0415
+
+        with pytest.raises(ValueError, match="ranked models"):
+            parse(_reply(_priced(rank=1)))
+
+    def test_more_than_the_shortlist_is_refused(self) -> None:
+        """§8: do not "research merely to increase citation count"."""
+        from pharma_layout.vendor.reply import parse  # noqa: PLC0415
+
+        with pytest.raises(ValueError, match="ranked models"):
+            parse(_reply(*[_priced(rank=n) for n in (1, 2, 3, 4, 5)]))
+
+    def test_the_ranks_must_be_contiguous_from_one(self) -> None:
+        from pharma_layout.vendor.reply import parse  # noqa: PLC0415
+
+        with pytest.raises(ValueError, match="ranked"):
+            parse(_reply(_priced(rank=1), _priced(rank=3)))
+
+
+class TestUnknownIsALastResortNotAFirstAnswer:
+    """§9's `unknown` must stay legal -- a guessed `supported` puts a
+    non-compliant machine in a sterile suite -- but Stage C5 measured 80 of 180
+    candidate slots blocked by it, with search enabled and a datasheet
+    reachable. The prompt has to require the look before the shrug."""
+
+    def test_the_prompt_requires_a_look_before_unknown(self) -> None:
+        from pharma_layout.vendor.prompt import PROMPT  # noqa: PLC0415
+
+        assert "last resort" in PROMPT
+        assert "after you have looked" in PROMPT
+
+    def test_it_still_says_unknown_beats_a_guess(self) -> None:
+        """The safety rule survives the tightening."""
+        from pharma_layout.vendor.prompt import PROMPT  # noqa: PLC0415
+
+        assert "preferred to a guess" in PROMPT

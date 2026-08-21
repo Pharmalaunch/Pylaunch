@@ -15,6 +15,7 @@ import json
 from decimal import Decimal
 from typing import Any, Final
 
+from pharma_layout.vendor.budgets import SHORTLIST
 from pharma_layout.vendor.evidence import LEVELS, may_state_exact_model
 from pharma_layout.vendor.model import SOURCED_BASES
 from pharma_layout.vendor.vendors import CHOICES
@@ -169,8 +170,19 @@ def parse(reply: str) -> list[dict[str, Any]]:
         raise ValueError(msg)
     models = json.loads(text[start : end + 1])
 
-    if not isinstance(models, list) or len(models) != len(CHOICES):
-        msg = f"expected {len(CHOICES)} ranked models, got {len(models)}"
+    # §7: "shortlist no more than four technically plausible manufacturer/model
+    # families". Two is the floor because §13 wants competing solutions and one
+    # is not a comparison; four is `budgets.SHORTLIST`, and §8 forbids
+    # researching "merely to increase citation count" past it.
+    #
+    # Exactly two was the rule until Stage C5, and it is why a blocked
+    # candidate left an empty Choice: with no spare, a gate the researcher
+    # answered `unknown` emptied the slot outright.
+    if not isinstance(models, list) or not len(CHOICES) <= len(models) <= SHORTLIST:
+        msg = (
+            f"expected {len(CHOICES)} to {SHORTLIST} ranked models, got "
+            f"{len(models) if isinstance(models, list) else type(models).__name__}"
+        )
         raise ValueError(msg)
     for record in models:
         missing = [field for field in REQUIRED_FIELDS if field not in record]
@@ -212,7 +224,9 @@ def parse(reply: str) -> list[dict[str, Any]]:
                 "an exact manufacturer specification"
             )
             raise ValueError(msg)
-    if sorted(int(record["rank"]) for record in models) != list(CHOICES):
-        msg = "the two records are not ranked 1 and 2"
+    if sorted(int(record["rank"]) for record in models) != list(
+        range(1, len(models) + 1)
+    ):
+        msg = f"the {len(models)} records are not ranked 1..{len(models)}"
         raise ValueError(msg)
     return sorted(models, key=lambda record: int(record["rank"]))

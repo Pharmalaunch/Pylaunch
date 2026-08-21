@@ -155,9 +155,12 @@ class TestThePrompt:
     def test_an_unstated_scale_says_so_rather_than_implying_a_small_one(self) -> None:
         assert "not stated" in prompt_for(_CLUSTER)
 
-    def test_it_asks_for_two_genuinely_different_products(self) -> None:
+    def test_it_asks_for_several_genuinely_different_products(self) -> None:
+        """Two until Stage C5, three or four since: every candidate is tested
+        against §9's gates, and one that fails leaves its Choice empty unless a
+        spare exists. §7 caps the shortlist at four."""
         text = prompt_for(_CLUSTER)
-        assert "TWO" in text
+        assert "THREE OR FOUR" in text
         assert "genuinely different" in text
         assert "STRICT JSON" in text
 
@@ -396,7 +399,6 @@ class TestWhatItRefuses:
             ("not json at all", "no array"),
             ("[]", "no models"),
             (json.dumps([_record(1)]), "only one model"),
-            (json.dumps([_record(1), _record(2), _record(3)]), "three models"),
             (json.dumps([_record(1), _record(1)]), "both ranked 1"),
             (json.dumps([_record(1, market_rating=9.9), _record(2)]), "rating out of range"),
             (

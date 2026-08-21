@@ -143,7 +143,7 @@ def option_rows(
     rows: list[tuple[object, ...]] = []
     for requirement in source.requirements:
         structure = structures[requirement.key]
-        choices = choices_for(
+        choices, sole = choices_for(
             requirement,
             cache,
             cluster_for(source, requirement),
@@ -161,8 +161,8 @@ def option_rows(
                 structure=structure,
                 # §13's flag belongs on both rows of a requirement where only
                 # one candidate verified: the reader of either needs to know
-                # the second slot is empty by finding, not by omission.
-                sole=any(rank == _NO_CANDIDATE_RANK for _, rank in choices),
+                # the second Choice is not an offer.
+                sole=sole,
             )
             for choice, rank in choices
         )
@@ -176,7 +176,7 @@ def choices_for(
     *,
     structure: str,
     config: ResolvedConfig | None,
-) -> tuple[tuple[int, int], ...]:
+) -> tuple[tuple[tuple[int, int], ...], bool]:
     """§13's Choice numbers for one requirement -- two as a ceiling, not a count.
 
     Three cases, and the third is the one a naive reading gets wrong:
@@ -185,9 +185,12 @@ def choices_for(
     * **exactly one released** -- one Choice, flagged ONLY_ONE_VERIFIED_CHOICE;
     * **none released** -- **both slots**, unresolved.
 
-    Returns ``(emitted choice, cache rank)`` pairs, because the two are not the
-    same number: §13 numbers the *emitted* Choices by compliance while the cache
-    ranks candidates by the research that found them.
+    Returns the ``(emitted choice, cache rank)`` pairs and whether §13 verified
+    only one solution. The pairs carry two different numbers because §13 numbers
+    the *emitted* Choices by compliance while the cache ranks candidates by the
+    research that found them; the flag is separate because it cannot be inferred
+    from them -- a sole verified solution and a blocked spare beside it produce
+    two ordinary-looking ranks.
 
     §13's flag is for a *verified* single solution. A cluster nobody researched
     has verified nothing, and collapsing it to one row would state a §13 finding
@@ -207,6 +210,14 @@ def choices_for(
         ).released
     ]
     if len(released) == 1:
+        # §9 permits a failed candidate to appear "as a blocked candidate if
+        # needed for traceability", and that is the better second slot: a real
+        # researched machine with a real cost and real dimensions, carrying the
+        # gate that stopped it. Blanking it reads as "nothing was found" when
+        # what happened is "something was found and rejected".
+        spare = next((c for c in CHOICES if c not in released), _NO_CANDIDATE_RANK)
+        if cache.ranked(key, spare) is None:
+            spare = _NO_CANDIDATE_RANK
         # §13: "Choice 1 is the highest-ranked complete compliant solution." A
         # sole survivor *is* that solution whatever rank the research gave it,
         # so it is stated as Choice 1 -- emitting it as Choice 2 would leave the
@@ -219,8 +230,8 @@ def choices_for(
         # paired with rank 0, which no cache entry carries, so `cache.ranked`
         # returns None and the row names no model -- §13's "no second choice is
         # fabricated" holds, while §15's grid stays a grid.
-        return ((1, released[0]), (2, _NO_CANDIDATE_RANK))
-    return tuple((choice, choice) for choice in CHOICES)
+        return (((1, released[0]), (2, spare)), True)
+    return (tuple((choice, choice) for choice in CHOICES), len(released) == 1)
 
 
 def _sizing_for(

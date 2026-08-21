@@ -32,10 +32,14 @@ __all__ = ["PROMPT"]
 #: question is still "what equipment answers this", asked once per cluster
 #: instead of once per drug.
 PROMPT: Final = """You are a pharmaceutical manufacturing equipment specialist.
-For the manufacturing operation stated at the end of this message, name the TWO
-most industry-standard, commercially available equipment models suitable for it,
-ranked best first. They must be two genuinely different products (ideally
-different manufacturers).
+For the manufacturing operation stated at the end of this message, name the
+THREE OR FOUR most industry-standard, commercially available equipment models
+suitable for it, ranked best first. They must be genuinely different products
+(ideally different manufacturers), numbered 1..N with no gaps.
+
+**Name more than two.** Every candidate is tested against the hard GMP gates
+below, and one that fails leaves its Choice empty unless a spare exists. Two is
+the minimum this will accept and four the maximum.
 
 Return STRICT JSON exactly matching this schema and nothing else -- no prose,
 no code fence:
@@ -193,11 +197,18 @@ isolator/RABS/closed sterile path, supports_environment the cleanroom grade,
 supports_qualification whether the vendor's documentation and service can carry
 DQ/IQ/OQ/PQ.
 
-**"unknown" is a correct answer and is preferred to a guess.** A model whose
-sterilisation architecture you cannot establish is unknown, not supported.
-Claiming a support that is not established puts a non-compliant machine into a
-sterile process; the run treats unknown as unresolved and withholds the row
-rather than rejecting the model, so nothing is lost by saying so.
+**"unknown" is a correct answer and is preferred to a guess** -- but it is a
+last resort, not a first answer. Claiming a support you have not established
+puts a non-compliant machine into a sterile process, so never guess
+`supported`. Equally, `unknown` withholds the row entirely, so a shrug costs
+the reader a machine they could have had.
+
+Answer `unknown` only **after you have looked**: read the manufacturer's page
+or datasheet for this model and see what it says about the gate. A CIP-capable
+vessel says so; an isolator-equipped filler says so; a model whose page states
+its cleaning architecture has answered `supports_cleaning` whether or not it
+used that word. Reach for `unknown` when the page is silent or unreachable --
+not when you have not opened it.
 
 **Answer for the automation level stated below, not for the machine class in
 general.** A manual operator-controlled booth and a fully automated one are

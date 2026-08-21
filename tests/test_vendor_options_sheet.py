@@ -342,8 +342,12 @@ class TestChoiceCardinality:
         assert [r[at] for r in group] == [1, 2]
         flags = OPTION_COLUMNS.index("Status / Flags")
         assert all("ONLY_ONE_VERIFIED_CHOICE" in _text(r[flags]) for r in group)
+        # §9 lets the failed candidate stand "as a blocked candidate ... for
+        # traceability", so the slot names it rather than going blank.
         named = OPTION_COLUMNS.index("Equipment Model Name")
-        assert _text(group[1][named]) == UNRESOLVED
+        fit = OPTION_COLUMNS.index("Technical Fit Score")
+        assert _text(group[1][named]) == "M-2"
+        assert _text(group[1][fit]) == "REJECTED"
 
     def test_no_released_candidate_still_emits_both_slots(self, source) -> None:
         """A1 COVERAGE wants an unresearched requirement "explicitly
@@ -552,8 +556,11 @@ class TestTheEmittedChoiceIsNotTheCacheRank:
         choice = OPTION_COLUMNS.index("Choice")
         # The rejected rank-1 model must not appear anywhere; the empty second
         # slot names nothing rather than naming it.
-        assert {str(r[at]) for r in rows} == {"M-2", UNRESOLVED}
+        # Choice 1 is the survivor; Choice 2 shows the blocked rank-1 machine
+        # with its verdict rather than discarding a real researched answer.
+        assert {str(r[at]) for r in rows} == {"M-1", "M-2"}
         assert all(str(r[at]) == "M-2" for r in rows if r[choice] == 1)
+        assert all(str(r[at]) == "M-1" for r in rows if r[choice] == 2)
 
     def test_every_configuration_keeps_a_leading_row(self, source) -> None:
         """The invariant §14 depends on: whatever the gates decide, the sheet
@@ -724,9 +731,13 @@ class TestEveryRequirementKeepsBothChoiceSlots:
         )
         ch = OPTION_COLUMNS.index("Choice")
         named = OPTION_COLUMNS.index("Equipment Model Name")
+        fit = OPTION_COLUMNS.index("Technical Fit Score")
         seconds = [r for r in rows if r[ch] == 2]
         assert seconds
-        assert all(str(r[named]) == UNRESOLVED for r in seconds)
+        # It names the blocked candidate, and refuses it a fit score -- shown
+        # is not offered.
+        assert all(str(r[named]) == "M-2" for r in seconds)
+        assert all(str(r[fit]) == "REJECTED" for r in seconds)
 
     def test_the_unverified_slot_says_why(self, source) -> None:
         rows = self._rows_for(
@@ -742,3 +753,73 @@ class TestEveryRequirementKeepsBothChoiceSlots:
         """The property a reader actually needs: rows == requirements x 2."""
         rows = option_rows(source, VendorCache(), config=None)
         assert len(rows) == len(source.requirements) * 2
+
+
+class TestABlockedCandidateIsShownNotDiscarded:
+    """§9: a candidate failing a hard gate "may appear only as visibly
+    unresolved evidence in Run Summary **or as a blocked candidate if needed
+    for traceability**".
+
+    The failure this guards is the discarded answer. Where only one candidate
+    released, Stage C5 filled the second slot with rank 0 -- no model, every
+    cell UNRESOLVED -- while a real researched machine with a real cost and real
+    dimensions sat unused in the cache. That reads as "nothing was found" when
+    what happened is "something was found and rejected", and it throws away the
+    traceability §9 asks for.
+    """
+
+    def _rows_for(self, source, models):
+        keys = {cluster_for(source, r) for r in source.requirements}
+        cache = VendorCache(entries={key: list(models) for key in keys})
+        return option_rows(source, cache, config=load_config())
+
+    def _seconds(self, rows):
+        ch = OPTION_COLUMNS.index("Choice")
+        return [r for r in rows if r[ch] == 2]
+
+    def test_the_blocked_candidate_keeps_its_identity(self, source) -> None:
+        rows = self._rows_for(
+            source,
+            [_released_model(1), _released_model(2, supports_utilities="not_supported")],
+        )
+        at = OPTION_COLUMNS.index("Equipment Model Name")
+        assert all(str(r[at]) == "M-2" for r in self._seconds(rows))
+
+    def test_it_keeps_its_cost_and_dimensions(self, source) -> None:
+        """The facts a reader compares against the released Choice."""
+        rows = self._rows_for(
+            source,
+            [_released_model(1), _released_model(2, supports_utilities="not_supported")],
+        )
+        cost = OPTION_COLUMNS.index("Indicative Equipment Cost INR / Range")
+        assert all(isinstance(r[cost], int) for r in self._seconds(rows))
+
+    def test_it_is_not_released_and_says_why(self, source) -> None:
+        """Shown is not the same as offered. §9 forbids ranking it as
+        compliant, so it carries no Technical Fit Score."""
+        rows = self._rows_for(
+            source,
+            [_released_model(1), _released_model(2, supports_utilities="not_supported")],
+        )
+        fit = OPTION_COLUMNS.index("Technical Fit Score")
+        util = OPTION_COLUMNS.index("Utility Compatibility")
+        seconds = self._seconds(rows)
+        assert all(str(r[fit]) == "REJECTED" for r in seconds)
+        assert all(str(r[util]).startswith("NOT_SUPPORTED") for r in seconds)
+
+    def test_a_genuinely_unresearched_slot_is_still_blank(self, source) -> None:
+        """The distinction that matters: nothing found stays UNRESOLVED, and is
+        not dressed up as a rejected candidate."""
+        rows = self._rows_for(source, [_released_model(1)])
+        at = OPTION_COLUMNS.index("Equipment Model Name")
+        assert all(str(r[at]) == UNRESOLVED for r in self._seconds(rows))
+
+    def test_the_leading_row_is_still_the_released_one(self, source) -> None:
+        rows = self._rows_for(
+            source,
+            [_released_model(1, supports_utilities="not_supported"), _released_model(2)],
+        )
+        ch = OPTION_COLUMNS.index("Choice")
+        at = OPTION_COLUMNS.index("Equipment Model Name")
+        assert all(str(r[at]) == "M-2" for r in rows if r[ch] == 1)
+        assert all(str(r[at]) == "M-1" for r in rows if r[ch] == 2)
