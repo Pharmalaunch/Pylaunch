@@ -116,13 +116,30 @@ class TestWhatAnUnansweredRowSays:
         at = OPTION_COLUMNS.index("Equipment Manufacturer")
         assert all(str(row[at]) == UNRESOLVED for row in rows)
 
-    def test_the_columns_this_stage_cannot_decide_say_so(self, source) -> None:
-        """Not blank, and not invented. C4 makes the remaining judgements; until
-        then the cell names itself as open."""
+    def test_an_unsourced_column_still_says_so(self, source) -> None:
+        """Not blank, and not invented. Evidence Confidence has no cached level
+        to state, so the cell names itself as open."""
         rows = option_rows(source, VendorCache(), config=None)
-        for column in ("Evidence Confidence", "Facility Use Status"):
-            at = OPTION_COLUMNS.index(column)
-            assert all(str(row[at]) == UNRESOLVED for row in rows)
+        at = OPTION_COLUMNS.index("Evidence Confidence")
+        assert all(str(row[at]) == UNRESOLVED for row in rows)
+
+    def test_the_facility_use_status_states_section_twelves_verdict(
+        self, source
+    ) -> None:
+        """No longer `UNRESOLVED`: since Stage C4 the cell carries §12's own
+        ladder, and a row with no cached candidate is NOT_READY_FOR_LAYOUT --
+        which says *why* it cannot drive a room, where `UNRESOLVED` said only
+        that nobody had got to it yet."""
+        rows = option_rows(source, VendorCache(), config=None)
+        at = OPTION_COLUMNS.index("Facility Use Status")
+        assert all(str(row[at]) == "NOT_READY_FOR_LAYOUT" for row in rows)
+
+    def test_the_status_flags_name_why(self, source) -> None:
+        """§15 gives the row one place to name every unresolved fact, and §12's
+        reason is one of them."""
+        rows = option_rows(source, VendorCache(), config=None)
+        at = OPTION_COLUMNS.index("Status / Flags")
+        assert all("cluster" in str(row[at]) for row in rows)
 
     def test_the_fit_score_states_section_nines_status_rather_than_a_number(
         self, source

@@ -28,6 +28,7 @@ from pharma_layout.vendor.evidence import STATUSES
 from pharma_layout.vendor.gates import GateReport, gate_report
 from pharma_layout.vendor.model import units_required
 from pharma_layout.vendor.ranking import Score, fit_score
+from pharma_layout.vendor.readiness import status_of
 from pharma_layout.vendor.structure import components_of, structures_in
 from pharma_layout.vendor.vendors import (
     CHOICES,
@@ -38,6 +39,7 @@ from pharma_layout.vendor.vendors import (
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from pharma_layout.config.resolved import ResolvedConfig
+    from pharma_layout.vendor.capacity import CapacityReport
     from pharma_layout.vendor.envelope import Envelope
     from pharma_layout.vendor.model import Sizing
 
@@ -120,16 +122,6 @@ UNRESOLVED: Final = "UNRESOLVED"
 #: because `choices_for` is what decides a row earns it -- `CHOICES` is the
 #: research target, and the two were being read as one number.
 ONLY_ONE_VERIFIED_CHOICE: Final = "ONLY_ONE_VERIFIED_CHOICE"
-
-#: The columns Stage 1 cannot decide. Named here rather than left to fall
-#: through a default, so the set is a list a reader can check against the stage
-#: map at the top of the plan rather than a consequence of which branches
-#: happened to be written.
-_PENDING: Final[tuple[str, ...]] = (
-    "Facility Use Status",
-    "Status / Flags",
-)
-
 
 def option_rows(
     source: PlantSource, cache: VendorCache, *, config: ResolvedConfig | None
@@ -252,7 +244,15 @@ def _row(
     envelope = (
         None if model is None or structure == "SITE_CONFIGURED_SYSTEM" else envelope_of(model)
     )
-    values: dict[str, object] = dict.fromkeys(_PENDING, UNRESOLVED)
+    status, why = status_of(
+        requirement,
+        model,
+        report=report,
+        capacity=report_c,
+        envelope=envelope,
+        structure=structure,
+    )
+    values: dict[str, object] = {}
     values.update(
         {
             "Sequence Number": requirement.sequence,
@@ -296,6 +296,8 @@ def _row(
             "Secondary Source / Notes": _components(requirement, structure)
             + _notes(requirement, model),
             "Customer Selection": "",
+            "Facility Use Status": status,
+            "Status / Flags": _flags(sole=sole, capacity=report_c, why=why),
             "Automation / Control Configuration": _compat(
                 report, "automation / data integrity"
             ),
@@ -304,13 +306,16 @@ def _row(
                 report, "cleaning / CIP", "sterilization / SIP"
             ),
             "Technical Fit Score": _fit(score, report),
-            "Status / Flags": ONLY_ONE_VERIFIED_CHOICE if sole else UNRESOLVED,
             "Utility Compatibility": _compat(report, "utilities"),
             "HVAC / Cleanroom / Containment Compatibility": _compat(
                 report, "aseptic barrier / sterile path", "containment", "environment"
             ),
         }
     )
+    # Indexed rather than `.get`: every one of §15's forty-two is set above
+    # since Stage C4 emptied the pending list, so a column this dict has no
+    # entry for is a bug that must surface here rather than reach the sheet as
+    # an `UNRESOLVED` nobody wrote.
     return tuple(values[column] for column in OPTION_COLUMNS)
 
 
@@ -329,6 +334,23 @@ def _components(requirement: Requirement, structure: str) -> str:
     if not parts:
         return ""
     return f"{structure}: {'; '.join(parts)}. "
+
+
+def _flags(*, sole: bool, capacity: CapacityReport, why: str) -> str:
+    """§15's Status / Flags -- every unresolved fact this row has to declare.
+
+    Joined in one cell because §15 gives the row one place to name them, and a
+    reader filtering on any one flag has to find the row whatever else it also
+    carries. Order is stable so two runs of the same cache compare byte for
+    byte: §13's choice flag, then §10's capacity flags, then §12's reason.
+    """
+    parts: list[str] = []
+    if sole:
+        parts.append(ONLY_ONE_VERIFIED_CHOICE)
+    parts.extend(capacity.flags)
+    if why:
+        parts.append(why)
+    return "; ".join(parts) if parts else UNRESOLVED
 
 
 def _fit(score: Score | None, report: GateReport) -> str:
