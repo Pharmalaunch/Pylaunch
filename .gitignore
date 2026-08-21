@@ -14,3 +14,6 @@ out/
 spike/*.svg
 .preview/
 .hypothesis/
+
+# SDD workspace — ledgers, briefs, review packages (scratch, not history)
+.superpowers/
