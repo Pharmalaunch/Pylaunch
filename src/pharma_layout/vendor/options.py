@@ -25,6 +25,7 @@ from pharma_layout.vendor.clusters import cluster_of
 from pharma_layout.vendor.evidence import STATUSES
 from pharma_layout.vendor.gates import GateReport, gate_report
 from pharma_layout.vendor.model import units_required
+from pharma_layout.vendor.ranking import Score, fit_score
 from pharma_layout.vendor.structure import structures_in
 from pharma_layout.vendor.vendors import (
     CHOICES,
@@ -119,7 +120,6 @@ _PENDING: Final[tuple[str, ...]] = (
     "Installed Layout Envelope W (m)",
     "Installed Layout Envelope Area per Unit (m2)",
     "Transport / Installation Requirement",
-    "Technical Fit Score",
     "Facility Use Status",
     "Status / Flags",
 )
@@ -177,12 +177,9 @@ def _row(
     key = cluster_for(source, requirement)
     model = cache.ranked(key, choice)
     structure = structures[requirement.key]
-    report = gate_report(
-        requirement,
-        model,
-        structure=structure,
-        sizing=_sizing_for(requirement, model, config),
-    )
+    sizing = _sizing_for(requirement, model, config)
+    report = gate_report(requirement, model, structure=structure, sizing=sizing)
+    score = None if model is None else fit_score(model, report=report, sizing=sizing)
     values: dict[str, object] = dict.fromkeys(_PENDING, UNRESOLVED)
     values.update(
         {
@@ -219,6 +216,7 @@ def _row(
             "Cleaning / CIP / SIP Compatibility": _compat(
                 report, "cleaning / CIP", "sterilization / SIP"
             ),
+            "Technical Fit Score": _fit(score, report),
             "Utility Compatibility": _compat(report, "utilities"),
             "HVAC / Cleanroom / Containment Compatibility": _compat(
                 report, "aseptic barrier / sterile path", "containment", "environment"
@@ -226,6 +224,17 @@ def _row(
         }
     )
     return tuple(values[column] for column in OPTION_COLUMNS)
+
+
+def _fit(score: Score | None, report: GateReport) -> str:
+    """§15 column 36, or §9's reason there is no number.
+
+    §9: a row carrying an unresolved mandatory GMP condition "must not receive
+    an ordinary compliant Technical Fit Score". So the cell states the gate
+    status instead -- which is a fact about what was checked, where a number
+    would be a compliance claim the evidence does not carry.
+    """
+    return report.status if score is None else str(score.total)
 
 
 def _compat(report: GateReport, *gates: str) -> str:

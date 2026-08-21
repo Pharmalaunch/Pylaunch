@@ -115,12 +115,24 @@ class TestWhatAnUnansweredRowSays:
         assert all(str(row[at]) == UNRESOLVED for row in rows)
 
     def test_the_columns_this_stage_cannot_decide_say_so(self, source) -> None:
-        """Not blank, and not invented. C2 gathers the evidence and C3/C4 make
-        the judgement; until then the cell names itself as open."""
+        """Not blank, and not invented. C4 makes the remaining judgements; until
+        then the cell names itself as open."""
         rows = option_rows(source, VendorCache(), config=None)
-        for column in ("Evidence Confidence", "Facility Use Status", "Technical Fit Score"):
+        for column in ("Evidence Confidence", "Facility Use Status"):
             at = OPTION_COLUMNS.index(column)
             assert all(str(row[at]) == UNRESOLVED for row in rows)
+
+    def test_the_fit_score_states_section_nines_status_rather_than_a_number(
+        self, source
+    ) -> None:
+        """§9: a row carrying an unresolved mandatory GMP condition "must not
+        receive an ordinary compliant Technical Fit Score". With no cached
+        candidate every gate is unresolved, so the cell states *why* there is no
+        number -- which is a fact, where `UNRESOLVED` alone said only that
+        nobody had got to it yet."""
+        rows = option_rows(source, VendorCache(), config=None)
+        at = OPTION_COLUMNS.index("Technical Fit Score")
+        assert all(str(row[at]) == "HARD_GATE_UNRESOLVED" for row in rows)
 
     def test_customer_selection_is_blank_rather_than_unresolved(self, source) -> None:
         """§15: "Customer Selection remains blank unless the execution request
