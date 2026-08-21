@@ -524,3 +524,55 @@ class TestTheAdviceARefusalGivesCanBeRun:
             "a command is spelled somewhere other than REMEDIATION_COMMANDS, "
             "so nothing checks that it runs"
         )
+
+
+def _one_flagged_choice(src: Path, tmp_path: Path) -> Path:
+    """A Vendor List whose first requirement states one Choice and flags it.
+
+    What §13 produces when only one complete compliant solution is verified,
+    and what the tracked cache started producing once Stage C3's gates could
+    release a candidate at all.
+    """
+    target = _copy(src, tmp_path)
+    book = load_workbook(target)
+    sheet = book.worksheets[0]
+    headers = [str(c.value) for c in sheet[1]]
+    flags = headers.index("Status / Flags") + 1
+    choice = headers.index("Choice") + 1
+    victim = next(
+        row for row in range(2, sheet.max_row + 1) if str(sheet.cell(row, choice).value) == "2"
+    )
+    keep = victim - 1
+    sheet.cell(keep, flags).value = "ONLY_ONE_VERIFIED_CHOICE"
+    sheet.delete_rows(victim)
+    book.save(target)
+    return target
+
+
+class TestSectionThirteensCeilingIsNotAMissingRow:
+    """§13: "If only one complete compliant solution is verified, output one and
+    flag ONLY_ONE_VERIFIED_CHOICE."
+
+    The contract demanded both Choices for every requirement, which was right
+    while `option_rows` emitted both unconditionally and wrong the moment §13's
+    ceiling landed: a legitimately single-Choice requirement was refused as a
+    machine nobody priced. The distinction the join has to make is between a
+    row that is *absent* and a row that *says why it is the only one*.
+    """
+
+    def test_a_flagged_single_choice_joins(
+        self, canned: dict[str, Path], tmp_path: Path
+    ) -> None:
+        target = _one_flagged_choice(canned["vendor_list"], tmp_path)
+        assert_vendor_list(target, em2=canned["em2"])
+
+    def test_an_unflagged_missing_choice_is_still_refused(
+        self, canned: dict[str, Path], tmp_path: Path
+    ) -> None:
+        """The flag is what makes one Choice legitimate. Without it the row is
+        simply absent, and a downstream lookup answering `None` reads as a
+        machine nobody priced."""
+        target = _without_the_first_row(canned["vendor_list"], tmp_path)
+        with pytest.raises(StageContractError) as caught:
+            assert_vendor_list(target, em2=canned["em2"])
+        assert caught.value.context["join refusal"] == "E-JOIN-013"

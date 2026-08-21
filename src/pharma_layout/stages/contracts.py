@@ -69,6 +69,7 @@ from pharma_layout.model.vendorjoin import (
 )
 from pharma_layout.model.vendorjoin import _header_key as _fold_header
 from pharma_layout.text import norm
+from pharma_layout.vendor.options import ONLY_ONE_VERIFIED_CHOICE
 from pharma_layout.vendor.vendors import CHOICES
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -475,14 +476,28 @@ def _assert_joins(path: Path, em2: Path) -> str:
     }
     # The whole of §18's key, Choice included. A file short one Choice states
     # every requirement and still leaves a lookup answering `None`, which the
-    # facility reads as a machine nobody priced -- §13 makes two Choices the
-    # ceiling, and one is a flagged outcome (`ONLY_ONE_VERIFIED_CHOICE`), not a
-    # row a downstream reader may silently not find.
-    folded = {
-        (*(_fold_header(part) for part in key), _fold_header(str(choice)))
-        for key in wanted
-        for choice in CHOICES
+    # facility reads as a machine nobody priced.
+    #
+    # **Except where §13 says one is the answer.** "If only one complete
+    # compliant solution is verified, output one and flag
+    # ONLY_ONE_VERIFIED_CHOICE" -- so a requirement whose sole row carries that
+    # flag is complete, and demanding its Choice 2 would refuse the very output
+    # §13 asks for. The distinction is between a row that is *absent* and a row
+    # that *says why it is the only one*; an unflagged gap is still a refusal.
+    # `JOIN_KEY_COLUMNS` is §18's key and ends in Choice; dropping it leaves the
+    # requirement configuration a flag is a property of.
+    identity = JOIN_KEY_COLUMNS[:-1]
+    flagged = {
+        tuple(_fold_header(str(row.get(column, ""))) for column in identity)
+        for row in rows
+        if ONLY_ONE_VERIFIED_CHOICE in str(row.get("Status / Flags", ""))
     }
+    folded: set[tuple[str, ...]] = set()
+    for key in wanted:
+        folded_key = tuple(_fold_header(part) for part in key)
+        if folded_key in flagged:
+            continue
+        folded.update((*folded_key, _fold_header(str(choice))) for choice in CHOICES)
     missing = sorted(folded - stated)
     if missing:
         raise _cannot_join(
