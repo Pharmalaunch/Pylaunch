@@ -19,7 +19,7 @@
 | C1 | §1, §2, §3, §15, §16 (A1–A3, A11, A13–A16, A21), §17, §18, §19 | **Complete** — `f7886f1`..`db8a841` |
 | C2 | §1A, §5 (M1–M3), §6, §7, §8 | **Complete** — `fa21abd`..`6efc5e7` |
 | C3 | §4, §9, §13 | **Complete** — `5b21c8b`..`3d8e9a9`, plus `8a0faf0`; 17 passed, 4 failed |
-| **C4 (this plan)** | §10, §11, §12, §14, Step 2 §5's `C × Q` | this plan |
+| **C4 (this plan)** | §10, §11, §12, §14, Step 2 §5's `C × Q` | **Complete** — `4e0a91d`..`c384e9c`; Run Summary reports 21 passed, 0 failed |
 
 This is the last stage. It turns the remaining four assertions green and fills
 §15's last twelve columns. Expected end state: **21 passed, 0 failed**, and
@@ -175,7 +175,7 @@ Installed Group Capacity = C × Q. No other multiplier is allowed." And: "Never
 multiply capacity by number of source records." `installed` on the report is
 that product and nothing else.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 """Step 3 §10 -- capacity, quantity and unit reconciliation.
@@ -289,12 +289,12 @@ class TestTheBasis:
         assert "not rate-limited" in found.basis.casefold()
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `./.venv/bin/python -m pytest tests/test_vendor_capacity.py -q`
 Expected: FAIL — `ModuleNotFoundError: No module named 'pharma_layout.vendor.capacity'`
 
-- [ ] **Step 3: Write `capacity.py`**
+- [x] **Step 3: Write `capacity.py`**
 
 ```python
 """Step 3 §10 -- capacity, quantity and unit reconciliation.
@@ -446,7 +446,7 @@ def capacity_report(
     )
 ```
 
-- [ ] **Step 4: Add the config value through all five files**
+- [x] **Step 4: Add the config value through all five files**
 
 `lut.schema.json` under `limits`:
 
@@ -474,7 +474,7 @@ def capacity_report(
 Then regenerate `docs/CONFIG.md` and `docs/ASSUMPTIONS.md`, or
 `tests/test_assumptions.py` fails.
 
-- [ ] **Step 5: Fill §15's two capacity columns and replace `_count`**
+- [x] **Step 5: Fill §15's two capacity columns and replace `_count`**
 
 Remove `"Capacity Basis"` and `"Capacity Margin (%)"` from `options._PENDING`,
 and in `_row`:
@@ -490,7 +490,7 @@ and in `_row`:
 `_count` is deleted, not left unused — its docstring says "§10's quantity is
 C4's. Until then Tab 1's own conceptual count stands", and this is C4.
 
-- [ ] **Step 6: Run tests, measure, and commit**
+- [x] **Step 6: Run tests, measure, and commit**
 
 ```bash
 ./.venv/bin/python -m pytest -q && ./.venv/bin/python -m ruff check src tests && ./.venv/bin/python -m mypy src
@@ -556,7 +556,7 @@ inventing a machine footprint." C3's `structure_of` already identifies these (15
 requirements). `envelope_of` returns `None` for them and the columns state
 `SITE_CONFIGURED` rather than a fabricated block.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 """Step 3 §11 -- the facility-engineering physical envelope.
@@ -685,12 +685,12 @@ class TestTheInstalledEnvelope:
         ) is None
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `./.venv/bin/python -m pytest tests/test_vendor_envelope.py -q`
 Expected: FAIL — `ModuleNotFoundError: No module named 'pharma_layout.vendor.envelope'`
 
-- [ ] **Step 3: Write `envelope.py`**
+- [x] **Step 3: Write `envelope.py`**
 
 ```python
 """Step 3 §11 -- the facility-engineering physical envelope.
@@ -863,7 +863,7 @@ def envelope_of(model: VendorModel) -> Envelope | None:
     )
 ```
 
-- [ ] **Step 4: Fill §15's eight envelope columns**
+- [x] **Step 4: Fill §15's eight envelope columns**
 
 Remove all eight from `options._PENDING` — the four `Service Clearance` cells,
 the three `Installed Layout Envelope` cells, and `Transport / Installation
@@ -884,7 +884,7 @@ exists:
 `_installation` states `SITE_CONFIGURED` for a SITE_CONFIGURED_SYSTEM row rather
 than a footprint, which is §11's "instead of inventing a machine footprint".
 
-- [ ] **Step 5: Add the fallback clearance through all five config files**
+- [x] **Step 5: Add the fallback clearance through all five config files**
 
 `dimensions.default_service_clearance_m`, value `1.0`, with an
 `assumptions.json` row whose rationale cites §11's "a conservative E5
@@ -895,7 +895,7 @@ bounds conceptual room size and is clearly labelled". Regenerate both docs.
 determinable clearance still states `UNRESOLVED` in the four cells; the default
 is what Task 3 uses to decide whether a conservative bound exists.
 
-- [ ] **Step 6: Run tests, measure, and commit**
+- [x] **Step 6: Run tests, measure, and commit**
 
 ```bash
 ./.venv/bin/python -m pytest -q && ./.venv/bin/python -m ruff check src tests && ./.venv/bin/python -m mypy src
@@ -945,7 +945,7 @@ component, or unbounded installation/service requirement could enlarge the
 room." So the three demotions are checked after the evidence test, and any one
 of them alone caps the row.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 """Step 3 §12 -- row-level Facility Use Status.
@@ -1059,12 +1059,12 @@ class TestTheReasonIsAlwaysStated:
             assert reason.strip()
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `./.venv/bin/python -m pytest tests/test_vendor_readiness.py -q`
 Expected: FAIL — `ModuleNotFoundError: No module named 'pharma_layout.vendor.readiness'`
 
-- [ ] **Step 3: Write `readiness.py`'s row half**
+- [x] **Step 3: Write `readiness.py`'s row half**
 
 ```python
 """Step 3 §12 and §14 -- row-level Facility Use Status and the release gate.
@@ -1167,7 +1167,7 @@ def status_of(
     return STATUSES[0], "Model identity and body dimensions verified from primary evidence."
 ```
 
-- [ ] **Step 4: Fill §15's Facility Use Status**
+- [x] **Step 4: Fill §15's Facility Use Status**
 
 Remove **both** `"Facility Use Status"` and `"Status / Flags"` from
 `options._PENDING`, which empties it — delete the tuple and the
@@ -1180,7 +1180,7 @@ capacity flags, and Task 3's status reason. §15 makes that column the place
 "every unresolved fact is named", and a row with nothing to declare states
 `UNRESOLVED` rather than blank — §1's rule, unchanged.
 
-- [ ] **Step 5: Run tests, measure, and commit**
+- [x] **Step 5: Run tests, measure, and commit**
 
 ```bash
 ./.venv/bin/python -m pytest -q && ./.venv/bin/python -m ruff check src tests && ./.venv/bin/python -m mypy src
@@ -1217,7 +1217,7 @@ So the gate reads **the leading row only** — Choice 1 — and applies §14's f
 named BLOCKED conditions as checks rather than as a tally. A Choice 2 that is
 NOT_READY is not a finding about the configuration; it is a rejected alternate.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 class TestSectionFourteenIsNotATally:
@@ -1270,12 +1270,12 @@ class TestTheReasonNamesTheBlocker:
         assert "NOT_READY" in _only(found)[1]
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `./.venv/bin/python -m pytest tests/test_vendor_readiness.py -k Fourteen -q`
 Expected: FAIL — `ImportError: cannot import name 'release_of'`
 
-- [ ] **Step 3: Add the configuration half to `readiness.py`**
+- [x] **Step 3: Add the configuration half to `readiness.py`**
 
 ```python
 #: §14's table, best first.
@@ -1325,7 +1325,7 @@ def release_of(
     return found
 ```
 
-- [ ] **Step 4: Run tests and commit**
+- [x] **Step 4: Run tests and commit**
 
 ```bash
 ./.venv/bin/python -m pytest -q && ./.venv/bin/python -m ruff check src tests && ./.venv/bin/python -m mypy src
@@ -1361,7 +1361,7 @@ row is NOT_READY *for a reason a deepening pass would have fixed* — i.e. missi
 dimensions alone — and names those rows so the operator can run a `--search`
 re-fill. §8's `budget_of` already identifies Class A (51 of 90 requirements).
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 class TestA8:
@@ -1449,12 +1449,12 @@ class TestTheRunSummaryHasNoPendingItems:
         assert not any("pending" in str(r[0]) for r in summary_rows(source, rows))
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `./.venv/bin/python -m pytest tests/test_vendor_assertions.py -k "A8 or A9 or A12 or A17 or Defers" -q`
 Expected: FAIL — `ImportError: cannot import name 'a8'`
 
-- [ ] **Step 3: Write the four assertions in `gmpchecks.py`**
+- [x] **Step 3: Write the four assertions in `gmpchecks.py`**
 
 ```python
 def a8(source: PlantSource, rows: Sequence[Sequence[object]]) -> Result:
@@ -1548,7 +1548,7 @@ def a17(source: PlantSource, rows: Sequence[Sequence[object]]) -> Result:
 Replace the four `_deferred` entries in `assertions._CHECKS`, then **delete
 `_deferred` itself** and the `UNRESOLVED` import if it becomes unused.
 
-- [ ] **Step 4: Compute the Run Summary's last four items**
+- [x] **Step 4: Compute the Run Summary's last four items**
 
 Delete `runsummary._PENDING` and its `built.extend` line, and compute:
 
@@ -1570,7 +1570,7 @@ Also add Tab 1's own figure beside the computed quantity, per measured fact 5:
         ["Requirements Step 2 deferred to vendor sizing", _deferred_count(source)],
 ```
 
-- [ ] **Step 5: Run the suite and the chain**
+- [x] **Step 5: Run the suite and the chain**
 
 ```bash
 ./.venv/bin/python -m pytest -q > /tmp/c4.log 2>&1; echo "EXIT=$?"; grep -cE "^FAILED" /tmp/c4.log
@@ -1588,7 +1588,7 @@ line names how many Class A leaders lack dimensions and says to re-run with
 means the stage lands at 20/1 rather than 21/0 until a search re-fill runs.
 **Do not weaken A9 to reach 21.** Record which it was in the commit message.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add src/pharma_layout tests
