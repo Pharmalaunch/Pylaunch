@@ -66,14 +66,20 @@ class TestItRecordsWhatSectionFifteenNames:
         ):
             assert any(wanted in item for item in stated), wanted
 
-    def test_an_item_this_stage_cannot_compute_says_unresolved(self, built) -> None:
-        """Not omitted, and not zero. "No hard-gate rejections" and "hard gates
-        are not implemented" are different facts and only one of them is true."""
+    def test_no_item_says_pending_any_more(self, built) -> None:
+        """Every line is computed since Stage C4. The convention survives in the
+        cells: an item whose input is absent states UNRESOLVED rather than a
+        zero a reader could mistake for a measurement."""
         source, rows = built
         stated = {str(row[0]).casefold(): str(row[1]) for row in summary_rows(source, rows)}
-        # "Hard-gate rejections" is computed since Stage C3; the four that
-        # remain pending are §10's, §12's and §14's.
-        key = next(k for k in stated if "capacity-unit unresolved cases" in k)
+        assert not [k for k in stated if "pending" in k]
+
+    def test_an_item_with_no_input_states_unresolved_not_zero(self, built) -> None:
+        """`summary_rows` called without a cache cannot count §1A's retrievals,
+        and a zero there would read as a measured fact."""
+        source, rows = built
+        stated = {str(row[0]).casefold(): str(row[1]) for row in summary_rows(source, rows)}
+        key = next(k for k in stated if "accessible source retrievals" in k)
         assert stated[key] == UNRESOLVED
 
     def test_the_requirement_count_matches_the_input(self, built) -> None:
@@ -204,26 +210,37 @@ class TestTheEvidenceItemsAreComputedNow:
         assert int(stated[key_row]) >= 1
 
 
-class TestTheThreeItemsStageCThreeComputes:
-    """§4's structures and composites, and §9's rejections, stop being pending."""
+class TestNothingIsPendingAnyMore:
+    """§4's structures, §9's rejections, §10's unit cases, §12's row statuses
+    and §14's release tally were the last deferred lines. Stage C4 computes
+    them all."""
 
-    def test_they_are_no_longer_pending(self) -> None:
-        from pharma_layout.vendor.runsummary import _PENDING  # noqa: PLC0415
+    def test_the_pending_table_is_gone(self) -> None:
+        import pharma_layout.vendor.runsummary as module  # noqa: PLC0415
 
-        pending = {item for item, _ in _PENDING}
-        assert "Requirement structure classification" not in pending
-        assert "Hard-gate rejections" not in pending
-        assert "Composite configurations" not in pending
+        assert not hasattr(module, "_PENDING")
 
-    def test_the_four_that_remain_are_stage_c4s(self) -> None:
-        from pharma_layout.vendor.runsummary import _PENDING  # noqa: PLC0415
-
-        assert {item for item, _ in _PENDING} == {
+    def test_every_section_c_item_is_stated(self, built) -> None:
+        source, rows = built
+        stated = {str(row[0]) for row in summary_rows(source, rows)}
+        for item in (
+            "Requirement structure classification",
+            "Hard-gate rejections",
+            "Composite configurations",
             "Capacity-unit unresolved cases",
             "Provisional rows",
             "Not-ready rows",
             "Facility Input Release Status",
-        }
+        ):
+            assert item in stated, item
+
+    def test_the_release_status_is_a_tally_not_one_word(self, built) -> None:
+        """A plant has many configurations; stating the worst of them as though
+        it were a fact about all of them reads as a decision somebody made."""
+        source, rows = built
+        stated = {str(row[0]): str(row[1]) for row in summary_rows(source, rows)}
+        found = stated["Facility Input Release Status"]
+        assert any(ch.isdigit() for ch in found), found
 
     def test_the_structure_tally_is_stated_per_structure(self, built) -> None:
         """"90" answers nothing a reader wanted to know; which of §4's five the

@@ -14,9 +14,12 @@ otherwise conclude the gates were satisfied.
 
 from __future__ import annotations
 
+from collections import Counter
 from typing import TYPE_CHECKING, Final
 
+from pharma_layout.vendor.budgets import budget_of
 from pharma_layout.vendor.options import OPTION_COLUMNS, UNRESOLVED
+from pharma_layout.vendor.readiness import RELEASES, STATUSES, release_of
 from pharma_layout.vendor.structure import structures_in
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -24,7 +27,7 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 
     from pharma_layout.matrix.plantsource import PlantSource
 
-__all__ = ["a6", "a7", "a10"]
+__all__ = ["a6", "a7", "a8", "a9", "a10", "a12", "a17"]
 
 Result = tuple[bool, str]
 
@@ -187,3 +190,104 @@ def a10(source: PlantSource, rows: Sequence[Sequence[object]]) -> Result:
         if structure != "INTEGRATED_ASSEMBLY":
             multi += 1
     return True, f"{multi} multi-unit row(s) preserve their units as separate bodies."
+
+
+#: §10's flag for a basis that could not be reconciled.
+_UNIT_UNRESOLVED: Final = "CAPACITY_UNIT_UNRESOLVED"
+
+#: What §12's reason says when the envelope is what stopped the row. A9 reports
+#: only these -- a row NOT_READY because §9's gates refused it is not something
+#: a source-deepening pass would rescue.
+_ENVELOPE_REASON: Final = "envelope"
+
+
+def a8(source: PlantSource, rows: Sequence[Sequence[object]]) -> Result:
+    """A8 CAPACITY -- quantity rests on aggregate demand; unresolved units flagged.
+
+    Two ways to fail, and they are opposites: a row that claims a quantity its
+    own basis cannot support, and a row that claims one with no basis at all.
+    §10 permits withholding the number -- it does not permit withholding the
+    reason, nor stating a figure the basis does not reach.
+    """
+    del source
+    for row in rows:
+        quantity = str(row[_at("Number of Equipment Required")])
+        flags = str(row[_at("Status / Flags")])
+        basis = str(row[_at("Capacity Basis")])
+        if quantity.isdigit() and _UNIT_UNRESOLVED in flags:
+            return False, (
+                f"{_row_key(row)} claims {quantity} unit(s) while flagging "
+                f"{_UNIT_UNRESOLVED}; §10 forbids claiming a quantity on an "
+                "unreconciled basis."
+            )
+        if quantity.isdigit() and basis == UNRESOLVED:
+            return False, f"{_row_key(row)} states a quantity with no capacity basis."
+    return True, f"{len(rows)} row(s) state a traceable quantity or an explicit flag."
+
+
+def a9(source: PlantSource, rows: Sequence[Sequence[object]]) -> Result:
+    """A9 FACILITY READY -- §12's ladder, and Class A leaders get deepening first.
+
+    §12: "Class A leading candidates should not remain NOT_READY merely because
+    one source lacks dimensions; perform targeted approval-free source deepening
+    first." This stage performs no research, so the check is reportable rather
+    than remedial: a Class A leading row that is NOT_READY *for want of a
+    bounded envelope* is a row a `--fill --search` re-fill would rescue, and it
+    is named so an operator can run one.
+    """
+    budgets = {r.key: budget_of(r) for r in source.requirements}
+    stranded = [
+        row
+        for row in rows
+        if str(row[_at("Choice")]).strip() == "1"
+        and budgets.get(_row_key(row)) == "A"
+        and str(row[_at("Facility Use Status")]) == "NOT_READY_FOR_LAYOUT"
+        and _ENVELOPE_REASON in str(row[_at("Status / Flags")]).casefold()
+    ]
+    if stranded:
+        return False, (
+            f"{len(stranded)} Class A leading row(s) are NOT_READY for want of a bounded "
+            f"envelope, e.g. {_row_key(stranded[0])}; §12 requires targeted "
+            "approval-free source deepening before that is accepted. Re-run the vendor "
+            "stage with --fill --search."
+        )
+    return True, "no Class A leading row is NOT_READY for want of dimensions alone."
+
+
+def a12(source: PlantSource, rows: Sequence[Sequence[object]]) -> Result:
+    """A12 CONFIG RELEASE -- every configuration receives one of §14's three."""
+    released = release_of(rows)
+    wanted = {r.key for r in source.requirements}
+    missing = sorted(wanted - set(released))
+    if missing:
+        return False, (
+            f"{len(missing)} configuration(s) have no leading row and so no release "
+            f"status, the first being {missing[0]}."
+        )
+    counted = Counter(status for status, _ in released.values())
+    return True, ", ".join(
+        f"{status} {counted[status]}" for status in RELEASES if counted[status]
+    )
+
+
+def a17(source: PlantSource, rows: Sequence[Sequence[object]]) -> Result:
+    """A17 NO SILENT NOT_READY -- a NOT_READY leader cannot drive a READY config.
+
+    §14 makes this structurally impossible, so the check exists to catch the
+    implementation drifting from the section rather than to catch a plant. It
+    reads the sheet, which is where such a drift would surface.
+    """
+    del source
+    released = release_of(rows)
+    for row in rows:
+        if str(row[_at("Choice")]).strip() != "1":
+            continue
+        if str(row[_at("Facility Use Status")]) != STATUSES[2]:
+            continue
+        stated, _ = released.get(_row_key(row), ("", ""))
+        if stated == RELEASES[0]:
+            return False, (
+                f"{_row_key(row)} is NOT_READY_FOR_LAYOUT and drives a "
+                f"{RELEASES[0]} configuration."
+            )
+    return True, "no NOT_READY leading row drives a released configuration."

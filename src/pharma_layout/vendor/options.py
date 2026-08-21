@@ -145,11 +145,12 @@ def option_rows(
                 source,
                 cache,
                 choice=choice,
+                rank=rank,
                 config=config,
                 structure=structure,
                 sole=len(choices) == 1,
             )
-            for choice in choices
+            for choice, rank in choices
         )
     return tuple(rows)
 
@@ -161,7 +162,7 @@ def choices_for(
     *,
     structure: str,
     config: ResolvedConfig | None,
-) -> tuple[int, ...]:
+) -> tuple[tuple[int, int], ...]:
     """§13's Choice numbers for one requirement -- two as a ceiling, not a count.
 
     Three cases, and the third is the one a naive reading gets wrong:
@@ -169,6 +170,10 @@ def choices_for(
     * **two released candidates** -- both Choices, unflagged;
     * **exactly one released** -- one Choice, flagged ONLY_ONE_VERIFIED_CHOICE;
     * **none released** -- **both slots**, unresolved.
+
+    Returns ``(emitted choice, cache rank)`` pairs, because the two are not the
+    same number: §13 numbers the *emitted* Choices by compliance while the cache
+    ranks candidates by the research that found them.
 
     §13's flag is for a *verified* single solution. A cluster nobody researched
     has verified nothing, and collapsing it to one row would state a §13 finding
@@ -188,8 +193,12 @@ def choices_for(
         ).released
     ]
     if len(released) == 1:
-        return (released[0],)
-    return CHOICES
+        # §13: "Choice 1 is the highest-ranked complete compliant solution." A
+        # sole survivor *is* that solution whatever rank the research gave it,
+        # so it is stated as Choice 1 -- emitting it as Choice 2 would leave the
+        # configuration with no leading row for §14 to judge.
+        return ((1, released[0]),)
+    return tuple((choice, choice) for choice in CHOICES)
 
 
 def _sizing_for(
@@ -220,12 +229,15 @@ def _row(
     cache: VendorCache,
     *,
     choice: int,
+    rank: int,
     config: ResolvedConfig | None,
     structure: str,
     sole: bool,
 ) -> tuple[object, ...]:
     key = cluster_for(source, requirement)
-    model = cache.ranked(key, choice)
+    # `rank` indexes the cache; `choice` numbers the row. They differ where a
+    # sole surviving candidate was researched second -- see `choices_for`.
+    model = cache.ranked(key, rank)
     sizing = _sizing_for(requirement, model, config)
     report = gate_report(requirement, model, structure=structure, sizing=sizing)
     score = None if model is None else fit_score(model, report=report, sizing=sizing)

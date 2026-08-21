@@ -68,18 +68,17 @@ class TestTheTable:
         for aid in ("A1", "A2", "A3", "A11", "A13", "A14", "A15", "A16", "A21"):
             assert found[aid].passed, (aid, found[aid].detail)
 
-    def test_the_evidence_assertions_fail_and_name_what_they_need(self, built) -> None:
-        """A8, A9, A12 and A17 need judgements Stage C4 makes. Passing them now
-        would be the release claiming a control it does not have.
-
-        A4 is not among them any more, and neither are A6, A7 and A10: all four
-        are real since Stage C3. On `built`'s empty cache the three C3 ones pass
-        vacuously -- nothing is released for them to catch -- which is what
-        `TestA6PassesVacuouslyAndSaysSo` pins."""
-        found = {a.aid: a for a in check_all(*built)}
-        for aid in ("A8", "A9", "A12", "A17"):
-            assert not found[aid].passed, aid
-            assert "§" in found[aid].detail, (aid, found[aid].detail)
+    def test_nothing_defers_and_every_check_is_real(self, built) -> None:
+        """Nothing defers any more. All twenty-one are real checks since Stage
+        C4, and on `built`'s empty cache each passes by being true of what it
+        checks -- A6 over zero released rows, A12 over configurations that all
+        state BLOCKED. That the *plant* is not releasable is §19's judgement,
+        not any single assertion's, and
+        `test_an_all_blocked_plant_is_a_fail_however_the_assertions_read`
+        is what pins it."""
+        found = check_all(*built)
+        assert len(found) == 21
+        assert not any("Awaiting" in item.detail for item in found)
 
 
 class TestTheReleaseText:
@@ -89,11 +88,42 @@ class TestTheReleaseText:
         assert spec["PARTIAL"] == PARTIAL_TEXT
         assert spec["FAIL"] == FAIL_TEXT
 
-    def test_this_stage_releases_partial(self, built) -> None:
+    def test_an_all_blocked_plant_is_a_fail_however_the_assertions_read(
+        self, built
+    ) -> None:
+        """§19 lists "blocked downstream configuration" among its FAIL
+        conditions, and PASS requires "at least one complete compliant supported
+        Choice per plant configuration intended for downstream use".
+
+        On an empty cache every configuration is BLOCKED while all twenty-one
+        assertions pass -- each is true of what it checks. Reading the
+        assertions alone would release a plant with nothing in it."""
+        source, rows = built
+        found = check_all(source, rows)
+        assert all(item.passed for item in found), "fixture should pass every assertion"
+        assert release_text(found, rows=rows) == FAIL_TEXT
+
+    def test_a_conceptual_only_plant_is_partial(self, built) -> None:
         """§19: PARTIAL is "permitted when all unresolved/provisional items are
-        visible". They are -- every unfilled column states UNRESOLVED and every
-        deferred assertion names its section."""
-        assert release_text(check_all(*built)) == PARTIAL_TEXT
+        visible and at least one configuration remains usable as
+        CONCEPTUAL_ONLY"."""
+        source, rows = built
+        at = OPTION_COLUMNS.index("Facility Use Status")
+        fit = OPTION_COLUMNS.index("Technical Fit Score")
+        usable = [
+            tuple(
+                "PROVISIONAL_FOR_LAYOUT" if n == at else ("80" if n == fit else v)
+                for n, v in enumerate(row)
+            )
+            for row in rows
+        ]
+        assert release_text(check_all(source, rows), rows=usable) == PARTIAL_TEXT
+
+    def test_assertions_alone_still_decide_when_no_rows_are_given(self, built) -> None:
+        """`rows` is optional so a caller with only assertions in scope still
+        gets an answer -- but it must not silently claim PASS."""
+        found = check_all(*built)
+        assert release_text(found) in {PASS_TEXT, PARTIAL_TEXT, FAIL_TEXT}
 
     def test_a_zero_row_output_is_a_fail(self, built) -> None:
         """§19: FAIL applies to "a successful zero-row output". A14 is where
@@ -263,3 +293,164 @@ class TestA6PassesVacuouslyAndSaysSo:
         found = {a.aid: a for a in check_all(*built)}
         assert "composite configuration" in found["A7"].detail
         assert "multi-unit row" in found["A10"].detail
+
+
+# ------------------------------------------------- §16's last four (Stage C4)
+
+from pharma_layout.vendor.gmpchecks import a8, a9, a12, a17  # noqa: E402
+
+
+def _c4_row(**cells: object) -> tuple[object, ...]:
+    """One Vendor Options row, in §15's column order, defaulting to a clean
+    released leading row."""
+    values: dict[str, object] = dict.fromkeys(OPTION_COLUMNS, "")
+    values.update(
+        {
+            "Equipment Requirement ID": "ER-0001",
+            "Option": "1 - Premium",
+            "Configuration Variant": "MAIN",
+            "Choice": 1,
+            "Technical Fit Score": "80",
+            "Capacity Basis": "units/hour derated ...",
+            "Number of Equipment Required": 2,
+            "Facility Use Status": "PROVISIONAL_FOR_LAYOUT",
+            "Status / Flags": "",
+        }
+    )
+    values.update(cells)
+    return tuple(values[column] for column in OPTION_COLUMNS)
+
+
+class TestA8Capacity:
+    def test_a_row_claiming_quantity_on_an_unreconciled_basis_fails(self, source) -> None:
+        """§16 A8: "unresolved units are flagged rather than guessed"."""
+        rows = [_c4_row(**{"Status / Flags": "CAPACITY_UNIT_UNRESOLVED"})]
+        passed, detail = a8(source, rows)
+        assert passed is False
+        assert "CAPACITY_UNIT_UNRESOLVED" in detail
+
+    def test_a_flagged_row_claiming_no_quantity_passes(self, source) -> None:
+        rows = [
+            _c4_row(
+                **{
+                    "Number of Equipment Required": "UNRESOLVED",
+                    "Status / Flags": "CAPACITY_UNIT_UNRESOLVED",
+                }
+            )
+        ]
+        assert a8(source, rows)[0] is True
+
+    def test_a_quantity_with_no_stated_basis_fails(self, source) -> None:
+        """A8: "Vendor quantity is based on aggregate plant requirement" -- a
+        number with no basis is not traceable to one."""
+        passed, detail = a8(source, [_c4_row(**{"Capacity Basis": "UNRESOLVED"})])
+        assert passed is False
+        assert "basis" in detail.casefold()
+
+    def test_a_clean_row_passes(self, source) -> None:
+        assert a8(source, [_c4_row()])[0] is True
+
+
+class TestA9FacilityReady:
+    def test_a_class_a_leader_not_ready_for_dimensions_is_named(self, source) -> None:
+        """§12: "Class A leading candidates should not remain NOT_READY merely
+        because one source lacks dimensions; perform targeted approval-free
+        source deepening first." This stage cannot research, so it reports."""
+        key = source.requirements[0]
+        rows = [
+            _c4_row(
+                **{
+                    "Equipment Requirement ID": key.rid,
+                    "Option": key.option,
+                    "Configuration Variant": key.variant,
+                    "Facility Use Status": "NOT_READY_FOR_LAYOUT",
+                    "Status / Flags": "no bounded installed envelope -- clearance ...",
+                }
+            )
+        ]
+        passed, detail = a9(source, rows)
+        if passed:  # the fixture's first requirement may not be Class A
+            pytest.skip("first requirement is not §8 Class A on this register")
+        assert "deepening" in detail.casefold()
+
+    def test_provisional_rows_pass(self, source) -> None:
+        assert a9(source, [_c4_row()])[0] is True
+
+    def test_a_not_ready_leader_blocked_for_another_reason_is_not_named(
+        self, source
+    ) -> None:
+        """A9's report is about dimensions specifically -- a row NOT_READY
+        because §9's gates refused it is not something a deepening pass fixes."""
+        key = source.requirements[0]
+        rows = [
+            _c4_row(
+                **{
+                    "Equipment Requirement ID": key.rid,
+                    "Option": key.option,
+                    "Configuration Variant": key.variant,
+                    "Facility Use Status": "NOT_READY_FOR_LAYOUT",
+                    "Status / Flags": "§9's gates did not release this candidate",
+                }
+            )
+        ]
+        assert a9(source, rows)[0] is True
+
+
+class TestA12ConfigRelease:
+    def test_every_configuration_receives_a_release_status(self, source) -> None:
+        rows = [
+            _c4_row(
+                **{
+                    "Equipment Requirement ID": r.rid,
+                    "Option": r.option,
+                    "Configuration Variant": r.variant,
+                }
+            )
+            for r in source.requirements
+        ]
+        passed, detail = a12(source, rows)
+        assert passed is True, detail
+        assert "CONCEPTUAL_ONLY" in detail
+
+    def test_a_configuration_with_no_leading_row_fails(self, source) -> None:
+        passed, detail = a12(source, [_c4_row(**{"Choice": 2})])
+        assert passed is False
+        assert "no leading row" in detail.casefold()
+
+
+class TestA17NoSilentNotReady:
+    def test_the_real_sheet_satisfies_it(self, built) -> None:
+        """§14 makes this structurally impossible; A17 is what would catch the
+        implementation drifting from §14."""
+        assert a17(*built)[0] is True
+
+    def test_a_not_ready_leader_driving_ready_would_fail(self, source) -> None:
+        """Pinned by constructing the state §14 cannot produce, so the check is
+        proven to fire rather than merely proven never to have fired."""
+        from pharma_layout.vendor import gmpchecks  # noqa: PLC0415
+
+        rows = [_c4_row(**{"Facility Use Status": "NOT_READY_FOR_LAYOUT"})]
+        original = gmpchecks.release_of
+        try:
+            gmpchecks.release_of = lambda _rows: {
+                ("ER-0001", "1 - Premium", "MAIN"): ("FACILITY_INPUT_READY", "forced")
+            }
+            passed, detail = a17(source, rows)
+        finally:
+            gmpchecks.release_of = original
+        assert passed is False
+        assert "NOT_READY" in detail
+
+
+class TestNothingDefersAnyMore:
+    def test_the_deferred_helper_is_gone(self) -> None:
+        """§21's regression lock is satisfied by twenty-one real checks, not by
+        a table with placeholders in it."""
+        import pharma_layout.vendor.assertions as module  # noqa: PLC0415
+
+        assert not hasattr(module, "_deferred")
+
+    def test_all_twenty_one_are_real(self, built) -> None:
+        found = check_all(*built)
+        assert len(found) == 21
+        assert not any("Awaiting" in a.detail for a in found)

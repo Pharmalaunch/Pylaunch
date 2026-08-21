@@ -20,12 +20,13 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
 from pharma_layout.vendor.evidence import LEVELS, STATUSES, UNSTATED, may_state_exact_model
-from pharma_layout.vendor.gmpchecks import a6, a7, a10
+from pharma_layout.vendor.gmpchecks import a6, a7, a8, a9, a10, a12, a17
 from pharma_layout.vendor.options import (
     ONLY_ONE_VERIFIED_CHOICE,
     OPTION_COLUMNS,
     UNRESOLVED,
 )
+from pharma_layout.vendor.readiness import RELEASES, release_of
 from pharma_layout.vendor.vendors import CHOICES
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -357,21 +358,6 @@ def a20(_source: PlantSource, rows: Sequence[Sequence[object]]) -> Result:
     return True, ""
 
 
-def _deferred(section: str, stage: str) -> Check:
-    """An assertion whose evidence a later stage gathers.
-
-    It fails, and the failure names the section and the stage. Passing would be
-    the release claiming a control it does not have; omitting it would be §21's
-    regression lock defeated by leaving a row out of the table.
-    """
-
-    def check(_source: PlantSource, rows: Sequence[Sequence[object]]) -> Result:
-        del rows
-        return False, f"Awaiting {section} ({stage}); every affected cell states {UNRESOLVED}."
-
-    return check
-
-
 #: §16's table, in §16's order, with §16's titles.
 _CHECKS: Final[tuple[tuple[str, str, Check], ...]] = (
     ("A1", "COVERAGE", a1),
@@ -381,16 +367,16 @@ _CHECKS: Final[tuple[tuple[str, str, Check], ...]] = (
     ("A5", "AUTHENTICITY", a5),
     ("A6", "GMP FIT", a6),
     ("A7", "COMPLETE SOLUTION", a7),
-    ("A8", "CAPACITY", _deferred("§10's unit reconciliation", "Stage C4")),
-    ("A9", "FACILITY READY", _deferred("§12's Facility Use Status", "Stage C4")),
+    ("A8", "CAPACITY", a8),
+    ("A9", "FACILITY READY", a9),
     ("A10", "MULTI-UNIT", a10),
     ("A11", "CHOICE", a11),
-    ("A12", "CONFIG RELEASE", _deferred("§14's release gate", "Stage C4")),
+    ("A12", "CONFIG RELEASE", a12),
     ("A13", "EFFICIENCY", a13),
     ("A14", "NONZERO", a14),
     ("A15", "WORKBOOK", a15),
     ("A16", "FACILITY CONTRACT", a16),
-    ("A17", "NO SILENT NOT_READY", _deferred("§12 and §14", "Stage C4")),
+    ("A17", "NO SILENT NOT_READY", a17),
     ("A18", "NON-INTERACTIVE WEB", a18),
     ("A19", "NO EXECUTION PAUSE", a19),
     ("A20", "PERMISSION-SAFE TOOLS", a20),
@@ -407,16 +393,37 @@ def check_all(
     )
 
 
-def release_text(found: Sequence[Assertion]) -> str:
+def release_text(
+    found: Sequence[Assertion], *, rows: Sequence[Sequence[object]] | None = None
+) -> str:
     """§19's status for this run: PASS, PARTIAL or FAIL.
 
-    PASS needs all twenty-one. FAIL is any blocking failure. Everything between
-    is PARTIAL, which §19 permits "when all unresolved/provisional items are
-    visible" -- and they are: every unfilled cell states `UNRESOLVED` and every
-    deferred assertion names its section.
+    **The assertions alone cannot decide this.** §19's PASS requires "at least
+    one complete compliant supported Choice per plant configuration intended for
+    downstream use", and its FAIL list names "blocked downstream configuration"
+    -- both facts about §14's release statuses rather than about any single
+    assertion. On a cache that answered nothing, all twenty-one assertions pass
+    (each is true of what it checks: A6 over zero released rows, A12 over
+    configurations that all state BLOCKED) while the plant holds nothing anyone
+    could build from. Reading the assertions alone would release it.
+
+    So ``rows`` is consulted where it is given: every configuration BLOCKED is
+    FAIL, every one released is PASS, and anything in between is PARTIAL --
+    which §19 permits "when all unresolved/provisional items are visible and at
+    least one configuration remains usable as CONCEPTUAL_ONLY".
+
+    ``rows`` stays optional so a caller holding only assertions still gets an
+    answer; without it this cannot claim PASS on the strength of §14, only on
+    the assertions, which is the weaker and safer reading.
     """
     if any(item.aid in BLOCKING and not item.passed for item in found):
         return FAIL_TEXT
-    if all(item.passed for item in found):
+    passed = all(item.passed for item in found)
+    if rows is None:
+        return PASS_TEXT if passed else PARTIAL_TEXT
+    released = release_of(rows)
+    if not released or all(status == RELEASES[2] for status, _ in released.values()):
+        return FAIL_TEXT
+    if passed and all(status == RELEASES[0] for status, _ in released.values()):
         return PASS_TEXT
     return PARTIAL_TEXT

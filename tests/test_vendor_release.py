@@ -17,7 +17,7 @@ from openpyxl import load_workbook
 from pharma_layout.errors import MatrixError
 from pharma_layout.matrix.combine import combine
 from pharma_layout.matrix.release import write_release
-from pharma_layout.vendor.assertions import PARTIAL_TEXT
+from pharma_layout.vendor.assertions import FAIL_TEXT
 from pharma_layout.vendor.options import OPTION_COLUMNS
 from pharma_layout.vendor.release import (
     RUN_SUMMARY_TAB,
@@ -53,11 +53,16 @@ class TestTheWorkbook:
         book.close()
         assert header == list(OPTION_COLUMNS)
 
-    def test_it_releases_partial_and_carries_the_assertions(
+    def test_an_empty_cache_releases_fail_and_carries_the_assertions(
         self, em2: Path, tmp_path: Path
     ) -> None:
+        """§19 lists "blocked downstream configuration" among its FAIL
+        conditions. With no cached candidate every configuration is BLOCKED, so
+        the plant is not releasable however the twenty-one assertions read --
+        each of them is true of what it checks, and none of them is a statement
+        about whether anything can actually be built."""
         found = write_vendor_release(em2, VendorCache(), tmp_path / "v.xlsx", config=None)
-        assert found.text == PARTIAL_TEXT
+        assert found.text == FAIL_TEXT
         assert [a.aid for a in found.assertions] == [f"A{n}" for n in range(1, 22)]
 
     def test_two_writes_are_byte_identical(self, em2: Path, tmp_path: Path) -> None:

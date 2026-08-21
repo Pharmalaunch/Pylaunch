@@ -6,9 +6,10 @@ could not be computed reads exactly like an item whose count is zero, and
 "no hard-gate rejections" is a claim this stage has no business making while the
 hard gates are Stage 3's.
 
-So the items this stage cannot compute state `UNRESOLVED`, which is the same
-convention `options.py` uses for the same reason and which §16's assertions
-count.
+Since Stage C4 there are no such items left: every line on this sheet is
+computed from what was built. The convention survives in the cells themselves --
+an item whose input is absent states `UNRESOLVED` rather than a zero a reader
+could mistake for a measurement.
 """
 
 from __future__ import annotations
@@ -22,6 +23,8 @@ from pharma_layout.vendor.budgets import SHORTLIST
 from pharma_layout.vendor.clusters import clusters_in
 from pharma_layout.vendor.evidence import STATUSES, UNSTATED
 from pharma_layout.vendor.options import OPTION_COLUMNS, UNRESOLVED
+from pharma_layout.vendor.readiness import RELEASES, release_of
+from pharma_layout.vendor.readiness import STATUSES as LAYOUT_STATUSES
 from pharma_layout.vendor.structure import STRUCTURES, structures_in
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -32,17 +35,6 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 __all__ = ["RUN_SUMMARY_COLUMNS", "summary_rows"]
 
 RUN_SUMMARY_COLUMNS: Final[tuple[str, ...]] = ("Item", "Value")
-
-#: §15's items this stage cannot yet compute, and the stage that will. Stated
-#: rather than omitted, and stated with the reason: a reader deciding whether to
-#: trust a blank needs to know it is a gap and not a zero.
-_PENDING: Final[tuple[tuple[str, str], ...]] = (
-    ("Capacity-unit unresolved cases", "§10 -- capacity and unit reconciliation"),
-    ("Provisional rows", "§12 -- row-level Facility Use Status"),
-    ("Not-ready rows", "§12 -- row-level Facility Use Status"),
-    ("Facility Input Release Status", "§14 -- the configuration release gate"),
-)
-
 
 def summary_rows(
     source: PlantSource,
@@ -76,7 +68,7 @@ def summary_rows(
     ]
     built.extend(_evidence_rows(cache))
     built.extend(_structure_rows(source, rows))
-    built.extend([f"{item} -- pending {owner}", UNRESOLVED] for item, owner in _PENDING)
+    built.extend(_readiness_rows(rows))
     built.extend(
         [f"Assertion {found.aid} {found.title}", "PASS" if found.passed else "FAIL"]
         for found in assertions
@@ -92,8 +84,16 @@ def summary_rows(
     # the fabrication this module's convention forbids. With no assertions to
     # judge from, the status itself is an unresolved fact, not a computed one,
     # so it states `UNRESOLVED` rather than a value the empty input cannot back.
+    #
+    # `rows` is passed since Stage C4: §19's PASS needs "at least one complete
+    # compliant supported Choice per plant configuration" and its FAIL list
+    # names "blocked downstream configuration", neither of which any single
+    # assertion answers.
     built.append(
-        ["Overall release status", release_text(assertions) if assertions else UNRESOLVED]
+        [
+            "Overall release status",
+            release_text(assertions, rows=rows) if assertions else UNRESOLVED,
+        ]
     )
     return built
 
@@ -180,3 +180,31 @@ _COMPAT_COLUMNS: Final[tuple[str, ...]] = (
     "Utility Compatibility",
     "HVAC / Cleanroom / Containment Compatibility",
 )
+
+
+#: §10's flag for a basis that could not be reconciled.
+_UNIT_UNRESOLVED: Final = "CAPACITY_UNIT_UNRESOLVED"
+
+
+def _readiness_rows(rows: Sequence[Sequence[object]]) -> list[list[object]]:
+    """§10's, §12's and §14's four items, which Stage C4 can now compute.
+
+    The release status is a tally per state rather than one word: a plant has
+    many configurations, and stating the worst of them as though it were a fact
+    about all of them is the kind of summary that reads as a decision somebody
+    made.
+    """
+    flags_at = OPTION_COLUMNS.index("Status / Flags")
+    status_at = OPTION_COLUMNS.index("Facility Use Status")
+    statuses = Counter(str(row[status_at]) for row in rows)
+    released = Counter(status for status, _ in release_of(rows).values())
+    tally = ", ".join(f"{name} {released[name]}" for name in RELEASES if released[name])
+    return [
+        [
+            "Capacity-unit unresolved cases",
+            sum(1 for row in rows if _UNIT_UNRESOLVED in str(row[flags_at])),
+        ],
+        ["Provisional rows", statuses[LAYOUT_STATUSES[1]]],
+        ["Not-ready rows", statuses[LAYOUT_STATUSES[2]]],
+        ["Facility Input Release Status", tally or UNRESOLVED],
+    ]

@@ -86,7 +86,7 @@ def write_vendor_release(
     written = write_sheets(built, path)
     _verify(built, written)
     return VendorRelease(
-        path=written, assertions=found, text=release_text(found), rows=rows
+        path=written, assertions=found, text=release_text(found, rows=rows), rows=rows
     )
 
 

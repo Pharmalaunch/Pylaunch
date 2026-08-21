@@ -502,3 +502,59 @@ class TestTheEnvelopeColumns:
         assert row[front_at] == UNRESOLVED
         assert row[length_at] == UNRESOLVED
         assert row[install_at] == "SITE_CONFIGURED"
+
+
+class TestTheEmittedChoiceIsNotTheCacheRank:
+    """§13: "Choice 1 is the highest-ranked complete compliant solution."
+
+    The research rank and the emitted Choice number are different things. Where
+    the rank-1 candidate fails §9's gates and the rank-2 one survives, the
+    survivor *is* the highest-ranked complete compliant solution and must be
+    stated as Choice 1 -- emitting it as Choice 2 leaves the configuration with
+    no leading row, which §14's gate cannot judge and §16's A12 reports as a
+    missing release status.
+    """
+
+    def _rows_for(self, source, models):
+        keys = {cluster_for(source, r) for r in source.requirements}
+        cache = VendorCache(entries=dict.fromkeys(keys, models))
+        return option_rows(source, cache, config=load_config())
+
+    def test_a_surviving_rank_two_is_emitted_as_choice_one(self, source) -> None:
+        rows = self._rows_for(
+            source,
+            [
+                _released_model(1, supports_utilities="not_supported"),
+                _released_model(2),
+            ],
+        )
+        at = OPTION_COLUMNS.index("Choice")
+        assert {r[at] for r in rows} == {1}
+
+    def test_it_names_the_surviving_model_not_the_rejected_one(self, source) -> None:
+        rows = self._rows_for(
+            source,
+            [
+                _released_model(1, supports_utilities="not_supported"),
+                _released_model(2),
+            ],
+        )
+        at = OPTION_COLUMNS.index("Equipment Model Name")
+        assert {str(r[at]) for r in rows} == {"M-2"}
+
+    def test_every_configuration_keeps_a_leading_row(self, source) -> None:
+        """The invariant §14 depends on: whatever the gates decide, the sheet
+        always states a Choice 1 for a configuration it states anything for."""
+        for models in (
+            [_released_model(1), _released_model(2)],
+            [_released_model(1), _released_model(2, supports_utilities="not_supported")],
+            [_released_model(1, supports_utilities="not_supported"), _released_model(2)],
+        ):
+            rows = self._rows_for(source, models)
+            at = [OPTION_COLUMNS.index(c) for c in
+                  ("Equipment Requirement ID", "Option", "Configuration Variant")]
+            ch = OPTION_COLUMNS.index("Choice")
+            groups: dict[tuple[str, ...], list[object]] = {}
+            for row in rows:
+                groups.setdefault(tuple(str(row[n]) for n in at), []).append(row[ch])
+            assert all(1 in v for v in groups.values()), models
