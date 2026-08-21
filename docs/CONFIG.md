@@ -154,6 +154,7 @@ Room and equipment sizing. Room dimensions drive card geometry, so every value h
 | Key | Type | Required | Constraints | Description |
 | --- | --- | :-: | --- | --- |
 | `dimensions.category_role_default` | `equipment_type` \| `equipment_class` \| `facility_zone` | yes |  | Which reading of Equipment Category to assume when the input's schema fingerprint is unrecognised. |
+| `dimensions.default_service_clearance_m` | number | yes | > 0 | §11's conservative fallback horizontal clearance in metres, for the status ladder rather than the Vendor Options columns: a row whose cached clearance prose is not determinable still states UNRESOLVED in the four Service Clearance cells, and this value is only what a later stage tests a conceptual room size against to decide whether a conservative bound exists. |
 | `dimensions.distinct_category_only` | boolean | yes |  | Whether repeated categories in one room contribute their footprint once or per item. |
 | `dimensions.elongation_ratio` | number | yes | > 0 | Target L:W ratio when expressing the computed area as a rectangle. |
 | `dimensions.equipment_footprint` | object | yes |  | Footprint by equipment category, lower-cased. The source workbook states rated throughput, not footprint, so every entry is an assumption. |

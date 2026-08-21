@@ -2131,6 +2131,15 @@
       "tag": "ASSUMED",
       "spec_ref": "step-3 §10",
       "rationale": "§10 requires 'practical headroom' and flags CAPACITY_MARGIN_LOW for 'marginal configurations' without naming a threshold. 10% is one shift's derating on a 16-hour day at the 0.80 OEE §6 already assumes -- below it a single unplanned stoppage puts the plant under demand, which is what 'marginal' means operationally."
+    },
+    {
+      "id": "A-238",
+      "key": "dimensions.default_service_clearance_m",
+      "tag": "ASSUMED",
+      "spec_ref": "Step 3 §11",
+      "review_status": "pending_reviewer",
+      "evidence": "§11 allows 'a conservative E5 engineering bound' to 'support PROVISIONAL_FOR_LAYOUT only when it demonstrably bounds conceptual room size and is clearly labelled', but the register's cached clearance prose does not state a figure for every model, and §11 names no default for the gap.",
+      "rationale": "1.0 m is the single most common figure among the register's own determinable clearances -- 103 of the 211 recorded Front/Rear/Left/Right values, including the six models stating \"1.0 m all sides\" outright -- so it is the register's own typical case rather than an outside number, and using it as a conservative bound for a row with no determinable clearance is more likely to understate than overstate the space a later stage tests a conceptual room against."
     }
   ]
 }

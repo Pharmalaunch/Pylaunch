@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Final
 from pharma_layout.matrix.plantsource import PlantSource, Requirement
 from pharma_layout.vendor.capacity import capacity_report
 from pharma_layout.vendor.clusters import cluster_of
+from pharma_layout.vendor.envelope import envelope_of
 from pharma_layout.vendor.evidence import STATUSES
 from pharma_layout.vendor.gates import GateReport, gate_report
 from pharma_layout.vendor.model import units_required
@@ -37,6 +38,7 @@ from pharma_layout.vendor.vendors import (
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from pharma_layout.config.resolved import ResolvedConfig
+    from pharma_layout.vendor.envelope import Envelope
     from pharma_layout.vendor.model import Sizing
 
 __all__ = [
@@ -124,14 +126,6 @@ ONLY_ONE_VERIFIED_CHOICE: Final = "ONLY_ONE_VERIFIED_CHOICE"
 #: map at the top of the plan rather than a consequence of which branches
 #: happened to be written.
 _PENDING: Final[tuple[str, ...]] = (
-    "Service Clearance Front (m)",
-    "Service Clearance Rear (m)",
-    "Service Clearance Left (m)",
-    "Service Clearance Right (m)",
-    "Installed Layout Envelope L (m)",
-    "Installed Layout Envelope W (m)",
-    "Installed Layout Envelope Area per Unit (m2)",
-    "Transport / Installation Requirement",
     "Facility Use Status",
     "Status / Flags",
 )
@@ -249,6 +243,15 @@ def _row(
     report = gate_report(requirement, model, structure=structure, sizing=sizing)
     score = None if model is None else fit_score(model, report=report, sizing=sizing)
     report_c = capacity_report(requirement, model, sizing, config=config)
+    # §11: "capture positions/capacity, rack/bay geometry... instead of
+    # inventing a machine footprint" for a site-configured system. A cached
+    # model's own body-plus-clearance figures are real numbers even here --
+    # the register's own "Material Receipt & Verification System" cluster
+    # carries one -- so the exclusion has to be structural rather than resting
+    # on the clearance prose happening to be unparseable.
+    envelope = (
+        None if model is None or structure == "SITE_CONFIGURED_SYSTEM" else envelope_of(model)
+    )
     values: dict[str, object] = dict.fromkeys(_PENDING, UNRESOLVED)
     values.update(
         {
@@ -279,6 +282,14 @@ def _row(
             "Equipment Width (m)": _dimension(model, "width_m"),
             "Equipment Height (m)": _dimension(model, "height_m"),
             "Dimension Basis": _sourced(None if model is None else model.dimension_source),
+            "Service Clearance Front (m)": _face(envelope, "front"),
+            "Service Clearance Rear (m)": _face(envelope, "rear"),
+            "Service Clearance Left (m)": _face(envelope, "left"),
+            "Service Clearance Right (m)": _face(envelope, "right"),
+            "Installed Layout Envelope L (m)": _metres(envelope, "length_m"),
+            "Installed Layout Envelope W (m)": _metres(envelope, "width_m"),
+            "Installed Layout Envelope Area per Unit (m2)": _metres(envelope, "area_m2"),
+            "Transport / Installation Requirement": _installation(envelope, structure),
             "Indicative Equipment Cost INR / Range": _cost(model),
             "Evidence Confidence": _sourced(None if model is None else model.evidence_level),
             "Primary Manufacturer Source": _source_cell(model),
@@ -371,6 +382,47 @@ def _sourced(value: str | None) -> str:
 def _dimension(model: VendorModel | None, field: str) -> object:
     value = None if model is None else getattr(model, field, None)
     return UNRESOLVED if value is None else float(value)
+
+
+def _face(envelope: Envelope | None, face: str) -> object:
+    """§11's one clearance cell -- filled only where the whole envelope was.
+
+    Reads off `envelope.clearances` rather than calling `clearances_of` again:
+    §11's four cells and the three envelope cells below are one derivation,
+    and a row that shows a Front figure while Installed Layout Envelope L
+    stays `UNRESOLVED` would be the sheet contradicting itself about whether
+    this unit's footprint is known.
+    """
+    if envelope is None:
+        return UNRESOLVED
+    value: Decimal | None = getattr(envelope.clearances, face)
+    return UNRESOLVED if value is None else float(value)
+
+
+def _metres(envelope: Envelope | None, field: str) -> object:
+    """§11's installed L / W / area -- blank unless the whole envelope is known."""
+    if envelope is None:
+        return UNRESOLVED
+    return float(getattr(envelope, field))
+
+
+def _installation(envelope: Envelope | None, structure: str) -> str:
+    """§15's Transport / Installation Requirement cell.
+
+    A SITE_CONFIGURED_SYSTEM row states so directly rather than whatever the
+    envelope derivation produced: §11 asks this stage to "capture
+    positions/capacity, rack/bay geometry... instead of inventing a machine
+    footprint" for a site-configured system, and racking's own clearance
+    prose states an aisle width for the truck that services it -- floor space
+    the *site* provides, not this one bay's own service clearance. Reporting
+    that aisle figure here as though it were the bay's installation
+    requirement would be exactly the fabricated footprint §11 forbids.
+    """
+    if structure == "SITE_CONFIGURED_SYSTEM":
+        return "SITE_CONFIGURED"
+    if envelope is None:
+        return UNRESOLVED
+    return envelope.installation or UNRESOLVED
 
 
 def _cost(model: VendorModel | None) -> object:

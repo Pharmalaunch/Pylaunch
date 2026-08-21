@@ -19,6 +19,7 @@ from pharma_layout.matrix.combine import combine
 from pharma_layout.matrix.plantsource import read_plant
 from pharma_layout.matrix.release import write_release
 from pharma_layout.vendor.options import OPTION_COLUMNS, UNRESOLVED, cluster_for, option_rows
+from pharma_layout.vendor.structure import structures_in
 from pharma_layout.vendor.vendors import CHOICES, VendorCache, VendorModel
 
 
@@ -403,3 +404,84 @@ class TestTheCapacityColumns:
         assert all(str(row[basis_at]).startswith(UNRESOLVED) for row in rows)
         assert all(row[margin_at] == UNRESOLVED for row in rows)
         assert all(row[qty_at] == UNRESOLVED for row in rows)
+
+
+class TestTheEnvelopeColumns:
+    """§11's eight columns, wired from `envelope.envelope_of` -- Task 2's own
+    suite (`test_vendor_envelope.py`) pins the parse in isolation, but nothing
+    exercised `_row`'s wiring of it or the site-configured exclusion."""
+
+    def _cache(self, key: str, **overrides: object) -> VendorCache:
+        fields = {
+            "rank": 1,
+            "equipment_model_name": "M-1",
+            "manufacturer": "Maker",
+            "approx_cost_inr": 1_000_000,
+            "market_rating": 4.0,
+            "rated_capacity_display": "500 vials/hour",
+            "throughput_limited": False,
+            "service_clearance": "front 1.5 m, sides 1.0 m, rear 0.5 m",
+            "length_m": 3.0,
+            "width_m": 2.0,
+        }
+        fields.update(overrides)
+        model = VendorModel.from_json(fields)
+        return VendorCache(entries={key: [model]})
+
+    def test_the_eight_columns_are_computed_not_left_pending(self, source) -> None:
+        """A real cached model's body plus clearance derives a real envelope,
+        pinned against the model's own figures (3.0 + 1.5 + 0.5 = 5.0 m
+        length; 2.0 + 1.0 + 1.0 = 4.0 m width) so a reversion to the old
+        blanket `UNRESOLVED` fails this rather than a coincidence."""
+        structures = structures_in(source)
+        requirement = next(
+            r for r in source.requirements if structures[r.key] != "SITE_CONFIGURED_SYSTEM"
+        )
+        key = cluster_for(source, requirement)
+        rows = option_rows(source, self._cache(key), config=load_config())
+
+        rid_at = OPTION_COLUMNS.index("Equipment Requirement ID")
+        choice_at = OPTION_COLUMNS.index("Choice")
+        row = next(r for r in rows if r[rid_at] == requirement.rid and r[choice_at] == 1)
+
+        front_at = OPTION_COLUMNS.index("Service Clearance Front (m)")
+        rear_at = OPTION_COLUMNS.index("Service Clearance Rear (m)")
+        left_at = OPTION_COLUMNS.index("Service Clearance Left (m)")
+        length_at = OPTION_COLUMNS.index("Installed Layout Envelope L (m)")
+        width_at = OPTION_COLUMNS.index("Installed Layout Envelope W (m)")
+        area_at = OPTION_COLUMNS.index("Installed Layout Envelope Area per Unit (m2)")
+
+        assert row[front_at] == pytest.approx(1.5)
+        assert row[rear_at] == pytest.approx(0.5)
+        assert row[left_at] == pytest.approx(1.0)
+        assert row[length_at] == pytest.approx(5.0)
+        assert row[width_at] == pytest.approx(4.0)
+        assert row[area_at] == pytest.approx(20.0)
+
+    def test_a_site_configured_row_never_gets_a_fabricated_footprint(self, source) -> None:
+        """§11: "capture positions/capacity, rack/bay geometry... instead of
+        inventing a machine footprint" for a site-configured system. The
+        fixture's own ER-0001 ("Material Receipt & Verification System") is
+        one of C3's 15 SITE_CONFIGURED_SYSTEM requirements, and the cache
+        entry below carries a full body and a fully-determinable clearance --
+        exactly the shape that would otherwise pass straight through to a
+        real Installed Layout Envelope. §11 forbids that regardless of
+        whether the cached prose happens to parse."""
+        structures = structures_in(source)
+        requirement = next(
+            r for r in source.requirements if structures[r.key] == "SITE_CONFIGURED_SYSTEM"
+        )
+        key = cluster_for(source, requirement)
+        rows = option_rows(source, self._cache(key), config=load_config())
+
+        rid_at = OPTION_COLUMNS.index("Equipment Requirement ID")
+        choice_at = OPTION_COLUMNS.index("Choice")
+        row = next(r for r in rows if r[rid_at] == requirement.rid and r[choice_at] == 1)
+
+        front_at = OPTION_COLUMNS.index("Service Clearance Front (m)")
+        length_at = OPTION_COLUMNS.index("Installed Layout Envelope L (m)")
+        install_at = OPTION_COLUMNS.index("Transport / Installation Requirement")
+
+        assert row[front_at] == UNRESOLVED
+        assert row[length_at] == UNRESOLVED
+        assert row[install_at] == "SITE_CONFIGURED"

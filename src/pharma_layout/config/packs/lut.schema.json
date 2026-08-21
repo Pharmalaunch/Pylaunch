@@ -1106,7 +1106,8 @@
         "footprint_key_chain_by_role",
         "category_role_default",
         "distinct_category_only",
-        "honour_stated_quantity"
+        "honour_stated_quantity",
+        "default_service_clearance_m"
       ],
       "additionalProperties": false,
       "properties": {
@@ -1200,6 +1201,10 @@
         "honour_stated_quantity": {
           "type": "boolean",
           "description": "Whether `Number of Equipment Required` sizes the room. On by default per SPEC-v2 §7e: room equipment footprint = count x per-unit footprint. A row above `limits.max_equipment_qty_per_row` is refused rather than drawn, catching the case where the column holds a throughput calculation (e.g. 348 of one mill) rather than a machine count. Off restores SPEC-v1 behaviour, where each item counts once regardless of the column."
+        },
+        "default_service_clearance_m": {
+          "$ref": "#/$defs/positive",
+          "description": "§11's conservative fallback horizontal clearance in metres, for the status ladder rather than the Vendor Options columns: a row whose cached clearance prose is not determinable still states UNRESOLVED in the four Service Clearance cells, and this value is only what a later stage tests a conceptual room size against to decide whether a conservative bound exists."
         }
       }
     },
