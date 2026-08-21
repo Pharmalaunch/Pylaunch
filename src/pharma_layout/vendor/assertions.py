@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Final
 
 from pharma_layout.vendor.evidence import LEVELS, STATUSES, UNSTATED, may_state_exact_model
 from pharma_layout.vendor.gmpchecks import a6, a7, a8, a9, a10, a12, a17
+from pharma_layout.vendor.model import SOURCED_BASES
 from pharma_layout.vendor.options import (
     ONLY_ONE_VERIFIED_CHOICE,
     OPTION_COLUMNS,
@@ -259,6 +260,24 @@ def a4(_source: PlantSource, rows: Sequence[Sequence[object]]) -> Result:
     return True, ""
 
 
+def _unbacked_prices(rows: Sequence[Sequence[object]]) -> list[str]:
+    """Rows whose cost claims more than its evidence carries.
+
+    Read off the note rather than the model, because A5 judges what was
+    *published* -- a sheet whose note says "published list price" with no URL
+    beside it makes that claim to every reader of the file, whatever the cache
+    behind it held.
+    """
+    note_at = _at("Secondary Source / Notes")
+    found: list[str] = []
+    for row in rows:
+        note = str(row[note_at])
+        claimed = next((b for b in SOURCED_BASES if f"cost basis: {b}" in note), "")
+        if claimed and "http" not in note:
+            found.append(f"{row[_at('Equipment Requirement ID')]!s} ({claimed})")
+    return found
+
+
 def a5(_source: PlantSource, rows: Sequence[Sequence[object]]) -> Result:
     """A5 AUTHENTICITY -- nothing named rests on nothing.
 
@@ -287,6 +306,15 @@ def a5(_source: PlantSource, rows: Sequence[Sequence[object]]) -> Result:
             f"{len(bare)} row(s) name a model resting on no evidence or no reachable "
             f"source, the first being {str(bare[0][named])!r}; §7 calls that "
             "discovery evidence at best, which cannot verify a specification."
+        )
+    # Stage C5 made a second fabrication possible. Before it every cost was an
+    # estimate and there was nothing to get wrong; now a row can claim a
+    # published figure, and a claim about a document has to name the document.
+    unbacked = _unbacked_prices(rows)
+    if unbacked:
+        return False, (
+            f"{len(unbacked)} row(s) claim a published price with no source URL, the "
+            f"first being {unbacked[0]}; §7 forbids presenting an estimate as a price."
         )
     return True, ""
 

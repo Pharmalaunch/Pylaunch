@@ -22,6 +22,7 @@ from pharma_layout.vendor.assertions import release_text
 from pharma_layout.vendor.budgets import SHORTLIST
 from pharma_layout.vendor.clusters import clusters_in
 from pharma_layout.vendor.evidence import STATUSES, UNSTATED
+from pharma_layout.vendor.model import SOURCED_BASES
 from pharma_layout.vendor.options import OPTION_COLUMNS, UNRESOLVED
 from pharma_layout.vendor.readiness import RELEASES, release_of
 from pharma_layout.vendor.readiness import STATUSES as LAYOUT_STATUSES
@@ -69,6 +70,7 @@ def summary_rows(
     built.extend(_evidence_rows(cache))
     built.extend(_structure_rows(source, rows))
     built.extend(_readiness_rows(rows))
+    built.extend(_price_rows(rows))
     built.extend(
         [f"Assertion {found.aid} {found.title}", "PASS" if found.passed else "FAIL"]
         for found in assertions
@@ -207,4 +209,37 @@ def _readiness_rows(rows: Sequence[Sequence[object]]) -> list[list[object]]:
         ["Provisional rows", statuses[LAYOUT_STATUSES[1]]],
         ["Not-ready rows", statuses[LAYOUT_STATUSES[2]]],
         ["Facility Input Release Status", tally or UNRESOLVED],
+    ]
+
+
+def _price_rows(rows: Sequence[Sequence[object]]) -> list[list[object]]:
+    """What the plant costs, and how much of that figure is published.
+
+    The total belongs here and nowhere else: a reader who wants it should not
+    have to rebuild it from a column, and a reader who distrusts it can compare
+    the two counts above it. Choice 1 only, because §14 releases the leading row
+    and an alternate is not bought.
+    """
+    note_at = OPTION_COLUMNS.index("Secondary Source / Notes")
+    cost_at = OPTION_COLUMNS.index("Indicative Equipment Cost INR / Range")
+    qty_at = OPTION_COLUMNS.index("Number of Equipment Required")
+    choice_at = OPTION_COLUMNS.index("Choice")
+    leading = [row for row in rows if str(row[choice_at]).strip() == "1"]
+    sourced = sum(
+        1
+        for row in leading
+        if any(f"cost basis: {basis}" in str(row[note_at]) for basis in SOURCED_BASES)
+    )
+    estimated = sum(
+        1 for row in leading if "cost basis: professional estimate" in str(row[note_at])
+    )
+    total = 0
+    for row in leading:
+        cost, qty = row[cost_at], str(row[qty_at])
+        if isinstance(cost, int) and qty.isdigit():
+            total += cost * int(qty)
+    return [
+        ["Rows priced from a published source", sourced],
+        ["Rows priced from a professional estimate", estimated],
+        ["Plant total, Choice 1 (INR)", total],
     ]
