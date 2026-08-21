@@ -18,7 +18,7 @@
 |---|---|---|
 | C1 | §1, §2, §3, §15, §16 (A1–A3, A11, A13–A16, A21), §17, §18, §19 | **Complete** — `f7886f1`..`db8a841` |
 | C2 | §1A, §5 (M1–M3), §6, §7, §8 | **Complete** — `fa21abd`..`6efc5e7`; Run Summary reports 14 passed, 7 failed |
-| **C3 (this plan)** | §4, §9, §13 | this plan |
+| **C3 (this plan)** | §4, §9, §13 | **Complete** — `5b21c8b`..`3d8e9a9`; Run Summary reports 17 passed, 4 failed |
 | C4 | §10, §11, §12, §14, and Step 2 §5's `C × Q` | after C3 |
 
 C2 left seven of §16's twenty-one assertions failing, each naming the section it
@@ -171,7 +171,7 @@ and `followed by` join two mandatory technologies. This is why measured fact 3
 holds — zero composites on the tracked register — and a change that makes `/`
 composite will turn 30 requirements composite overnight.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 """§4 -- requirement decomposition, and the order its five structures are tested in."""
@@ -303,12 +303,12 @@ def test_a_nonsensical_variant_count_is_refused(variants: int) -> None:
         structure_of(_requirement(), variants=variants)
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `./.venv/bin/python -m pytest tests/test_vendor_structure.py -q`
 Expected: FAIL — `ModuleNotFoundError: No module named 'pharma_layout.vendor.structure'`
 
-- [ ] **Step 3: Write `structure.py`**
+- [x] **Step 3: Write `structure.py`**
 
 ```python
 """Step 3 §4 -- requirement decomposition and composite-equipment logic.
@@ -463,12 +463,12 @@ def structures_in(source: PlantSource) -> dict[tuple[str, str, str], str]:
     }
 ```
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `./.venv/bin/python -m pytest tests/test_vendor_structure.py -q`
 Expected: PASS, 12 tests.
 
-- [ ] **Step 5: Measure the classification on the tracked register**
+- [x] **Step 5: Measure the classification on the tracked register**
 
 ```bash
 ./.venv/bin/python -c "
@@ -484,7 +484,7 @@ Expected: `SINGLE 57, INTEGRATED_ASSEMBLY 18, SITE_CONFIGURED_SYSTEM 15`, and
 conjunction — fix `_JOINERS`, do not accept the count. Put the measured counts in
 the commit message.
 
-- [ ] **Step 6: Run the full suite and commit**
+- [x] **Step 6: Run the full suite and commit**
 
 ```bash
 ./.venv/bin/python -m pytest -q && ./.venv/bin/python -m ruff check src tests && ./.venv/bin/python -m mypy src
@@ -528,7 +528,7 @@ new `vendor/reply.py`. That is a genuine unit (it validates a transport reply an
 knows nothing about transports), and it is the block Task 3 would otherwise have to
 read around.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 class TestTheGateVerdicts:
@@ -590,12 +590,12 @@ class TestTheFillerDemandsThem:
         assert "supports_sterilisation" in PROMPT
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `./.venv/bin/python -m pytest tests/test_vendor_model.py -k Gate -q`
 Expected: FAIL — `AttributeError: 'VendorModel' object has no attribute 'supports_sterilisation'`
 
-- [ ] **Step 3: Add the fields to `model.py`**
+- [x] **Step 3: Add the fields to `model.py`**
 
 ```python
 #: §9's three verdicts. `unknown` is not a failure state -- §9 names
@@ -656,7 +656,7 @@ In `from_raw`, beside the C2 evidence lines:
             gate_notes=_text_or_empty(raw.get("gate_notes")),
 ```
 
-- [ ] **Step 4: Extend the prompt**
+- [x] **Step 4: Extend the prompt**
 
 In `PROMPT`'s JSON schema block, after `"model_availability"`:
 
@@ -691,7 +691,7 @@ sterile process; the run treats `unknown` as unresolved and withholds the row
 rather than rejecting the model, so nothing is lost by saying so.
 ```
 
-- [ ] **Step 5: Extend `REQUIRED_FIELDS`, and move `_parse` out**
+- [x] **Step 5: Extend `REQUIRED_FIELDS`, and move `_parse` out**
 
 Add the nine names to `REQUIRED_FIELDS` with this comment:
 
@@ -720,7 +720,7 @@ wc -l src/pharma_layout/vendor/filler.py src/pharma_layout/vendor/reply.py
 
 Expected: `filler.py` **≤ 657** and ideally under 500; neither file over 500.
 
-- [ ] **Step 6: Run tests to verify they pass, and commit**
+- [x] **Step 6: Run tests to verify they pass, and commit**
 
 ```bash
 ./.venv/bin/python -m pytest -q && ./.venv/bin/python -m ruff check src tests && ./.venv/bin/python -m mypy src
@@ -756,7 +756,7 @@ wherever the cluster was not researched. That is a gap in the *research*, not a
 finding about a *machine*, and reporting it as a rejection would put a fabricated
 verdict on a model that was never named.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 """§9 -- the eleven hard technical/GMP gates."""
@@ -842,12 +842,12 @@ def test_section_nine_has_eleven_gates() -> None:
     assert OUTCOMES == ("PASS", "REJECT", "UNRESOLVED", "NOT_APPLICABLE")
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `./.venv/bin/python -m pytest tests/test_vendor_gates.py -q`
 Expected: FAIL — `ModuleNotFoundError: No module named 'pharma_layout.vendor.gates'`
 
-- [ ] **Step 3: Write `gates.py`**
+- [x] **Step 3: Write `gates.py`**
 
 ```python
 """Step 3 §9 -- the eleven hard technical/GMP gates.
@@ -1043,7 +1043,7 @@ def gate_report(
     return GateReport(tuple(verdicts))
 ```
 
-- [ ] **Step 4: Fill §15's five compatibility columns**
+- [x] **Step 4: Fill §15's five compatibility columns**
 
 Remove these five from `options._PENDING` and add to `_row`, where `report` is
 `gate_report(...)` for that row:
@@ -1081,7 +1081,7 @@ def _compat(report: GateReport, *gates: str) -> str:
     return "SUPPORTED"
 ```
 
-- [ ] **Step 5: Run tests, measure the outcome, and commit**
+- [x] **Step 5: Run tests, measure the outcome, and commit**
 
 ```bash
 ./.venv/bin/python -m pytest -q && ./.venv/bin/python -m ruff check src tests && ./.venv/bin/python -m mypy src
@@ -1123,7 +1123,7 @@ maintainability/service/qualification 10, utility/environment 10, commercial fit
 (Capacity Basis, Capacity Margin %) are C4's; the *margin* the score needs is
 computable from what `Sizing` already holds.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 """§13 -- weighted ranking, and the score §9 withholds."""
@@ -1196,12 +1196,12 @@ class TestTheTieBreak:
         assert [c.cost for c in tie_break(pool)] == [c.cost for c in tie_break(list(reversed(pool)))]
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `./.venv/bin/python -m pytest tests/test_vendor_ranking.py -q`
 Expected: FAIL — `ModuleNotFoundError: No module named 'pharma_layout.vendor.ranking'`
 
-- [ ] **Step 3: Write `ranking.py`**
+- [x] **Step 3: Write `ranking.py`**
 
 ```python
 """Step 3 §13 -- mapping, choice and ranking rules.
@@ -1360,7 +1360,7 @@ def tie_break(candidates: list[object]) -> tuple[object, ...]:
     return tuple(sorted(candidates, key=key))
 ```
 
-- [ ] **Step 4: Fill §15's Technical Fit Score**
+- [x] **Step 4: Fill §15's Technical Fit Score**
 
 Remove `"Technical Fit Score"` from `options._PENDING` and add to `_row`:
 
@@ -1379,7 +1379,7 @@ def _fit(score: Score | None, report: GateReport) -> str:
     return report.status if score is None else str(score.total)
 ```
 
-- [ ] **Step 5: Run tests and commit**
+- [x] **Step 5: Run tests and commit**
 
 ```bash
 ./.venv/bin/python -m pytest -q && ./.venv/bin/python -m ruff check src tests && ./.venv/bin/python -m mypy src
@@ -1422,7 +1422,7 @@ released, emit both Choice slots as unresolved rows exactly as today; where
 *exactly one* is released, emit one and flag. Pin this with the test below before
 touching the emitter.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 class TestChoiceCardinality:
@@ -1462,12 +1462,12 @@ class TestA11UnderTheCeiling:
         assert "ONLY_ONE_VERIFIED_CHOICE" in detail
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `./.venv/bin/python -m pytest tests/test_vendor_options_sheet.py -k Choice -q`
 Expected: FAIL — three Choices emitted where one was expected.
 
-- [ ] **Step 3: Make the ceiling real**
+- [x] **Step 3: Make the ceiling real**
 
 In `vendors.py`:
 
@@ -1541,7 +1541,7 @@ def a11(_source: PlantSource, rows: Sequence[Sequence[object]]) -> Result:
     return True, ""
 ```
 
-- [ ] **Step 4: Update the tests that assumed two rows per key**
+- [x] **Step 4: Update the tests that assumed two rows per key**
 
 `tests/test_vendor_list.py`, `tests/test_vendor_filler.py`, `tests/test_cli.py`
 and `tests/test_vendor_options_sheet.py` assert row counts and Choice pairs.
@@ -1551,7 +1551,7 @@ place. On today's cache the count is unchanged at 180 (nothing is released), so 
 test that reds here is asserting the *old* unconditional rule and needs its
 expectation restated, not its assertion removed.
 
-- [ ] **Step 5: Run the suite and commit**
+- [x] **Step 5: Run the suite and commit**
 
 ```bash
 ./.venv/bin/python -m pytest -q > /tmp/c3-t5.log 2>&1; echo "EXIT=$?"; grep -cE "^FAILED" /tmp/c3-t5.log
@@ -1587,7 +1587,7 @@ correct and is the same shape as C2's A4 on an unasked cache — but a reader se
 `PASS` deserves to know it rests on zero released rows, so the detail line states
 the count even on success.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 class TestA6:
@@ -1655,12 +1655,12 @@ class TestTheRunSummaryComputesThree:
         }
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `./.venv/bin/python -m pytest tests/test_vendor_assertions.py -k "A6 or A7 or A10" -q`
 Expected: FAIL — the `_deferred` checks return `False` with "Awaiting §9's hard gates".
 
-- [ ] **Step 3: Write the three assertions**
+- [x] **Step 3: Write the three assertions**
 
 ```python
 def a6(source: PlantSource, rows: Sequence[Sequence[object]]) -> Result:
@@ -1760,7 +1760,7 @@ def a10(source: PlantSource, rows: Sequence[Sequence[object]]) -> Result:
 
 Replace the three `_deferred` entries in `_CHECKS` with `a6`, `a7`, `a10`.
 
-- [ ] **Step 4: Compute three Run Summary items**
+- [x] **Step 4: Compute three Run Summary items**
 
 Remove `Requirement structure classification`, `Hard-gate rejections` and
 `Composite configurations` from `runsummary._PENDING`, and compute each:
@@ -1778,7 +1778,7 @@ where `_structures` renders the tally as `SINGLE 57, INTEGRATED_ASSEMBLY 18,
 SITE_CONFIGURED_SYSTEM 15` — a count per structure rather than a total, because
 "90" answers nothing a reader wanted to know.
 
-- [ ] **Step 5: Run the suite and the chain**
+- [x] **Step 5: Run the suite and the chain**
 
 ```bash
 ./.venv/bin/python -m pytest -q > /tmp/c3-t6.log 2>&1; echo "EXIT=$?"; grep -cE "^FAILED" /tmp/c3-t6.log
@@ -1789,7 +1789,7 @@ SITE_CONFIGURED_SYSTEM 15` — a count per structure rather than a total, becaus
 Expected: all pass; the chain completes; the Run Summary reports **17 passed,
 4 failed** where C2 reported 14 and 7.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add src/pharma_layout tests
