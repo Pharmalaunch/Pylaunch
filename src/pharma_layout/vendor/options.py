@@ -258,14 +258,29 @@ def _sizing_for(
     so computing it here is not doing C4's work early, it is answering §9's
     own gate. ``None`` where there is nothing to divide, which the gate reports
     as unresolved rather than passing.
+
+    **A prose demand basis is not the same failure as a missing rate.** §8:
+    "Equipment that is not production-rate-limited -- storage, a QC workflow,
+    a sampling booth -- takes one unit whatever the volume". `demand_basis` on
+    the revised Step 2 workbook is stated as prose ("300 pallet positions at
+    15-25 C") for exactly the site-configured systems §8 names, and giving up
+    on the row would size every rack in the plant to nothing. A rate-limited
+    model with a prose demand *is* unresolved -- the division cannot happen,
+    and defaulting to 1 would under-provision a plant whose demand is real but
+    wrongly worded -- but a non-rate-limited one is not, and `units_required`
+    already returns 1 for it whatever demand is passed. `Decimal(0)` is the
+    honest stand-in: it says nothing was divided and matches what a bare "0"
+    from the input would have.
     """
     if model is None or config is None:
         return None
     try:
         demand: Decimal = Decimal(requirement.demand_basis)
     except (ArithmeticError, ValueError):
-        return None
-    if demand <= 0:
+        if model.throughput_limited:
+            return None
+        demand = Decimal(0)
+    if demand <= 0 and model.throughput_limited:
         return None
     return units_required(demand, model, config=config)
 

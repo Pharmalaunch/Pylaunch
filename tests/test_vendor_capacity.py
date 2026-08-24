@@ -232,3 +232,58 @@ class TestTheBasis:
         found = capacity_report(sterile, _model(), _sizing(rate_limited=False, units=1))
         assert BASES[2] in found.basis
         assert "not rate-limited" in found.basis.casefold()
+
+
+class TestNonNumericDemandOnANonRateLimitedRequirement:
+    """§8: "Equipment that is not production-rate-limited -- storage, a QC
+    workflow, a sampling booth -- takes one unit whatever the volume, because
+    dividing a daily demand by a throughput it does not have would size it to
+    nothing."
+
+    The revised Step 2 workbook states `demand_basis` as prose --
+    `"300 pallet positions at 15-25 C / <=60% RH; 30 pallet movements/h"` --
+    for exactly the site-configured systems §8 names as not rate-limited. A
+    tool that gave up on the row for want of a bare number would size every
+    rack in the plant to nothing and drive every capacity cell to UNRESOLVED,
+    which is what the first fill against this em2 did.
+    """
+
+    def test_a_rack_gets_one_unit_though_its_demand_is_prose(self, source) -> None:
+        from pharma_layout.vendor.options import _sizing_for  # noqa: PLC0415
+
+        prose = replace(source.requirements[0], demand_basis="300 pallet positions at 15-25 C")
+        rack = VendorModel(
+            rank=1, model="R-1", manufacturer="Racks Inc",
+            cost_inr=100_000, cost_basis="professional estimate",
+            market_rating=Decimal("4"),
+            capacity_display="300 positions",
+            throughput_per_hour=None,
+            throughput_unit=None,
+            production_per_hour=None,
+            throughput_limited=False,
+        )
+        sizing = _sizing_for(prose, rack, load_config())
+        assert sizing is not None
+        assert sizing.units == 1
+        assert sizing.rate_limited is False
+
+    def test_a_rate_limited_machine_with_prose_demand_stays_unresolved(self, source) -> None:
+        """The other side of the rule. A filler is production-rate-limited;
+        without a bare number for demand the division cannot happen, so the
+        gate reports UNRESOLVED rather than defaulting to 1 -- which would
+        under-provision a plant whose demand is real but wrongly worded."""
+        from pharma_layout.vendor.options import _sizing_for  # noqa: PLC0415
+
+        prose = replace(source.requirements[0], demand_basis="30,000 vials per day")
+        filler = VendorModel(
+            rank=1, model="F-1", manufacturer="Fillers Ltd",
+            cost_inr=10_000_000, cost_basis="professional estimate",
+            market_rating=Decimal("4"),
+            capacity_display="1200 vials/hour",
+            throughput_per_hour=Decimal(1200),
+            throughput_unit="vials",
+            production_per_hour=Decimal(1200),
+            throughput_limited=True,
+        )
+        sizing = _sizing_for(prose, filler, load_config())
+        assert sizing is None
