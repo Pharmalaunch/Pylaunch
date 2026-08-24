@@ -47,6 +47,7 @@ from typing import Any, Final
 from pharma_layout.errors import MatrixError
 from pharma_layout.vendor.capability import as_json, capability_of
 from pharma_layout.vendor.clusters import Cluster
+from pharma_layout.vendor.model import answered
 from pharma_layout.vendor.prompt import PROMPT
 
 # Re-exported, not used here: `REQUIRED_FIELDS` is part of this module's
@@ -331,8 +332,11 @@ def fill_cache(
 
     pending = []
     for cluster in clusters:
-        entry = existing.get(cluster.key)
-        if entry and entry.get("models") and not refresh:
+        # The same question `vendors.missing_contexts` asks, and it has to be:
+        # the two disagreeing is a fill that reports a cluster missing and then
+        # reuses it, which is how a migrated cache stayed unrepairable through
+        # a `--fill` that said it had work to do.
+        if answered(existing.get(cluster.key)) and not refresh:
             report.reused += 1
         else:
             pending.append(cluster)
@@ -463,8 +467,18 @@ def _entry(cluster: Cluster, models: list[dict[str, Any]], model_name: str) -> d
             "containment": cluster.containment,
             "utilities": cluster.utilities,
             "cleanroom": cluster.cleanroom,
+            # §6's eighth axis. `asked` is what the entry says the question was,
+            # and it listed seven while `prompt_for` had stated eight since
+            # Stage C5 -- so a reader comparing the two could not see which
+            # automation tier the answer belongs to.
+            "automation": cluster.automation,
         },
-        "models": models,
+        # `automation_stated` is what tells a later run this answer was judged
+        # against a stated automation architecture. `migrate` stamps it `False`
+        # on an entry it carries forward as a candidate, and `missing_contexts`
+        # reads it -- so a fill has to set it, or a migrated cache is missing
+        # for ever and can only be replaced wholesale.
+        "models": [{**model, "automation_stated": True} for model in models],
     }
 
 

@@ -1521,6 +1521,12 @@ class TestTheVendorLookup:
                             "rated_throughput_per_hour": 2500,
                             "throughput_unit": "vials",
                             "throughput_limited": True,
+                            # A *filled* cache, which since §6's eighth axis
+                            # means one answered against a stated automation
+                            # architecture. Without the flag these entries are
+                            # carried candidates, and `missing_contexts` is
+                            # right to report them as work outstanding.
+                            "automation_stated": True,
                         }
                         for rank in (1, 2)
                     ],
@@ -1758,7 +1764,7 @@ def _with_full_cache(server: int, drugs_list: Path, tmp_path: Path) -> str:
                     "manufacturer": "Fixture Ltd", "approx_cost_inr": 1_000_000 * r,
                     "market_rating": 4.2, "rated_capacity_display": "2,500 vials/hr",
                     "rated_throughput_per_hour": 2500, "throughput_unit": "vials",
-                    "throughput_limited": True,
+                    "throughput_limited": True, "automation_stated": True,
                 } for r in (1, 2)],
             }
             for key in clusters_in(read_plant(combined))

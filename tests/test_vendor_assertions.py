@@ -272,7 +272,7 @@ class TestA11UnderSectionThirteensCeiling:
         group = self._keyed(rows)
         passed, detail = a11(source, [*group, group[0]])
         assert passed is False
-        assert "at most two" in detail
+        assert "at most 2 at Option '1 - Premium'" in detail
 
 
 class TestA6PassesVacuouslyAndSaysSo:

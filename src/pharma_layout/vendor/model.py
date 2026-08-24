@@ -40,6 +40,7 @@ __all__ = [
     "Sizing",
     "VendorCache",
     "VendorModel",
+    "answered",
     "units_required",
 ]
 
@@ -91,6 +92,32 @@ LOOKUP_FAILED: Final = "AI_LOOKUP_FAILED"
 #: same in Dimension Source and in Notes so a reader filtering on either finds
 #: the same rows.
 DIMENSIONS_UNAVAILABLE: Final = "unavailable"
+
+
+def answered(entry: object) -> bool:
+    """Whether one cache entry holds *answers* rather than carried candidates.
+
+    Two readers need this and they must not drift: `filler.fill_cache` decides
+    from it whether to re-ask a cluster, and `vendors.missing_contexts` decides
+    from it whether to report one as unanswered. While they were separate tests
+    a fill reported eighty-four clusters missing and then reused all eighty-four
+    -- the report and the behaviour describing different runs.
+
+    The question is `automation_stated`, which `migrate` stamps `False` on every
+    entry it copies forward: such an entry carries a real model, real dimensions
+    and real clearances, and a `supports_automation` verdict nobody gave, so §9
+    withholds the row. It is a candidate worth keeping and not an answer worth
+    reusing.
+
+    An entry with no models is not an answer either, which is the case this
+    replaced.
+    """
+    models = entry.get("models") if isinstance(entry, dict) else entry
+    if not isinstance(models, list) or not models:
+        return False
+    return all(
+        isinstance(model, dict) and bool(model.get("automation_stated")) for model in models
+    )
 
 
 @dataclass(frozen=True, slots=True)

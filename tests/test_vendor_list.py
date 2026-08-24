@@ -22,6 +22,8 @@ import pytest
 from pharma_layout.config.loader import load_config
 from pharma_layout.matrix.build import build, read_drugs
 from pharma_layout.matrix.combine import combine
+from pharma_layout.matrix.plantsource import read_plant
+from pharma_layout.matrix.release import write_release
 from pharma_layout.matrix.workbook import write_matrix
 from pharma_layout.model.lineid import LINE_ID_HEADER
 from pharma_layout.vendor.clusters import Cluster
@@ -36,6 +38,7 @@ from pharma_layout.vendor.vendors import (
     VendorModel,
     build_vendor_list,
     legacy_keys_in,
+    missing_contexts,
     units_required,
     write_vendor_list,
 )
@@ -69,6 +72,17 @@ def _model(
 @pytest.fixture
 def combined(drugs_list: Path, tmp_path: Path):
     return combine(write_matrix(build(read_drugs(drugs_list)), tmp_path / "em1.xlsx"))
+
+
+#: Step 2's own rule inputs, reduced to what the plant tab needs.
+_RULES = {"sip": {"cycle_equipment": []}, "em": {"grade_a_prefixes": []}}
+
+
+@pytest.fixture
+def source(tracked_matrix: Path, tmp_path: Path):
+    """The plant register `missing_contexts` reads §6's clusters from."""
+    em2 = write_release(combine(tracked_matrix), tmp_path / "em2.xlsx", rules=_RULES).path
+    return read_plant(em2)
 
 
 @pytest.fixture
@@ -539,3 +553,203 @@ class TestWhatACostIsAndIsNot:
         assert "cost_low_inr" in REQUIRED_FIELDS
         assert "cost_high_inr" in REQUIRED_FIELDS
         assert "quotation" in PROMPT
+
+
+class TestACarriedCandidateIsNotAnAnswer:
+    """Stage C5's migration copies a pre-C5 entry forward as a *candidate*: it
+    forces `supports_automation` to `unknown` and stamps `automation_stated:
+    False`, so §9's gate reports HARD_GATE_UNRESOLVED and the row is withheld
+    rather than passing on a verdict nobody gave.
+
+    Its plan said `--fill` would then "top up only what is flagged". It did not:
+    the flag was written and nothing read it, so `missing_contexts` -- which
+    asks only whether a rank exists -- reported every carried cluster as
+    answered. The consequence was that a migrated cache could never be topped
+    up, only replaced wholesale with `--refresh`, and the sheet stayed at
+    nothing released.
+    """
+
+    def _cluster_key(self, source):
+        from pharma_layout.vendor.clusters import clusters_in  # noqa: PLC0415
+
+        return next(iter(clusters_in(source)))
+
+    def _cache(self, key: str, *, stated: bool):
+        from pharma_layout.vendor.model import VendorCache, VendorModel  # noqa: PLC0415
+
+        raw: dict[str, object] = {
+            "rank": 1,
+            "equipment_model_name": "M-1",
+            "manufacturer": "Maker",
+            "approx_cost_inr": 1_000_000,
+            "cost_basis": "professional estimate",
+            "market_rating": 4.0,
+            "rated_capacity_display": "500 vials/hour",
+            "throughput_limited": False,
+            "automation_stated": stated,
+        }
+        return VendorCache(
+            entries={key: [VendorModel.from_json({**raw, "rank": n}) for n in (1, 2)]}
+        )
+
+    def test_a_cluster_answered_against_the_automation_demand_is_not_missing(
+        self, source
+    ) -> None:
+        key = self._cluster_key(source)
+        missing = {c.key for c in missing_contexts(source, self._cache(key, stated=True))}
+        assert key not in missing
+
+    def test_a_carried_candidate_is_missing(self, source) -> None:
+        """The flag's whole purpose. Without this the entry looks answered, and
+        the one field that makes it unusable is the one nothing re-asks."""
+        key = self._cluster_key(source)
+        missing = {c.key for c in missing_contexts(source, self._cache(key, stated=False))}
+        assert key in missing
+
+    def test_a_fill_clears_the_flag_so_it_converges(self) -> None:
+        """A flag nothing sets is a cluster that is missing for ever. `_entry`
+        stamps it, because since Stage C5 the prompt does state the automation
+        architecture the answer was judged against."""
+        from pharma_layout.vendor.clusters import Cluster  # noqa: PLC0415
+        from pharma_layout.vendor.filler import _entry  # noqa: PLC0415
+
+        cluster = Cluster(
+            category="filler",
+            sterile="yes",
+            contact="ss316l",
+            cleaning="cip",
+            containment="none",
+            utilities="power",
+            cleanroom="grade a",
+            automation="fully automated",
+        )
+        entry = _entry(cluster, [{"rank": 1}], "cli")
+        assert all(model["automation_stated"] is True for model in entry["models"])
+
+    def test_the_entry_records_the_automation_it_was_asked_against(self) -> None:
+        """`asked` is what the entry says the question was. It listed seven axes
+        and the prompt has stated eight since Stage C5, so a reader comparing
+        the two could not see which automation tier the answer belongs to."""
+        from pharma_layout.vendor.clusters import Cluster  # noqa: PLC0415
+        from pharma_layout.vendor.filler import _entry  # noqa: PLC0415
+
+        cluster = Cluster(
+            category="filler",
+            sterile="yes",
+            contact="ss316l",
+            cleaning="cip",
+            containment="none",
+            utilities="power",
+            cleanroom="grade a",
+            automation="fully automated",
+        )
+        assert _entry(cluster, [{"rank": 1}], "cli")["asked"]["automation"] == (
+            "fully automated"
+        )
+
+    def test_a_fill_leaves_nothing_missing(self, source, tmp_path: Path) -> None:
+        """The invariant the two tests above exist to protect, and the one that
+        actually broke: `fill_cache` decided reuse from "does the entry have
+        models" while `missing_contexts` decided missing from the flag, so a
+        fill reported eighty-four clusters missing and then reused all
+        eighty-four. The report and the behaviour described different runs.
+
+        A stub transport, because what is measured is the plumbing: a fill that
+        answers every cluster must leave `missing_contexts` empty, or a second
+        `--fill` does the same work again for ever.
+        """
+        from pharma_layout.vendor.clusters import cluster_of, clusters_in  # noqa: PLC0415
+        from pharma_layout.vendor.filler import fill_cache  # noqa: PLC0415
+
+        gates = (
+            "supports_moc", "supports_cleaning", "supports_sterilisation",
+            "supports_barrier", "supports_containment", "supports_utilities",
+            "supports_environment", "supports_qualification", "supports_data_integrity",
+            "supports_automation", "supports_function", "supports_oem_capability",
+        )
+        reply = json.dumps([
+            {
+                "rank": rank,
+                "equipment_model_name": f"STUB-{rank}",
+                "manufacturer": f"Stub Co {rank}",
+                "approx_cost_inr": 1_000_000 * rank,
+                "cost_basis": "professional estimate",
+                "cost_low_inr": None,
+                "cost_high_inr": None,
+                "price_source_url": None,
+                "market_rating": 4.0,
+                "rated_capacity_display": "1200 units/hour",
+                "rated_throughput_per_hour": 1200,
+                "throughput_unit": "units",
+                "production_units_per_hour": 1200,
+                "throughput_limited": True,
+                "length_m": 2.4, "width_m": 1.6, "height_m": 2.1,
+                "dimension_source": "manufacturer datasheet",
+                "source_model_reference": f"STUB-{rank}",
+                "service_clearance": "1.0 m all sides",
+                "evidence_level": "E1",
+                "source_url": f"https://stub.invalid/{rank}",
+                "source_title": "Stub datasheet",
+                "model_availability": "current",
+                **dict.fromkeys(gates, "supported"),
+            }
+            for rank in (1, 2)
+        ])
+
+        cache_path = tmp_path / "cache.json"
+        clusters = [cluster_of(members[0]) for members in clusters_in(source).values()]
+        assert missing_contexts(source, VendorCache()), "an empty cache must have work"
+
+        report = fill_cache(clusters, cache_path, lambda _prompt: reply, model_name="stub")
+        assert report.failed == [], report.failed
+        assert report.filled == len(clusters)
+        assert missing_contexts(source, VendorCache.load(cache_path)) == []
+
+    def test_a_second_fill_asks_nothing(self, source, tmp_path: Path) -> None:
+        """The other half. A flag a fill sets but never satisfies would make
+        every run re-ask everything, which is the cost §6's caching exists to
+        avoid."""
+        from pharma_layout.vendor.clusters import cluster_of, clusters_in  # noqa: PLC0415
+        from pharma_layout.vendor.filler import fill_cache  # noqa: PLC0415
+
+        asked: list[str] = []
+
+        def once(prompt: str) -> str:
+            asked.append(prompt)
+            return json.dumps([
+                {
+                    "rank": rank, "equipment_model_name": f"S-{rank}",
+                    "manufacturer": "Stub", "approx_cost_inr": 1_000,
+                    "cost_basis": "professional estimate",
+                    "cost_low_inr": None, "cost_high_inr": None,
+                    "price_source_url": None, "market_rating": 4.0,
+                    "rated_capacity_display": "x", "rated_throughput_per_hour": None,
+                    "throughput_unit": None, "production_units_per_hour": None,
+                    "throughput_limited": False, "length_m": None, "width_m": None,
+                    "height_m": None, "dimension_source": "unavailable",
+                    "source_model_reference": "", "service_clearance": "",
+                    "evidence_level": "E5", "source_url": None, "source_title": None,
+                    "model_availability": "current",
+                    **dict.fromkeys(
+                        (
+                            "supports_moc", "supports_cleaning", "supports_sterilisation",
+                            "supports_barrier", "supports_containment",
+                            "supports_utilities", "supports_environment",
+                            "supports_qualification", "supports_data_integrity",
+                            "supports_automation", "supports_function",
+                            "supports_oem_capability",
+                        ),
+                        "unknown",
+                    ),
+                }
+                for rank in (1, 2)
+            ])
+
+        cache_path = tmp_path / "cache.json"
+        clusters = [cluster_of(members[0]) for members in clusters_in(source).values()]
+        fill_cache(clusters, cache_path, once, model_name="stub")
+        first = len(asked)
+        assert first == len(clusters)
+
+        fill_cache(clusters, cache_path, once, model_name="stub")
+        assert len(asked) == first, "a second fill re-asked answered clusters"

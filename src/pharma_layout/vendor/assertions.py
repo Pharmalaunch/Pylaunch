@@ -34,6 +34,7 @@ from pharma_layout.vendor.evidence import (
 )
 from pharma_layout.vendor.gmpchecks import a6, a7, a8, a9, a10, a12, a17
 from pharma_layout.vendor.model import SOURCED_BASES
+from pharma_layout.vendor.option3 import DEPTH, slots_for
 from pharma_layout.vendor.options import (
     ONLY_ONE_VERIFIED_CHOICE,
     OPTION_COLUMNS,
@@ -41,7 +42,6 @@ from pharma_layout.vendor.options import (
 )
 from pharma_layout.vendor.pricechecks import a22, a23, a24, a25
 from pharma_layout.vendor.readiness import RELEASES, release_of
-from pharma_layout.vendor.vendors import CHOICES
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from pharma_layout.matrix.plantsource import PlantSource
@@ -162,13 +162,20 @@ def a3(_source: PlantSource, rows: Sequence[Sequence[object]]) -> Result:
 
 
 def a11(_source: PlantSource, rows: Sequence[Sequence[object]]) -> Result:
-    """A11 CHOICE -- two are distinct where two are claimed; one is flagged.
+    """A11 CHOICE -- distinct where claimed; a single one says why it is single.
 
-    §13 makes two a ceiling conditioned on verification, so "fewer than two" is
-    no longer a defect on its own -- it was, while `option_rows` emitted both
-    slots unconditionally. What is a defect now is a single Choice that does not
-    say *why* it is single, and two Choices naming the same model, which is
-    §16's A5 "no second choice is fabricated" seen from the sheet.
+    §13 makes the count a ceiling conditioned on verification, so "fewer than
+    the ceiling" is no longer a defect on its own -- it was, while `option_rows`
+    emitted every slot unconditionally. What is a defect is a single Choice that
+    does not say *why* it is single, and two Choices naming the same model,
+    which is §16's A5 "no second choice is fabricated" seen from the sheet.
+
+    **The ceiling is per Option since the 24 Aug revision.** A11's own wording
+    changed with it: "Options 1/2 normally emit up to two verified Choices.
+    Option 3 may emit up to three distinct reputable-OEM candidates." So the
+    limit is read off the row's Option rather than fixed at two -- which is what
+    `option3.slots_for` builds to, and checking a flat two here would refuse the
+    sheet §2A asks for.
     """
     seen: dict[tuple[str, str, str], list[Sequence[object]]] = {}
     for row in rows:
@@ -179,8 +186,12 @@ def a11(_source: PlantSource, rows: Sequence[Sequence[object]]) -> Result:
         )
         seen.setdefault(key, []).append(row)
     for key, group in sorted(seen.items()):
-        if len(group) > len(CHOICES):
-            return False, f"{key} states {len(group)} Choices; §13 allows at most two."
+        ceiling = len(slots_for(key[1], held=DEPTH))
+        if len(group) > ceiling:
+            return False, (
+                f"{key} states {len(group)} Choices; §13 allows at most {ceiling} "
+                f"at Option {key[1]!r}."
+            )
         flags = str(group[0][_at("Status / Flags")])
         if len(group) == 1 and ONLY_ONE_VERIFIED_CHOICE not in flags:
             return False, f"{key} states one Choice without {ONLY_ONE_VERIFIED_CHOICE}."

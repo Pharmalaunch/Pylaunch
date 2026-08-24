@@ -294,6 +294,16 @@ def missing_contexts(source: PlantSource, cache: VendorCache) -> list[Cluster]:
     a Tab 1 fact, and the same one the live Vendor Options path fills and
     reads by (`options.cluster_for`).
 
+    **A carried candidate is not an answer.** Stage C5's migration copies a
+    pre-C5 entry forward with `supports_automation` forced to `unknown` and
+    `automation_stated` stamped `False`, so §9's gate withholds the row rather
+    than passing on a verdict nobody gave. Its plan said `--fill` would then
+    "top up only what is flagged" -- and it did not, because the flag was
+    written and nothing read it. A rank existed, so the cluster looked answered,
+    and the one field that made the entry unusable was the one field no fill
+    would re-ask. Reading the flag here is what makes `--fill` able to repair a
+    migrated cache instead of `--refresh` replacing it wholesale.
+
     **§2A's third Option 3 candidate does not make a two-answer cluster
     missing.** §2A's depth rule is a ceiling with its own floor -- "retain up to
     three ... when they add genuine decision value", and "[s]top at fewer
@@ -306,7 +316,8 @@ def missing_contexts(source: PlantSource, cache: VendorCache) -> list[Cluster]:
     """
     found: list[Cluster] = []
     for key, members in clusters_in(source).items():
-        if not all(cache.ranked(key, choice) for choice in CHOICES):
+        answered = [cache.ranked(key, choice) for choice in CHOICES]
+        if not all(model is not None and model.automation_stated for model in answered):
             found.append(cluster_of(members[0]))
     return found
 
