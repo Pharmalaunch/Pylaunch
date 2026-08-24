@@ -62,6 +62,16 @@ because the shipped code still implements them in part: the vendor join keys on
 downstream re-key lands. Reading only the current script would leave that code
 looking wrong rather than mid-migration.
 
+It also holds the 19 Aug 2026 Step 3, which the 24 Aug revision replaced. That
+one is kept for a different reason: it is the script every `§`-reference written
+before 24 Aug was checked against, and the two disagree about where a column
+sits. §15 grew from forty-two columns to forty-four — `Approx. Model price in
+INR` and `Model Price Status` were inserted at 13 and 14, moving everything
+after them — so a code comment citing "§15 column 35" means the *cost* column
+under the 19 Aug script and the *envelope area* column under the 24 Aug one.
+The superseded copy is what makes that difference checkable rather than a
+puzzle.
+
 ## Two files per script
 
 Each step script is committed twice.
