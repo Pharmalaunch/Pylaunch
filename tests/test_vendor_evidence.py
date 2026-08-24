@@ -22,9 +22,15 @@ from pharma_layout.vendor.evidence import (
 
 
 def _spec_levels() -> dict[str, str]:
-    """§7's evidence table, read out of the committed script."""
+    """§7's evidence table, read out of the committed script.
+
+    Split on the section number rather than its title: the 24 Aug revision
+    renamed §7 from "Manufacturer-Source-First Evidence Protocol" to
+    "Non-Interactive Indexed Evidence Protocol", and a test keyed to a title is
+    a test that goes looking for the wrong document when one is edited.
+    """
     body = Path("docs/scripts/step-3-vendor-listing.md").read_text()
-    section = body.split("## 7. Manufacturer-Source-First")[1].split("## 8.")[0]
+    section = body.split("\n## 7.")[1].split("\n## 8.")[0]
     found: dict[str, str] = {}
     for line in section.splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]

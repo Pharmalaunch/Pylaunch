@@ -1,6 +1,6 @@
 """Step 3 §15 -- the Vendor Options sheet.
 
-Forty-two columns in §15's order, one row per Equipment Requirement ID x Option
+Forty-four columns in §15's order, one row per Equipment Requirement ID x Option
 x Configuration Variant x Choice. The identity columns are *copied* from Tab 1
 rather than recomputed: §2 makes Equipment Requirement ID the stable
 plant-equipment identity, and a second derivation of a value whose whole purpose
@@ -27,25 +27,24 @@ from pharma_layout.vendor.cells import (
     UNRESOLVED,
     automation_cell,
     compat_cell,
+    confidence_cell,
     cost_cell,
     cost_note,
     fit_cell,
     flags_cell,
+    notes_cell,
+    price_cell,
+    price_status_cell,
+    source_cell,
 )
 from pharma_layout.vendor.clusters import cluster_of
 from pharma_layout.vendor.envelope import envelope_of
-from pharma_layout.vendor.evidence import STATUSES
 from pharma_layout.vendor.gates import gate_report
 from pharma_layout.vendor.model import units_required
 from pharma_layout.vendor.ranking import fit_score
 from pharma_layout.vendor.readiness import status_of
 from pharma_layout.vendor.structure import components_of, structures_in
-from pharma_layout.vendor.vendors import (
-    CHOICES,
-    LOOKUP_FAILED,
-    VendorCache,
-    VendorModel,
-)
+from pharma_layout.vendor.vendors import CHOICES, VendorCache, VendorModel
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from pharma_layout.config.resolved import ResolvedConfig
@@ -81,9 +80,14 @@ def cluster_for(source: PlantSource, requirement: Requirement) -> str:
     del source
     return cluster_of(requirement).key
 
-#: §15's forty-two, in §15's order. The supplied reference output carries
-#: forty-one -- it drops `Status / Flags`, which is the column every unresolved
-#: fact is named in, so it is the one a conformant file least ought to lose.
+#: §15's forty-four, in §15's order.
+#:
+#: Forty-two until the 24 Aug revision, which inserted `Approx. Model price in
+#: INR` and `Model Price Status` at 13 and 14 and moved every column after them
+#: two places right. A15 fixes all three positions by number rather than only by
+#: name, so this tuple's *order* is as much of the contract as its contents --
+#: a reader addressing the sheet by index gets a different cell if either price
+#: column drifts.
 OPTION_COLUMNS: Final[tuple[str, ...]] = (
     "Sequence Number",
     "Equipment Requirement ID",
@@ -97,6 +101,8 @@ OPTION_COLUMNS: Final[tuple[str, ...]] = (
     "Equipment Function",
     "Equipment Manufacturer",
     "Equipment Model Name",
+    "Approx. Model price in INR",
+    "Model Price Status",
     "Model Availability Status",
     "Equipment Capacity",
     "Capacity Basis",
@@ -307,6 +313,8 @@ def _row(
             "Equipment Function": requirement.function,
             "Equipment Manufacturer": _sourced(model.manufacturer if model else None),
             "Equipment Model Name": _sourced(model.model if model else None),
+            "Approx. Model price in INR": price_cell(model),
+            "Model Price Status": price_status_cell(model),
             "Model Availability Status": _sourced(
                 None if model is None else model.model_availability
             ),
@@ -330,12 +338,12 @@ def _row(
             "Installed Layout Envelope W (m)": _metres(envelope, "width_m"),
             "Installed Layout Envelope Area per Unit (m2)": _metres(envelope, "area_m2"),
             "Transport / Installation Requirement": _installation(envelope, structure),
-            "Indicative Equipment Cost INR / Range": cost_cell(model),
-            "Evidence Confidence": _sourced(None if model is None else model.evidence_level),
-            "Primary Manufacturer Source": _source_cell(model),
+            "Indicative Equipment Cost INR / Range": cost_cell(model, report_c.units),
+            "Evidence Confidence": confidence_cell(model),
+            "Primary Manufacturer Source": source_cell(model),
             "Secondary Source / Notes": _components(requirement, structure)
             + cost_note(model)
-            + _notes(requirement, model),
+            + notes_cell(requirement, model),
             "Customer Selection": "",
             "Facility Use Status": status,
             "Status / Flags": flags_cell(sole=sole, capacity=report_c, why=why),
@@ -353,7 +361,7 @@ def _row(
             ),
         }
     )
-    # Indexed rather than `.get`: every one of §15's forty-two is set above
+    # Indexed rather than `.get`: every one of §15's forty-four is set above
     # since Stage C4 emptied the pending list, so a column this dict has no
     # entry for is a bug that must surface here rather than reach the sheet as
     # an `UNRESOLVED` nobody wrote.
@@ -435,57 +443,3 @@ def _installation(envelope: Envelope | None, structure: str) -> str:
     if envelope is None:
         return UNRESOLVED
     return envelope.installation or UNRESOLVED
-
-
-def _notes(requirement: Requirement, model: VendorModel | None) -> str:
-    """§15's Secondary Source / Notes -- and where an absence is explained.
-
-    Two cases reach this cell and a reader has to be able to tell them apart:
-    no cached answer for this cluster, or a cached answer whose only lead is a
-    *comparable* model rather than a source. §6's cluster key is a pure
-    function of Tab 1 (`cluster_for`), so there is no third case here where the
-    key itself could not be built -- that failure mode belonged to the
-    superseded `context_for`, which reached through Source Record IDs into
-    Tab 2 for a Dosage Form and could come back empty-handed.
-
-    **A comparable-model reference is not a source citation, and must not be
-    handed back as though it were one.** `VendorModel.source_model_reference`
-    is the superseded output's `Source Model/Reference` column (see
-    `vendors.py`'s `COLUMNS`): the comparable model whose figures were
-    borrowed, at §7's E4 evidence level -- "[p]rovisional capacity/dimensions
-    only; never exact model claim." Returning it bare would answer "what is
-    the source of this row's facts" with exactly the substitution §7
-    forbids: "When exact-model primary evidence is inaccessible, do not
-    silently copy specifications from a similar model or distributor
-    listing." The actual citation belongs in column 38, `Primary
-    Manufacturer Source`, which states it directly once the cache carries one.
-    """
-    if model is None:
-        return f"{LOOKUP_FAILED}: no cached model for {requirement.rid} at this Choice."
-    if model.source_model_reference:
-        return (
-            "Cached model borrows figures from a comparable model, "
-            f"{model.source_model_reference} (§7 E4) -- not a primary source; "
-            "Primary Manufacturer Source (column 38) carries the citation where "
-            "the cache states one."
-        )
-    return (
-        "Cached model records no primary manufacturer source; Primary Manufacturer "
-        "Source (column 38) states so directly."
-    )
-
-
-def _source_cell(model: VendorModel | None) -> str:
-    """§15 column 38 -- the source, or what stopped it being one.
-
-    §15: "A URL discovered but not substantively accessed must not be
-    represented as E1 verification; record it with INTERACTIVE_ACCESS_SKIPPED
-    or SOURCE_BLOCKED". So a row whose fetch was skipped or blocked states the
-    status here rather than the address: a link a reader would follow and find
-    nothing behind is worse than a word saying nobody followed it.
-    """
-    if model is None:
-        return UNRESOLVED
-    if model.source_status != STATUSES[0]:
-        return model.source_status
-    return model.source_url or UNRESOLVED

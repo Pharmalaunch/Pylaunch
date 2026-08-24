@@ -19,7 +19,13 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
-from pharma_layout.vendor.evidence import LEVELS, STATUSES, UNSTATED, may_state_exact_model
+from pharma_layout.vendor.evidence import (
+    LEVELS,
+    STATUSES,
+    UNSTATED,
+    may_state_exact_model,
+    technical_of,
+)
 from pharma_layout.vendor.gmpchecks import a6, a7, a8, a9, a10, a12, a17
 from pharma_layout.vendor.model import SOURCED_BASES
 from pharma_layout.vendor.options import (
@@ -47,22 +53,27 @@ __all__ = [
 #: than against a copy typed beside it.
 PASS_TEXT: Final = (
     "Vendor/Model Choice Matrix generated. Stable plant-equipment traceability, "
-    "complete-solution logic, GMP fit, manufacturer authenticity, evidence integrity, "
-    "aggregate sizing, facility-readiness, permission-safe uninterrupted execution, "
-    "regression controls and downstream facility-input release assertions passed."
+    "process-to-model-to-price binding, complete-solution logic, GMP fit, "
+    "manufacturer authenticity, reputable-OEM Option 3 inclusion integrity, numeric "
+    "approximate/supportable model-price coverage, CONFIRMED/APPROXIMATE price "
+    "transparency, aggregate sizing, facility-readiness, zero-direct-site "
+    "uninterrupted execution, regression controls and downstream facility-input "
+    "release assertions passed."
 )
 PARTIAL_TEXT: Final = (
-    "Vendor/Model Choice Matrix generated with provisional/unresolved items identified "
-    "in Run Summary. CONCEPTUAL_ONLY configurations may be used only under the stated "
-    "conservative assumptions; inaccessible or permission-gated evidence has been "
-    "downgraded rather than fabricated, and flagged items require verification before "
-    "final facility dimensions or purchase decision."
+    "Vendor/Model Choice Matrix generated with provisional/unresolved "
+    "technical/facility items and any conditional Option 3 reputable-OEM candidates "
+    "identified in Run Summary. Every emitted price is populated and transparently "
+    "marked CONFIRMED or APPROXIMATE. CONCEPTUAL_ONLY configurations and "
+    "VENDOR_CONFIRMATION_REQUIRED candidates remain subject to stated assumptions; "
+    "inaccessible vendor sites were not opened and did not interrupt execution."
 )
 FAIL_TEXT: Final = (
-    "Vendor/Model Choice Matrix not released for downstream facility generation because "
-    "one or more blocking traceability, GMP, complete-solution, capacity, authenticity, "
-    "facility-readiness, output-integrity or regression gates failed. Review Run Summary "
-    "for the blocking requirements."
+    "Vendor/Model Choice Matrix not released for downstream facility generation "
+    "because one or more blocking traceability, GMP, complete-solution, capacity, "
+    "authenticity, facility-readiness, output-integrity or regression gates failed. A "
+    "missing exact model price or inaccessible vendor site alone is not a FAIL "
+    "because the mandatory APPROXIMATE price fallback must be used."
 )
 
 #: §19's FAIL conditions, as assertion ids: "broken traceability, fabricated
@@ -239,7 +250,7 @@ def a21(_source: PlantSource, rows: Sequence[Sequence[object]]) -> Result:
 #: §15's table length. A literal, checked against the committed script by
 #: `tests/test_vendor_options_sheet.py` -- so this cannot drift silently even
 #: though A21 reads it from here.
-_SECTION_FIFTEEN_COLUMNS: Final = 42
+_SECTION_FIFTEEN_COLUMNS: Final = 44
 
 
 def a4(_source: PlantSource, rows: Sequence[Sequence[object]]) -> Result:
@@ -249,7 +260,8 @@ def a4(_source: PlantSource, rows: Sequence[Sequence[object]]) -> Result:
     unstated = [
         str(row[named])
         for row in rows
-        if str(row[named]) not in (UNRESOLVED, "") and str(row[at]) in (UNSTATED, UNRESOLVED)
+        if str(row[named]) not in (UNRESOLVED, "")
+        and technical_of(str(row[at])) in (UNSTATED, UNRESOLVED)
     ]
     if unstated:
         return False, (
@@ -294,9 +306,9 @@ def a5(_source: PlantSource, rows: Sequence[Sequence[object]]) -> Result:
         for row in rows
         if str(row[named]) not in (UNRESOLVED, "")
         and (
-            str(row[level]) in (UNSTATED, UNRESOLVED)
+            technical_of(str(row[level])) in (UNSTATED, UNRESOLVED)
             or (
-                may_state_exact_model(str(row[level]))
+                may_state_exact_model(technical_of(str(row[level])))
                 and str(row[source_at]) in (UNRESOLVED, "", *STATUSES[1:])
             )
         )
@@ -377,7 +389,11 @@ def a20(_source: PlantSource, rows: Sequence[Sequence[object]]) -> Result:
     claimed.
     """
     at = _at("Evidence Confidence")
-    stray = [str(row[at]) for row in rows if str(row[at]) not in (UNRESOLVED, UNSTATED, *LEVELS)]
+    stray = [
+        str(row[at])
+        for row in rows
+        if technical_of(str(row[at])) not in (UNRESOLVED, UNSTATED, *LEVELS)
+    ]
     if stray:
         return False, (
             f"{len(stray)} row(s) state an evidence level outside §7's five, "

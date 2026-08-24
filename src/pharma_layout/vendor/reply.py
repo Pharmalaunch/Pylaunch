@@ -67,7 +67,7 @@ REQUIRED_FIELDS: Final = (
     # purchase decision.
     "evidence_level",
     "source_title",
-    # §15 column 13. A model a manufacturer has discontinued is a model the
+    # §15 column 15. A model a manufacturer has discontinued is a model the
     # plant cannot buy, whatever its datasheet says.
     "model_availability",
     # §9's capability side. Required rather than optional for the same reason

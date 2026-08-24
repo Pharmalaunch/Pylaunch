@@ -1,8 +1,9 @@
 """Step 3 §15 -- the customer-facing output workbook's columns and row grain.
 
 The check that matters is against the committed script's own table. A list of
-forty-two names typed into a test agrees with a list of forty-two names typed
-into the code for exactly as long as nobody revises the specification.
+names typed into a test agrees with a list of names typed into the code for
+exactly as long as nobody revises the specification -- and on 24 Aug somebody
+did, inserting two price columns at 13 and 14 and moving thirty others.
 """
 
 from __future__ import annotations
@@ -55,14 +56,37 @@ def source(tracked_matrix: Path, tmp_path: Path):
 
 
 class TestTheColumnList:
-    def test_it_is_section_fifteens_forty_two_in_order(self) -> None:
+    def test_it_is_section_fifteens_forty_four_in_order(self) -> None:
         table = _spec_columns()
-        assert len(table) == 42, len(table)
+        assert len(table) == 44, len(table)
         assert list(OPTION_COLUMNS) == table
 
-    def test_it_carries_the_status_flags_column_the_reference_dropped(self) -> None:
-        """The supplied reference output stops at 41. §15's table does not, and
-        `Status / Flags` is where every unresolved fact is named."""
+    def test_the_two_price_columns_sit_where_a15_says(self) -> None:
+        """§15 and A15 both fix the positions rather than only the names:
+        "Approx. Model price in INR as Column 13, Model Price Status as Column
+        14". A downstream reader addressing the sheet by index gets the wrong
+        cell if either drifts, and every cell after them moved when they
+        arrived."""
+        assert OPTION_COLUMNS[12] == "Approx. Model price in INR"
+        assert OPTION_COLUMNS[13] == "Model Price Status"
+
+    def test_the_price_follows_the_model_it_prices(self) -> None:
+        """§15: the price is "mandatory immediately after Equipment Model Name"
+        and the status "immediately after Approx. Model price in INR". The
+        adjacency is the point -- a price two dozen columns from the model it
+        belongs to is a price a reader has to take on trust."""
+        at = OPTION_COLUMNS.index("Equipment Model Name")
+        assert OPTION_COLUMNS[at : at + 3] == (
+            "Equipment Model Name",
+            "Approx. Model price in INR",
+            "Model Price Status",
+        )
+
+    def test_status_flags_is_the_final_field(self) -> None:
+        """A15 now says so outright -- "Status / Flags as the final field" --
+        where the 19 Aug script left it implicit in §15's table and the
+        reference output supplied with it stopped at 41, dropping the one
+        column every unresolved fact is named in."""
         assert OPTION_COLUMNS[-1] == "Status / Flags"
 
 
@@ -239,11 +263,24 @@ class TestTheEvidenceColumns:
         second = replace(first, rank=2)
         return VendorCache(entries={key: [first, second]})
 
-    def test_evidence_confidence_states_the_level(self, source) -> None:
+    def test_evidence_confidence_states_all_three_levels(self, source) -> None:
+        """One cell, three facts. §7A requires the price rung to be reflected
+        in confidence, and a bare `E1` -- what this cell held until the 24 Aug
+        revision -- is a claim about the technical evidence being read as a
+        claim about the footprint and the figure too."""
         key = cluster_for(source, source.requirements[0])
         rows = option_rows(source, self._cache(key), config=None)
         at = OPTION_COLUMNS.index("Evidence Confidence")
-        assert any(str(row[at]) == "E1" for row in rows)
+        stated = {str(row[at]) for row in rows}
+        assert "Technical E1 / Dimensions E1 / Price none (UNRESOLVED)" in stated
+
+    def test_a_priced_row_names_its_rung_in_the_same_cell(self, source) -> None:
+        key = cluster_for(source, source.requirements[0])
+        cache = self._cache(key, cost_basis="professional estimate")
+        rows = option_rows(source, cache, config=None)
+        at = OPTION_COLUMNS.index("Evidence Confidence")
+        stated = {str(row[at]) for row in rows}
+        assert "Technical E1 / Dimensions E1 / Price P6 (APPROXIMATE)" in stated
 
     def test_a_blocked_source_is_named_rather_than_linked(self, source) -> None:
         """§15: "A URL discovered but not substantively accessed must not be
@@ -280,13 +317,20 @@ _SUPPORT_FIELDS = (
 
 
 def _released_model(rank: int, **overrides: object) -> VendorModel:
-    """A candidate that passes every gate -- what a re-filled cache holds."""
+    """A candidate that passes every gate -- what a re-filled cache holds.
+
+    `cost_basis` is stated because `filler.REQUIRED_FIELDS` requires it of every
+    reply, and since §7A it decides the price rung: a candidate without one
+    reaches no rung and so states no price, which is a different fixture from
+    the one these tests are about.
+    """
     return VendorModel.from_json(
         {
             "rank": rank,
             "equipment_model_name": f"M-{rank}",
             "manufacturer": f"Maker-{rank}",
             "approx_cost_inr": 1_000_000 * rank,
+            "cost_basis": "professional estimate",
             "market_rating": 4.0,
             "rated_capacity_display": "500 vials/hour",
             "throughput_limited": False,
@@ -786,13 +830,21 @@ class TestABlockedCandidateIsShownNotDiscarded:
         assert all(str(r[at]) == "M-2" for r in self._seconds(rows))
 
     def test_it_keeps_its_cost_and_dimensions(self, source) -> None:
-        """The facts a reader compares against the released Choice."""
+        """The facts a reader compares against the released Choice.
+
+        Both money columns, since §7A split them: the per-unit price is what
+        makes two candidates comparable, and the requirement-level cost is what
+        the plant would actually spend on the rejected one.
+        """
         rows = self._rows_for(
             source,
             [_released_model(1), _released_model(2, supports_utilities="not_supported")],
         )
+        price = OPTION_COLUMNS.index("Approx. Model price in INR")
         cost = OPTION_COLUMNS.index("Indicative Equipment Cost INR / Range")
-        assert all(isinstance(r[cost], int) for r in self._seconds(rows))
+        seconds = self._seconds(rows)
+        assert all(r[price] == 2_000_000 for r in seconds)
+        assert all(isinstance(r[cost], int) for r in seconds)
 
     def test_it_is_not_released_and_says_why(self, source) -> None:
         """Shown is not the same as offered. §9 forbids ranking it as
@@ -823,3 +875,103 @@ class TestABlockedCandidateIsShownNotDiscarded:
         at = OPTION_COLUMNS.index("Equipment Model Name")
         assert all(str(r[at]) == "M-2" for r in rows if r[ch] == 1)
         assert all(str(r[at]) == "M-1" for r in rows if r[ch] == 2)
+
+
+class TestTheTwoPriceColumns:
+    """§7A on the sheet: one figure per unit, and a status that says what
+    supported it.
+
+    The pair is checked together because either alone is misleading. A figure
+    with no status is the column the 19 Aug script had, which a reader could
+    not tell a quote from a guess in; a status with no figure claims a
+    confidence about nothing.
+    """
+
+    def _cache(self, key: str, **overrides: object):
+        from pharma_layout.vendor.model import VendorCache, VendorModel  # noqa: PLC0415
+
+        fields: dict[str, object] = {
+            "rank": 1,
+            "model": "M-1",
+            "manufacturer": "Maker",
+            "cost_inr": 1_250_000,
+            "market_rating": Decimal("4.0"),
+            "capacity_display": "500 vials/hour",
+            "throughput_per_hour": Decimal(500),
+            "throughput_unit": "vials",
+            "production_per_hour": Decimal(500),
+            "throughput_limited": True,
+            "cost_basis": "professional estimate",
+        }
+        fields.update(overrides)
+        first = VendorModel(**fields)
+        return VendorCache(entries={key: [first, replace(first, rank=2)]})
+
+    def _row(self, source, **overrides: object):
+        key = cluster_for(source, source.requirements[0])
+        rows = option_rows(source, self._cache(key, **overrides), config=None)
+        rid_at = OPTION_COLUMNS.index("Equipment Requirement ID")
+        return next(r for r in rows if r[rid_at] == source.requirements[0].rid)
+
+    def test_the_price_is_a_native_number_not_a_string(self, source) -> None:
+        """§15: it "must be a native numeric INR value for every emitted row".
+        A spreadsheet cannot add up a column of text, and a plant capital
+        figure that has to be retyped to be summed is one nobody checks."""
+        cell = self._row(source)[OPTION_COLUMNS.index("Approx. Model price in INR")]
+        assert isinstance(cell, int)
+        assert cell == 1_250_000
+
+    def test_an_estimate_is_marked_approximate(self, source) -> None:
+        at = OPTION_COLUMNS.index("Model Price Status")
+        assert self._row(source)[at] == "APPROXIMATE"
+
+    def test_a_published_unbanded_price_is_marked_confirmed(self, source) -> None:
+        row = self._row(
+            source,
+            cost_basis="published list price",
+            price_source_url="https://maker.test/price",
+        )
+        assert row[OPTION_COLUMNS.index("Model Price Status")] == "CONFIRMED"
+
+    def test_the_status_is_never_invented_for_a_row_with_no_price(self, source) -> None:
+        """§15 fixes two legal values for the column, but a row that named no
+        model has no price for either to describe. Writing APPROXIMATE there
+        would be a confidence claim about a figure that does not exist."""
+        rows = option_rows(source, VendorCache(), config=None)
+        price_at = OPTION_COLUMNS.index("Approx. Model price in INR")
+        status_at = OPTION_COLUMNS.index("Model Price Status")
+        assert all(str(row[price_at]) == UNRESOLVED for row in rows)
+        assert all(str(row[status_at]) == UNRESOLVED for row in rows)
+
+    def test_the_rung_is_stated_beside_the_figure(self, source) -> None:
+        """§15: "Preserve price basis, source period, original currency/range
+        and comparable-selection rationale in Secondary Source / Notes." The
+        rung is what makes APPROXIMATE actionable -- P3 and P6 are both
+        approximate and a reader treats them differently."""
+        note = str(self._row(source)[OPTION_COLUMNS.index("Secondary Source / Notes")])
+        assert "P6" in note
+
+    def test_the_indicative_cost_is_the_price_times_the_quantity(self, source) -> None:
+        """A23: it "reconciles to Approx. Model price in INR x Number of
+        Equipment Required". Before the revision this column held the per-unit
+        figure, so a plant that needed three of a machine was costed for one."""
+        row = self._row(source)
+        price = row[OPTION_COLUMNS.index("Approx. Model price in INR")]
+        units = row[OPTION_COLUMNS.index("Number of Equipment Required")]
+        cost = row[OPTION_COLUMNS.index("Indicative Equipment Cost INR / Range")]
+        if str(units) == UNRESOLVED:
+            assert str(cost) == UNRESOLVED
+        else:
+            assert cost == price * int(units)
+
+    def test_a_used_market_figure_prices_no_row(self, source) -> None:
+        """§7A prohibits it as the model-price basis outright. The row keeps
+        its machine and loses its price, which is what "prohibited" means --
+        a weaker rung would still be putting the figure in front of a buyer."""
+        row = self._row(
+            source,
+            cost_basis="used market listing",
+            price_source_url="https://resale.test/m-1",
+        )
+        assert str(row[OPTION_COLUMNS.index("Approx. Model price in INR")]) == UNRESOLVED
+        assert str(row[OPTION_COLUMNS.index("Equipment Manufacturer")]) == "Maker"

@@ -11,6 +11,16 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Final
 
+from pharma_layout.vendor.evidence import STATUSES, confidence, dimension_level
+from pharma_layout.vendor.model import LOOKUP_FAILED
+from pharma_layout.vendor.price import (
+    describe,
+    indicative_cost,
+    model_price,
+    price_status,
+    rung_of,
+)
+
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from pharma_layout.matrix.plantsource import Requirement
     from pharma_layout.vendor.capacity import CapacityReport
@@ -23,10 +33,15 @@ __all__ = [
     "UNRESOLVED",
     "automation_cell",
     "compat_cell",
+    "confidence_cell",
     "cost_cell",
     "cost_note",
     "fit_cell",
     "flags_cell",
+    "notes_cell",
+    "price_cell",
+    "price_status_cell",
+    "source_cell",
 ]
 
 #: What a cell says when the fact behind it has not been established.
@@ -62,7 +77,7 @@ def flags_cell(*, sole: bool, capacity: CapacityReport, why: str) -> str:
 
 
 def fit_cell(score: Score | None, report: GateReport) -> str:
-    """§15 column 36, or §9's reason there is no number.
+    """§15 column 38, or §9's reason there is no number.
 
     §9: a row carrying an unresolved mandatory GMP condition "must not receive
     an ordinary compliant Technical Fit Score". So the cell states the gate
@@ -95,27 +110,90 @@ def compat_cell(report: GateReport, *gates: str) -> str:
     return "SUPPORTED"
 
 
-def cost_cell(model: VendorModel | None) -> object:
-    """§15 column 35 -- one figure, so the column can be added up.
+def price_cell(model: VendorModel | None) -> object:
+    """§15 column 13 -- one unit of the named model, as a number.
 
-    The band went to :func:`cost_note`. A cell reading "900000-2500000" is not
-    a cost; it is two costs and an invitation to pick one, and a plant total
-    built from such a column cannot be defended line by line -- which is what a
-    capital budget has to be.
+    §15 requires "a native numeric INR value for every emitted row", so this
+    returns an ``int`` and not a formatted string: a column of text cannot be
+    summed, and a capital figure that has to be retyped to be added up is one
+    nobody checks.
+
+    `UNRESOLVED` where §7A supports no figure -- see :func:`price.model_price`
+    for the two ways that happens. §16's A22 counts those rows.
     """
-    return UNRESOLVED if model is None else model.cost_inr
+    price = model_price(model)
+    return UNRESOLVED if price is None else price
+
+
+def price_status_cell(model: VendorModel | None) -> str:
+    """§15 column 14 -- CONFIRMED or APPROXIMATE, and nothing else.
+
+    Except on a row with no price at all, which states `UNRESOLVED`. §15 fixes
+    two legal values for this column, but both are claims *about a figure*, and
+    a row that named no model has none for either to describe -- writing
+    APPROXIMATE there would be a confidence claim about something that does not
+    exist.
+    """
+    rung = rung_of(model)
+    return UNRESOLVED if rung is None else price_status(rung)
+
+
+def confidence_cell(model: VendorModel | None) -> str:
+    """§15 column 39 -- what this row's three kinds of fact rest on.
+
+    `UNRESOLVED` for a row that named no model: there is nothing to have
+    evidence *about*, and a composite cell reading `Technical UNSTATED /
+    Dimensions UNSTATED / Price none` says the same thing at four times the
+    length while looking like a measurement.
+    """
+    if model is None:
+        return UNRESOLVED
+    rung = rung_of(model)
+    return confidence(
+        technical=model.evidence_level or UNRESOLVED,
+        dimensions=dimension_level(model.dimension_source),
+        # `none` rather than a weaker rung: §7A refuses some bases outright, and
+        # a rung is a claim about which of the six supported the figure.
+        rung="none" if rung is None else rung,
+        status=price_status_cell(model),
+    )
+
+
+def cost_cell(model: VendorModel | None, units: int | None) -> object:
+    """§15 column 37 -- what the requirement costs, not what one machine does.
+
+    The distinction is §7A's quantity rule and §16's A23 checks it: column 13
+    "is per one model/configuration unit and is not multiplied by Number of
+    Equipment Required", while this column "is the later
+    requirement/configuration-level amount". Until the 24 Aug revision one
+    column tried to be both, so a plant needing three of a machine was costed
+    for one of it.
+    """
+    cost = indicative_cost(model_price(model), units)
+    return UNRESOLVED if cost is None else cost
 
 
 def cost_note(model: VendorModel | None) -> str:
-    """The band, the basis, and the URL where the basis claims one.
+    """§7A's rung, the band, the basis, and the URL where the basis claims one.
 
     Stated beside the figure rather than instead of it: a reader summing the
     column needs one number, and a reader challenging the sum needs to know
     which lines are published prices and which are engineering judgement.
+
+    The rung leads because it is the fact §15 asks be preserved that the status
+    column cannot carry. P3 and P6 are both APPROXIMATE and a reader treats
+    them differently -- one is a real listing for this model, the other is
+    somebody's arithmetic over three other machines.
     """
     if model is None:
         return ""
-    parts = [f"cost basis: {model.cost_basis}"]
+    rung = rung_of(model)
+    parts = [
+        f"price rung: {rung} ({price_status(rung)}) -- {describe(rung)}"
+        if rung is not None
+        else f"price rung: none -- {model.cost_basis} may not price a model (§7A)",
+        f"cost basis: {model.cost_basis}",
+    ]
     if model.cost_low_inr is not None and model.cost_high_inr is not None:
         parts.append(f"band {model.cost_low_inr:,}-{model.cost_high_inr:,} INR")
     if model.price_source_url:
@@ -126,7 +204,7 @@ def cost_note(model: VendorModel | None) -> str:
 
 
 def automation_cell(requirement: Requirement, report: GateReport) -> str:
-    """§15 column 18 -- what this Option's machine is, and whether it fits.
+    """§15 column 20 -- what this Option's machine is, and whether it fits.
 
     Two facts, because §13 asks for both: the Option-specific configuration
     delta ("what is different about this tier's machine") and §9's verdict on
@@ -137,3 +215,63 @@ def automation_cell(requirement: Requirement, report: GateReport) -> str:
     verdict = compat_cell(report, "automation / data integrity")
     stated = " ".join(requirement.automation.split())
     return f"{stated} -- {verdict}" if stated else verdict
+
+
+# Moved here from `options.py`, which the 500-line rule put over budget when
+# §15's two price columns arrived. Both belong here by this module's own
+# rule -- each takes a finding and renders the one string §15 puts in a cell --
+# and `options` was only their first home because that is where they were
+# written.
+
+def notes_cell(requirement: Requirement, model: VendorModel | None) -> str:
+    """§15's Secondary Source / Notes -- and where an absence is explained.
+
+    Two cases reach this cell and a reader has to be able to tell them apart:
+    no cached answer for this cluster, or a cached answer whose only lead is a
+    *comparable* model rather than a source. §6's cluster key is a pure
+    function of Tab 1 (`cluster_for`), so there is no third case here where the
+    key itself could not be built -- that failure mode belonged to the
+    superseded `context_for`, which reached through Source Record IDs into
+    Tab 2 for a Dosage Form and could come back empty-handed.
+
+    **A comparable-model reference is not a source citation, and must not be
+    handed back as though it were one.** `VendorModel.source_model_reference`
+    is the superseded output's `Source Model/Reference` column (see
+    `vendors.py`'s `COLUMNS`): the comparable model whose figures were
+    borrowed, at §7's E4 evidence level -- "[p]rovisional capacity/dimensions
+    only; never exact model claim." Returning it bare would answer "what is
+    the source of this row's facts" with exactly the substitution §7
+    forbids: "When exact-model primary evidence is inaccessible, do not
+    silently copy specifications from a similar model or distributor
+    listing." The actual citation belongs in column 40, `Primary
+    Manufacturer Source`, which states it directly once the cache carries one.
+    """
+    if model is None:
+        return f"{LOOKUP_FAILED}: no cached model for {requirement.rid} at this Choice."
+    if model.source_model_reference:
+        return (
+            "Cached model borrows figures from a comparable model, "
+            f"{model.source_model_reference} (§7 E4) -- not a primary source; "
+            "Primary Manufacturer Source (column 40) carries the citation where "
+            "the cache states one."
+        )
+    return (
+        "Cached model records no primary manufacturer source; Primary Manufacturer "
+        "Source (column 40) states so directly."
+    )
+
+
+def source_cell(model: VendorModel | None) -> str:
+    """§15 column 40 -- the source, or what stopped it being one.
+
+    §15: "A URL discovered but not substantively accessed must not be
+    represented as E1 verification; record it with INTERACTIVE_ACCESS_SKIPPED
+    or SOURCE_BLOCKED". So a row whose fetch was skipped or blocked states the
+    status here rather than the address: a link a reader would follow and find
+    nothing behind is worse than a word saying nobody followed it.
+    """
+    if model is None:
+        return UNRESOLVED
+    if model.source_status != STATUSES[0]:
+        return model.source_status
+    return model.source_url or UNRESOLVED

@@ -169,7 +169,7 @@ class VendorModel:
     #: not a Bausch+Stroebel line, and attaching one figure to the other looks
     #: checked while being invented.
     market_tier: str = ""
-    #: §15 column 38. Asked for by `filler.PROMPT`, required by
+    #: §15 column 40. Asked for by `filler.PROMPT`, required by
     #: `filler.REQUIRED_FIELDS`, recorded in the cache -- and dropped here until
     #: now, because there was no field to put it in.
     source_url: str = ""
@@ -180,7 +180,7 @@ class VendorModel:
     evidence_level: str = UNSTATED
     #: §1A's permission status of the route that fetched it.
     source_status: str = "OK"
-    #: §15 column 13.
+    #: §15 column 15.
     model_availability: str = ""
     #: §9's eleven gates need a capability to compare each demand against, and
     #: before Stage C3 the cache carried none: Tab 1 says what the requirement
