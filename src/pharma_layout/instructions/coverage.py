@@ -31,7 +31,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from pharma_layout.instructions.diff import sections
+from pharma_layout.instructions.diff import clause_order, sections
 from pharma_layout.instructions.registry import SLOTS, slot_for_module
 
 __all__ = ["Citation", "Coverage", "citations", "coverage"]
@@ -219,17 +219,11 @@ def coverage(
     return Coverage(
         slot_id=slot_id,
         revision=revision,
-        covered=tuple(sorted(clauses & cited, key=_clause_order)),
-        uncited=tuple(sorted(clauses - cited, key=_clause_order)),
+        covered=tuple(sorted(clauses & cited, key=clause_order)),
+        uncited=tuple(sorted(clauses - cited, key=clause_order)),
         stale=tuple(c for c in mine if c.ref not in clauses),
         unattributed=tuple(c for c in found if c.slot_id is None),
     )
-
-
-def _clause_order(ref: str) -> tuple[int, str]:
-    """Document order, so `9` sorts before `10` rather than after it."""
-    head = re.match(r"\d+", ref)
-    return (int(head.group(0)) if head else 0, ref)
 
 
 def every_slot(markdowns: dict[str, str], src: Path) -> tuple[Coverage, ...]:

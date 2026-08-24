@@ -20,7 +20,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-__all__ = ["Section", "SectionDiff", "TableShape", "compare", "sections"]
+__all__ = ["Section", "SectionDiff", "TableShape", "clause_order", "compare", "sections"]
 
 #: `### 1b-1. Input-Local No-Network Readiness Gate` -> level 3, id `1b-1`.
 #: The trailing dot is required: it is what separates a numbered clause from a
@@ -35,6 +35,16 @@ _NUMBERED = re.compile(r"^(\d+[A-Za-z]*(?:-\d+[A-Za-z]*)*)\.\s+(.*)$")
 _REFERENCE = re.compile(r"§\s*([0-9][0-9A-Za-z.\-]*)")
 
 _TABLE_RULE = re.compile(r"^\|[\s\-|]+\|$")
+
+
+def clause_order(ref: str) -> tuple[int, str]:
+    """Document order for a clause number, so §9 sorts before §10 and §4 before §19.
+
+    Plain string ordering reads as carelessness in a report somebody is using to
+    decide what to fix first.
+    """
+    head = re.match(r"\d+", ref)
+    return (int(head.group(0)) if head else 0, ref)
 
 
 @dataclass(frozen=True, slots=True)

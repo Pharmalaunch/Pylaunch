@@ -41,6 +41,7 @@ from pharma_layout.errors import (
     IngestError,
     PharmaLayoutError,
 )
+from pharma_layout.instructions.console import add_instruction_parser
 from pharma_layout.matrix.build import build, read_drugs
 from pharma_layout.matrix.combine import combine, group_sizes
 from pharma_layout.matrix.plantsource import read_plant
@@ -519,6 +520,8 @@ def build_parser() -> argparse.ArgumentParser:
     explain = sub.add_parser("explain", help="print the full derivation chain for one room")
     explain.add_argument("directory", type=Path, metavar="DIR")
     explain.add_argument("room_id", metavar="ROOM_ID")
+
+    add_instruction_parser(sub)
 
     config = sub.add_parser("config", help="inspect the configuration")
     config_sub = config.add_subparsers(dest="config_command", metavar="SUBCOMMAND")
@@ -1322,9 +1325,29 @@ _COMMANDS: Final[dict[str, Callable[[argparse.Namespace], int]]] = {
 }
 
 
+def _cmd_instructions(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    """The instruction library, printed. Every sentence comes from the library.
+
+    `instructions.report` returns the lines and this prints them, so the
+    terminal and the local page cannot drift into describing one specification
+    two ways.
+    """
+    from pharma_layout.instructions.console import run  # noqa: PLC0415
+
+    if args.instructions_command is None:
+        parser.error(
+            "`instructions` needs a subcommand: list, report, bind, revert, extract, export"
+        )
+    for line in run(args):
+        print(line)
+    return EXIT_CLEAN
+
+
 def _dispatch(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     if args.command == "config":
         return _cmd_config(args, parser)
+    if args.command == "instructions":
+        return _cmd_instructions(args, parser)
     handler = _COMMANDS.get(args.command)
     if handler is not None:
         return handler(args)
