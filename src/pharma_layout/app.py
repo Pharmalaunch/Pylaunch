@@ -87,6 +87,7 @@ from pharma_layout.stages.runner import (
 )
 from pharma_layout.validate.gate import registry
 from pharma_layout.vendor.clusters import cluster_of, clusters_in
+from pharma_layout.vendor.escalate import Rung, fill_with_escalation
 from pharma_layout.vendor.filler import (
     SEARCH_MARK,
     SEARCHING_TRANSPORTS,
@@ -1087,27 +1088,51 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(HTTPStatus.OK, {"ok": True, "started": False, "pending": 0})
             return
 
-        transport, named = _transport_for(
-            route,
-            search=search and route in SEARCHING_TRANSPORTS,
-            key=key,
-        )
         verb = "re-quoting" if refresh else "answering"
-        started, why = self.session.jobs.start(
-            token,
-            f"{verb} {len(clusters)} vendor cluster(s)",
-            lambda report: fill_cache(
-                clusters,
-                cache,
-                transport,
-                model_name=named,
-                scales=scales_for(plant),
-                demands=demands_for(plant),
-                refresh=refresh,
-                progress=report,
-            ),
-            total=len(clusters),
-        )
+        started_label = f"{verb} {len(clusters)} vendor cluster(s)"
+        if route == "cli":
+            ladder = _cli_ladder(search=search and route in SEARCHING_TRANSPORTS)
+            config_for_audit = load_config(project_dir=source.parent)
+
+            def cli_work(report: Callable[[int, int], None]) -> object:
+                # `relabel` reaches the JobRunner directly: the two-argument
+                # `report` handed to us is fixed on `(done, total)` and there
+                # is no third slot for the sentence a page shows above the
+                # bar. The ladder's own callback threads through to that.
+                return fill_with_escalation(
+                    clusters,
+                    cache,
+                    ladder,
+                    source=plant,
+                    config=config_for_audit,
+                    label=lambda text: self.session.jobs.relabel(token, text),
+                    progress=report,
+                )
+
+            started, why = self.session.jobs.start(
+                token, started_label, cli_work, total=len(clusters),
+            )
+        else:
+            transport, named = _transport_for(
+                route,
+                search=search and route in SEARCHING_TRANSPORTS,
+                key=key,
+            )
+            started, why = self.session.jobs.start(
+                token,
+                started_label,
+                lambda report: fill_cache(
+                    clusters,
+                    cache,
+                    transport,
+                    model_name=named,
+                    scales=scales_for(plant),
+                    demands=demands_for(plant),
+                    refresh=refresh,
+                    progress=report,
+                ),
+                total=len(clusters),
+            )
         self._json(
             HTTPStatus.OK,
             {
@@ -1313,6 +1338,50 @@ def _key_json(status: KeyStatus) -> dict[str, Any]:
         "can_remember": status.can_remember,
         "remembered": status.remembered,
     }
+
+
+#: The escalation ladder for the CLI route. Cheap first, expensive last.
+#:
+#: Haiku answers most clusters correctly and costs a small fraction of what
+#: Sonnet or Opus do. The audit inside `fill_with_escalation` catches the
+#: handful whose rate would trigger `limits.max_equipment_qty_per_row`, and
+#: only those clusters pay the stronger rung -- so a 111-cluster em2 with six
+#: hard rows is roughly a hundred-cluster Haiku run plus a six-cluster Opus
+#: retry, not a hundred-and-eleven-cluster Opus run.
+#:
+#: Sonnet sits in the middle deliberately: on the tracked em2 Sonnet refused
+#: the same prompt Haiku answered ("I don't have live web access..."), so it
+#: is unreliable for this workload without search. Kept here as the second
+#: rung anyway -- if Haiku fills but audits ask for a stronger model, Sonnet
+#: is worth trying before Opus, and its per-call cost is a third of Opus's.
+_CLI_LADDER_MODELS: Final[tuple[str, ...]] = (
+    "claude-haiku-4-5-20251001",
+    "claude-sonnet-5",
+    "claude-opus-5",
+)
+
+
+def _cli_ladder(*, search: bool = False) -> list[Rung]:
+    """The `Rung`s a CLI fill escalates through, in order.
+
+    Each rung's transport is a factory rather than a live transport so the
+    unused rungs (the common case: Haiku answers, Sonnet and Opus never run)
+    cost nothing. Every rung passes ``search`` through unchanged, so an
+    escalation started with web-search on stays with it on.
+    """
+    def _make(model: str) -> Callable[[], Transport]:
+        return lambda: claude_cli_transport(model=model, search=search)
+
+    return [
+        Rung(
+            label=(
+                f"claude-code-cli {model} ({SEARCH_MARK})" if search
+                else f"claude-code-cli {model}"
+            ),
+            transport=_make(model),
+        )
+        for model in _CLI_LADDER_MODELS
+    ]
 
 
 def _transport_for(

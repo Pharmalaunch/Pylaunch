@@ -150,6 +150,19 @@ class JobRunner:
             if job is not None:
                 job.progress = replace(job.progress, **changes)  # type: ignore[arg-type]
 
+    def relabel(self, key: str, label: str) -> None:
+        """Change what a running job says it is doing.
+
+        The label was fixed at :meth:`start` for the whole run, which is right
+        for a job that does one thing. A fill that escalates through a ladder
+        of models does several -- "Filling with Haiku" then "Escalating three
+        clusters to Sonnet" -- and a page polling ``/fill-status`` needs the
+        current step to appear in the label it already reads. Atomic under the
+        same lock the counter update takes, so a reader never sees an old
+        count against a new label.
+        """
+        self._replace(key, label=label)
+
     def _finish(self, key: str, *, outcome: object = None, error: str = "") -> None:
         with self._lock:
             job = self._jobs.get(key)
