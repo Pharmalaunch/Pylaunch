@@ -28,9 +28,11 @@ __all__ = ["Section", "SectionDiff", "TableShape", "compare", "sections"]
 _HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
 _NUMBERED = re.compile(r"^(\d+[A-Za-z]*(?:-\d+[A-Za-z]*)*)\.\s+(.*)$")
 
-#: A `§`-reference inside the prose, used to find a citation that points at a
-#: clause the document no longer has.
-_REFERENCE = re.compile(r"§\s*(\d+[A-Za-z]*(?:-\d+[A-Za-z]*)*)")
+#: A `§`-reference inside the prose. `consistency` reads these to find a clause
+#: the document cites but does not contain. Deliberately permissive about shape:
+#: these documents write `§16e-1`, `§8e-3A` and `§20.20`, and a pattern that
+#: admits only one of those silently reports the others as absent.
+_REFERENCE = re.compile(r"§\s*([0-9][0-9A-Za-z.\-]*)")
 
 _TABLE_RULE = re.compile(r"^\|[\s\-|]+\|$")
 
@@ -113,7 +115,9 @@ def sections(markdown: str) -> tuple[Section, ...]:
                 level=level,
                 digest=hashlib.sha256(joined.encode("utf-8")).hexdigest()[:16],
                 tables=_tables(body),
-                references=tuple(dict.fromkeys(_REFERENCE.findall(joined))),
+                references=tuple(
+                    dict.fromkeys(r.rstrip(".-") for r in _REFERENCE.findall(joined))
+                ),
             )
         )
     return tuple(out)
