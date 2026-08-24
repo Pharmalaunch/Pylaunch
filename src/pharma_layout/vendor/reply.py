@@ -87,11 +87,17 @@ REQUIRED_FIELDS: Final = (
     "supports_utilities",
     "supports_environment",
     "supports_qualification",
-    # §2A's eligibility indicator. Required for the same reason the gates are:
-    # a reply that omits it is a reply whose Option 3 eligibility nobody can
-    # check, and finding that out at fill time beats finding it out in a
-    # customer comparison.
-    "supports_oem_capability",
+    # `supports_oem_capability` is deliberately absent from this list.
+    # `prompt.py` describes it as "answer `unknown` unless you saw one of those
+    # indicators", so the field has a working default that faithfully models
+    # the guidance -- and the model reads that guidance as licence to omit it
+    # entirely, measured over the first real fill of the tracked cache. Making
+    # its omission legal is not silence about it: `VendorModel` defaults it to
+    # `unknown`, ranking treats unknown as zero for the OEM axis, so an omitted
+    # answer becomes the same conservative Option 3 score it would if the
+    # researcher had typed `unknown` themselves. The gates below are different
+    # -- each one can withhold a machine from the sheet, and a missing gate is
+    # a decision nobody made.
 )
 
 

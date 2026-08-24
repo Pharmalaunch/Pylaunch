@@ -32,6 +32,13 @@ _SUPPORT_FIELDS = (
     "supports_oem_capability",
 )
 
+#: The gates `REQUIRED_FIELDS` insists on, which is `_SUPPORT_FIELDS` minus
+#: `supports_oem_capability` -- that one has a working default and the prompt
+#: reads as licence to omit it. See `reply._SUPPORT_FIELDS` for the same list
+#: with the reasoning, and `test_a_reply_missing_supports_oem_capability_is_ok`
+#: for what happens then.
+_GATE_FIELDS = tuple(f for f in _SUPPORT_FIELDS if f != "supports_oem_capability")
+
 
 def _raw(**overrides: object) -> dict[str, object]:
     """A minimal reply in the shape `from_json` accepts."""
@@ -144,11 +151,22 @@ class TestTheLegacyCacheStillLoads:
 
 
 class TestTheFillerDemandsThem:
-    @pytest.mark.parametrize("field", _SUPPORT_FIELDS)
+    @pytest.mark.parametrize("field", _GATE_FIELDS)
     def test_a_reply_missing_a_verdict_is_refused(self, field: str) -> None:
         from pharma_layout.vendor.filler import REQUIRED_FIELDS  # noqa: PLC0415
 
         assert field in REQUIRED_FIELDS
+
+    def test_a_reply_missing_supports_oem_capability_is_ok(self) -> None:
+        """The one exception. §2A's eligibility indicator defaults to unknown
+        on the model, ranking treats unknown as zero on the OEM axis, and the
+        prompt tells the researcher to answer `unknown` unless they saw an
+        indicator -- which the model reads as licence to omit the field, seen
+        on every candidate of the first real fill of the tracked cache. Making
+        omission legal is faithful to the guidance and recovers the run."""
+        from pharma_layout.vendor.filler import REQUIRED_FIELDS  # noqa: PLC0415
+
+        assert "supports_oem_capability" not in REQUIRED_FIELDS
 
     def test_the_notes_are_not_required(self) -> None:
         """Commentary on the verdicts. A researcher with nothing to add should

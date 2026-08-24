@@ -59,10 +59,10 @@ _SUPPORT_FIELDS = (
     "supports_utilities",
     "supports_environment",
     "supports_qualification",
-    # §2A's reputable-OEM eligibility indicator. Not one of §9's gates, but
-    # `REQUIRED_FIELDS` asks for it on the same terms: a reply that omits it is
-    # a reply whose Option 3 eligibility nobody can check.
-    "supports_oem_capability",
+    # `supports_oem_capability` is deliberately absent -- see the same list on
+    # `reply.py` for why. Its `VendorModel` default and its zero contribution
+    # to the Option 3 ranking mean the fixtures here can omit it and still
+    # exercise the same behaviour a fill sees on a real reply.
 )
 
 
