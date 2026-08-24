@@ -422,7 +422,7 @@
       "HVAC": "HVAC / AHU Plant Room"
     },
     "role_patterns": {
-      "material_reception": "(?i)goods receipt|material reception|receipt & verification|raw material receipt",
+      "material_reception": "(?i)goods receipt|material reception|receipt & verification|raw material receipt|receipt and identity verification|receipt and quarantine|quarantine storage of incoming",
       "finished_goods_terminus": "(?i)controlled storage|post-release|finished goods storage"
     },
     "containment": {
