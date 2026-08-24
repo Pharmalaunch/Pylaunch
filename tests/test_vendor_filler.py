@@ -592,6 +592,32 @@ class TestWhenToLookItUp:
         assert SEARCH_MARK not in "claude-code-cli"
 
 
+class TestTheCLIChildGetsNoStdin:
+    """`-p` takes its prompt in argv, so the child has nothing to read from
+    stdin -- and the default of inheriting the parent's stdin turned that into
+    a deadlock. Launched from inside a `claude` session (a common shape here:
+    a fill is usually run alongside the code that wrote it), the child inherits
+    the parent's TTY, waits three seconds for input that never arrives, and
+    exits 1 with "Warning: no stdin data received in 3s". Measured in the
+    session that first tried to fill this cache.
+
+    The transport therefore closes stdin. Checked here rather than trusted to
+    a comment, because a later refactor that drops the kwarg would silently put
+    the deadlock back.
+    """
+
+    def test_it_is_devnull(self, monkeypatch) -> None:
+        seen: list[object] = []
+
+        def fake(cmd, **kw):
+            seen.append(kw.get("stdin"))
+            return subprocess.CompletedProcess(cmd, 0, "[]", "")
+
+        monkeypatch.setattr(subprocess, "run", fake)
+        claude_cli_transport()("ask")
+        assert seen == [subprocess.DEVNULL]
+
+
 class TestTheSearchFlagReachesTheCommand:
     def test_both_flags_are_passed_or_neither(self, monkeypatch) -> None:
         """`--tools` puts WebSearch in the tool set and `--allowedTools` permits

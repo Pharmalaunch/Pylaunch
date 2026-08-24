@@ -223,6 +223,13 @@ def claude_cli_transport(
             command,
             capture_output=True,
             text=True,
+            # `-p` takes its prompt in argv, not on stdin, so the child needs
+            # none. Left inherited, a nested run -- a fill launched from inside
+            # a `claude` session, which is a common shape here -- had its child
+            # wait three seconds for input that never came and exit 1 with
+            # "Warning: no stdin data received in 3s, proceeding without it".
+            # The warning itself named the fix.
+            stdin=subprocess.DEVNULL,
             timeout=timeout,
             check=False,
         )
