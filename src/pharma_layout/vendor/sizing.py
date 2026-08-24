@@ -13,9 +13,10 @@ Nothing here reaches the network.
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass
-from decimal import Decimal
-from typing import TYPE_CHECKING
+from decimal import Decimal, InvalidOperation
+from typing import TYPE_CHECKING, Final
 
 from pharma_layout.model.throughput import is_comparable
 
@@ -23,7 +24,7 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
     from pharma_layout.config.resolved import ResolvedConfig
     from pharma_layout.vendor.model import VendorModel
 
-__all__ = ["Sizing", "units_required"]
+__all__ = ["Sizing", "extract_daily_demand", "units_required"]
 
 #: §6 -- the three planning parameters, with the defaults §6 states.
 DEFAULT_OEE = Decimal("0.80")
@@ -102,3 +103,122 @@ def units_required(
     capacity = rate * Decimal(operating_hours) * oee
     units = max(1, math.ceil(demand_per_day / capacity))
     return Sizing(demand_per_day, capacity, units, rate_limited=True)
+
+
+#: A number followed by a per-day or per-hour unit hint, plus roughly a
+#: sentence of context on either side. The context is what lets a caller pick
+#: the "required" number over the "installed" one, since the prose interleaves
+#: them: "12,000 vials/h rated throughput (installed 144,000 vials/day...);
+#: required net line rate 2,864 vials/h" -- the two /h and one /day all sit
+#: in the same sentence and mean three different things.
+_RATE = re.compile(
+    r"([^.;()]{0,80})"
+    # `(?<![\d,])` -- start at a proper number boundary. Without it the
+    # greedy context group ate `4,29` of `4,296` and left `6` alone as the
+    # number, sizing every filling requirement to sixty-four units.
+    r"(?<![\d,])"
+    r"([\d]{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)\s*(?:[a-zA-Z]+)?/(day|hour|h|hr)\b"
+    r"([^.;()]{0,40})",
+    re.IGNORECASE,
+)
+
+#: Keywords whose presence in the surrounding phrase means the number is the
+#: *demand* on the plant rather than a machine's rated output. The list is
+#: closed rather than heuristic: only phrases the tracked em2 actually uses,
+#: kept in one place so a reader can audit what "required" means here.
+_DEMAND_MARKERS: Final = ("required", "demand", "workload", "load", "aggregate")
+
+#: Keywords that identify a *supply* rate -- what a machine or line can
+#: produce -- which is not what §8 divides against.
+_SUPPLY_MARKERS: Final = (
+    "rated", "installed", "throughput", "capacity", "productive", "governing"
+)
+
+
+def extract_daily_demand(
+    prose: str, *, operating_hours: int = DEFAULT_OPERATING_HOURS
+) -> Decimal | None:
+    """§8 -- pull a daily demand out of the plant tab's `demand_basis` prose.
+
+    The revised Step 2 workbook states demand as prose. Two shapes recur:
+
+    * The compact form -- "Aggregate plant demand across 2 served process(es):
+      65,000 stoppers/day total required" -- one number, one unit, obviously
+      the demand.
+
+    * The interleaved form -- "12,000 vials/h rated throughput (installed
+      144,000 vials/day at 12 effective productive h/day); required net line
+      rate 2,864 vials/h" -- three numbers, two are *supply* (what the line
+      can produce) and one is *demand* (what it must produce). Taking the
+      first /day here gives 144,000 -- the line's max output -- and dividing
+      by a candidate model's rate then asks "how many of a smaller machine
+      to match a bigger machine's output", which sized the tracked em2's
+      capping requirement to twenty-seven units.
+
+    So the extractor reads the words around each number. A number in a phrase
+    naming "required" / "demand" / "aggregate" is a demand number; a number
+    in a phrase naming "rated" / "installed" / "throughput" / "capacity" is a
+    supply number and is skipped. Falls back to first-any-number where no
+    marker is present, since the compact form lacks either.
+
+    Prefers per-day rates over per-hour among demand-marked numbers: a source
+    that publishes "X/day total required" has already done the operating-
+    hours arithmetic itself. Where only per-hour is on the demand side, the
+    caller's `operating_hours` supplies the multiplier.
+
+    Returns ``None`` where no rate is extractable. Batch-volume prose
+    ("largest required batch volume 481.30 L") gets no answer, and forcing
+    one by inventing a batches-per-day count would size the plant to a rate
+    nobody stated -- exactly the fabrication §1 forbids.
+    """
+    if not prose:
+        return None
+    matches = _RATE.findall(prose)
+    if not matches:
+        return None
+
+    demand_only = [m for m in matches if _classify(m[0], m[3]) == "demand"]
+    pool = demand_only or [m for m in matches if _classify(m[0], m[3]) != "supply"]
+    if not pool:
+        return None
+
+    per_day = _first_by_unit(pool, {"day"})
+    if per_day is not None:
+        return per_day
+    per_hour = _first_by_unit(pool, {"h", "hour", "hr"})
+    if per_hour is None:
+        return None
+    return per_hour * Decimal(operating_hours)
+
+
+def _classify(before: str, after: str) -> str:
+    """Whether the number sitting between `before` and `after` is demand,
+    supply, or unmarked. A number named as "required" *and* as "throughput" in
+    the same sentence is ambiguous and treated as supply -- the safer reading,
+    since over-picking demand over-buys machines while under-picking it leaves
+    a row unsized and reported."""
+    context = f"{before} {after}".lower()
+    is_demand = any(word in context for word in _DEMAND_MARKERS)
+    is_supply = any(word in context for word in _SUPPLY_MARKERS)
+    if is_supply:
+        return "supply"
+    if is_demand:
+        return "demand"
+    return "unmarked"
+
+
+def _first_by_unit(
+    matches: list[tuple[str, str, str, str]], units: set[str]
+) -> Decimal | None:
+    """The first extracted value whose unit is in ``units``, as a Decimal.
+
+    Matches are 4-tuples now: (before, count, unit, after). The extra context
+    groups are what `_classify` reads to decide demand-vs-supply, and they are
+    ignored here."""
+    for _before, count, unit, _after in matches:
+        if unit.lower() in units:
+            try:
+                return Decimal(count.replace(",", ""))
+            except (InvalidOperation, ValueError):
+                continue
+    return None

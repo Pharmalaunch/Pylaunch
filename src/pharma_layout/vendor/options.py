@@ -44,6 +44,7 @@ from pharma_layout.vendor.model import units_required
 from pharma_layout.vendor.option3 import DEPTH, flags_for, slots_for
 from pharma_layout.vendor.ranking import fit_score
 from pharma_layout.vendor.readiness import status_of
+from pharma_layout.vendor.sizing import extract_daily_demand
 from pharma_layout.vendor.structure import components_of, structures_in
 from pharma_layout.vendor.vendors import CHOICES, VendorCache, VendorModel
 
@@ -277,9 +278,20 @@ def _sizing_for(
     try:
         demand: Decimal = Decimal(requirement.demand_basis)
     except (ArithmeticError, ValueError):
-        if model.throughput_limited:
+        # `demand_basis` on the revised Step 2 workbook is prose --
+        # "12,000 vials/h rated throughput (installed 144,000 vials/day)"
+        # for a filling line -- so the pure-Decimal parse fails on almost
+        # everything. `extract_daily_demand` reads the first "N/day" or
+        # "N/h" out of that prose, which is what the reference workbook's
+        # own tool does; without it 208 of 293 rows have no quantity and
+        # every Indicative Cost cell reads UNRESOLVED.
+        extracted = extract_daily_demand(requirement.demand_basis)
+        if extracted is not None:
+            demand = extracted
+        elif model.throughput_limited:
             return None
-        demand = Decimal(0)
+        else:
+            demand = Decimal(0)
     if demand <= 0 and model.throughput_limited:
         return None
     return units_required(demand, model, config=config)

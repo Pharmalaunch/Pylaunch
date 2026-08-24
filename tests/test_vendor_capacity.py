@@ -287,3 +287,103 @@ class TestNonNumericDemandOnANonRateLimitedRequirement:
         )
         sizing = _sizing_for(prose, filler, load_config())
         assert sizing is None
+
+
+class TestExtractingDailyDemandFromProse:
+    """§8 sizes machines against daily demand, and the revised Step 2 workbook
+    states that demand as prose -- \"12,000 vials/h rated throughput (installed
+    144,000 vials/day...); required net line rate...\" for filling lines, and
+    \"Aggregate plant demand across 2 served process(es): 65,000 stoppers/day
+    total required\" for component preparation.
+
+    A tool that gives up on the prose sizes every rate-limited row to nothing
+    (Number of Equipment Required stays UNRESOLVED, Indicative Cost cannot be
+    computed) -- 208 of 293 rows on the tracked em2. The prose is machine-
+    written and follows a small set of patterns; extracting the first \"N/day\"
+    or \"N/h\" figure is what the reference workbook's tool does.
+    """
+
+    def test_extract_daily_demand_prefers_per_day(self) -> None:
+        from pharma_layout.vendor.sizing import extract_daily_demand  # noqa: PLC0415
+
+        # "N/day" is preferred over "N/h" when both present
+        assert extract_daily_demand(
+            "Aggregate plant demand: 65,000 stoppers/day total required "
+            "(individual: 35,000 stoppers/day + 30,000 stoppers/day)"
+        ) == Decimal(65_000)
+
+    def test_it_multiplies_hourly_by_operating_hours(self) -> None:
+        from pharma_layout.vendor.sizing import extract_daily_demand  # noqa: PLC0415
+
+        # A demand-marked "N/h" applies operating_hours: 2,864 x 16 = 45,824
+        assert extract_daily_demand(
+            "required net line rate 2,864 vials/h"
+        ) == Decimal(45_824)
+
+    def test_it_skips_supply_marked_numbers_and_takes_the_demand_one(self) -> None:
+        """The bug this test caught: ER-0027's prose says "12,000 vials/h rated
+        throughput (installed 144,000 vials/day at 12 effective productive
+        h/day); required net line rate 2,864 vials/h." All three numbers had
+        /day or /h endings; the first two describe machine SUPPLY (what a line
+        can produce), the third is DEMAND (what it must produce). Taking the
+        first /day gave 144,000, dividing by a smaller-capacity Option 3 model
+        asked "how many small machines match one big machine's output", and
+        sized the capping requirement to 27 units -- past the max-per-row
+        limit, which is when the run finally failed rather than silently
+        over-provisioning."""
+        from pharma_layout.vendor.sizing import extract_daily_demand  # noqa: PLC0415
+
+        prose = (
+            "12,000 vials/h rated throughput (installed 144,000 vials/day "
+            "at 12 effective productive h/day); required net line rate "
+            "2,864 vials/h. Installed group capacity = per-unit 12,000 vials/h."
+        )
+        # Only "2,864 vials/h" is demand-marked. 2,864 x 16 = 45,824.
+        assert extract_daily_demand(prose) == Decimal(45_824)
+
+    def test_a_prose_with_only_supply_returns_none(self) -> None:
+        """"Rated throughput" alone tells the extractor what the line CAN
+        produce, not what it MUST. Returning any number for it would size the
+        plant against the machine's own capacity, which is a tautology (always
+        one machine). None is the honest answer, and `_sizing_for` treats the
+        rate-limited row as unresolved rather than defaulting to 1 -- which is
+        the same reading as "the source stated a supply, not a demand"."""
+        from pharma_layout.vendor.sizing import extract_daily_demand  # noqa: PLC0415
+
+        assert extract_daily_demand("12,000 vials/h rated throughput") is None
+
+    def test_it_returns_none_for_prose_with_no_extractable_rate(self) -> None:
+        from pharma_layout.vendor.sizing import extract_daily_demand  # noqa: PLC0415
+
+        # Batch-volume prose: no rate given, sizing is genuinely unresolved
+        assert extract_daily_demand(
+            "Governing batch/working volume: largest required batch volume 481.30 L"
+        ) is None
+
+    def test_a_rate_limited_row_with_extractable_demand_sizes(self, source) -> None:
+        from pharma_layout.vendor.model import VendorModel  # noqa: PLC0415
+        from pharma_layout.vendor.options import _sizing_for  # noqa: PLC0415
+
+        # Component-preparation-style demand: extract 65,000/day, divide by
+        # (rate x hours x OEE) = 1200 * 16 * 0.8 = 15360, yields 5 units
+        rate_limited = replace(
+            source.requirements[0],
+            demand_basis=(
+                "Aggregate plant demand across 2 served process(es): "
+                "65,000 stoppers/day total required"
+            ),
+        )
+        vendor = VendorModel(
+            rank=1, model="F-1", manufacturer="Fillers Ltd",
+            cost_inr=10_000_000, cost_basis="professional estimate",
+            market_rating=Decimal("4"),
+            capacity_display="1200 stoppers/hour",
+            throughput_per_hour=Decimal(1200),
+            throughput_unit="stoppers",
+            production_per_hour=Decimal(1200),
+            throughput_limited=True,
+        )
+        sizing = _sizing_for(rate_limited, vendor, load_config())
+        assert sizing is not None
+        assert sizing.rate_limited is True
+        assert sizing.units == 5
