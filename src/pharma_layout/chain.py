@@ -456,7 +456,7 @@ def _vendors(
     unanswered = tuple(sorted(cluster.key for cluster in missing_contexts(source, cache)))
 
     vendor_path = out_dir / VENDOR_LIST_NAME
-    # Step 3 §17 steps 14-16: build both sheets, run §16's twenty-one in memory,
+    # Step 3 §17 steps 14-16: build both sheets, run §16's twenty-five in memory,
     # write once, reopen once, verify. The release carries §19's PASS/PARTIAL/FAIL
     # text, which is a consequence of the assertion set rather than a sentence
     # this stage composes for itself.

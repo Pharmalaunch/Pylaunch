@@ -1,10 +1,16 @@
-"""Step 3 §16 -- the twenty-one assertions, and §19's release text.
+"""Step 3 §16 -- the twenty-five assertions, and §19's release text.
 
-§16's table is the whole of what a release is judged on, and §21's regression
-lock says optimization "cannot produce a successful output by omitting a
-required control or field". So every one of the twenty-one appears here from the
-start, including the ones whose evidence a later stage gathers -- those **fail**
-and name the section they are waiting on.
+§16's table is the whole of what a release is judged on, and A21's regression
+lock says every mandatory control must "pass without loss of mandatory output
+fields". So every one of the twenty-five appears here from the start, including
+the ones whose evidence a later stage gathers -- those **fail** and name the
+section they are waiting on.
+
+The 24 Aug revision added four -- A22 MODEL PRICE, A23 COST RECONCILIATION, A24
+CONTINUOUS NO-SITE EXECUTION and A25 OPTION 3 INCLUSION INTEGRITY -- and they
+live in `pricechecks.py`, which this module composes. A21 now names the set as
+"A1-A20 and A22-A25", which is a real change and not a typo in the script: A21
+cannot be a member of the set it checks.
 
 That is Step 2 §10's A13 pattern. A13 failed by design from the day it was
 written until the Summary reported what §9 asked for, and the failure is what
@@ -33,6 +39,7 @@ from pharma_layout.vendor.options import (
     OPTION_COLUMNS,
     UNRESOLVED,
 )
+from pharma_layout.vendor.pricechecks import a22, a23, a24, a25
 from pharma_layout.vendor.readiness import RELEASES, release_of
 from pharma_layout.vendor.vendors import CHOICES
 
@@ -92,7 +99,7 @@ BLOCKING: Final[tuple[str, ...]] = ("A1", "A2", "A3", "A14", "A15", "A16", "A21"
 
 @dataclass(frozen=True, slots=True)
 class Assertion:
-    """One of §16's twenty-one, and what it found."""
+    """One of §16's twenty-five, and what it found."""
 
     aid: str
     title: str
@@ -237,7 +244,14 @@ def a16(_source: PlantSource, rows: Sequence[Sequence[object]]) -> Result:
 
 
 def a21(_source: PlantSource, rows: Sequence[Sequence[object]]) -> Result:
-    """A21 REGRESSION LOCK -- no required column or control lost."""
+    """A21 REGRESSION LOCK -- no required column or control lost.
+
+    The column count is what this can check about itself. A21's own subject --
+    "All mandatory controls in A1-A20 and A22-A25 pass" -- is the *other*
+    twenty-four, and `check_all` is what runs them; an A21 that re-ran them here
+    would report its own verdict twice and could not be the thing that fails
+    when a column disappears.
+    """
     del rows
     if len(OPTION_COLUMNS) != _SECTION_FIFTEEN_COLUMNS:
         return False, (
@@ -382,11 +396,16 @@ def a20(_source: PlantSource, rows: Sequence[Sequence[object]]) -> Result:
     """A20 PERMISSION-SAFE TOOLS -- evidence rests on a closed, recorded
     vocabulary, not on gated or unknown tool use.
 
-    `capability.py`'s CONDITIONAL and PROHIBITED_INTERACTIVE buckets are empty
-    by construction -- this package has no tool that could populate them -- so
-    what is checkable from the sheet is that every evidence level a row states
-    is one of §7's own five, or one of the two markers that say none was
-    claimed.
+    `capability.py`'s PROHIBITED_DIRECT_SITE bucket is empty by construction --
+    this package has no tool that could populate it -- so what is checkable from
+    the sheet is that every evidence level a row states is one of §7's own five,
+    or one of the two markers that say none was claimed.
+
+    §1A's revision narrowed what the permitted bucket *is*: SAFE_RESEARCH became
+    SAFE_INDEXED_SEARCH, which "does not open the underlying site", and
+    CONDITIONAL is gone because "[t]here is no 'try once' or 'already authorized'
+    exception in this instruction". Neither changes what this can see on a sheet;
+    A24 is the assertion that judges the claim rather than the vocabulary.
     """
     at = _at("Evidence Confidence")
     stray = [
@@ -425,13 +444,17 @@ _CHECKS: Final[tuple[tuple[str, str, Check], ...]] = (
     ("A19", "NO EXECUTION PAUSE", a19),
     ("A20", "PERMISSION-SAFE TOOLS", a20),
     ("A21", "REGRESSION LOCK", a21),
+    ("A22", "MODEL PRICE", a22),
+    ("A23", "COST RECONCILIATION", a23),
+    ("A24", "CONTINUOUS NO-SITE EXECUTION", a24),
+    ("A25", "OPTION 3 INCLUSION INTEGRITY", a25),
 )
 
 
 def check_all(
     source: PlantSource, rows: Sequence[Sequence[object]]
 ) -> tuple[Assertion, ...]:
-    """§16's twenty-one, in §16's order, over one built workbook."""
+    """§16's twenty-five, in §16's order, over one built workbook."""
     return tuple(
         Assertion(aid, title, *check(source, rows)) for aid, title, check in _CHECKS
     )
@@ -446,7 +469,7 @@ def release_text(
     one complete compliant supported Choice per plant configuration intended for
     downstream use", and its FAIL list names "blocked downstream configuration"
     -- both facts about §14's release statuses rather than about any single
-    assertion. On a cache that answered nothing, all twenty-one assertions pass
+    assertion. On a cache that answered nothing, all twenty-five assertions pass
     (each is true of what it checks: A6 over zero released rows, A12 over
     configurations that all state BLOCKED) while the plant holds nothing anyone
     could build from. Reading the assertions alone would release it.

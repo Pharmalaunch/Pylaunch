@@ -27,24 +27,23 @@ class TestTheMap:
         assert any("workbook" in item for item in found.safe_local)
 
     @pytest.mark.parametrize("transport", ["cli", "api"])
-    def test_the_transport_that_answered_is_the_only_safe_research(
+    def test_the_transport_that_answered_is_the_only_indexed_search(
         self, transport: str
     ) -> None:
-        assert capability_of(transport).safe_research == (transport,)
+        assert capability_of(transport).safe_indexed_search == (transport,)
 
-    def test_nothing_is_conditional_or_prohibited(self) -> None:
-        """Not an omission. §1A's CONDITIONAL and PROHIBITED_INTERACTIVE are
-        direct URL fetch, browser control, connectors and networked code --
-        none of which this package has, and A20 asserts they are empty rather
-        than trusting that they would be."""
-        found = capability_of("cli")
-        assert found.conditional == ()
-        assert found.prohibited == ()
+    def test_nothing_is_a_prohibited_direct_site_action(self) -> None:
+        """Not an omission. §1A's PROHIBITED_DIRECT_SITE is direct URL
+        open/fetch/download, browser control, vendor-site navigation,
+        connectors, networked code, external scripts and installs -- none of
+        which this package has, and A20 asserts the bucket is empty rather than
+        trusting that it would be."""
+        assert capability_of("cli").prohibited_direct_site == ()
 
-    def test_an_offline_fill_claims_no_research_capability(self) -> None:
+    def test_an_offline_fill_claims_no_search_capability(self) -> None:
         """A cache filled with no transport was not researched, and a map
         claiming otherwise would let A18 pass over answers nobody looked up."""
-        assert capability_of("").safe_research == ()
+        assert capability_of("").safe_indexed_search == ()
 
 
 class TestItSurvivesTheCache:
@@ -58,4 +57,20 @@ class TestItSurvivesTheCache:
         """Every entry written before this stage has none. Reading that as
         "fully permission-safe" would be the assertion grading its own
         absence."""
-        assert from_json({}) == Capability((), (), (), ())
+        assert from_json({}) == Capability((), (), ())
+
+    def test_a_map_written_under_the_old_names_still_reads(self) -> None:
+        """§1A renamed the research bucket and merged CONDITIONAL into the
+        prohibited one on 24 Aug. The tracked cache was written before that, and
+        reading its map as empty would let A20 pass over a fill whose
+        capabilities *were* recorded."""
+        found = from_json(
+            {
+                "SAFE_LOCAL": ["attached-file reading"],
+                "SAFE_RESEARCH": ["cli"],
+                "CONDITIONAL": [],
+                "PROHIBITED_INTERACTIVE": [],
+            }
+        )
+        assert found.safe_indexed_search == ("cli",)
+        assert found.prohibited_direct_site == ()

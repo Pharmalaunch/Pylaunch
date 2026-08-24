@@ -5,7 +5,7 @@ verifies; step 16 returns the workbook plus a concise PASS/PARTIAL/FAIL. Those
 three are one operation, and this module is it -- which is what makes an ungated
 write impossible to reach for by accident.
 
-**The read-back is not redundant with §16.** All twenty-one assertions run over
+**The read-back is not redundant with §16.** All twenty-five assertions run over
 row tuples, so a writer that dropped a row, truncated a header or shifted a
 column would pass every one of them and ship the damage. `matrix/release.py`
 exists for the same reason and this mirrors it deliberately: two stages that

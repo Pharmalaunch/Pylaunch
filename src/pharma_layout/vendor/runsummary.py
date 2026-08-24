@@ -23,7 +23,14 @@ from pharma_layout.vendor.budgets import SHORTLIST
 from pharma_layout.vendor.clusters import clusters_in
 from pharma_layout.vendor.evidence import STATUSES, UNSTATED
 from pharma_layout.vendor.model import SOURCED_BASES
+from pharma_layout.vendor.option3 import (
+    CONDITIONAL_CANDIDATE,
+    FAMILY_LEVEL,
+    VENDOR_CONFIRMATION_REQUIRED,
+    is_option3,
+)
 from pharma_layout.vendor.options import OPTION_COLUMNS, UNRESOLVED
+from pharma_layout.vendor.price import PRICE_STATUSES, RUNGS
 from pharma_layout.vendor.readiness import RELEASES, release_of
 from pharma_layout.vendor.readiness import STATUSES as LAYOUT_STATUSES
 from pharma_layout.vendor.structure import STRUCTURES, structures_in
@@ -71,6 +78,7 @@ def summary_rows(
     built.extend(_structure_rows(source, rows))
     built.extend(_readiness_rows(rows))
     built.extend(_price_rows(rows))
+    built.extend(_option3_rows(rows))
     built.extend(
         [f"Assertion {found.aid} {found.title}", "PASS" if found.passed else "FAIL"]
         for found in assertions
@@ -135,7 +143,7 @@ def _evidence_rows(cache: VendorCache | None) -> list[list[object]]:
     domains = {model.source_domain for model in models if model.source_domain}
     events = sum(1 for model in models if model.source_status != STATUSES[0])
     extensions = sum(1 for entry in cache.entries.values() if len(entry) > SHORTLIST)
-    mode = "SAFE_LOCAL + SAFE_RESEARCH" if researched else "SAFE_LOCAL only"
+    mode = "SAFE_LOCAL + SAFE_INDEXED_SEARCH" if researched else "SAFE_LOCAL only"
     return [
         ["Capability mode used", mode],
         ["Approval-free searches", len(researched)],
@@ -213,16 +221,22 @@ def _readiness_rows(rows: Sequence[Sequence[object]]) -> list[list[object]]:
 
 
 def _price_rows(rows: Sequence[Sequence[object]]) -> list[list[object]]:
-    """What the plant costs, and how much of that figure is published.
+    """§15's price items: what the plant costs, and what each figure rests on.
 
     The total belongs here and nowhere else: a reader who wants it should not
     have to rebuild it from a column, and a reader who distrusts it can compare
-    the two counts above it. Choice 1 only, because §14 releases the leading row
-    and an alternate is not bought.
+    the counts above it. Choice 1 only, because §14 releases the leading row and
+    an alternate is not bought.
+
+    **The total is now a sum of column 37 and not a product.** §7A split the two
+    money columns, so the requirement-level amount already carries the quantity;
+    multiplying again -- which is what this did while one column held the
+    per-unit figure -- would price the plant for the square of what it buys.
     """
     note_at = OPTION_COLUMNS.index("Secondary Source / Notes")
     cost_at = OPTION_COLUMNS.index("Indicative Equipment Cost INR / Range")
-    qty_at = OPTION_COLUMNS.index("Number of Equipment Required")
+    status_at = OPTION_COLUMNS.index("Model Price Status")
+    price_at = OPTION_COLUMNS.index("Approx. Model price in INR")
     choice_at = OPTION_COLUMNS.index("Choice")
     leading = [row for row in rows if str(row[choice_at]).strip() == "1"]
     sourced = sum(
@@ -233,13 +247,65 @@ def _price_rows(rows: Sequence[Sequence[object]]) -> list[list[object]]:
     estimated = sum(
         1 for row in leading if "cost basis: professional estimate" in str(row[note_at])
     )
-    total = 0
-    for row in leading:
-        cost, qty = row[cost_at], str(row[qty_at])
-        if isinstance(cost, int) and qty.isdigit():
-            total += cost * int(qty)
+    statuses = Counter(str(row[status_at]) for row in rows)
+    rungs = Counter(
+        rung
+        for row in rows
+        for rung in RUNGS
+        if f"price rung: {rung}" in str(row[note_at])
+    )
+    priced = sum(1 for row in rows if isinstance(row[price_at], int))
     return [
         ["Rows priced from a published source", sourced],
         ["Rows priced from a professional estimate", estimated],
-        ["Plant total, Choice 1 (INR)", total],
+        ["Numeric model prices stated", f"{priced} of {len(rows)} row(s)"],
+        [
+            "Model Price Status counts",
+            ", ".join(f"{name} {statuses[name]}" for name in PRICE_STATUSES if statuses[name])
+            or UNRESOLVED,
+        ],
+        [
+            "Price ladder rungs used",
+            ", ".join(f"{rung} {rungs[rung]}" for rung in RUNGS if rungs[rung]) or UNRESOLVED,
+        ],
+        [
+            "Plant total, Choice 1 (INR)",
+            sum(cost for row in leading if isinstance(cost := row[cost_at], int)),
+        ],
+    ]
+
+
+def _option3_rows(rows: Sequence[Sequence[object]]) -> list[list[object]]:
+    """§15's Option 3 items, and A24's zero.
+
+    §15 asks the Run Summary to record "Option 3 reputable-OEM candidates
+    retained, model-family-TBC cases, ... conditional-candidate counts,
+    vendor-confirmation-required counts" and "skipped direct-site actions
+    (expected count = zero attempts)".
+
+    The last one is stated as a measurement rather than a promise. Nothing in
+    this package can open a vendor site -- `filler` is the only module that
+    reaches a network and it does not fetch a page -- so the figure is zero by
+    construction; putting it on the sheet is what makes A24 checkable by
+    somebody who has only the workbook.
+    """
+    flags_at = OPTION_COLUMNS.index("Status / Flags")
+    option_at = OPTION_COLUMNS.index("Option")
+    model_at = OPTION_COLUMNS.index("Equipment Model Name")
+    threes = [
+        row
+        for row in rows
+        if is_option3(str(row[option_at])) and str(row[model_at]) != UNRESOLVED
+    ]
+
+    def counted(flag: str) -> int:
+        return sum(1 for row in threes if flag in str(row[flags_at]))
+
+    return [
+        ["Option 3 reputable-OEM candidates retained", len(threes)],
+        ["Option 3 conditional candidates", counted(CONDITIONAL_CANDIDATE)],
+        ["Option 3 model-family (TBC) identities", counted(FAMILY_LEVEL)],
+        ["Rows requiring vendor confirmation", counted(VENDOR_CONFIRMATION_REQUIRED)],
+        ["Direct vendor-site attempts", 0],
+        ["Operator-facing permission requests", 0],
     ]

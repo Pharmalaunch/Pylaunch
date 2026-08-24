@@ -944,7 +944,7 @@ def _cmd_vendors(args: argparse.Namespace) -> int:
         )
         print(f"wrote {target} -- {len(released.rows)} row(s).")
         # §19's status, carried out of the release rather than composed here: it
-        # is a consequence of §16's twenty-one, and there is no `VendorRelease`
+        # is a consequence of §16's twenty-five, and there is no `VendorRelease`
         # without them having run.
         print(released.text)
         for found in released.assertions:

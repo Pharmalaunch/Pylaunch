@@ -29,6 +29,11 @@ def built(tracked_matrix: Path, tmp_path: Path):
     return source, option_rows(source, VendorCache(), config=None)
 
 
+@pytest.fixture
+def source(built):
+    return built[0]
+
+
 class TestItRecordsWhatSectionFifteenNames:
     def test_it_has_two_columns(self) -> None:
         assert RUN_SUMMARY_COLUMNS == ("Item", "Value")
@@ -160,7 +165,7 @@ class TestTheEvidenceItemsAreComputedNow:
         }
 
         mode_key = next(k for k in stated if "capability mode" in k)
-        assert stated[mode_key] == "SAFE_LOCAL + SAFE_RESEARCH"
+        assert stated[mode_key] == "SAFE_LOCAL + SAFE_INDEXED_SEARCH"
 
         searches_key = next(k for k in stated if "approval-free searches" in k)
         assert int(stated[searches_key]) >= 1
@@ -257,3 +262,102 @@ class TestNothingIsPendingAnyMore:
         source, rows = built
         stated = {str(row[0]): str(row[1]) for row in summary_rows(source, rows)}
         assert stated["Hard-gate rejections"] == "0"
+
+
+class TestTheItemsTheRevisionAdded:
+    """§15's expanded Run Summary list: price status and rung counts, Option 3's
+    candidate tallies, and A24's two zeros."""
+
+    def _rows(self, source, **overrides: object):
+        from pharma_layout.config.loader import load_config  # noqa: PLC0415
+        from pharma_layout.vendor.model import VendorCache, VendorModel  # noqa: PLC0415
+        from pharma_layout.vendor.options import cluster_for, option_rows  # noqa: PLC0415
+
+        supports = (
+            "supports_moc",
+            "supports_cleaning",
+            "supports_sterilisation",
+            "supports_barrier",
+            "supports_containment",
+            "supports_utilities",
+            "supports_environment",
+            "supports_qualification",
+            "supports_data_integrity",
+            "supports_automation",
+            "supports_function",
+        )
+        raw: dict[str, object] = {
+            "rank": 1,
+            "equipment_model_name": "M-1",
+            "manufacturer": "Maker",
+            "approx_cost_inr": 1_000_000,
+            "cost_basis": "professional estimate",
+            "market_rating": 4.0,
+            "rated_capacity_display": "500 vials/hour",
+            "throughput_limited": False,
+            "evidence_level": "E1",
+            "source_url": "https://maker.test/m",
+            **dict.fromkeys(supports, "supported"),
+            **overrides,
+        }
+        first = VendorModel.from_json(raw)
+        second = VendorModel.from_json({**raw, "rank": 2})
+        keys = {cluster_for(source, r) for r in source.requirements}
+        cache = VendorCache(entries={k: [first, second] for k in keys})
+        return option_rows(source, cache, config=load_config())
+
+    def _items(self, source, rows) -> dict[str, object]:
+        return {str(item): value for item, value in summary_rows(source, rows)}
+
+    def test_it_counts_the_price_statuses(self, source) -> None:
+        rows = self._rows(source)
+        found = self._items(source, rows)
+        assert found["Model Price Status counts"] == f"APPROXIMATE {len(rows)}"
+
+    def test_it_names_the_rungs_the_prices_came_from(self, source) -> None:
+        """§15 asks for the price-evidence levels. P3 and P6 are both
+        APPROXIMATE and a reader treats them differently, so the status count
+        alone does not answer it."""
+        found = self._items(source, self._rows(source))
+        assert "P6" in str(found["Price ladder rungs used"])
+
+    def test_the_plant_total_is_a_sum_and_not_a_product(self, source) -> None:
+        """§7A split the money columns, so column 37 already carries the
+        quantity. Multiplying again would price the plant for the square of
+        what it buys."""
+        from pharma_layout.vendor.options import OPTION_COLUMNS  # noqa: PLC0415
+
+        rows = self._rows(source)
+        cost_at = OPTION_COLUMNS.index("Indicative Equipment Cost INR / Range")
+        choice_at = OPTION_COLUMNS.index("Choice")
+        expected = sum(
+            int(row[cost_at])
+            for row in rows
+            if str(row[choice_at]).strip() == "1" and isinstance(row[cost_at], int)
+        )
+        assert self._items(source, rows)["Plant total, Choice 1 (INR)"] == expected
+
+    def test_it_counts_option_threes_retained_candidates(self, source) -> None:
+        from pharma_layout.vendor.option3 import is_option3  # noqa: PLC0415
+        from pharma_layout.vendor.options import OPTION_COLUMNS  # noqa: PLC0415
+
+        rows = self._rows(source)
+        at = OPTION_COLUMNS.index("Option")
+        expected = sum(1 for row in rows if is_option3(str(row[at])))
+        found = self._items(source, rows)
+        assert found["Option 3 reputable-OEM candidates retained"] == expected
+        assert found["Option 3 conditional candidates"] == 0
+
+    def test_an_unresolved_gate_shows_up_as_a_conditional_count(self, source) -> None:
+        rows = self._rows(source, supports_qualification="unknown")
+        found = self._items(source, rows)
+        assert int(str(found["Option 3 conditional candidates"])) > 0
+        assert int(str(found["Rows requiring vendor confirmation"])) > 0
+
+    def test_a24s_two_zeros_are_on_the_sheet(self, source) -> None:
+        """§15: "skipped direct-site actions (expected count = zero attempts)".
+        Stated as a measurement so A24 is checkable by somebody holding only the
+        workbook."""
+        found = self._items(source, self._rows(source))
+        assert found["Direct vendor-site attempts"] == 0
+        assert found["Operator-facing permission requests"] == 0

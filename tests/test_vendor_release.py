@@ -58,12 +58,12 @@ class TestTheWorkbook:
     ) -> None:
         """§19 lists "blocked downstream configuration" among its FAIL
         conditions. With no cached candidate every configuration is BLOCKED, so
-        the plant is not releasable however the twenty-one assertions read --
+        the plant is not releasable however the twenty-five assertions read --
         each of them is true of what it checks, and none of them is a statement
         about whether anything can actually be built."""
         found = write_vendor_release(em2, VendorCache(), tmp_path / "v.xlsx", config=None)
         assert found.text == FAIL_TEXT
-        assert [a.aid for a in found.assertions] == [f"A{n}" for n in range(1, 22)]
+        assert [a.aid for a in found.assertions] == [f"A{n}" for n in range(1, 26)]
 
     def test_two_writes_are_byte_identical(self, em2: Path, tmp_path: Path) -> None:
         """The determinism this stage must not lose. §1 permits run-to-run

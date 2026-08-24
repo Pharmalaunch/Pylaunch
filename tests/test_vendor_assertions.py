@@ -57,9 +57,12 @@ def source(tracked_matrix: Path, tmp_path: Path):
 
 
 class TestTheTable:
-    def test_it_holds_all_twenty_one_in_order(self, built) -> None:
+    def test_it_holds_all_twenty_five_in_order(self, built) -> None:
+        """Twenty-one until the 24 Aug revision, which added A22 MODEL PRICE,
+        A23 COST RECONCILIATION, A24 CONTINUOUS NO-SITE EXECUTION and A25
+        OPTION 3 INCLUSION INTEGRITY."""
         found = check_all(*built)
-        assert [a.aid for a in found] == [f"A{n}" for n in range(1, 22)]
+        assert [a.aid for a in found] == [f"A{n}" for n in range(1, 26)]
 
     def test_the_shape_assertions_pass(self, built) -> None:
         """A1, A2, A3, A11, A13-A16 and A21 are decided by the output's own
@@ -69,7 +72,7 @@ class TestTheTable:
             assert found[aid].passed, (aid, found[aid].detail)
 
     def test_nothing_defers_and_every_check_is_real(self, built) -> None:
-        """Nothing defers any more. All twenty-one are real checks since Stage
+        """Nothing defers any more. All twenty-five are real checks since Stage
         C4, and on `built`'s empty cache each passes by being true of what it
         checks -- A6 over zero released rows, A12 over configurations that all
         state BLOCKED. That the *plant* is not releasable is §19's judgement,
@@ -77,7 +80,7 @@ class TestTheTable:
         `test_an_all_blocked_plant_is_a_fail_however_the_assertions_read`
         is what pins it."""
         found = check_all(*built)
-        assert len(found) == 21
+        assert len(found) == 25
         assert not any("Awaiting" in item.detail for item in found)
 
 
@@ -450,7 +453,7 @@ class TestNothingDefersAnyMore:
 
         assert not hasattr(module, "_deferred")
 
-    def test_all_twenty_one_are_real(self, built) -> None:
+    def test_all_twenty_five_are_real(self, built) -> None:
         found = check_all(*built)
-        assert len(found) == 21
+        assert len(found) == 25
         assert not any("Awaiting" in a.detail for a in found)
