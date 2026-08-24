@@ -172,6 +172,18 @@ class InstructionStore:
             json.dumps({"revision": revision}, indent=2) + "\n", encoding="utf-8"
         )
 
+    def stamp(self, slot_id: str) -> str:
+        """What a run under this slot should record as its instruction revision.
+
+        Empty when the slot is running on the extraction committed with the
+        build, which is the ordinary case and is already identified by
+        `meta.spec_version`. A digest here therefore means one thing only:
+        somebody bound a document on this machine, and this artifact came from
+        it.
+        """
+        bound = self.bound(slot_id)
+        return bound.revision if bound.is_bound else ""
+
     # ------------------------------------------------------------------- read
     def read(self, slot_id: str, revision: str) -> Revision:
         """One stored revision, by its digest."""

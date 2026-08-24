@@ -292,7 +292,8 @@
       "description": "Identity of this lookup pack. Stamped into every output so a drawing states which table produced it.",
       "required": [
         "lookup_version",
-        "spec_version"
+        "spec_version",
+        "instruction_revision"
       ],
       "additionalProperties": false,
       "properties": {
@@ -303,6 +304,10 @@
         "spec_version": {
           "type": "string",
           "description": "Which revision of the governing spec this pack encodes."
+        },
+        "instruction_revision": {
+          "type": "string",
+          "description": "Which revision of the governing instruction script this run executed under, as the twelve-character content digest `pharmalayout instructions list` prints. Empty when the run used the extraction committed with this build, which is the ordinary case. \u00a71f of the Step 5 script makes the specification title and version part of every output's identity block, and this is the version half of it: an artifact that cannot say which document produced it cannot be checked against that document later."
         }
       }
     },

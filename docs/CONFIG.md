@@ -332,6 +332,7 @@ Identity of this lookup pack. Stamped into every output so a drawing states whic
 
 | Key | Type | Required | Constraints | Description |
 | --- | --- | :-: | --- | --- |
+| `meta.instruction_revision` | string | yes |  | Which revision of the governing instruction script this run executed under, as the twelve-character content digest `pharmalayout instructions list` prints. Empty when the run used the extraction committed with this build, which is the ordinary case. §1f of the Step 5 script makes the specification title and version part of every output's identity block, and this is the version half of it: an artifact that cannot say which document produced it cannot be checked against that document later. |
 | `meta.lookup_version` | string | yes |  | Reader-visible version token, e.g. 'LUT v2.0'. Appears on the File 1 cover and in Appendix A. |
 | `meta.spec_version` | string | yes |  | Which revision of the governing spec this pack encodes. |
 

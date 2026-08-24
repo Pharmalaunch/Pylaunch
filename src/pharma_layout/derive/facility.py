@@ -88,6 +88,7 @@ def build_facility(
 
     model = FacilityDataModel(
         spec_version=config.text("meta.spec_version"),
+        instruction_revision=config.text("meta.instruction_revision"),
         lookup_version=config.text("meta.lookup_version"),
         lookup_digest=config.digest(),
         input_digest=input_digest,

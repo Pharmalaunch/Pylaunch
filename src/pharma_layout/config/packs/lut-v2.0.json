@@ -1,7 +1,8 @@
 {
   "meta": {
     "lookup_version": "LUT v2.0",
-    "spec_version": "Room-driven Layout Block Diagram, sections 1-25, rev 2026-07-30"
+    "spec_version": "Room-driven Layout Block Diagram, sections 1-25, rev 2026-07-30",
+    "instruction_revision": ""
   },
   "programme": {
     "wall_partition_fraction": 0.07,

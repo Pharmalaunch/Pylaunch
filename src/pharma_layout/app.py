@@ -493,7 +493,11 @@ class _Handler(BaseHTTPRequestHandler):
         sheet = self.session.sheets.get(token)
         option = self.session.options.get(token)
         try:
-            config = _configured(source.parent, settings or {})
+            config = _configured(
+                source.parent,
+                settings or {},
+                instruction_revision=self._store().stamp("step-5"),
+            )
             ctx = RunContext.build(config, source.parent, sheet=sheet, option=option)
             records = normalize(extract(source, ctx), ctx)
             model = derive(records, ctx, input_digest=digest_of({"n": len(records)}, length=16))
@@ -802,7 +806,7 @@ class _Handler(BaseHTTPRequestHandler):
 
         original = self.session.uploads.get(token, source)
         try:
-            config = _configured(out, settings)
+            config = _configured(out, settings, instruction_revision=self._store().stamp("step-5"))
             result = run_chain(
                 original,
                 config,
@@ -889,7 +893,7 @@ class _Handler(BaseHTTPRequestHandler):
         out = source.parent
         original = self.session.uploads.get(token, source)
         try:
-            config = _configured(out, settings)
+            config = _configured(out, settings, instruction_revision=self._store().stamp("step-5"))
         except PharmaLayoutError as exc:
             return {"ok": False, "error": exc.render()}
 
@@ -992,7 +996,7 @@ class _Handler(BaseHTTPRequestHandler):
         """
         out = source.parent
         try:
-            config = _configured(out, settings)
+            config = _configured(out, settings, instruction_revision=self._store().stamp("step-5"))
             result = generate(
                 source,
                 RunContext.build(
@@ -1742,7 +1746,9 @@ def _headline(result: ChainResult) -> str:
 _API_MODEL: Final = "claude-sonnet-5"
 
 
-def _configured(out: Path, settings: Mapping[str, Any]) -> ResolvedConfig:
+def _configured(
+    out: Path, settings: Mapping[str, Any], *, instruction_revision: str = ""
+) -> ResolvedConfig:
     """The configuration a set of answers resolves to.
 
     Shared by the run and by the live preview, deliberately: a preview that
@@ -1762,6 +1768,11 @@ def _configured(out: Path, settings: Mapping[str, Any]) -> ResolvedConfig:
     typed.
     """
     packs, values = split_settings(settings, uppercase=uppercase_keys(load_config()))
+    # Through the same door as every other setting, so it lands in the config
+    # digest and therefore in Appendix A. A run that recorded its instruction
+    # anywhere else would be recording it somewhere nothing checks.
+    if instruction_revision:
+        values = {**values, "meta.instruction_revision": instruction_revision}
     # Named rather than splatted: these are the loader's three pack parameters,
     # and spelling them out is what keeps the type checker able to tell that a
     # pack name reached the parameter it belongs to.

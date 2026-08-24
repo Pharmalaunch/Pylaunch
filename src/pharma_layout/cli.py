@@ -110,14 +110,40 @@ def _add_config_flags(parser: argparse.ArgumentParser) -> None:
 
 
 def _resolve(args: argparse.Namespace, project_dir: Path | None = None) -> ResolvedConfig:
+    """The configuration a command line resolves to.
+
+    The bound instruction revision joins the explicit overrides rather than
+    being stamped later, so a run started from a terminal records the same
+    document a run started from the page does. An explicit
+    `--set meta.instruction_revision=` still wins, because a person who types a
+    value means it.
+    """
+    overrides = list(args.set_overrides)
+    if not any(o.startswith("meta.instruction_revision") for o in overrides):
+        revision = _bound_instruction()
+        if revision:
+            overrides.append(f'meta.instruction_revision="{revision}"')
     return load_config(
         config_path=args.config,
         project_dir=project_dir,
         skin=args.skin,
         sharing_policy=args.sharing_policy,
         conformance=args.conformance,
-        set_overrides=args.set_overrides,
+        set_overrides=overrides,
     )
+
+
+def _bound_instruction() -> str:
+    """The Step 5 revision this machine has bound, if any.
+
+    Imported inside the call: `instructions.console` reaches for the home
+    directory, and a `pharmalayout config show` has no business touching a
+    filesystem it was not pointed at.
+    """
+    from pharma_layout.instructions.console import store_root  # noqa: PLC0415
+    from pharma_layout.instructions.store import InstructionStore  # noqa: PLC0415
+
+    return InstructionStore(store_root(None)).stamp("step-5")
 
 
 def _add_stage_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -626,6 +652,8 @@ def _cmd_config_show(args: argparse.Namespace) -> int:
     if nothing_requested or args.digest:
         print(f"lookup version : {cfg.text('meta.lookup_version')}")
         print(f"spec version   : {cfg.text('meta.spec_version')}")
+        revision = cfg.text("meta.instruction_revision")
+        print(f"instruction    : {revision or 'the extraction committed with this build'}")
         print(f"config digest  : {cfg.digest()}")
         print("layers         :")
         for layer in cfg.layers:

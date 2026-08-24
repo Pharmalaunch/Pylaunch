@@ -56,6 +56,12 @@ class FacilityDataModel:
     """The single source every output reads from."""
 
     spec_version: str
+    #: Which revision of the governing instruction script this run executed
+    #: under -- empty when it ran on the extraction committed with the build.
+    #: §1f makes the specification version part of every output's identity, and
+    #: an artifact that cannot name the document it came from cannot be checked
+    #: against that document afterwards.
+    instruction_revision: str
     lookup_version: str
     lookup_digest: str
     input_digest: str
@@ -204,6 +210,7 @@ class FacilityDataModel:
         """Compact description for the run report and the digest."""
         return {
             "spec_version": self.spec_version,
+            "instruction_revision": self.instruction_revision,
             "lookup_version": self.lookup_version,
             "lookup_digest": self.lookup_digest,
             "input_digest": self.input_digest,
