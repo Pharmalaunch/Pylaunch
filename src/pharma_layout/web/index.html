@@ -374,7 +374,7 @@
   .pick { flex:0 0 auto; border:1px solid var(--line); border-radius:10px;
           padding:12px 14px 10px; margin:14px 0 0; }
   .pick legend { font:700 10.5px var(--mono); letter-spacing:.12em;
-                 text-transform:uppercase; color:var(--dim); padding:0 6px; }
+                 text-transform:uppercase; color:var(--muted); padding:0 6px; }
   .pick > label { display:flex; align-items:baseline; gap:8px; padding:5px 0;
                   cursor:pointer; font-size:12.5px; }
   .pick > label b { font-weight:700; min-width:14ch; }
@@ -470,8 +470,8 @@
   .lookup.ready { border-color:var(--ok); }
   .lookup header { display:flex; align-items:baseline; gap:12px; margin:0 0 6px; }
   .lookup h2 { font-size:15px; margin:0; }
-  .lookup .tally { margin-left:auto; font-size:12px; color:var(--dim); }
-  .lookup .routes { margin:10px 0 0; font-size:12px; color:var(--dim); }
+  .lookup .tally { margin-left:auto; font-size:12px; color:var(--muted); }
+  .lookup .routes { margin:10px 0 0; font-size:12px; color:var(--muted); }
   .lookup .routes div { margin:2px 0; }
   .track { height:6px; border-radius:3px; background:var(--line); overflow:hidden;
            margin:12px 0 6px; }
@@ -480,9 +480,9 @@
   .stages { border-collapse:collapse; width:100%; font-size:13px; margin:0 0 18px; }
   .stages td { padding:5px 10px 5px 0; border-bottom:1px solid var(--line);
                vertical-align:top; }
-  .stages td:first-child { width:88px; color:var(--dim); }
+  .stages td:first-child { width:88px; color:var(--muted); }
   .stages td:nth-child(2) { width:96px; }
-  .stages tr.skip td { color:var(--dim); }
+  .stages tr.skip td { color:var(--muted); }
 
   /* Twenty-seven chips in one list is a wall. These are the five things a
      person came for, each downloadable whole. */
@@ -491,12 +491,34 @@
   .group > header { display:flex; align-items:baseline; gap:12px; flex-wrap:wrap;
                     margin:0 0 4px; }
   .group h3 { font-size:14px; margin:0; }
-  .group .n { font-size:12px; color:var(--dim); }
+  .group .n { font-size:12px; color:var(--muted); }
   .group .zip { margin-left:auto; }
-  .group .note { font-size:12px; color:var(--dim); margin:0 0 10px; }
+  .group .note { font-size:12px; color:var(--muted); margin:0 0 10px; }
   .group .files { margin:0; }
   .everything { display:flex; align-items:baseline; gap:12px; margin:0 0 16px; }
   .everything .hint { margin-left:auto; }
+
+/* ---- the instruction library ------------------------------------------ */
+.scripts { display: grid; gap: 10px; }
+.slot { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.slot > .top { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.slot .name { font-weight: 700; }
+.slot .governs { color: var(--muted); font-size: 13px; }
+.slot .rev { margin-left: auto; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.slot .facts { color: var(--muted); font-size: 13px; margin-top: 4px; }
+.slot .warn { color: var(--bad); font-size: 13px; margin-top: 4px; }
+.slot .acts { display: flex; gap: 8px; margin-top: 10px; align-items: center; }
+.slot input[type=file] { display: none; }
+.slot .replace { font: 400 11.5px var(--mono); padding: 6px 12px; border: 1px solid var(--line);
+  border-radius: 7px; background: var(--card); color: var(--ink); cursor: pointer; }
+.slot .replace:hover { border-color: var(--ink); }
+.slot .unbound { color: var(--muted); font-style: italic; }
+.report { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 10px; font-size: 13px; }
+.report h4 { margin: 8px 0 4px; font-size: 13px; }
+.report ul { margin: 4px 0 0 18px; padding: 0; }
+.report .refs { font-family: var(--mono); font-size: 12px; color: var(--muted); word-break: break-word; }
+.report .ok { color: var(--good); }
+.report .bad { color: var(--bad); }
 </style>
 </head>
 <body>
@@ -505,6 +527,11 @@
     <h1>PyLaunch</h1>
     <p class="lede">Drugs list &rarr; the facility, the planning set and the SOPs.
       Only the equipment lookup ever leaves this computer, and only when you ask it to.</p>
+  </div>
+
+  <div class="bar" style="margin:-6px 0 14px">
+    <button class="replace" id="openScripts" type="button">Instruction scripts</button>
+    <span class="hint">What this tool is built to follow, and which revision of it.</span>
   </div>
 
   <nav class="steps" aria-label="Progress">
@@ -707,6 +734,22 @@
       which remain the authoritative source. This is a conceptual layout, not a
       construction document.</footer>
   </section>
+
+  <!-- instruction scripts ------------------------------------------------ -->
+  <section class="pane" id="pane4">
+    <h2>Instruction scripts</h2>
+    <p class="lede">Six documents specify what this tool does, and every &sect;-reference in
+      the code points into one of them. Replace one here and this page says what changed,
+      what the code already covers, and which citations the revision just broke.</p>
+    <div class="scripts" id="scripts"></div>
+    <p class="where">Bound revisions are kept in <span class="exact" id="whereScripts"></span>,
+      on this computer only. Nothing is uploaded anywhere.</p>
+    <div class="bar">
+      <button class="go" id="closeScripts">Back</button>
+      <span class="hint">A binding here applies to the next run. To make it the project's,
+        run <code>pharmalayout instructions export</code>.</span>
+    </div>
+  </section>
 </div>
 
 <script>
@@ -752,6 +795,224 @@ function step(n) {
   // steps fit their viewport and scroll inside their own boxes.
   document.body.classList.toggle('free', n === 3);
   window.scrollTo({ top: 0 });
+}
+
+/* ---- instruction scripts -------------------------------------------------
+   Six documents specify what this tool does. This pane makes a revision of one
+   a thing you can replace and immediately read the consequences of, instead of
+   a Word file somebody emails around and a diff nobody runs.                */
+
+const scripts = $('scripts');
+let scriptsOpen = false;
+
+function openScriptsPane() {
+  scriptsOpen = true;
+  for (let i = 1; i <= 3; i++) $('pane' + i).classList.remove('on');
+  $('pane4').classList.add('on');
+  document.body.classList.remove('free');
+  window.scrollTo({ top: 0 });
+  loadScripts();
+}
+
+function closeScriptsPane() {
+  scriptsOpen = false;
+  $('pane4').classList.remove('on');
+  step(prepared ? 2 : 1);
+}
+
+$('openScripts').addEventListener('click', openScriptsPane);
+$('closeScripts').addEventListener('click', closeScriptsPane);
+
+async function loadScripts() {
+  scripts.textContent = 'Reading...';
+  let data;
+  try {
+    data = await (await fetch('/instructions')).json();
+  } catch (e) {
+    scripts.textContent = 'Could not read the instruction library.';
+    return;
+  }
+  scripts.textContent = '';
+  $('whereScripts').textContent = data.root || '';
+  for (const row of data.slots) scripts.append(slotCard(row));
+}
+
+function slotCard(row) {
+  const box = document.createElement('div');
+  box.className = 'slot';
+  box.dataset.slot = row.slot;
+
+  const top = document.createElement('div');
+  top.className = 'top';
+  const name = document.createElement('span');
+  name.className = 'name';
+  name.textContent = row.title;
+  const governs = document.createElement('span');
+  governs.className = 'governs';
+  governs.textContent = 'governs the ' + row.governs + ' stage';
+  const rev = document.createElement('span');
+  rev.className = 'rev';
+  rev.textContent = row.source === 'unbound' ? '' : row.revision;
+  top.append(name, governs, rev);
+  box.append(top);
+
+  const facts = document.createElement('div');
+  facts.className = 'facts';
+  if (row.source === 'unbound') {
+    facts.className = 'facts unbound';
+    facts.textContent = 'No script is committed for this stage yet.';
+  } else {
+    const bits = [row.source === 'bound' ? 'bound on this computer' : 'shipped with this build'];
+    if (row.sections) bits.push(row.sections + ' sections');
+    if (row.bound_at) bits.push('bound ' + String(row.bound_at).slice(0, 16).replace('T', ' '));
+    if (row.held > 1) bits.push(row.held + ' revisions kept');
+    facts.textContent = bits.join('  ·  ');
+  }
+  box.append(facts);
+
+  if (row.misfiled) {
+    const warn = document.createElement('div');
+    warn.className = 'warn';
+    warn.textContent = 'This document reads like ' + row.looks_like +
+      '. It was bound anyway -- you are allowed to retitle your own script.';
+    box.append(warn);
+  }
+
+  const acts = document.createElement('div');
+  acts.className = 'acts';
+  const picker = document.createElement('input');
+  picker.type = 'file';
+  picker.accept = '.docx,.md';
+  const replace = document.createElement('button');
+  replace.className = 'replace';
+  replace.type = 'button';
+  replace.textContent = row.source === 'unbound' ? 'Add a script…' : 'Replace…';
+  replace.addEventListener('click', () => picker.click());
+  picker.addEventListener('change', () => {
+    if (picker.files[0]) bindScript(row.slot, picker.files[0], box);
+  });
+
+  const look = document.createElement('button');
+  look.className = 'replace';
+  look.type = 'button';
+  look.textContent = 'What it covers';
+  look.addEventListener('click', () => showReport(row.slot, box));
+
+  acts.append(replace, picker);
+  if (row.source !== 'unbound') acts.append(look);
+  box.append(acts);
+  return box;
+}
+
+async function bindScript(slot, f, box) {
+  show('info', 'Reading ' + f.name + '…', ' Extracting it and working out what changed.');
+  let res, data;
+  try {
+    res = await fetch('/instruction', {
+      method: 'POST',
+      headers: { 'X-Filename': f.name, 'X-Slot': slot, 'Content-Type': 'application/octet-stream' },
+      body: f,
+    });
+    data = await res.json();
+  } catch (e) {
+    show('bad', 'That did not reach the app.', ' ' + e);
+    return;
+  }
+  if (!res.ok) {
+    show('bad', 'That script was not bound.', ' ' + (data.error || res.statusText));
+    return;
+  }
+  hide();
+  await loadScripts();
+  showReport(slot, null, data.report);
+}
+
+async function showReport(slot, box, given) {
+  let data = given;
+  if (!data) {
+    try {
+      data = await (await fetch('/instruction-report?slot=' + encodeURIComponent(slot))).json();
+    } catch (e) { return; }
+  }
+  const card = [...scripts.children].find(c => c.dataset.slot === slot);
+  const host = card || box || scripts;
+  const old = host.querySelector('.report');
+  if (old) old.remove();
+  host.append(reportBlock(data));
+}
+
+function reportBlock(d) {
+  const box = document.createElement('div');
+  box.className = 'report';
+
+  if (d.diff) {
+    const h = document.createElement('h4');
+    h.textContent = 'What changed';
+    const p = document.createElement('p');
+    p.textContent = d.diff.summary;
+    box.append(h, p);
+    const shapes = Object.entries(d.diff.reshaped || {});
+    if (shapes.length) {
+      const ul = document.createElement('ul');
+      for (const [key, notes] of shapes) {
+        for (const note of notes) {
+          const li = document.createElement('li');
+          li.textContent = '§' + key + '  ' + note;
+          ul.append(li);
+        }
+      }
+      box.append(ul);
+    }
+  }
+
+  const ch = document.createElement('h4');
+  ch.textContent = 'The document, read against itself';
+  const cp = document.createElement('p');
+  cp.className = d.consistency.clean ? 'ok' : 'bad';
+  cp.textContent = d.consistency.summary;
+  box.append(ch, cp);
+  if (d.consistency.dangling.length) {
+    const ul = document.createElement('ul');
+    for (const entry of d.consistency.dangling.slice(0, 12)) {
+      const li = document.createElement('li');
+      li.textContent = '§' + entry.ref + ' is cited in §' + entry.cited_in +
+        ' and the document does not contain it';
+      ul.append(li);
+    }
+    box.append(ul);
+  }
+
+  const vh = document.createElement('h4');
+  vh.textContent = 'What the code already follows';
+  const vp = document.createElement('p');
+  vp.textContent = d.coverage.summary;
+  box.append(vh, vp);
+
+  if (d.coverage.uncited.length) {
+    const p = document.createElement('p');
+    p.className = 'refs';
+    p.textContent = 'Nothing cites: ' +
+      d.coverage.uncited.slice(0, 24).map(c => '§' + c).join(', ') +
+      (d.coverage.uncited.length > 24 ? ' … and ' + (d.coverage.uncited.length - 24) + ' more' : '');
+    box.append(p);
+  }
+
+  if (d.coverage.stale_total) {
+    const h = document.createElement('h4');
+    h.textContent = d.coverage.stale_total + ' citations point at clauses this revision does not have';
+    const note = document.createElement('p');
+    note.textContent = 'These are the places in the code that now name something the document ' +
+      'has renamed or removed. Most-affected first:';
+    const ul = document.createElement('ul');
+    for (const item of d.coverage.stale_by_file.slice(0, 10)) {
+      const li = document.createElement('li');
+      li.className = 'refs';
+      li.textContent = item.count + '×  ' + item.file;
+      ul.append(li);
+    }
+    box.append(h, note, ul);
+  }
+  return box;
 }
 
 /* ---- step 1 ---- */

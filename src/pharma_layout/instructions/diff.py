@@ -182,7 +182,10 @@ def _reshape_notes(before: Section, after: Section) -> tuple[str, ...]:
         if old.rows != new.rows:
             notes.append(f"table {index}: {old.rows} rows -> {new.rows}")
     if len(before.tables) != len(after.tables):
-        notes.append(f"{len(before.tables)} tables -> {len(after.tables)}")
+        was, now = len(before.tables), len(after.tables)
+        notes.append(
+            f"{was} table{'' if was == 1 else 's'} -> {now} table{'' if now == 1 else 's'}"
+        )
     return tuple(notes)
 
 

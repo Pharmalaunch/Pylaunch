@@ -35,6 +35,7 @@ window ends it.
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import threading
 import webbrowser
@@ -64,6 +65,9 @@ from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.digest import digest_of
 from pharma_layout.errors import PharmaLayoutError
 from pharma_layout.ingest.workbook import options_in, sheets_in
+from pharma_layout.instructions.registry import slot
+from pharma_layout.instructions.report import report_payload, slot_rows
+from pharma_layout.instructions.store import InstructionStore
 from pharma_layout.matrix.build import build as build_matrix
 from pharma_layout.matrix.build import read_drugs
 from pharma_layout.matrix.combine import combine
@@ -132,11 +136,15 @@ _MEDIA = {
     ".json": "application/json",
     ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".md": "text/markdown; charset=utf-8",
     ".txt": "text/plain; charset=utf-8",
     ".woff2": "font/woff2",
 }
 #: Workbook formats the ingest stage reads.
 _ACCEPTED = (".xlsx", ".xlsm")
+#: What a governing instruction script arrives as. Accepted on `/instruction`
+#: and nowhere else: the workbook route stays as narrow as it was.
+_ACCEPTED_SCRIPTS = (".docx", ".md")
 #: Refuse an upload larger than this rather than reading it into memory.
 _MAX_UPLOAD = 64 * 1024 * 1024
 
@@ -257,6 +265,10 @@ class _Handler(BaseHTTPRequestHandler):
             self._bundle(query)
         elif path == "/fill-status":
             self._fill_status(query)
+        elif path == "/instructions":
+            self._instructions()
+        elif path == "/instruction-report":
+            self._instruction_report(query)
         elif path.startswith("/font/"):
             self._font(path.removeprefix("/font/"))
         else:
@@ -648,7 +660,92 @@ class _Handler(BaseHTTPRequestHandler):
             return None
         return body
 
-    def _upload(self) -> tuple[str, bytes] | None:
+    # ------------------------------------------------- the instruction library
+
+    def _store(self) -> InstructionStore:
+        """Where this session's bound revisions live, beside its runs."""
+        return InstructionStore(self.session.root)
+
+    def _instructions(self) -> None:
+        """The six slots and what governs each, for the fourth pane."""
+        self._json(
+            HTTPStatus.OK,
+            {
+                "slots": list(slot_rows(self._store())),
+                "root": str(self._store().base),
+            },
+        )
+
+    def _instruction_report(self, query: str) -> None:
+        """What one slot's bound revision covers, contradicts and leaves uncited."""
+        slot_id = parse_qs(query).get("slot", [""])[0]
+        try:
+            payload = report_payload(self._store(), slot_id, _PACKAGE_ROOT)
+        except KeyError:
+            self._json(HTTPStatus.NOT_FOUND, {"error": f"{slot_id!r} is not one of the six."})
+            return
+        self._json(HTTPStatus.OK, payload.as_dict())
+
+    def _instruction(self) -> None:
+        """Bind an uploaded script to a slot.
+
+        Refused while a run holds the lock. A rebind mid-run would leave the run
+        recording a revision it did not execute under, which is worse than
+        making somebody wait: the whole point of recording it is that it is true.
+        """
+        slot_id = self.headers.get("X-Slot", "")
+        try:
+            slot(slot_id)
+        except KeyError:
+            self._json(
+                HTTPStatus.BAD_REQUEST,
+                {"error": f"{slot_id!r} is not one of the six instruction slots."},
+            )
+            return
+
+        upload = self._upload(
+            accepted=_ACCEPTED_SCRIPTS,
+            default_name="instruction.docx",
+            described="an instruction script",
+        )
+        if upload is None:
+            return
+        name, data = upload
+
+        if not self.session.running.acquire(blocking=False):
+            self._json(
+                HTTPStatus.CONFLICT,
+                {
+                    "error": "A run is in progress. The instruction it records has to be the "
+                    "one it ran under, so binding waits until it finishes."
+                },
+            )
+            return
+        try:
+            record = self._store().bind(
+                slot_id, data, filename=name, at=dt.datetime.now(tz=dt.UTC)
+            )
+        except PharmaLayoutError as exc:
+            self._json(HTTPStatus.BAD_REQUEST, {"error": exc.message, "code": exc.code})
+            return
+        finally:
+            self.session.running.release()
+
+        self._json(
+            HTTPStatus.OK,
+            {
+                "bound": record.summary(),
+                "report": report_payload(self._store(), slot_id, _PACKAGE_ROOT).as_dict(),
+            },
+        )
+
+    def _upload(
+        self,
+        *,
+        accepted: tuple[str, ...] = _ACCEPTED,
+        default_name: str = "matrix.xlsx",
+        described: str = "an Excel workbook",
+    ) -> tuple[str, bytes] | None:
         """The shared guard for a file arriving on the wire."""
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -664,11 +761,11 @@ class _Handler(BaseHTTPRequestHandler):
                 {"error": f"That file is larger than the {_MAX_UPLOAD // (1024 * 1024)} MB limit."},
             )
             return None
-        name = self.headers.get("X-Filename", "matrix.xlsx")
-        if not name.lower().endswith(_ACCEPTED):
+        name = self.headers.get("X-Filename", default_name)
+        if not name.lower().endswith(accepted):
             self._json(
                 HTTPStatus.UNSUPPORTED_MEDIA_TYPE,
-                {"error": f"Choose an Excel workbook ({' or '.join(_ACCEPTED)}). Got {name!r}."},
+                {"error": f"Choose {described} ({' or '.join(accepted)}). Got {name!r}."},
             )
             return None
         return name, self.rfile.read(length)
@@ -1260,6 +1357,7 @@ _POST_ROUTES: Final[dict[str, Callable[[_Handler], None]]] = {
     "/api-key": _Handler._api_key,
     "/fill": _Handler._fill,
     "/run": _Handler._generate,
+    "/instruction": _Handler._instruction,
 }
 
 
@@ -1886,4 +1984,8 @@ def serve(out_dir: Path, *, port: int = 0, open_browser: bool = True) -> None:
 #: string means every brace is escaped, no editor highlights it, and the source
 #: linter spends its time complaining about the length of a CSS rule. Read once
 #: at import, so a request never touches the filesystem.
+#: The package this build runs from, whose `spec_ref` citations the coverage
+#: report reads. Not the repository: an installed copy has no repository.
+_PACKAGE_ROOT: Final = Path(__file__).resolve().parent
+
 PAGE: Final = (resources.files("pharma_layout.web") / "index.html").read_text(encoding="utf-8")
