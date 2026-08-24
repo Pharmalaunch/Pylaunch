@@ -10,7 +10,6 @@ cannot be checked over it.
 from __future__ import annotations
 
 import re
-from pathlib import Path
 
 from pharma_layout.vendor.evidence import (
     LEVELS,
@@ -19,6 +18,7 @@ from pharma_layout.vendor.evidence import (
     describe,
     may_state_exact_model,
 )
+from tests.helpers import script_text
 
 
 def _spec_levels() -> dict[str, str]:
@@ -29,7 +29,7 @@ def _spec_levels() -> dict[str, str]:
     "Non-Interactive Indexed Evidence Protocol", and a test keyed to a title is
     a test that goes looking for the wrong document when one is edited.
     """
-    body = Path("docs/scripts/step-3-vendor-listing.md").read_text()
+    body = script_text("step-3-vendor-listing")
     section = body.split("\n## 7.")[1].split("\n## 8.")[0]
     found: dict[str, str] = {}
     for line in section.splitlines():

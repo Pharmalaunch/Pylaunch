@@ -22,6 +22,7 @@ from pharma_layout.matrix.release import write_release
 from pharma_layout.vendor.options import OPTION_COLUMNS, UNRESOLVED, cluster_for, option_rows
 from pharma_layout.vendor.structure import structures_in
 from pharma_layout.vendor.vendors import CHOICES, VendorCache, VendorModel
+from tests.helpers import script_text
 
 
 def _text(cell: object) -> str:
@@ -38,7 +39,7 @@ def _spec_columns() -> list[str]:
     Equipment Requirement ID |` -- so the pairs are flattened and sorted by
     their stated number rather than by the order they appear on the page.
     """
-    body = Path("docs/scripts/step-3-vendor-listing.md").read_text()
+    body = script_text("step-3-vendor-listing")
     section = body.split("## 15. Customer-Facing Output Workbook")[1].split("## 16.")[0]
     found: dict[int, str] = {}
     for line in section.splitlines():

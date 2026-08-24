@@ -38,6 +38,7 @@ __all__ = [
     "ConfigError",
     "DeriveError",
     "IngestError",
+    "InstructionError",
     "InvariantError",
     "LayoutError",
     "LimitExceeded",
@@ -114,6 +115,19 @@ class ConfigError(PharmaLayoutError):
 
     Raised at load time, never mid-pipeline, so a malformed config cannot
     produce a half-written package.
+    """
+
+    exit_code = EXIT_USAGE
+
+
+class InstructionError(PharmaLayoutError):
+    """E-INS-*: a governing instruction script cannot be read or bound.
+
+    Raised when a `.docx` uploaded for a stage slot is not a readable document,
+    when its structure is hostile, or when a template it offers does not fit the
+    contract the code renders it through.  Never raised mid-pipeline: an
+    instruction is bound before a run, or it is refused and the previously bound
+    revision stands.
     """
 
     exit_code = EXIT_USAGE

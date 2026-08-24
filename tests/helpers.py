@@ -18,7 +18,7 @@ from pharma_layout.model.enums import Confidence, RoomKind, Zone, ZoneClass
 from pharma_layout.model.trace import RuleTrace
 from pharma_layout.model.units import Metres
 
-__all__ = ["assert_images_fit", "made", "record", "room"]
+__all__ = ["assert_images_fit", "made", "record", "room", "script_text"]
 
 _RECORD: dict[str, Any] = {
     "sid": "EM-0001",
@@ -110,3 +110,20 @@ def assert_images_fit(doc: Any) -> None:
             assert shape.height <= usable_h, (
                 f"{shape.height / 360000:.2f} cm tall on a {usable_h / 360000:.2f} cm page"
             )
+
+
+def script_text(stem: str) -> str:
+    """One committed instruction script, as the Markdown that is read.
+
+    The extractions live in the package rather than beside their `.docx`,
+    because that is what ships in the wheel and what a fresh install falls back
+    to when nothing has been bound. Five tests assert the code against a table
+    in one of these documents; the path lives here so a future move is one edit.
+    """
+    from pharma_layout.instructions.registry import SLOTS  # noqa: PLC0415
+
+    found = next((s for s in SLOTS if s.script_stem == stem), None)
+    assert found is not None, f"{stem} is not a committed script"
+    body = found.packaged()
+    assert body is not None, f"{stem} has no committed extraction"
+    return body

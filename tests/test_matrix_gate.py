@@ -379,8 +379,9 @@ class TestSectionTwosColumnSchema:
 def _section_two_table() -> list[str]:
     """§2's column table, read out of the committed script."""
     import re  # noqa: PLC0415
-    from pathlib import Path  # noqa: PLC0415
 
-    body = Path("docs/scripts/step-1-equipment-matrix.md").read_text()
+    from tests.helpers import script_text  # noqa: PLC0415
+
+    body = script_text("step-1-equipment-matrix")
     section = body.split("## 2. Output Column Schema")[1].split("## 3.")[0]
     return [name for _, name in re.findall(r"^\| (\d+) \| (.+?) \|$", section, re.M)]

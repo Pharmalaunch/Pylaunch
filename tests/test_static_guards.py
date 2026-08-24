@@ -37,6 +37,11 @@ STAGE_ORDER = [
     "digest",
     "text",
     "config",
+    # The governing instruction scripts, as objects. Placed here because it
+    # depends on nothing but `errors`, and because the position is what enforces
+    # the property the package is for: a stage may read its bound instruction,
+    # and no instruction may reach into a stage.
+    "instructions",
     "model",
     # Text measurement builds on the quantity types and is needed by both
     # layout (reserving space for a wrapped label) and render (drawing it).
@@ -435,7 +440,7 @@ class TestErrorTaxonomy:
 
     @pytest.mark.parametrize(
         "prefix",
-        ["E-CFG", "E-ING", "E-DRV", "E-LAY", "E-RND", "E-RPT", "E-VAL", "E-LIM", "E-INV"],
+        ["E-CFG", "E-ING", "E-INS", "E-DRV", "E-LAY", "E-RND", "E-RPT", "E-VAL", "E-LIM", "E-INV"],
     )
     def test_error_prefixes_are_documented(self, prefix: str) -> None:
         """Every prefix in the taxonomy docstring must exist as a class."""

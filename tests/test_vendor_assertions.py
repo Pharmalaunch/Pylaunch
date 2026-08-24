@@ -28,13 +28,14 @@ from pharma_layout.vendor.assertions import (
 from pharma_layout.vendor.evidence import UNSTATED
 from pharma_layout.vendor.options import OPTION_COLUMNS, cluster_for, option_rows
 from pharma_layout.vendor.vendors import VendorCache
+from tests.helpers import script_text
 
 _RULES = {"sip": {"cycle_equipment": []}, "em": {"grade_a_prefixes": []}}
 
 
 def _spec_texts() -> dict[str, str]:
     """§19's three sentences, read out of the committed script."""
-    body = Path("docs/scripts/step-3-vendor-listing.md").read_text()
+    body = script_text("step-3-vendor-listing")
     section = body.split("## 19. Success / Partial / Fail Text")[1]
     found = {}
     for name in ("PASS", "PARTIAL", "FAIL"):

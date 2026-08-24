@@ -18,13 +18,14 @@ from pharma_layout.errors import MatrixError
 from pharma_layout.matrix.combine import COMBINED_TAB, FULL_TAB, SUMMARY_TAB, combine
 from pharma_layout.matrix.release import SUCCESS_TEXT, write_release
 from pharma_layout.report.xlsx import Sheet
+from tests.helpers import script_text
 
 _RULES = {"sip": {"cycle_equipment": []}, "em": {"grade_a_prefixes": []}}
 
 
 def _spec_success_text() -> str:
     """§12's sentence, read out of the committed script."""
-    body = Path("docs/scripts/step-2-plant-level-combined-matrix.md").read_text()
+    body = script_text("step-2-plant-level-combined-matrix")
     found = re.search(r"SUCCESS TEXT: [^\"]*\"(.+?)\"", body)
     assert found, "the script states no SUCCESS TEXT"
     return found.group(1)
