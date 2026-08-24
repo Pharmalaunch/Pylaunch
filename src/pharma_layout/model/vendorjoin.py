@@ -59,9 +59,20 @@ BY_REQUIREMENT: Final = "requirement"
 BY_LINE_ID: Final = "line id"
 BY_POSITION: Final = "position"
 
-#: §5 -- exactly two records per combined row, ranked best first.
-_CHOICES: Final = (1, 2)
-_CHOICES_PER_LINE: Final = len(_CHOICES)
+#: §5's two, plus §2A's third for Option 3.
+#:
+#: Options 1 and 2 emit up to two Choices under §13. Option 3 became a
+#: REPUTABLE OEM / LIMITED PUBLIC DATA tier on 24 Aug and §2A permits up to
+#: three distinct candidates there. Rejecting Choice 3 outright would refuse
+#: the whole Vendor List whenever Option 3 used its permitted third slot,
+#: which is exactly what E-JOIN-005 did on the first fill of the revised
+#: script.
+_CHOICES: Final = (1, 2, 3)
+#: The old two-slot ceiling, still what a downstream reader keyed on
+#: Option 1/2 lines against. Options 1 and 2 are guaranteed to have at most
+#: two Choices; a stricter reader can key on this while the join itself
+#: accepts three.
+_CHOICES_PER_LINE: Final = 2
 
 #: Row 1 is the header, so the first row of data is the second row of the sheet.
 #: Every row number this module reports is one a reader can open the file to.
@@ -158,11 +169,11 @@ class VendorIndex:
         if choice not in _CHOICES:
             raise JoinAmbiguous(
                 "E-JOIN-011",
-                f"There is no choice {choice!r} to look up: §5 ranks exactly two records "
-                f"per line, 1 and 2.",
-                remediation="Ask for choice 1 or 2. Answering `None` here would say the "
-                "Vendor List holds no row for this line, which is a different fact and "
-                "one this index cannot support.",
+                f"There is no choice {choice!r} to look up: §5 ranks 1 and 2 "
+                f"per line, and §2A allows a third for Option 3.",
+                remediation=f"Ask for choice in {_CHOICES}. Answering `None` here would "
+                "say the Vendor List holds no row for this line, which is a different "
+                "fact and one this index cannot support.",
                 context={"choice": choice, "choices": ", ".join(str(c) for c in _CHOICES)},
             )
         line = self.by_line.get(line_id(option, stage, operation, category, equipment_name))
@@ -296,10 +307,16 @@ def _refuse_half_priced_lines(
     ``for_record`` answers ``None`` for, which is the contract rather than a
     hole in it.
     """
+    # `_CHOICES[:_CHOICES_PER_LINE]` -- the two §5 requires on every line.
+    # Since 24 Aug `_CHOICES` also carries 3 for §2A's Option 3, and requiring
+    # every line to hold Choice 3 would refuse every Option 1/2 line as
+    # half-written. Choice 3 is optional here for the same reason it is at
+    # `E-JOIN-010` below.
+    required = _CHOICES[:_CHOICES_PER_LINE]
     for identity, choices in table.items():
-        missing = [choice for choice in _CHOICES if choice not in choices]
+        missing = [choice for choice in required if choice not in choices]
         if missing:
-            held = next(choice for choice in _CHOICES if choice in choices)
+            held = next(choice for choice in required if choice in choices)
             raise JoinAmbiguous(
                 "E-JOIN-010",
                 f"Line {identity} is priced at choice {held} (vendor row "
@@ -442,25 +459,27 @@ def _place(
 
 
 def _choice_of(row: Mapping[str, str], number: int) -> int:
-    """Which of §5's two ranked records this vendor row is.
+    """Which of §5's two ranked records this vendor row is (or §2A's third).
 
     Parsed tolerantly and validated strictly. Tolerantly because the integer
     §5 writes comes back from a workbook round-trip as ``1.0``, and a row
     dropped for that is a priced machine reported as one the file never
-    mentioned. Strictly because a Choice that is neither 1 nor 2 is a malformed
-    Vendor List rather than a row to pass over: filed under whatever it says,
-    it sits where no caller will ask for it, which reads the same way.
+    mentioned. Strictly because a Choice outside 1/2/3 is a malformed Vendor
+    List rather than a row to pass over: filed under whatever it says, it sits
+    where no caller will ask for it, which reads the same way.
     """
     stated = _field(row, CHOICE_COLUMN, number)
     choice = _as_choice(stated)
     if choice is None:
         raise JoinAmbiguous(
             "E-JOIN-005",
-            f"Vendor row {number} states choice {stated!r}, which is neither 1 nor 2.",
-            remediation="§5 ranks exactly two records per line, numbered 1 and 2. "
-            "Correct the Choice cell: a row whose rank cannot be read cannot be priced "
-            "against the line it belongs to, and passing over it would report that "
-            "machine as one the Vendor List never held.",
+            f"Vendor row {number} states choice {stated!r}, which is not one of "
+            f"{', '.join(str(c) for c in _CHOICES)}.",
+            remediation="§13 ranks two records per line for Options 1/2, and §2A "
+            "allows up to three for Option 3. Correct the Choice cell: a row whose "
+            "rank cannot be read cannot be priced against the line it belongs to, "
+            "and passing over it would report that machine as one the Vendor List "
+            "never held.",
             context={"row": number, "choice": stated},
         )
     return choice
@@ -786,7 +805,15 @@ def refuse_unpaired(rows: Sequence[Mapping[str, str]]) -> None:
         seen.setdefault(key, set()).add(choice)  # type: ignore[arg-type]
         if _ONLY_ONE in str(row.get(_FLAGS_COLUMN, "")).upper():
             flagged.add(key)  # type: ignore[arg-type]
-    short = sorted(key for key, ranks in seen.items() if len(ranks) < len(_CHOICES))
+    # `_CHOICES_PER_LINE`, not `len(_CHOICES)`. The set includes 3 since §2A,
+    # but §13 still requires only two Choices on every line: Option 3's third
+    # is optional -- a REPUTABLE OEM tier is allowed one, two or three
+    # candidates. A line missing Choice 3 is not "priced at one Choice and not
+    # the other" and never was.
+    def _held(ranks: set[str]) -> int:
+        return len({r for r in ranks if r in "12"})
+
+    short = sorted(key for key, ranks in seen.items() if _held(ranks) < _CHOICES_PER_LINE)
     unexplained = [key for key in short if key not in flagged]
     if unexplained:
         raise JoinAmbiguous(

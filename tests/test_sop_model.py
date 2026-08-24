@@ -374,15 +374,15 @@ class TestTheTierModelJoinsWithoutADrugName:
         assert refusal.value.code == "E-JOIN-010"
         assert refusal.value.context["vendor list"] == str(short)
 
-    def test_a_stray_row_cannot_add_a_rank_the_comparison_table_prints(
+    def test_a_stray_rank_outside_the_three_the_join_accepts_is_refused(
         self, inputs: tuple[Path, Path], tmp_path: Path
     ) -> None:
         """`choices()` reads every row of the file, so what guards it is the join.
 
         The options report prints one CAPEX column per rank `choices()` names.
-        A row appended to the Vendor List stating a third one would add a column
-        comparing nothing -- but every row is asked its rank while the index is
-        built, and §5 writes exactly two.
+        A row appended to the Vendor List stating a fourth one would add a
+        column comparing nothing -- and while §5 writes two and §2A allows a
+        third for Option 3, four is still outside the ranks the join accepts.
         """
         two_tab, vendor = inputs
         strayed = tmp_path / "stray.xlsx"
@@ -390,7 +390,7 @@ class TestTheTierModelJoinsWithoutADrugName:
         sheet = book.worksheets[0]
         headers = [cell.value for cell in sheet[1]]
         last = dict(zip(headers, [cell.value for cell in sheet[sheet.max_row]], strict=True))
-        last["Choice"] = 3
+        last["Choice"] = 4
         sheet.append([last.get(header, "") for header in headers])
         book.save(strayed)
         with pytest.raises(JoinAmbiguous) as refusal:

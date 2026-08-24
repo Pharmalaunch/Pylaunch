@@ -169,8 +169,8 @@ class TestJoiningByLineId:
         assert index.for_record(*_ONE[:5], choice=1)["Equipment Model Name"] == "model-1"
         assert index.for_record(*_ONE[:5], choice=2)["Equipment Model Name"] == "model-2"
 
-    @pytest.mark.parametrize("stated", ["", "   ", "3", "0", "one", "1.5"])
-    def test_a_choice_that_is_neither_one_nor_two_is_refused(self, stated: str) -> None:
+    @pytest.mark.parametrize("stated", ["", "   ", "0", "4", "one", "1.5"])
+    def test_a_choice_outside_the_three_is_refused(self, stated: str) -> None:
         """Passing the row over files it where no caller will ask for it, and
         the machine it priced then reads exactly like one the file never held."""
         rows = _combined(_ONE)
@@ -407,7 +407,7 @@ def test_an_unmatched_record_answers_none_rather_than_guessing() -> None:
     assert index.for_record("9", "Nowhere", "Nothing", "None", "Nil", choice=1) is None
 
 
-@pytest.mark.parametrize("choice", [0, 3, -1])
+@pytest.mark.parametrize("choice", [0, 4, -1])
 def test_a_rank_that_does_not_exist_raises_rather_than_answering_none(choice: int) -> None:
     """`None` says the Vendor List holds no row for this line. For a rank §5
     never writes it would be saying something else entirely in the same word,
