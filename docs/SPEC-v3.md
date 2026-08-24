@@ -1,8 +1,14 @@
 <!--
   PharmaLayout — Facility Generator spec (v3)
 
-  Newest design: four output files produced by a modular, checkpointed tool-budget
-  pipeline; adds an engineered facility area-programme + plot-fit document. Successor of SPEC-v2.
+  SUPERSEDED by the Step 5 facility generator, at
+  src/pharma_layout/instructions/scripts/step-5-facility-generator.md, which the
+  `generate` stage now answers to. This file is kept because programme.py still
+  cites §17a-§17c against it and nothing else specifies those clauses yet; every
+  other section here is history. Do not implement against it.
+
+  Four output files produced by a modular, checkpointed tool-budget pipeline;
+  adds an engineered facility area-programme + plot-fit document. Successor of SPEC-v2.
   Source: "Facility_Generator_Instruction_Script.docx"
   Source committed as: docs/scripts/facility-v3-facility-generator.docx
   Source last modified: 2026-08-02 04:45. Extracted with python-docx.
