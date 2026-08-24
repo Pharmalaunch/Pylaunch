@@ -89,6 +89,7 @@ def fill_with_escalation(
     *,
     source: PlantSource,
     config: ResolvedConfig,
+    refresh: bool = False,
     label: Callable[[str], None] | None = None,
     progress: Callable[[int, int], None] | None = None,
     max_qty_per_row: int | None = None,
@@ -99,6 +100,12 @@ def fill_with_escalation(
     audited; any cluster whose Choice-1 sizing would exceed the max-qty limit
     is invalidated, and the next rung re-asks it. The audit runs after each
     rung until either no cluster is suspect or the ladder is exhausted.
+
+    ``refresh`` -- when True -- forces the first rung to re-ask every cluster
+    rather than reusing cached answers, exactly as `fill_cache`'s own
+    ``refresh``. Only the first rung sees it: later rungs re-ask only the
+    audits' suspects, so a refresh across the whole ladder would ask every
+    cluster twice.
 
     ``label`` is called with a short human sentence before each rung -- what
     the UI displays above the progress bar. ``progress`` is the fill's own
@@ -123,6 +130,7 @@ def fill_with_escalation(
             model_name=rung.label,
             scales=scales_for(source),
             demands=demands_for(source),
+            refresh=refresh and index == 0,
             progress=progress,
         )
         result.rungs.append((rung.label, report))

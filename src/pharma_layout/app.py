@@ -1105,6 +1105,7 @@ class _Handler(BaseHTTPRequestHandler):
                     ladder,
                     source=plant,
                     config=config_for_audit,
+                    refresh=refresh,
                     label=lambda text: self.session.jobs.relabel(token, text),
                     progress=report,
                 )
