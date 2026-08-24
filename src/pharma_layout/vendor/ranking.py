@@ -25,6 +25,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, Final
 
 from pharma_layout.vendor.evidence import LEVELS
+from pharma_layout.vendor.option3 import is_option3
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from collections.abc import Sequence
@@ -32,15 +33,44 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
     from pharma_layout.vendor.gates import GateReport
     from pharma_layout.vendor.model import Sizing, VendorModel
 
-__all__ = ["WEIGHTS", "Candidate", "Score", "fit_score", "tie_break"]
+__all__ = [
+    "OPTION3_WEIGHTS",
+    "WEIGHTS",
+    "Candidate",
+    "Score",
+    "fit_score",
+    "tie_break",
+    "weights_for",
+]
 
-#: §13's six, verbatim. They sum to 100 and a change here is a spec change.
+#: §13's six for Options 1 and 2, verbatim. They sum to 100 and a change here is
+#: a spec change.
 WEIGHTS: Final[dict[str, int]] = {
     "gmp": 35,
     "capacity": 20,
     "evidence": 20,
     "service": 10,
     "utility": 10,
+    "commercial": 5,
+}
+
+#: §13's six for Option 3, verbatim: "GMP/process evidence 30%; process/technology
+#: and capacity plausibility 20%; established pharmaceutical-OEM capability 15%;
+#: service/qualification support 15%; evidence/facility-planning usability 15%;
+#: commercial fit 5%."
+#:
+#: Two tables rather than one with an override, because the *axes* differ and not
+#: only their weights. Options 1 and 2 weigh utility/environment fit; Option 3
+#: weighs established OEM capability and does not mention utilities. Folding them
+#: into one table would need an axis weighted zero in each, and a zero-weighted
+#: axis reads as "measured and found irrelevant" rather than "not on this tier's
+#: list".
+OPTION3_WEIGHTS: Final[dict[str, int]] = {
+    "gmp": 30,
+    "capacity": 20,
+    "oem": 15,
+    "service": 15,
+    "evidence": 15,
     "commercial": 5,
 }
 
@@ -158,17 +188,37 @@ def capacity_margin(sizing: Sizing | None) -> Decimal:
     return (sizing.effective_capacity * Decimal(sizing.units) - demand) / demand
 
 
+def weights_for(option: str) -> dict[str, int]:
+    """§13's weighting for this row's Option.
+
+    Takes Tab 1's label rather than an ordinal so every caller reads the Option
+    the same way -- `option3.ordinal` is the one place that knows `3 -
+    Lowest-cost` is a three.
+    """
+    return OPTION3_WEIGHTS if is_option3(option) else WEIGHTS
+
+
 def fit_score(
     model: VendorModel,
     *,
     report: GateReport,
     sizing: Sizing | None,
+    option: str = "",
 ) -> Score | None:
     """§13's Technical Fit Score, or ``None`` where §9 forbids one.
 
     The requirement is not a parameter: everything §13 weighs about it is
     already folded into ``report``, and taking it again would invite a second,
-    divergent reading of the same demand columns.
+    divergent reading of the same demand columns. ``option`` is the exception
+    and has to be passed, because since the 24 Aug revision §13 weighs Option 3
+    on a different six axes -- it defaults to Options 1 and 2's table so a
+    caller that does not care still gets §13's original weighting rather than
+    no score.
+
+    Every part is computed whichever table applies, and the table decides which
+    of them count. That is deliberate: a part is a measurement of the candidate
+    and does not become untrue because this tier does not weigh it, and
+    `Score.parts` is what a reader compares two Choices with.
     """
     if not report.released:
         return None
@@ -179,8 +229,14 @@ def fit_score(
         "service": _gate_share(report, "qualification"),
         "utility": _gate_share(report, "utilities", "environment"),
         "commercial": min(model.market_rating, _MAX_RATING) / _MAX_RATING,
+        # §2A's eligibility indicator, which is a fact about the *manufacturer*
+        # rather than about a gate -- so it is read off the record and not off
+        # the report. `unknown` scores zero, which is what "no indicator was
+        # visible" is worth: §2A says brand familiarity alone is insufficient.
+        "oem": Decimal(1) if model.supports_oem_capability == "supported" else Decimal(0),
     }
-    total = sum((parts[axis] * WEIGHTS[axis] for axis in WEIGHTS), start=Decimal(0))
+    weights = weights_for(option)
+    total = sum((parts[axis] * weights[axis] for axis in weights), start=Decimal(0))
     return Score(int(total.to_integral_value()), parts)
 
 

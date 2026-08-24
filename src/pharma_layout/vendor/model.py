@@ -202,6 +202,26 @@ class VendorModel:
     supports_utilities: str = SUPPORT_UNKNOWN
     supports_environment: str = SUPPORT_UNKNOWN
     supports_qualification: str = SUPPORT_UNKNOWN
+    #: §2A's REPUTABLE-OEM ELIGIBILITY indicator, and §13's third Option 3 axis.
+    #:
+    #: §2A asks that "at least one credible pharmaceutical-industry capability
+    #: indicator" be *visible* -- "a dedicated pharmaceutical equipment
+    #: portfolio, documented regulated-industry installations/references,
+    #: qualification/validation support, established authorized
+    #: distribution/integration, or equivalent" -- and is explicit that "[b]rand
+    #: familiarity, price, country of origin or marketing language alone is
+    #: insufficient".
+    #:
+    #: It could not be read off `supports_qualification`, which is one of the
+    #: five: §13 weighs service/qualification support and OEM capability as two
+    #: 15% axes, so scoring both off one verdict would put 30% of an Option 3
+    #: score on a single answer.
+    #:
+    #: Defaulted like its nine siblings, and for the same reason: the tracked
+    #: cache was bought before §2A existed and must not be handed an answer it
+    #: never gave. Every entry in it reads `unknown`, which is why every Option 3
+    #: row it produces carries §7B's `OPTION3_LIMITED_PUBLIC_DATA`.
+    supports_oem_capability: str = SUPPORT_UNKNOWN
     #: What the verdicts rest on, in the researcher's own words. Prose, because
     #: a gate that is `not_supported` is a purchasing decision and the reader
     #: needs the reason, not only the verdict.
@@ -268,6 +288,7 @@ class VendorModel:
             supports_utilities=_support(raw.get("supports_utilities")),
             supports_environment=_support(raw.get("supports_environment")),
             supports_qualification=_support(raw.get("supports_qualification")),
+            supports_oem_capability=_support(raw.get("supports_oem_capability")),
             gate_notes=_text_or_empty(raw.get("gate_notes")),
             automation_stated=bool(raw.get("automation_stated", False)),
         )

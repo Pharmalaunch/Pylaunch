@@ -87,6 +87,11 @@ REQUIRED_FIELDS: Final = (
     "supports_utilities",
     "supports_environment",
     "supports_qualification",
+    # §2A's eligibility indicator. Required for the same reason the gates are:
+    # a reply that omits it is a reply whose Option 3 eligibility nobody can
+    # check, and finding that out at fill time beats finding it out in a
+    # customer comparison.
+    "supports_oem_capability",
 )
 
 

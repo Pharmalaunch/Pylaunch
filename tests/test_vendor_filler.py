@@ -59,6 +59,10 @@ _SUPPORT_FIELDS = (
     "supports_utilities",
     "supports_environment",
     "supports_qualification",
+    # §2A's reputable-OEM eligibility indicator. Not one of §9's gates, but
+    # `REQUIRED_FIELDS` asks for it on the same terms: a reply that omits it is
+    # a reply whose Option 3 eligibility nobody can check.
+    "supports_oem_capability",
 )
 
 

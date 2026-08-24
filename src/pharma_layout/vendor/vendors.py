@@ -41,13 +41,6 @@ from pharma_layout.matrix.combine import DELIMITER, Combined
 from pharma_layout.model.lineid import LINE_ID_HEADER
 from pharma_layout.report.xlsx import Sheet, serialize_workbook, workbook_of
 from pharma_layout.vendor.clusters import Cluster, cluster_of, clusters_in
-
-# `VendorModel`, `VendorCache`, `Sizing`, `units_required`, the three planning
-# defaults, `LOOKUP_FAILED` and the seven model-field cell formatters live in
-# `vendor.model` and are re-exported (or, for the formatters, just imported for
-# local use) here. The move was forced by the 500-line rule -- this file was
-# 832 -- and the re-export is so the modules importing these names from here do
-# not all have to move for a reason that is about this file's length.
 from pharma_layout.vendor.model import (
     DEFAULT_OEE,
     DEFAULT_OPERATING_HOURS,
@@ -65,6 +58,13 @@ from pharma_layout.vendor.model import (
     _throughput,
     units_required,
 )
+
+# `VendorModel`, `VendorCache`, `Sizing`, `units_required`, the three planning
+# defaults, `LOOKUP_FAILED` and the seven model-field cell formatters live in
+# `vendor.model` and are re-exported (or, for the formatters, just imported for
+# local use) here. The move was forced by the 500-line rule -- this file was
+# 832 -- and the re-export is so the modules importing these names from here do
+# not all have to move for a reason that is about this file's length.
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from pharma_layout.matrix.plantsource import PlantSource, Requirement
@@ -88,9 +88,16 @@ __all__ = [
     "units_required",
 ]
 
-#: The *research* target: how many ranked models a cluster is asked for. **Not
-#: the emitted count** -- §13 makes two a ceiling conditioned on verification,
-#: and `options.choices_for` decides how many Choices a row actually states.
+#: The *research* target for Options 1 and 2: how many ranked models a cluster is
+#: asked for. **Not the emitted count** -- §13 makes two a ceiling conditioned on
+#: verification, and `options.choices_for` decides how many Choices a row
+#: actually states.
+#:
+#: Option 3's target is `option3.DEPTH`, which is three: §2A asks that tier to
+#: "retain up to three distinct reputable-OEM candidates". `option3.slots_for`
+#: is what reconciles the two, and `missing_contexts` reports an Option 3
+#: cluster answered only to two as still incomplete -- which is true, and is
+#: what a `--fill` needs to know.
 CHOICES: Final = (1, 2)
 
 #: §4.3 -- the output columns a to r, in order, then Notes.
@@ -286,6 +293,16 @@ def missing_contexts(source: PlantSource, cache: VendorCache) -> list[Cluster]:
     Takes the plant register rather than the combined tab: §6's cluster key is
     a Tab 1 fact, and the same one the live Vendor Options path fills and
     reads by (`options.cluster_for`).
+
+    **§2A's third Option 3 candidate does not make a two-answer cluster
+    missing.** §2A's depth rule is a ceiling with its own floor -- "retain up to
+    three ... when they add genuine decision value", and "[s]top at fewer
+    candidates when evidence is insufficient or the additional candidate adds no
+    material value". A cluster holding two *can* be answered, so counting it as
+    unanswered would show work outstanding on a complete cache for ever and
+    re-ask every Option 3 cluster on every run. `PROMPT` already asks for three
+    or four and `reply.parse` accepts up to `SHORTLIST`, so a third arrives on
+    its own the next time a cluster is filled, and `option3.slots_for` emits it.
     """
     found: list[Cluster] = []
     for key, members in clusters_in(source).items():

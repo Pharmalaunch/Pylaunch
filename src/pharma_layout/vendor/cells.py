@@ -22,6 +22,8 @@ from pharma_layout.vendor.price import (
 )
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
+    from collections.abc import Sequence
+
     from pharma_layout.matrix.plantsource import Requirement
     from pharma_layout.vendor.capacity import CapacityReport
     from pharma_layout.vendor.gates import GateReport
@@ -59,15 +61,27 @@ UNRESOLVED: Final = "UNRESOLVED"
 ONLY_ONE_VERIFIED_CHOICE: Final = "ONLY_ONE_VERIFIED_CHOICE"
 
 
-def flags_cell(*, sole: bool, capacity: CapacityReport, why: str) -> str:
+def flags_cell(
+    *,
+    sole: bool,
+    capacity: CapacityReport,
+    why: str,
+    tier: Sequence[str] = (),
+) -> str:
     """§15's Status / Flags -- every unresolved fact this row has to declare.
 
     Joined in one cell because §15 gives the row one place to name them, and a
     reader filtering on any one flag has to find the row whatever else it also
     carries. Order is stable so two runs of the same cache compare byte for
-    byte: §13's choice flag, then §10's capacity flags, then §12's reason.
+    byte: §2A's tier flags, then §13's choice flag, then §10's capacity flags,
+    then §12's reason.
+
+    §2A's go first deliberately. `CONDITIONAL_CANDIDATE` changes what the whole
+    row *is* -- a visibility candidate rather than an offer -- and a reader
+    skimming a long cell should meet that before the detail of which gate is
+    open.
     """
-    parts: list[str] = []
+    parts: list[str] = list(tier)
     if sole:
         parts.append(ONLY_ONE_VERIFIED_CHOICE)
     parts.extend(capacity.flags)

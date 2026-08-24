@@ -80,6 +80,7 @@ no code fence:
     "supports_utilities": "<supported|not_supported|unknown>",
     "supports_environment": "<supported|not_supported|unknown>",
     "supports_qualification": "<supported|not_supported|unknown>",
+    "supports_oem_capability": "<supported|not_supported|unknown>",
     "gate_notes": "<one sentence on what the verdicts above rest on>",
     "price_source_url": "<url the price figure was read from, or null>",
     "market_tier": "<indian domestic|international oem|used/refurbished>"
@@ -196,6 +197,15 @@ specific model satisfy *that* stated requirement. supports_barrier covers the
 isolator/RABS/closed sterile path, supports_environment the cleanroom grade,
 supports_qualification whether the vendor's documentation and service can carry
 DQ/IQ/OQ/PQ.
+
+**supports_oem_capability is not one of the gates.** It answers §2A's
+reputable-OEM eligibility question -- is at least one credible
+pharmaceutical-industry capability indicator visible for this manufacturer: a
+dedicated pharmaceutical equipment portfolio, documented regulated-industry
+installations or references, qualification/validation support, or established
+authorized distribution. §2A is explicit that brand familiarity, price, country
+of origin or marketing language alone is insufficient, so answer `unknown`
+unless you saw one of those indicators.
 
 **"unknown" is a correct answer and is preferred to a guess** -- but it is a
 last resort, not a first answer. Claiming a support you have not established

@@ -28,7 +28,7 @@ from pharma_layout.matrix.plantsource import read_plant
 from pharma_layout.matrix.release import write_release
 from pharma_layout.vendor.gates import gate_report
 from pharma_layout.vendor.model import Sizing, VendorModel
-from pharma_layout.vendor.ranking import WEIGHTS, Candidate, fit_score, tie_break
+from pharma_layout.vendor.ranking import OPTION3_WEIGHTS, WEIGHTS, Candidate, fit_score, tie_break
 
 _RULES = {"sip": {"cycle_equipment": []}, "em": {"grade_a_prefixes": []}}
 
@@ -162,11 +162,27 @@ class TestSectionNineWithholdsTheScore:
 
 
 class TestTheSubScores:
-    def test_every_axis_is_scored(self, sterile) -> None:
+    def test_every_axis_either_table_weighs_is_scored(self, sterile) -> None:
+        """One set of parts serves both of §13's weightings. A part is a
+        measurement of the candidate and does not become untrue because this
+        tier does not weigh it, so the score carries all seven and the table
+        decides which count -- which is what lets a reader compare an Option 1
+        and an Option 3 row on the same axis."""
         model = _model()
         score = fit_score(model, report=_report(sterile, model, _sizing()), sizing=_sizing())
         assert score is not None
-        assert set(score.parts) == set(WEIGHTS)
+        assert set(score.parts) == set(WEIGHTS) | set(OPTION3_WEIGHTS)
+
+    def test_option_three_is_scored_on_its_own_six(self, sterile) -> None:
+        """§13 gained a second table on 24 Aug. An Option 3 row weighs
+        established OEM capability at 15% and does not weigh utilities at all,
+        so the same candidate scores differently under each."""
+        model = _model()
+        report, sizing = _report(sterile, model, _sizing()), _sizing()
+        ordinary = fit_score(model, report=report, sizing=sizing, option="1 - Premium")
+        third = fit_score(model, report=report, sizing=sizing, option="3 - Lowest-cost")
+        assert ordinary is not None and third is not None
+        assert ordinary.total != third.total
 
     def test_e1_evidence_outscores_e5(self, sterile) -> None:
         strong, weak = _model(evidence_level="E1"), _model(evidence_level="E5")

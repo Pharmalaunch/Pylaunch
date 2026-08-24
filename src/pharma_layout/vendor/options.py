@@ -41,6 +41,7 @@ from pharma_layout.vendor.clusters import cluster_of
 from pharma_layout.vendor.envelope import envelope_of
 from pharma_layout.vendor.gates import gate_report
 from pharma_layout.vendor.model import units_required
+from pharma_layout.vendor.option3 import DEPTH, flags_for, slots_for
 from pharma_layout.vendor.ranking import fit_score
 from pharma_layout.vendor.readiness import status_of
 from pharma_layout.vendor.structure import components_of, structures_in
@@ -204,9 +205,16 @@ def choices_for(
     that case to be "explicitly unresolved". So the unresearched row keeps both
     slots and says `UNRESOLVED` in them, which is what it is.
     """
+    # §2A's third slot, taken only where a third candidate was researched.
+    # `CHOICES` is the *research* target and stays at two; the sheet's grain is
+    # this, which is why the two are different names.
+    slots = slots_for(
+        requirement.option,
+        held=sum(1 for choice in (*CHOICES, DEPTH) if cache.ranked(key, choice) is not None),
+    )
     released = [
         choice
-        for choice in CHOICES
+        for choice in slots
         if (model := cache.ranked(key, choice)) is not None
         and gate_report(
             requirement,
@@ -221,7 +229,7 @@ def choices_for(
         # researched machine with a real cost and real dimensions, carrying the
         # gate that stopped it. Blanking it reads as "nothing was found" when
         # what happened is "something was found and rejected".
-        spare = next((c for c in CHOICES if c not in released), _NO_CANDIDATE_RANK)
+        spare = next((c for c in slots if c not in released), _NO_CANDIDATE_RANK)
         if cache.ranked(key, spare) is None:
             spare = _NO_CANDIDATE_RANK
         # §13: "Choice 1 is the highest-ranked complete compliant solution." A
@@ -237,7 +245,7 @@ def choices_for(
         # returns None and the row names no model -- §13's "no second choice is
         # fabricated" holds, while §15's grid stays a grid.
         return (((1, released[0]), (2, spare)), True)
-    return (tuple((choice, choice) for choice in CHOICES), len(released) == 1)
+    return (tuple((choice, choice) for choice in slots), len(released) == 1)
 
 
 def _sizing_for(
@@ -279,7 +287,11 @@ def _row(
     model = cache.ranked(key, rank)
     sizing = _sizing_for(requirement, model, config)
     report = gate_report(requirement, model, structure=structure, sizing=sizing)
-    score = None if model is None else fit_score(model, report=report, sizing=sizing)
+    score = (
+        None
+        if model is None
+        else fit_score(model, report=report, sizing=sizing, option=requirement.option)
+    )
     report_c = capacity_report(requirement, model, sizing, config=config)
     # §11: "capture positions/capacity, rack/bay geometry... instead of
     # inventing a machine footprint" for a site-configured system. A cached
@@ -346,7 +358,12 @@ def _row(
             + notes_cell(requirement, model),
             "Customer Selection": "",
             "Facility Use Status": status,
-            "Status / Flags": flags_cell(sole=sole, capacity=report_c, why=why),
+            "Status / Flags": flags_cell(
+                sole=sole,
+                capacity=report_c,
+                why=why,
+                tier=flags_for(requirement.option, model, report),
+            ),
             "Automation / Control Configuration": automation_cell(requirement, report),
             "Material / Product-Contact Compatibility": compat_cell(
                 report, "product contact / MOC"

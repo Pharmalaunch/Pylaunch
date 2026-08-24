@@ -17,7 +17,8 @@ import pytest
 
 from pharma_layout.vendor.model import SUPPORT_UNKNOWN, SUPPORT_VALUES, VendorModel
 
-#: Every `supports_*` field §9's nine capability gates read.
+#: Every `supports_*` field a reply must carry: §9's nine capability gates, and
+#: §2A's reputable-OEM eligibility indicator, which is not a gate.
 _SUPPORT_FIELDS = (
     "supports_moc",
     "supports_cleaning",
@@ -28,6 +29,7 @@ _SUPPORT_FIELDS = (
     "supports_utilities",
     "supports_environment",
     "supports_qualification",
+    "supports_oem_capability",
 )
 
 
