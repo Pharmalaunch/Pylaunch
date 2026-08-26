@@ -65,6 +65,13 @@ __all__ = ["CARD_LAYERS", "CHROME_INSET", "CardPainter", "CardStyle"]
 #: therefore the line no type on the card may cross.
 CHROME_INSET: Final = Decimal(4)
 
+#: The local critical zone sits inside the card's own chrome, so the two rules
+#: read as nested rather than as one thick border.
+_CRITICAL_INSET: Final = Decimal(8)
+_CRITICAL_LABEL_PAD: Final = Decimal(4)
+#: Dashed, because a solid inner rule at this size reads as a second card.
+_CRITICAL_DASH: Final = "4 3"
+
 #: The layers a card paints its own contents on. The containment gate reads
 #: this rather than a list of roles: a role list has to be extended by hand
 #: every time the card gains a field, and the one time that was forgotten the
@@ -225,6 +232,9 @@ class CardPainter:
             self._body(box, bands, footer),
             tuple(item.sid for item in bands.items) if bands.items else None,
         )
+        self._critical_zone(
+            canvas, room, self._body(box, bands, footer).inset(Units(_CRITICAL_INSET))
+        )
         self._identity(canvas, room, box, bands)
         self._zone(canvas, room, box, bands)
         self._name(canvas, room, box, bands)
@@ -233,6 +243,38 @@ class CardPainter:
         self._equipment(canvas, room, box, bands, footer=footer)
         self._door(canvas, room, box, bands)
         self._footer(canvas, room, footer)
+
+    def _critical_zone(self, canvas: Canvas, room: Room, zone: Rect) -> None:
+        """The local critical zone, bounded and labelled inside its background.
+
+        §16e(c): a local Critical Processing Zone is "a distinct bounded overlay
+        carrying its own label", and explicitly "never by recolouring the whole
+        room to the critical grade". A room whose background is Grade B and
+        which holds a Grade A zone under an isolator is a Grade B room; its
+        envelope, corridor compatibility, pressure relationships and entry
+        controls are all Grade B, and a card painted Grade A throughout asserts
+        four things that are not true.
+
+        Drawn as an inset dashed band in the critical grade's own colour rather
+        than as a filled block: the room's fields have to stay readable through
+        it, and a bounded outline says "a zone inside this room" where a fill
+        would say "this room".
+        """
+        critical = self.critical_of(room)
+        if critical is None or zone.height.value <= 0 or zone.width.value <= 0:
+            return
+        canvas.rect(
+            "CRITICAL_ZONE",
+            zone,
+            layer="CARD_CHROME",
+            fill="none",
+            stroke=self._stroke(critical),
+            stroke_width=Decimal("1.4"),
+            dash=_CRITICAL_DASH,
+            radius=Decimal(2),
+            owner_id=room.room_id,
+        )
+
 
     def size(self, key: str) -> Decimal:
         return dict(self.sizes)[key]
@@ -270,8 +312,15 @@ class CardPainter:
             (room.room_id, True, "CARD_TEXT", False, True),
             *[(text, False, "CARD_TEXT", False, True) for text in name_lines],
             (self.formatter.render(room.dims), False, "ROOM_DIM", True, False),
-            (room.zone_class.label, True, "ZONE_CLASS_TEXT", False, True),
+            (self.background_of(room).label, True, "ZONE_CLASS_TEXT", False, True),
         ]
+        # §16e(c): the local zone gets its own line *and* its own boundary. A
+        # room reading "GRADE B / LOCAL GRADE A" as two plain lines would say
+        # the right words while still leaving a reader to guess whether the
+        # second describes the room or something inside it.
+        critical = self.critical_of(room)
+        if critical is not None:
+            rows.append((f"LOCAL {critical.label}", True, "CRITICAL_ZONE_LABEL", False, True))
         top = box.y + (box.height - line * Decimal(len(rows))) / Decimal(2)
         for index, (text, bold, role, verbatim, shorten) in enumerate(rows):
             shown = self.metrics.truncate(text, size, avail.value, bold=bold) if shorten else text
@@ -290,6 +339,19 @@ class CardPainter:
                 advance=self.metrics.advance(shown, size, bold=bold),
                 owner_id=room.room_id,
                 verbatim=verbatim,
+            )
+
+        if critical is not None:
+            last = top + line * Decimal(len(rows) - 1)
+            self._critical_zone(
+                canvas,
+                room,
+                Rect(
+                    box.x + Units(_SPEC_TEXT_INSET),
+                    last,
+                    box.width - Units(_SPEC_TEXT_INSET) * 2,
+                    line,
+                ),
             )
 
     # ------------------------------------------------------------------ regions
@@ -317,6 +379,29 @@ class CardPainter:
         return Rect(box.x, top, box.width, footer.y - top)
 
     # ----------------------------------------------------------------- private
+
+    @staticmethod
+    def background_of(room: Room) -> ZoneClass:
+        """The grade the room *is*, which is not always the grade it contains.
+
+        §8a keeps two classifications apart and says why: a room whose
+        background is Grade B may hold a local Grade A zone under an isolator or
+        a laminar-flow booth, and painting the whole card Grade A states
+        something about the room that is not true -- that its envelope, its
+        corridor compatibility, its pressure relationships and its entry
+        controls are all Grade A. They are not.
+
+        `background_class` is absent on a model built before the distinction
+        existed, and there the two were the same thing.
+        """
+        return room.background_class if room.background_class is not None else room.zone_class
+
+    @staticmethod
+    def critical_of(room: Room) -> ZoneClass | None:
+        """The local critical zone, when the room holds one distinct from its background."""
+        if room.background_class is None or room.background_class == room.zone_class:
+            return None
+        return room.zone_class
 
     def _fill(self, zone_class: ZoneClass) -> str:
         return dict(self.fills)[zone_class.name]
@@ -347,8 +432,8 @@ class CardPainter:
             "CARD_FILL",
             box,
             layer="CARD_FILL",
-            fill=self._fill(room.zone_class),
-            stroke=self._stroke(room.zone_class),
+            fill=self._fill(self.background_of(room)),
+            stroke=self._stroke(self.background_of(room)),
             stroke_width=Decimal("1.6"),
             radius=self.radius,
             owner_id=room.room_id,
@@ -358,7 +443,7 @@ class CardPainter:
             box.inset(Units(CHROME_INSET)),
             layer="CARD_CHROME",
             fill="none",
-            stroke=self._stroke(room.zone_class),
+            stroke=self._stroke(self.background_of(room)),
             stroke_width=Decimal("0.7"),
             radius=max(Decimal(0), self.radius - CHROME_INSET),
             opacity=Decimal("0.55"),
@@ -460,7 +545,10 @@ class CardPainter:
     def _identity(self, canvas: Canvas, room: Room, box: Rect, bands: CardBands) -> None:
         """Room Number left, Zone Class right, both as pills, both in full."""
         tag_size, badge_size = self.size("tag_size"), self.size("badge_size")
-        badge_text = room.zone_class.label
+        # The badge states the grade the room *is*. What it *contains* is stated
+        # by the critical-zone overlay, and conflating the two into one word is
+        # the misstatement §8a exists to prevent.
+        badge_text = self.background_of(room).label
         badge_w = self.sizer.pill_width(badge_text, badge_size)
 
         self._pill(
@@ -491,7 +579,7 @@ class CardPainter:
             role="ZONE_BADGE",
             size=badge_size,
             fill=self.style.badge_fill,
-            stroke=self._stroke(room.zone_class),
+            stroke=self._stroke(self.background_of(room)),
             text_colour=self.style.badge_text,
             owner_id=room.room_id,
         )
