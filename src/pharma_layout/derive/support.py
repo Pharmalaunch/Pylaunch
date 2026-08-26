@@ -99,6 +99,7 @@ class _Builder:
             records=(),
             dims=sized.dims,
             dims_confidence=sized.confidence,
+            sizing_method=sized.method,
             pressure=pressure,
             icons=(),
             confidence=Confidence.ASSUMED,

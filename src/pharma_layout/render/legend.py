@@ -277,6 +277,7 @@ class LegendPainter:
             ("ROOM CARD ANATOMY", self._card_entries()),
             ("ROOM DIFFERENTIAL PRESSURE REGIME", self._pressure_entries()),
             ("LOCAL CRITICAL ZONE", self._critical_entries()),
+            ("HOW A ROOM WAS SIZED", self._sizing_entries()),
             ("CIRCULATION, FLOW AND ACCESS", self._flow_entries()),
             ("SITE AND UTILITY PICTOGRAMS", self._site_entries(drawn)),
             ("EQUIPMENT WATERMARK ICONS", self._watermark_entries(drawn)),
@@ -548,6 +549,26 @@ class LegendPainter:
             ),
         )
 
+    def _sizing_entries(self) -> tuple[Entry, ...]:
+        """The two methods, and what a reader should do with the difference.
+
+        Keyed unconditionally so that an unmarked card means something: it means
+        the room was sized by what has to fit in it, which is the answer a reader
+        wants and the one they would otherwise have to infer from silence.
+        """
+        return (
+            Entry(
+                "sizing",
+                "",
+                "No mark: sized from the equipment that has to fit in the room",
+            ),
+            Entry(
+                "sizing",
+                "ROLE-DERIVED SIZE",
+                "Sized from a role table because the input names no equipment for it",
+            ),
+        )
+
     def _flow_entries(self) -> tuple[Entry, ...]:
         routes = dict(self.route_key)
         return (
@@ -663,7 +684,7 @@ class LegendPainter:
     #: convention added to the drawing must be able to reach the legend without
     #: a refactor standing in the way.
     _ENGINEERING_KINDS: ClassVar[frozenset[str]] = frozenset(
-        {"critical", "door", "door_width", "double_door", "shutter"}
+        {"critical", "door", "door_width", "double_door", "shutter", "sizing"}
     )
 
     def _engineering_sample(
@@ -702,6 +723,19 @@ class LegendPainter:
                 dash="4 3",
                 radius=Decimal(2),
             )
+        elif entry.kind == "sizing":
+            if entry.key:
+                canvas.text(
+                    "LEGEND_SAMPLE_TEXT",
+                    Point(box.x, box.bottom),
+                    entry.key,
+                    layer="LEGEND",
+                    size=self.text_size,
+                    fill=style.ink_muted,
+                    family=style.sans,
+                    weight="bold",
+                    advance=self.metrics.advance(entry.key, self.text_size, bold=True),
+                )
         elif entry.kind == "door_width":
             canvas.text(
                 "LEGEND_SAMPLE_TEXT",

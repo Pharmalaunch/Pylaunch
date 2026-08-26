@@ -31,6 +31,7 @@ from pharma_layout.model.enums import (
     RoomKind,
     RouteKind,
     SiteSlot,
+    SizingMethod,
     Zone,
     ZoneClass,
 )
@@ -259,6 +260,10 @@ class Room:
     records: tuple[SourceRecord, ...]
     dims: Dim
     dims_confidence: Confidence
+    #: How `dims` was arrived at. §16e(e) puts a marker on the card wherever
+    #: this is not EQUIPMENT, because the methods are not equally trustworthy
+    #: and the number alone does not say which one produced it.
+    sizing_method: SizingMethod
     pressure: PressureResolution
     icons: tuple[IconAssignment, ...]
     confidence: Confidence

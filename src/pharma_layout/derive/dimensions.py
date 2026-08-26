@@ -34,7 +34,7 @@ from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.errors import DeriveError, LimitExceeded
 from pharma_layout.model.dim import Dim
 from pharma_layout.model.entities import SourceRecord
-from pharma_layout.model.enums import Confidence, Zone
+from pharma_layout.model.enums import Confidence, SizingMethod, Zone
 from pharma_layout.model.trace import RuleTrace
 from pharma_layout.model.units import Metres, SquareMetres
 from pharma_layout.normalize.resolver import RuleSet, VocabularyReport
@@ -109,6 +109,11 @@ class DimensionResult:
     trace: RuleTrace
     optimum: SquareMetres
     footprint: SquareMetres
+    #: Which of the two paths above produced `dims`. Recorded here rather than
+    #: re-derived later from "does the room have records": the branch that
+    #: decided it is right here, and a second place asking the same question is
+    #: a second place that can answer it differently.
+    method: SizingMethod = SizingMethod.EQUIPMENT
 
 
 def _ceil_sides(box: Dim) -> tuple[Metres, Metres]:
@@ -321,7 +326,9 @@ class DimensionResolver:
             inputs=inputs,
             spec_ref="dimensions.formula",
         )
-        return DimensionResult(dims, Confidence.DERIVED, trace, optimum, packed)
+        return DimensionResult(
+            dims, Confidence.DERIVED, trace, optimum, packed, SizingMethod.EQUIPMENT
+        )
 
     def _footprints(self, chosen: tuple[SourceRecord, ...]) -> tuple[Dim, ...]:
         """Every footprint that goes into the pack, once per machine.
@@ -494,4 +501,11 @@ class DimensionResolver:
             note="No equipment linkage, so the zone's assumed range applies.",
             matched=False,
         )
-        return DimensionResult(dims, Confidence.ASSUMED, trace, dims.area, SquareMetres(Decimal(0)))
+        return DimensionResult(
+            dims,
+            Confidence.ASSUMED,
+            trace,
+            dims.area,
+            SquareMetres(Decimal(0)),
+            SizingMethod.ROLE,
+        )

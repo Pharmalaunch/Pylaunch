@@ -106,6 +106,27 @@ class Confidence(StrEnum):
 
 
 @unique
+class SizingMethod(StrEnum):
+    """How a room's dimensions were arrived at.
+
+    §16e(e) asks for a marker wherever a room is *not* equipment-derived,
+    because the methods are not equally trustworthy: an equipment-derived room
+    was sized by what has to fit inside it, and a role-derived one was sized
+    from a table because nothing in the input said. A reader deciding which
+    dimensions to lean on cannot tell those apart from the number alone.
+
+    Two of §16e's four. ``CAPACITY`` and ``TRANSITION`` are absent because this
+    build has neither: §8e-3's capacity-basis sizing does not exist, and a
+    transition is sized from the role table rather than from §8e-1's functional
+    programme -- so it reads as ROLE, which is what it is. Naming a value the
+    engine cannot produce would put a word on a card that meant nothing.
+    """
+
+    EQUIPMENT = "EQUIPMENT"
+    ROLE = "ROLE"
+
+
+@unique
 class RoomKind(StrEnum):
     """Where a room came from.
 

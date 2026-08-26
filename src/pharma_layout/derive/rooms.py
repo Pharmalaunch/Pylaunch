@@ -441,6 +441,7 @@ class RoomDeriver:
             records=records,
             dims=sized.dims,
             dims_confidence=sized.confidence,
+            sizing_method=sized.method,
             pressure=pressure,
             icons=icons,
             confidence=merge_confidence([t.confidence for t in traces]),

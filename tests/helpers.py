@@ -14,7 +14,7 @@ from typing import Any
 
 from pharma_layout.model.dim import Dim
 from pharma_layout.model.entities import PressureResolution, Room, RoomKey, SourceRecord
-from pharma_layout.model.enums import Confidence, RoomKind, Zone, ZoneClass
+from pharma_layout.model.enums import Confidence, RoomKind, SizingMethod, Zone, ZoneClass
 from pharma_layout.model.trace import RuleTrace
 from pharma_layout.model.units import Metres
 
@@ -59,6 +59,7 @@ def room(
     records: tuple[SourceRecord, ...] = (),
     lead_process_seq: int | None = 10,
     door: Dim | None = None,
+    sizing_method: SizingMethod = SizingMethod.EQUIPMENT,
 ) -> Room:
     """A room with just enough shape for the sequence-walking engines."""
     label = name or f"Room {room_id}"
@@ -75,6 +76,7 @@ def room(
         records=records,
         dims=Dim(Metres(Decimal("6.0")), Metres(Decimal("4.0"))),
         dims_confidence=Confidence.ASSUMED,
+        sizing_method=sizing_method,
         pressure=PressureResolution(
             None, None, None, RuleTrace.of("test.pressure", "none", confidence=Confidence.ASSUMED)
         ),

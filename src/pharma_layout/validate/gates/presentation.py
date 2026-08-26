@@ -54,25 +54,36 @@ _SPEC_DETAIL: Final = "spec"
 #: The only roles the four-field spec card may draw on its own layers. Anything
 #: else on a card layer -- an equipment line, a pressure label, a watermark -- is
 #: a field §16 withholds to the registers, drawn where the spec says it must not.
-_SPEC_CARD_ROLES: Final[frozenset[str]] = frozenset(
-    {
-        "CARD_FILL",
-        "CARD_CHROME",
-        "CARD_TEXT",
-        "ROOM_DIM",
-        "ZONE_CLASS_TEXT",
-        # The local critical zone is not a fifth field withheld to the registers
-        # -- it is part of stating the fourth one correctly. §16e(c) requires
-        # "any local Critical Processing Zone as a distinct bounded overlay
-        # carrying its own label" on *every* room card, "never by recolouring
-        # the whole room to the critical grade". A card that showed Grade B and
-        # said nothing about the Grade A zone inside it would satisfy this gate
-        # while misstating the classification, which is the failure the Zone
-        # Class field exists to prevent.
-        "CRITICAL_ZONE",
-        "CRITICAL_ZONE_LABEL",
-    }
+#: The four fields §16 permits on the schematic card, plus the chrome they sit
+#: in. Equipment, the pressure regime, the watermark and the drug name are
+#: withheld to the registers, and anything here that is not one of these is one
+#: of those arriving by the back door.
+_SPEC_CARD_FIELDS: Final[frozenset[str]] = frozenset(
+    {"CARD_FILL", "CARD_CHROME", "CARD_TEXT", "ROOM_DIM", "ZONE_CLASS_TEXT"}
 )
+
+#: Marks that qualify one of those four rather than adding a fifth.
+#:
+#: The distinction is the whole of the rule, and it is worth stating once rather
+#: than growing a list of exceptions. A withheld field says something the four
+#: do not; a qualifier says something *about* one of the four, and without it the
+#: field it qualifies is wrong rather than merely brief:
+#:
+#: - the local critical zone (§16e(c)) qualifies the Zone Class. A card reading
+#:   "Grade B" and silent about the Grade A zone inside it states a
+#:   classification that is not the room's, which is the failure the Zone Class
+#:   field exists to prevent;
+#: - the sizing-method mark (§16e(e)) qualifies the dimensions. An
+#:   equipment-derived room was sized by what has to fit in it and a role-derived
+#:   one by a table, and the number alone does not say which.
+#:
+#: A mark proposed for this set has to fail that test to be refused, and pass it
+#: to be admitted. "It is small" is not the test.
+_SPEC_CARD_QUALIFIERS: Final[frozenset[str]] = frozenset(
+    {"CRITICAL_ZONE", "CRITICAL_ZONE_LABEL", "SIZING_METHOD"}
+)
+
+_SPEC_CARD_ROLES: Final[frozenset[str]] = _SPEC_CARD_FIELDS | _SPEC_CARD_QUALIFIERS
 #: The roles that state a room's Zone Class in words -- the spec card's own line
 #: and the rich card's badge -- either of which satisfies the text half of §16's
 #: dual encoding.

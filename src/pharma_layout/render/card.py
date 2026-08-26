@@ -53,7 +53,7 @@ from pharma_layout.layout.cells import line_box as _line_box
 from pharma_layout.metrics import FontMetrics
 from pharma_layout.model.dim import DimFormatter
 from pharma_layout.model.entities import Room
-from pharma_layout.model.enums import PressureRegime, ZoneClass
+from pharma_layout.model.enums import PressureRegime, SizingMethod, ZoneClass
 from pharma_layout.model.geometry import EPSILON, Point, Rect
 from pharma_layout.model.units import Units
 from pharma_layout.render.canvas import LAYER, Canvas, LedgerEntry
@@ -71,6 +71,9 @@ _CRITICAL_INSET: Final = Decimal(8)
 _CRITICAL_LABEL_PAD: Final = Decimal(4)
 #: Dashed, because a solid inner rule at this size reads as a second card.
 _CRITICAL_DASH: Final = "4 3"
+
+#: How far the sizing-method mark sits above the footer band's own baseline.
+_SIZING_LIFT: Final = Decimal(4)
 
 #: The layers a card paints its own contents on. The containment gate reads
 #: this rather than a list of roles: a role list has to be extended by hand
@@ -235,6 +238,7 @@ class CardPainter:
         self._critical_zone(
             canvas, room, self._body(box, bands, footer).inset(Units(_CRITICAL_INSET))
         )
+        self._sizing_method(canvas, room, self._footer_box(box))
         self._identity(canvas, room, box, bands)
         self._zone(canvas, room, box, bands)
         self._name(canvas, room, box, bands)
@@ -275,6 +279,34 @@ class CardPainter:
             owner_id=room.room_id,
         )
 
+
+    def _sizing_method(self, canvas: Canvas, room: Room, footer: Rect) -> None:
+        """A mark where the room was *not* sized by what has to fit in it.
+
+        §16e(e). Only where the method is not equipment-derived, because that is
+        the ordinary case and marking every card would make the mark mean
+        nothing. It sits at the right of the footer band, beside the dimensions
+        it qualifies -- a reader who has just read a number is the reader who
+        needs to know how it was arrived at.
+        """
+        if room.sizing_method is SizingMethod.EQUIPMENT:
+            return
+        text = f"{room.sizing_method.value}-DERIVED SIZE"
+        size = self.size("zone_size")
+        advance = self.metrics.advance(text, size, bold=True)
+        canvas.text(
+            "SIZING_METHOD",
+            Point(footer.right - self.sizer.pad, footer.bottom - Units(_SIZING_LIFT)),
+            text,
+            layer="CARD_TEXT",
+            size=size,
+            fill=self.style.ink_muted,
+            family=self.style.sans,
+            weight="bold",
+            anchor="end",
+            advance=advance,
+            owner_id=room.room_id,
+        )
 
     def size(self, key: str) -> Decimal:
         return dict(self.sizes)[key]
@@ -321,6 +353,13 @@ class CardPainter:
         critical = self.critical_of(room)
         if critical is not None:
             rows.append((f"LOCAL {critical.label}", True, "CRITICAL_ZONE_LABEL", False, True))
+        # §16e(e): only where the room was *not* sized by what has to fit in it.
+        # On the four-field card it is a line rather than a corner mark, because
+        # the card has no corner to spare and a line is what the card is made of.
+        if room.sizing_method is not SizingMethod.EQUIPMENT:
+            rows.append(
+                (f"{room.sizing_method.value}-DERIVED SIZE", False, "SIZING_METHOD", False, True)
+            )
         top = box.y + (box.height - line * Decimal(len(rows))) / Decimal(2)
         for index, (text, bold, role, verbatim, shorten) in enumerate(rows):
             shown = self.metrics.truncate(text, size, avail.value, bold=bold) if shorten else text
