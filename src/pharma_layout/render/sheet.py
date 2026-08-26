@@ -28,7 +28,7 @@ from pharma_layout.layout.cells import CellSizer, baseline, line_box
 from pharma_layout.layout.plan import item_dimensions
 from pharma_layout.layout.sheets import KIND_CAMPUS, KIND_LEGEND_INDEX
 from pharma_layout.metrics import FontMetrics, metrics_for
-from pharma_layout.model.dim import DimFormatter
+from pharma_layout.model.dim import Dim, DimFormatter
 from pharma_layout.model.entities import (
     Building,
     Corridor,
@@ -105,6 +105,13 @@ _BAND_SHADOW = (Decimal("2.5"), Decimal("0.10"))
 _SITE_GLYPH = Decimal(34)
 #: Depth of the paper run that punches a door opening through a card wall.
 _WALL_BREAK = Decimal(5)
+
+#: The clear-width label beside a door opening. Small: it is a check somebody
+#: makes deliberately, not something the drawing should shout, and it sits in
+#: the corridor where the flow lines already are.
+_DOOR_LABEL_SIZE = Decimal("7.5")
+#: How far off the wall the label sits, clear of the opening break above it.
+_DOOR_LABEL_OFFSET = Decimal(9)
 #: The dash the personnel trace is drawn with, against the solid material one, so
 #: the two are told apart by pattern and not by colour alone -- which they follow
 #: the same path, they must be. Matches the reference's 7-on 4-off.
@@ -431,7 +438,16 @@ def _floor_plan(
             item_dims,
         )
         if placement.door is not None:
-            _door(canvas, placement.door, shift, style=style)
+            _door(
+                canvas,
+                placement.door,
+                shift,
+                style=style,
+                metrics=metrics,
+                formatter=card.formatter,
+                clear=model.room(placement.room_id).door,
+                single_leaf_max=config.decimal("doors.single_leaf_max_m"),
+            )
         if placement.shutter is not None:
             _shutter(canvas, placement.shutter, shift, style=style)
 
@@ -1136,8 +1152,30 @@ def _corridor_service(
     )
 
 
-def _door(canvas: Canvas, door: Door, shift: Units, *, style: SheetStyle) -> None:
+def _door(
+    canvas: Canvas,
+    door: Door,
+    shift: Units,
+    *,
+    style: SheetStyle,
+    metrics: FontMetrics,
+    formatter: DimFormatter,
+    clear: Dim | None = None,
+    single_leaf_max: Decimal | None = None,
+) -> None:
     """The standard three-part swing symbol: opening, leaf, arc.
+
+    Two things arrive from the room rather than from the door record, because
+    the door record carries geometry and the room carries the engineering
+    result. ``clear`` is the approved opening from §9h, printed beside the
+    symbol so a reader checking whether a machine fits does not have to leave
+    the drawing for the register. ``single_leaf_max`` is §18's ceiling: above
+    it the opening is drawn as two leaves, because a single leaf that wide
+    would foul its own swing and a drawing of one is a drawing of something
+    that could not be built.
+
+    Both default to absent, and absent means "draw it the way it was drawn
+    before". A model built before the door engine existed still renders.
 
     A generic adjacency convention rather than a validated door schedule, which
     the Legend and Appendix A both state -- but a convention still has to be
@@ -1190,15 +1228,106 @@ def _door(canvas: Canvas, door: Door, shift: Units, *, style: SheetStyle) -> Non
     )
     # The leaf itself is the heaviest line of the three, which is what tells a
     # reader at a glance which way the door opens.
-    canvas.path(
-        "DOOR_LEAF",
-        f"M{hinge.x.value},{hinge.y.value} L{tip.x.value},{tip.y.value}",
-        Rect(hinge.x, Units(min(hinge.y.value, tip.y.value)), Units(Decimal(0)), Units(radius)),
+    double = (
+        clear is not None
+        and single_leaf_max is not None
+        and clear.length.value > single_leaf_max
+    )
+    if double:
+        # Two leaves, hinged at the two jambs and meeting at the centre. Each
+        # swings half the span, which is what makes the pair readable as one
+        # opening rather than as two doors side by side.
+        centre = Decimal(hinge.x.value + leaf.x.value) / Decimal(2)
+        half = abs(leaf.x.value - hinge.x.value) / Decimal(2)
+        for jamb in (hinge.x.value, leaf.x.value):
+            end = Units(hinge.y.value + into * half)
+            canvas.path(
+                "DOOR_LEAF",
+                f"M{jamb},{hinge.y.value} L{jamb},{end.value}",
+                Rect(Units(jamb), Units(min(hinge.y.value, end.value)),
+                     Units(Decimal(0)), Units(half)),
+                layer="DOOR",
+                stroke=style.ink,
+                stroke_width=Decimal("2.2"),
+                fill="none",
+                owner_id=door.room_id,
+            )
+        canvas.path(
+            "DOOR_MEET",
+            f"M{centre},{hinge.y.value} L{centre},{hinge.y.value + into * half / 2}",
+            Rect(Units(centre), hinge.y, Units(Decimal(0)), Units(half / 2)),
+            layer="DOOR",
+            stroke=style.ink_soft,
+            stroke_width=Decimal("0.8"),
+            fill="none",
+            owner_id=door.room_id,
+        )
+    else:
+        canvas.path(
+            "DOOR_LEAF",
+            f"M{hinge.x.value},{hinge.y.value} L{tip.x.value},{tip.y.value}",
+            Rect(hinge.x, Units(min(hinge.y.value, tip.y.value)),
+                 Units(Decimal(0)), Units(radius)),
+            layer="DOOR",
+            stroke=style.ink,
+            stroke_width=Decimal("2.2"),
+            fill="none",
+            owner_id=door.room_id,
+        )
+
+    if clear is not None:
+        _door_width_label(
+            canvas,
+            door,
+            hinge=hinge,
+            leaf=leaf,
+            into=into,
+            clear=clear,
+            style=style,
+            metrics=metrics,
+            formatter=formatter,
+        )
+
+
+def _door_width_label(
+    canvas: Canvas,
+    door: Door,
+    *,
+    hinge: Point,
+    leaf: Point,
+    into: Decimal,
+    clear: Dim,
+    style: SheetStyle,
+    metrics: FontMetrics,
+    formatter: DimFormatter,
+) -> None:
+    """The approved clear width, printed on the corridor side of the opening.
+
+    On the corridor side deliberately: inside the room it would sit over the
+    card's own text, and the width is a fact about getting *into* the room, so
+    it belongs where somebody tracing a route is already looking.
+
+    Rounded by the same formatter the register uses, so the two never disagree
+    about a number a reader might check one against the other.
+    """
+    text = f"{formatter.number(clear.length)} m"
+    size = _DOOR_LABEL_SIZE
+    advance = metrics.advance(text, size)
+    centre = Decimal(hinge.x.value + leaf.x.value) / Decimal(2)
+    # `into` points into the room, so negating it puts the label in the corridor.
+    baseline = Units(hinge.y.value - into * _DOOR_LABEL_OFFSET)
+    canvas.text(
+        "DOOR_WIDTH",
+        Point(Units(centre), baseline),
+        text,
         layer="DOOR",
-        stroke=style.ink,
-        stroke_width=Decimal("2.2"),
-        fill="none",
+        size=size,
+        fill=style.ink_soft,
+        family=style.sans,
+        anchor="middle",
+        advance=advance,
         owner_id=door.room_id,
+        verbatim=True,
     )
 
 
@@ -1377,6 +1506,9 @@ def _route(
         dash="9 7",
         fill="none",
         owner_id=route.endpoint_room_id,
+        # Dashed, so without a casing the site fill shows through every gap and
+        # the route reads as a row of marks rather than a path.
+        halo=style.paper,
     )
     end = route.polyline.end
     tip = Point(end.x, end.y + shift)
@@ -1481,6 +1613,10 @@ def _flow_leg(canvas: Canvas, leg: FlowLeg, shift: Units, *, style: SheetStyle) 
         dash=_PERSONNEL_FLOW_DASH if personnel else None,
         fill="none",
         owner_id=owner,
+        # A leg crosses corridor bands, card fills and the watermarks inside
+        # them, and it is at those crossings that a reader is trying hardest to
+        # follow it. The casing is what keeps it followable there.
+        halo=style.paper,
     )
 
     start = Point(leg.exit_point.x, leg.exit_point.y + shift)

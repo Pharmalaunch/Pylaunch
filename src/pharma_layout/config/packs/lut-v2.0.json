@@ -792,6 +792,7 @@
     "personnel_height_m": 2.1,
     "material_height_m": 2.4,
     "min_width_m": 1.0,
+    "single_leaf_max_m": 1.5,
     "proportional_leaf": true
   },
   "card": {

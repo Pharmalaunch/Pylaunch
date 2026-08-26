@@ -1381,7 +1381,8 @@
         "personnel_height_m",
         "material_height_m",
         "min_width_m",
-        "proportional_leaf"
+        "proportional_leaf",
+        "single_leaf_max_m"
       ],
       "additionalProperties": false,
       "properties": {
@@ -1408,6 +1409,10 @@
         "min_width_m": {
           "$ref": "#/$defs/positive",
           "description": "The floor under a material door's opening: however small the widest equipment, the door is never narrower than this."
+        },
+        "single_leaf_max_m": {
+          "$ref": "#/$defs/positive",
+          "description": "Above this clear width an opening is drawn as a double leaf rather than a single one. \u00a718 of the Step 5 script fixes it at 1.5 m. A single leaf wider than this does not exist in a real facility -- it would foul its own swing -- so drawing one is a drawing that could not be built."
         }
       }
     },

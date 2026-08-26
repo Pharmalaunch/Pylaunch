@@ -86,6 +86,14 @@ FOREGROUND_ROLES: Final[frozenset[str]] = frozenset(
     }
 )
 
+#: How much wider a route's casing is than the route itself.
+#:
+#: A ratio rather than a fixed width, so a heavier route gets a heavier casing
+#: and the two stay in proportion at any scale. The reference drawing runs
+#: between 1.7 and 2.9 times depending on the route class; two sits inside that
+#: and needs no per-class table.
+_HALO_RATIO: Final = Decimal(2)
+
 _ESCAPES: Final = str.maketrans(
     {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;"}
 )
@@ -391,7 +399,36 @@ class Canvas:
         marker_end: str | None = None,
         opacity: Decimal | None = None,
         owner_id: str = "",
+        halo: str | None = None,
+        halo_width: Decimal | None = None,
     ) -> None:
+        """Emit a stroked path, optionally over a casing of its own.
+
+        ``halo`` draws a wider stroke of that colour immediately beneath, which
+        is what keeps a route readable where it crosses a fill of similar value
+        -- at a junction, which is exactly where a reader is trying to follow
+        it.
+
+        Emitted here rather than by the caller because the two must not be
+        separable. A casing that outlived its route would be a pale line going
+        somewhere no route goes, and a casing drawn *after* would erase the
+        thing it exists to protect. It carries neither the dash nor the
+        arrowhead: a dashed casing shows the background through its own gaps,
+        and two arrowheads at one tip is a thicker arrow, not a clearer one.
+
+        The casing is decoration and leaves no ledger entry, so a gate counting
+        routes counts routes.
+        """
+        if halo:
+            casing = [
+                f'd="{escape(d)}"',
+                'fill="none"',
+                f'stroke="{escape(halo)}"',
+                f'stroke-width="{fmt(halo_width or stroke_width * _HALO_RATIO, 2)}"',
+                'stroke-linejoin="round"',
+                'stroke-linecap="round"',
+            ]
+            self.add(layer, f"<path {' '.join(casing)}/>")
         attrs = [
             f'd="{escape(d)}"',
             f'fill="{escape(fill)}"',
