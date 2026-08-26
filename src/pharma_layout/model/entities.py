@@ -360,6 +360,12 @@ class SiteElement:
     pictogram_id: str
     confidence: Confidence
     rect: Rect
+    #: The second line under the element. Empty for a context element, which
+    #: names itself; a Bottom Utility Row element carries how many rooms it
+    #: serves and the most stringent grade among them, because §8m makes the
+    #: row a statement about the facility's own demand rather than a list of
+    #: plant somebody expects to see.
+    caption: str = ""
 
 
 @dataclass(frozen=True, slots=True)

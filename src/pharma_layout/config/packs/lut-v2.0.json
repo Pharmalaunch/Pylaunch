@@ -1789,6 +1789,99 @@
       "Main Gate & Security Post",
       "Lobby & Visitor Parking"
     ],
+    "utility_classes": [
+      {
+        "id": "uc_wfi",
+        "pattern": "(?i)\\bwfi\\b|water for injection",
+        "value": "Water for Injection",
+        "note": "Utility tokens naming water for injection",
+        "label": "Water for Injection"
+      },
+      {
+        "id": "uc_pw",
+        "pattern": "(?i)purified water|\\bpw\\b",
+        "value": "Purified Water",
+        "note": "Utility tokens naming purified water",
+        "label": "Purified Water"
+      },
+      {
+        "id": "uc_clean_steam",
+        "pattern": "(?i)clean steam|pure steam",
+        "value": "Clean Steam",
+        "note": "Utility tokens naming clean steam",
+        "label": "Clean Steam"
+      },
+      {
+        "id": "uc_plant_steam",
+        "pattern": "(?i)plant steam",
+        "value": "Plant Steam",
+        "note": "Utility tokens naming plant steam",
+        "label": "Plant Steam"
+      },
+      {
+        "id": "uc_chilled",
+        "pattern": "(?i)chilled water|cooling water|cooling/chilled",
+        "value": "Chilled Water",
+        "note": "Utility tokens naming chilled water",
+        "label": "Chilled Water"
+      },
+      {
+        "id": "uc_air",
+        "pattern": "(?i)compressed air",
+        "value": "Compressed Air",
+        "note": "Utility tokens naming compressed air",
+        "label": "Compressed Air"
+      },
+      {
+        "id": "uc_gases",
+        "pattern": "(?i)nitrogen|argon|process gas",
+        "value": "Process Gases",
+        "note": "Utility tokens naming process gases",
+        "label": "Process Gases"
+      },
+      {
+        "id": "uc_vacuum",
+        "pattern": "(?i)vacuum",
+        "value": "Vacuum",
+        "note": "Utility tokens naming vacuum",
+        "label": "Vacuum"
+      },
+      {
+        "id": "uc_drain",
+        "pattern": "(?i)process drain|effluent|\\bdrain\\b",
+        "value": "Process Drain",
+        "note": "Utility tokens naming process drain",
+        "label": "Process Drain"
+      },
+      {
+        "id": "uc_hvac",
+        "pattern": "(?i)hvac|\\bahu\\b|air handling|hepa",
+        "value": "HVAC / Air Handling",
+        "note": "Utility tokens naming hvac / air handling",
+        "label": "HVAC / Air Handling"
+      },
+      {
+        "id": "uc_ups",
+        "pattern": "(?i)\\bups\\b|emergency power|standby power",
+        "value": "Emergency / UPS Power",
+        "note": "Utility tokens naming emergency / ups power",
+        "label": "Emergency / UPS Power"
+      },
+      {
+        "id": "uc_network",
+        "pattern": "(?i)network|\\bbms\\b|time synchronisation|server|monitoring",
+        "value": "Control & Monitoring Network",
+        "note": "Utility tokens naming control & monitoring network",
+        "label": "Control & Monitoring Network"
+      },
+      {
+        "id": "uc_electrical",
+        "pattern": "(?i)electrical|power",
+        "value": "Electrical Supply",
+        "note": "Utility tokens naming electrical supply",
+        "label": "Electrical Supply"
+      }
+    ],
     "bottom_utility_row": [
       "Utility Yard",
       "ETP / Waste Treatment Plant",
@@ -1801,7 +1894,20 @@
       "Lobby & Visitor Parking": "lobby",
       "Utility Yard": "pump",
       "ETP / Waste Treatment Plant": "etp",
-      "Fire Water Tank & Pump House": "fire_water"
+      "Fire Water Tank & Pump House": "fire_water",
+      "Water for Injection": "tank",
+      "Purified Water": "tank",
+      "Clean Steam": "pump",
+      "Plant Steam": "pump",
+      "Chilled Water": "tank",
+      "Compressed Air": "pump",
+      "Process Gases": "tank",
+      "Vacuum": "pump",
+      "Process Drain": "etp",
+      "HVAC / Air Handling": "pump",
+      "Emergency / UPS Power": "gate",
+      "Control & Monitoring Network": "lobby",
+      "Electrical Supply": "gate"
     },
     "box_height_units": 96.0,
     "box_gap_units": 24.0,

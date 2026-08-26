@@ -124,6 +124,10 @@ _PROVENANCE_FOOT = Decimal(34)
 #: annotation is not.
 _CORRIDOR_WIDTH_SIZE = Decimal("7.5")
 _CORRIDOR_WIDTH_PAD = Decimal(10)
+
+#: The line under a utility element: smaller than its name, because the name is
+#: what a reader looks for and the counts are what they check.
+_SITE_CAPTION_SIZE = Decimal("7.5")
 #: The dash the personnel trace is drawn with, against the solid material one, so
 #: the two are told apart by pattern and not by colour alone -- which they follow
 #: the same path, they must be. Matches the reference's 7-on 4-off.
@@ -1589,6 +1593,25 @@ def _site_box(
             family=style.sans,
             anchor="middle",
             advance=metrics.advance(line, Decimal(10)),
+            owner_id=owner,
+        )
+
+    if element.caption:
+        # §8m makes the Bottom Utility Row a statement about this facility's own
+        # demand rather than a list of plant somebody expects to see, and the
+        # caption is where it says so: how many rooms need this utility, and the
+        # most stringent grade among them. A name alone would read as the same
+        # fixed row it used to be.
+        canvas.text(
+            "SITE_CAPTION",
+            Point(box.centre.x, first + Units(Decimal(11) * len(lines))),
+            element.caption,
+            layer="LABEL",
+            size=_SITE_CAPTION_SIZE,
+            fill=style.ink_soft,
+            family=style.sans,
+            anchor="middle",
+            advance=metrics.advance(element.caption, _SITE_CAPTION_SIZE),
             owner_id=owner,
         )
 

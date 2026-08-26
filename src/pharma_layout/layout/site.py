@@ -27,6 +27,7 @@ from itertools import pairwise
 from typing import Final
 
 from pharma_layout.config.resolved import ResolvedConfig
+from pharma_layout.derive.utilities import UtilityElement
 from pharma_layout.model.entities import SiteElement
 from pharma_layout.model.enums import Confidence, SiteSlot
 from pharma_layout.model.geometry import Point, Polyline, Rect
@@ -91,10 +92,35 @@ class SiteBuilder:
     def strip_height(self) -> Units:
         return self.box_height
 
-    def build(self, envelope: Rect, *, above: Units, below: Units) -> SiteStrips:
-        """Place both rows, evenly spaced across the building's width."""
+    def build(
+        self,
+        envelope: Rect,
+        *,
+        above: Units,
+        below: Units,
+        utilities: Sequence[UtilityElement] = (),
+    ) -> SiteStrips:
+        """Place both rows, evenly spaced across the building's width.
+
+        The utility row comes from `utilities` when the caller resolved any --
+        §8m makes it one element per class the facility's own records require,
+        no fewer and no more. The configured `site.bottom_utility_row` remains
+        as the fallback for a caller that resolved none, which is what a model
+        built before the resolver existed produces.
+        """
         context = self._row(self.context_names, SiteSlot.CONTEXT_STRIP, envelope, above)
-        utility = self._row(self.utility_names, SiteSlot.UTILITY_ROW, envelope, below)
+        utility = (
+            self._row(
+                tuple(u.utility_class for u in utilities),
+                SiteSlot.UTILITY_ROW,
+                envelope,
+                below,
+                captions=tuple(u.caption for u in utilities),
+                confidence=Confidence.DERIVED,
+            )
+            if utilities
+            else self._row(self.utility_names, SiteSlot.UTILITY_ROW, envelope, below)
+        )
         return SiteStrips(
             context=context,
             utility=utility,
@@ -139,7 +165,14 @@ class SiteBuilder:
         return tuple(slots)
 
     def _row(
-        self, names: Sequence[str], slot: SiteSlot, envelope: Rect, y: Units
+        self,
+        names: Sequence[str],
+        slot: SiteSlot,
+        envelope: Rect,
+        y: Units,
+        *,
+        captions: Sequence[str] = (),
+        confidence: Confidence = Confidence.ASSUMED,
     ) -> tuple[SiteElement, ...]:
         if not names:
             return ()
@@ -154,10 +187,11 @@ class SiteBuilder:
                 name=name,
                 pictogram_id=recipes.get(name, "tank"),
                 # The default sequence is a versioned reference implementation,
-                # not something the input stated, so it is tagged ASSUMED. An
-                # input-declared override is tagged CONFIRMED where one applies.
-                confidence=Confidence.ASSUMED,
+                # not something the input stated, so it is tagged ASSUMED. A row
+                # resolved from the records is DERIVED, because it was.
+                confidence=confidence,
                 rect=Rect(envelope.x + (width + self.box_gap) * index, y, width, self.box_height),
+                caption=captions[index] if index < len(captions) else "",
             )
             for index, name in enumerate(names)
         )

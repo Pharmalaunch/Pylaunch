@@ -25,6 +25,7 @@ from decimal import Decimal
 
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.derive.numbering import Numbering
+from pharma_layout.derive.utilities import resolve_utilities
 from pharma_layout.errors import LayoutError
 from pharma_layout.layout.cells import CellSizer
 from pharma_layout.layout.flows import FlowBuilder
@@ -101,7 +102,16 @@ def build_layout(model: FacilityDataModel, config: ResolvedConfig, scale: Scale)
     )
     _assert_no_overlap(grid)
 
-    strips = site.build(grid.envelope, above=margin, below=grid.envelope.bottom + site.box_gap)
+    # §8m: the Bottom Utility Row is what this facility's own records require,
+    # resolved here rather than read from a list, so a plant needing water for
+    # injection and one needing none no longer draw the same boxes.
+    utilities = resolve_utilities(model.rooms, config)
+    strips = site.build(
+        grid.envelope,
+        above=margin,
+        below=grid.envelope.bottom + site.box_gap,
+        utilities=utilities.elements,
+    )
     routed = RouteBuilder.from_config(config).build(
         grid.placements, model.roles, strips, grid.envelope
     )

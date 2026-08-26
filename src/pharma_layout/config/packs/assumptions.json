@@ -2140,6 +2140,15 @@
       "review_status": "pending_reviewer",
       "evidence": "§11 allows 'a conservative E5 engineering bound' to 'support PROVISIONAL_FOR_LAYOUT only when it demonstrably bounds conceptual room size and is clearly labelled', but the register's cached clearance prose does not state a figure for every model, and §11 names no default for the gap.",
       "rationale": "1.0 m is the single most common figure among the register's own determinable clearances -- 103 of the 211 recorded Front/Rear/Left/Right values, including the six models stating \"1.0 m all sides\" outright -- so it is the register's own typical case rather than an outside number, and using it as a conservative bound for a row with no determinable clearance is more likely to understate than overstate the space a later stage tests a conceptual room against."
+    },
+    {
+      "id": "A-239",
+      "key": "site.utility_classes",
+      "tag": "ASSUMED",
+      "spec_ref": "step-5 §8m, step-5 §18",
+      "rationale": "§8m names a fixed utility vocabulary -- air handling, purified water, water for injection, clean steam, plant steam, chilled water, compressed air, process gases, vacuum, process drain, electrical, UPS/emergency power and control/monitoring network -- and requires one Bottom Utility Row element per class the input resolves to. The thirteen classes are the specification's; the regular expressions that key a real utility token onto one of them are an interpretation, as are the order decisions where names overlap: WFI is tested before purified water because both are water, and UPS before electrical because 'UPS-backed control power' is a statement about resilience rather than about volts. Verified against the tracked reference matrix: all thirteen classes resolve and no token is left unmatched.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
     }
   ]
 }

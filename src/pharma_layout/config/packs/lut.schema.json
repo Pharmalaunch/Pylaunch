@@ -1942,12 +1942,19 @@
           },
           "description": "Front-of-site elements, left to right. Overridden one-for-one when the input declares its own, and then tagged CONFIRMED rather than ASSUMED."
         },
+        "utility_classes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/vocabRule"
+          },
+          "description": "\u00a78m's utility vocabulary: the classes a utility token may resolve to, matched first-match-wins in the order given. Order is part of the rule where names overlap -- WFI before purified water because both are water, UPS before electrical because 'UPS-backed control power' is a statement about resilience rather than about volts. One Bottom Utility Row element is drawn per class the facility's own records resolve to, no fewer and no more; a token matching nothing draws nothing and is recorded in the Assumptions Appendix."
+        },
         "bottom_utility_row": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "Service-perimeter elements, left to right."
+          "description": "Service-perimeter elements, left to right. Superseded by `utility_classes` for the Bottom Utility Row itself, which is now resolved per run; retained because a project may still pin the row and because removing a key silently changes what an existing layout.config.json means."
         },
         "pictograms": {
           "type": "object",

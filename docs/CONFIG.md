@@ -539,7 +539,7 @@ Site context strip and bottom utility row: the elements framing the building env
 
 | Key | Type | Required | Constraints | Description |
 | --- | --- | :-: | --- | --- |
-| `site.bottom_utility_row` | array of string | yes |  | Service-perimeter elements, left to right. |
+| `site.bottom_utility_row` | array of string | yes |  | Service-perimeter elements, left to right. Superseded by `utility_classes` for the Bottom Utility Row itself, which is now resolved per run; retained because a project may still pin the row and because removing a key silently changes what an existing layout.config.json means. |
 | `site.boundary_offset_units` | number | yes | >= 0 | Inset of the site boundary line from the sheet edge. The line runs the outer margin only and is subject to the same never-cross-a-room rule as the routes. |
 | `site.box_gap_units` | number | yes | >= 0 | Gap between site boxes, which are otherwise evenly spaced across the building's width. |
 | `site.box_height_units` | number | yes | > 0 | Depth of one site box. In sheet units, not metres: no input states how deep a truck court is, and a box scaled from an invented depth would read as a measurement next to room cards that are genuinely proportional. |
@@ -559,6 +559,7 @@ Site context strip and bottom utility row: the elements framing the building env
 | `site.shutter_purposes.inbound` | string | yes |  | Shutter Purpose recorded for the Material Reception role. |
 | `site.shutter_purposes.outbound` | string | yes |  | Shutter Purpose recorded for the Internal Dispatch role. |
 | `site.shutter_span_ratio` | number | yes | <= 1, > 0 | Fraction of the room card's exterior edge the shutter glyph spans. |
+| `site.utility_classes` | array |  |  | §8m's utility vocabulary: the classes a utility token may resolve to, matched first-match-wins in the order given. Order is part of the rule where names overlap -- WFI before purified water because both are water, UPS before electrical because 'UPS-backed control power' is a statement about resilience rather than about volts. One Bottom Utility Row element is drawn per class the facility's own records resolve to, no fewer and no more; a token matching nothing draws nothing and is recorded in the Assumptions Appendix. |
 
 ## skin
 
