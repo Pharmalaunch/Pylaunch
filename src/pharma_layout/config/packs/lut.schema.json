@@ -2549,8 +2549,9 @@
         "split_threshold_rooms",
         "split_on_multi_building",
         "campus_sheet",
-        "legend_index_sheet"
-      ],
+        "legend_index_sheet",
+            "reviewability_panels"
+          ],
       "additionalProperties": false,
       "properties": {
         "split_threshold_rooms": {
@@ -2569,6 +2570,10 @@
         "legend_index_sheet": {
           "type": "boolean",
           "description": "Final sheet cross-referencing every room id to its sheet and building."
+        },
+        "reviewability_panels": {
+          "type": "boolean",
+          "description": "\u00a716n's controlled reviewability views, published as sheets in the set. The master plan carries every mandatory layer at once, so a reader auditing one domain -- where a grade changes, where product goes, which rooms a utility serves -- reads it through all the others. A panel is the same approved model with layers dropped; it may filter visibility and nothing else. Published only on a set that already split, because a facility small enough for one sheet can be audited on it."
         }
       },
       "description": "Multi-sheet planning for File 2. Every sheet, including split ones, carries the banner, north arrow, scale bar and full legend."

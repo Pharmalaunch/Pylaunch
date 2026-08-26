@@ -58,7 +58,12 @@ LAYER: Final[Mapping[str, int]] = {
     "DOOR": 70,
     "SHUTTER": 75,
     "ROUTE": 80,
-    "FLOW": 90,
+    # The two traces sit on their own layers rather than sharing one. Not
+    # decoration: §16n's panels filter by visibility alone, and a panel that
+    # showed material flow and hid personnel flow would otherwise have to ask a
+    # painter to draw selectively -- which is a painter that could redesign.
+    "FLOW_MATERIAL": 90,
+    "FLOW_PERSONNEL": 92,
     "LABEL": 100,
     "LEGEND": 110,
     "TITLE": 120,
@@ -162,6 +167,17 @@ class Canvas:
     #: cannot change a string's width; the loader refuses the other pairing.
     upper: bool = False
 
+    #: Layers this canvas is currently dropping, by their numeric rank.
+    #:
+    #: §16n's controlled reviewability panels "may filter visibility only" --
+    #: never move, resize, regroup, reclassify or simplify. Filtering here rather
+    #: than in each painter is what makes that true by construction: the painters
+    #: run unchanged, over the same approved model, and the canvas declines to
+    #: keep what the panel hides. A painter that could be *asked* to draw
+    #: something differently is a painter that could redesign, which is the one
+    #: thing a panel may not do.
+    suppressed: frozenset[int] = frozenset()
+
     _elements: list[tuple[int, int, str]] = field(default_factory=list, repr=False)
     _ledger: list[LedgerEntry] = field(default_factory=list, repr=False)
     _defs: list[str] = field(default_factory=list, repr=False)
@@ -194,7 +210,11 @@ class Canvas:
                 context={"sheet": self.sheet_id},
             )
         ordinal = self._next()
-        self._elements.append((LAYER[layer], ordinal, xml))
+        # The ordinal is still issued: a suppressed element keeps its place in
+        # the emission order, so a panel and the master plan cannot disagree
+        # about which of two objects was drawn first.
+        if LAYER[layer] not in self.suppressed:
+            self._elements.append((LAYER[layer], ordinal, xml))
         return ordinal
 
     @property
@@ -208,7 +228,15 @@ class Canvas:
         return self._ordinal
 
     def record(self, entry: LedgerEntry) -> None:
-        """Register a glyph for the gates to inspect."""
+        """Register a glyph for the gates to inspect.
+
+        A suppressed glyph is not recorded, because it is not on the sheet. A
+        gate reading the ledger of a panel is asking what a reader of that panel
+        can see, and an entry for something invisible would be a lie in the one
+        place the gates trust.
+        """
+        if entry.layer in self.suppressed:
+            return
         self._ledger.append(entry)
 
     def define(self, xml: str) -> None:

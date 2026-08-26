@@ -127,9 +127,17 @@ class TestTheCaption:
             assert element.max_grade == max(g for g in grades if g is not ZoneClass.UNRESOLVED)
 
     def test_it_reaches_the_sheet(self, drawn) -> None:
-        captions = [
-            e for s in drawn.sheets for e in s.ledger if e.role == "SITE_CAPTION"
-        ]
+        """Counted on the master plan alone.
+
+        The site panel shows the same row, so a count across every sheet would
+        be a multiple -- and would quietly change again the day a panel is added
+        or removed.
+        """
+        from pharma_layout.layout.sheets import KIND_FLOOR_PLAN  # noqa: PLC0415
+
+        plan = next(p for p in drawn.model.sheets if p.kind == KIND_FLOOR_PLAN)
+        sheet = next(s for s in drawn.sheets if s.sheet_id == plan.sheet_id)
+        captions = [e for e in sheet.ledger if e.role == "SITE_CAPTION"]
         assert len(captions) == len(row(drawn))
 
 

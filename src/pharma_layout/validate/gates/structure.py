@@ -153,7 +153,13 @@ def dimension_consistency(ctx: GateContext) -> Sequence[Evidence]:
     assert isinstance(formatter, DimFormatter)
     expected = {r.room_id: formatter.render(r.dims) for r in model.rooms}
 
-    compared = 0
+    # Every printed dimension is compared; the *count* is of distinct rooms.
+    # §16n's reviewability panels show the same rooms on several sheets, so a
+    # room's dimension legitimately appears more than once -- and a count of
+    # entries would exceed the register and fail a drawing that is correct. What
+    # the gate is actually asserting is that no printed dimension disagrees with
+    # the register, which is unchanged.
+    compared: set[str] = set()
     mismatched: list[str] = []
     for sheet in (s for s in ctx.sheets if isinstance(s, RenderedSheet)):
         for entry in sheet.ledger:
@@ -163,7 +169,7 @@ def dimension_consistency(ctx: GateContext) -> Sequence[Evidence]:
             if want is None:
                 mismatched.append(f"{entry.owner_id or '(unowned)'}: no register entry")
                 continue
-            compared += 1
+            compared.add(entry.owner_id)
             if entry.text != want:
                 mismatched.append(f"{entry.owner_id}: card {entry.text!r} != register {want!r}")
 
@@ -176,7 +182,7 @@ def dimension_consistency(ctx: GateContext) -> Sequence[Evidence]:
     }
     missing = sorted(set(expected) - tagged)
     return (
-        Evidence("dimensions_compared", str(compared), str(len(expected))),
+        Evidence("dimensions_compared", str(len(compared)), str(len(expected))),
         Evidence("mismatches", str(len(mismatched)), "0", tuple(sorted(mismatched))),
         Evidence("rooms_without_a_dimension_tag", str(len(missing)), "0", tuple(missing)),
     )

@@ -2146,7 +2146,8 @@
     "split_threshold_rooms": 60,
     "split_on_multi_building": true,
     "campus_sheet": true,
-    "legend_index_sheet": true
+    "legend_index_sheet": true,
+    "reviewability_panels": true
   },
   "campus": {
     "separation_distance_m": {

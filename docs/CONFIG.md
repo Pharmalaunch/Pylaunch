@@ -530,6 +530,7 @@ Multi-sheet planning for File 2. Every sheet, including split ones, carries the 
 | --- | --- | :-: | --- | --- |
 | `sheets.campus_sheet` | boolean | yes |  | One box per building, when split. |
 | `sheets.legend_index_sheet` | boolean | yes |  | Final sheet cross-referencing every room id to its sheet and building. |
+| `sheets.reviewability_panels` | boolean | yes |  | §16n's controlled reviewability views, published as sheets in the set. The master plan carries every mandatory layer at once, so a reader auditing one domain -- where a grade changes, where product goes, which rooms a utility serves -- reads it through all the others. A panel is the same approved model with layers dropped; it may filter visibility and nothing else. Published only on a set that already split, because a facility small enough for one sheet can be audited on it. |
 | `sheets.split_on_multi_building` | boolean | yes |  | Whether more than one building forces a sheet set regardless of room count. |
 | `sheets.split_threshold_rooms` | integer | yes | >= 1 | Room count above which File 2 becomes a campus sheet plus one floor plan per building plus a legend index. |
 

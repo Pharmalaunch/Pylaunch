@@ -42,14 +42,14 @@ BOUNDS = Rect(Units(Decimal(0)), Units(Decimal(0)), Units(Decimal(10)), Units(De
 class TestTheHaloIsOptional:
     def test_without_one_a_path_emits_a_single_stroke(self) -> None:
         c = canvas()
-        c.path("FLOW_LEG", "M0,0 L10,10", BOUNDS, layer="FLOW", stroke="#c00",
+        c.path("FLOW_LEG", "M0,0 L10,10", BOUNDS, layer="FLOW_MATERIAL", stroke="#c00",
                stroke_width=Decimal("2.2"))
         assert svg(c).count("<path") == 1
 
     def test_with_one_it_emits_the_casing_first(self) -> None:
         """Order is the whole point: a casing drawn after would erase the route."""
         c = canvas()
-        c.path("FLOW_LEG", "M0,0 L10,10", BOUNDS, layer="FLOW", stroke="#c00",
+        c.path("FLOW_LEG", "M0,0 L10,10", BOUNDS, layer="FLOW_MATERIAL", stroke="#c00",
                stroke_width=Decimal("2.2"), halo="#fff")
         body = svg(c)
         assert body.count("<path") == 2
@@ -59,7 +59,7 @@ class TestTheHaloIsOptional:
 class TestTheCasingIsWiderThanWhatItProtects:
     def test_by_the_documented_margin(self) -> None:
         c = canvas()
-        c.path("FLOW_LEG", "M0,0 L10,10", BOUNDS, layer="FLOW", stroke="#c00",
+        c.path("FLOW_LEG", "M0,0 L10,10", BOUNDS, layer="FLOW_MATERIAL", stroke="#c00",
                stroke_width=Decimal("2.2"), halo="#fff")
         widths = [Decimal(w) for w in re.findall(r'stroke-width="([\d.]+)"', svg(c))]
         assert len(widths) == 2
@@ -67,7 +67,7 @@ class TestTheCasingIsWiderThanWhatItProtects:
 
     def test_an_explicit_width_is_honoured(self) -> None:
         c = canvas()
-        c.path("FLOW_LEG", "M0,0 L10,10", BOUNDS, layer="FLOW", stroke="#c00",
+        c.path("FLOW_LEG", "M0,0 L10,10", BOUNDS, layer="FLOW_MATERIAL", stroke="#c00",
                stroke_width=Decimal("2.2"), halo="#fff", halo_width=Decimal("6"))
         widths = re.findall(r'stroke-width="([\d.]+)"', svg(c))
         assert Decimal(widths[0]) == Decimal(6)
@@ -77,7 +77,7 @@ class TestTheCasingIsNotAnObject:
     def test_it_leaves_one_ledger_entry_not_two(self) -> None:
         """Every gate counting routes would otherwise count each one twice."""
         c = canvas()
-        c.path("FLOW_LEG", "M0,0 L10,10", BOUNDS, layer="FLOW", stroke="#c00",
+        c.path("FLOW_LEG", "M0,0 L10,10", BOUNDS, layer="FLOW_MATERIAL", stroke="#c00",
                stroke_width=Decimal("2.2"), halo="#fff")
         assert len(c.entries_with_role("FLOW_LEG")) == 1
 
@@ -85,7 +85,7 @@ class TestTheCasingIsNotAnObject:
         """A dashed casing shows the background through the gaps, which is the
         one place the route most needs to be legible."""
         c = canvas()
-        c.path("FLOW_LEG", "M0,0 L10,10", BOUNDS, layer="FLOW", stroke="#c00",
+        c.path("FLOW_LEG", "M0,0 L10,10", BOUNDS, layer="FLOW_MATERIAL", stroke="#c00",
                stroke_width=Decimal("2.2"), dash="7 4", halo="#fff")
         first = svg(c).split("<path")[1]
         assert "stroke-dasharray" not in first

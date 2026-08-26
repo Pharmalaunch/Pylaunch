@@ -26,7 +26,7 @@ from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.errors import RenderError
 from pharma_layout.layout.cells import CellSizer, baseline, line_box
 from pharma_layout.layout.plan import item_dimensions
-from pharma_layout.layout.sheets import KIND_CAMPUS, KIND_LEGEND_INDEX
+from pharma_layout.layout.sheets import KIND_CAMPUS, KIND_LEGEND_INDEX, KIND_PANEL
 from pharma_layout.metrics import FontMetrics, metrics_for
 from pharma_layout.model.dim import Dim, DimFormatter
 from pharma_layout.model.entities import (
@@ -42,6 +42,7 @@ from pharma_layout.model.entities import (
 from pharma_layout.model.enums import Confidence, Edge, FlowKind, SiteSlot
 from pharma_layout.model.fdm import FacilityDataModel
 from pharma_layout.model.geometry import Point, Polyline, Rect
+from pharma_layout.model.panels import PanelView, panel
 from pharma_layout.model.units import Scale, Units
 from pharma_layout.naming import artifact_name
 from pharma_layout.render.canvas import Canvas, RenderedSheet
@@ -54,6 +55,7 @@ from pharma_layout.render.pages import (
     paint_campus,
     paint_index,
 )
+from pharma_layout.render.panels import layers_for
 from pharma_layout.render.recipes import RecipeBook, emit
 from pharma_layout.render.schedule import Row, SchedulePainter, ScheduleStyle
 from pharma_layout.render.zones import ZoneRunPainter, ZoneRunStyle, ZoneSpine
@@ -128,6 +130,11 @@ _CORRIDOR_WIDTH_PAD = Decimal(10)
 #: The line under a utility element: smaller than its name, because the name is
 #: what a reader looks for and the counts are what they check.
 _SITE_CAPTION_SIZE = Decimal("7.5")
+
+#: A panel's own heading, above the filtered plan.
+_PANEL_HEADING_SIZE = Decimal("12")
+_PANEL_QUESTION_SIZE = Decimal("8.5")
+_PANEL_HEADING_LEADING = Decimal(16)
 #: The dash the personnel trace is drawn with, against the solid material one, so
 #: the two are told apart by pattern and not by colour alone -- which they follow
 #: the same path, they must be. Matches the reference's 7-on 4-off.
@@ -320,17 +327,28 @@ def render_sheets(
                 width=width,
             )
         else:
-            _floor_plan(
-                canvas,
-                model,
-                building,
-                config=config,
-                style=style,
-                metrics=metrics,
-                card=card,
-                legend=legend,
-                shift=top + shift,
-            )
+            view = panel(plan.panel_code) if plan.kind == KIND_PANEL else None
+            if view is not None:
+                _panel_heading(
+                    canvas, view, style=style, metrics=metrics, top=top + banner.band.bottom
+                )
+                # Visibility only: the same painters, over the same model, on a
+                # canvas that has been told what to drop.
+                canvas.suppressed = layers_for(view)
+            try:
+                _floor_plan(
+                    canvas,
+                    model,
+                    building,
+                    config=config,
+                    style=style,
+                    metrics=metrics,
+                    card=card,
+                    legend=legend,
+                    shift=top + shift,
+                )
+            finally:
+                canvas.suppressed = frozenset()
         top = top + depth + _PAGE_GAP
 
     path = out_dir / artifact_name(config, "file2", ".svg")
@@ -987,6 +1005,40 @@ def _scale_bar(
         letter_spacing=Decimal(1),
         advance=metrics.advance(label, Decimal(10), bold=True, letter_spacing=Decimal(1)),
     )
+
+
+def _panel_heading(
+    canvas: Canvas,
+    view: PanelView,
+    *,
+    style: SheetStyle,
+    metrics: FontMetrics,
+    top: Units,
+) -> None:
+    """What this panel filters, and what a reader can therefore check on it.
+
+    Drawn before the canvas starts dropping layers, so the heading survives
+    whatever the panel hides -- and stated as a question rather than a title,
+    because a panel exists to let somebody answer one.
+    """
+    for index, (text, size, weight) in enumerate(
+        (
+            (view.heading, _PANEL_HEADING_SIZE, "bold"),
+            (view.question, _PANEL_QUESTION_SIZE, "normal"),
+        )
+    ):
+        canvas.text(
+            "PANEL_HEADING" if index == 0 else "PANEL_QUESTION",
+            Point(_PAD, top + Units(_PANEL_HEADING_LEADING * index) + Units(size)),
+            text,
+            layer="TITLE",
+            size=size,
+            fill=style.ink if index == 0 else style.banner_meta,
+            family=style.sans,
+            weight=weight,
+            advance=metrics.advance(text, size, bold=weight == "bold"),
+            verbatim=index == 1,
+        )
 
 
 def _provenance(
@@ -1758,11 +1810,12 @@ def _flow_leg(canvas: Canvas, leg: FlowLeg, shift: Units, *, style: SheetStyle) 
     personnel = leg.kind is FlowKind.PERSONNEL
     colour = style.personnel_flow if personnel else style.material_flow
     owner = f"{leg.kind.value}-{leg.ordinal}"
+    trace = "FLOW_PERSONNEL" if personnel else "FLOW_MATERIAL"
     canvas.path(
         "FLOW_LEG",
         _polyline_d(leg.polyline, shift),
         _shifted(leg.polyline.bounds(), shift),
-        layer="FLOW",
+        layer=trace,
         stroke=colour,
         stroke_width=Decimal("2.2"),
         dash=_PERSONNEL_FLOW_DASH if personnel else None,
@@ -1787,7 +1840,7 @@ def _flow_leg(canvas: Canvas, leg: FlowLeg, shift: Units, *, style: SheetStyle) 
             Units(radius * 2),
             Units(radius * 2),
         ),
-        layer="FLOW",
+        layer=trace,
         stroke=colour,
         stroke_width=Decimal("1.4"),
         fill=style.paper,
@@ -1807,7 +1860,7 @@ def _flow_leg(canvas: Canvas, leg: FlowLeg, shift: Units, *, style: SheetStyle) 
         f"L{tip.x.value - head / 2},{tip.y.value - facing * head} "
         f"L{tip.x.value + head / 2},{tip.y.value - facing * head} Z",
         Rect(tip.x - Units(head), tip.y - Units(head), Units(head * 2), Units(head * 2)),
-        layer="FLOW",
+        layer=trace,
         stroke=colour,
         stroke_width=Decimal("0.8"),
         fill=colour,

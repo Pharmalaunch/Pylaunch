@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.errors import LimitExceeded
 from pharma_layout.model.entities import Room, SheetPlan
+from pharma_layout.model.panels import PANELS
 
 __all__ = ["SheetPlanner"]
 
@@ -28,6 +29,7 @@ KIND_SINGLE = "single"
 KIND_CAMPUS = "campus"
 KIND_FLOOR_PLAN = "floor_plan"
 KIND_LEGEND_INDEX = "legend_index"
+KIND_PANEL = "panel"
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,6 +40,11 @@ class SheetPlanner:
     split_on_multi_building: bool
     campus_sheet: bool
     legend_index_sheet: bool
+    #: Whether §16n's reviewability panels publish. They exist because the
+    #: master plan carries every mandatory layer at once, so a reader auditing
+    #: one domain reads it through the others -- which is only a problem on a
+    #: facility large enough to have split in the first place.
+    panels: bool
     max_sheets: int
 
     @classmethod
@@ -47,6 +54,7 @@ class SheetPlanner:
             split_on_multi_building=config.flag("sheets.split_on_multi_building"),
             campus_sheet=config.flag("sheets.campus_sheet"),
             legend_index_sheet=config.flag("sheets.legend_index_sheet"),
+            panels=config.flag("sheets.reviewability_panels"),
             max_sheets=config.integer("limits.max_sheets"),
         )
 
@@ -101,6 +109,19 @@ class SheetPlanner:
                     kind=KIND_FLOOR_PLAN,
                     building_id=f"B{seq}",
                     room_ids=ids,
+                )
+            )
+            index += 1
+
+        for view in PANELS if self.panels else ():
+            out.append(
+                SheetPlan(
+                    sheet_id=f"S{index:02d}",
+                    index=index,
+                    kind=KIND_PANEL,
+                    building_id="B1",
+                    room_ids=ids,
+                    panel_code=view.code,
                 )
             )
             index += 1

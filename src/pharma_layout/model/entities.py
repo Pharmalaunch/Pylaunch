@@ -447,6 +447,9 @@ class SheetPlan:
     kind: str
     building_id: str | None
     room_ids: tuple[str, ...]
+    #: Which §16n reviewability view this sheet is, on a panel sheet. Empty on
+    #: every other kind.
+    panel_code: str = ""
 
 
 @dataclass(frozen=True, slots=True)

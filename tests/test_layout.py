@@ -662,12 +662,23 @@ class TestSheetPlanning:
         assert len(SheetPlanner.from_config(cfg).plan(rooms)) == 1
 
     def test_crossing_the_threshold_produces_a_sheet_set(self, cfg) -> None:
+        """Campus, one floor plan per building, §16n's panels, then the index.
+
+        Counted by structure rather than by a total: the panel set is a
+        publication decision that has already changed once, and a magic number
+        here would have to be edited every time it changes again -- which turns
+        a deliberate addition into a test failure that says nothing.
+        """
+        from pharma_layout.layout.sheets import KIND_PANEL  # noqa: PLC0415
+        from pharma_layout.model.panels import PANELS  # noqa: PLC0415
+
         rooms = tuple(room(f"R-{i:03d}", CNC) for i in range(61))
         sheets = SheetPlanner.from_config(cfg).plan(rooms)
         kinds = [s.kind for s in sheets]
         assert kinds[0] == KIND_CAMPUS
         assert kinds[-1] == KIND_LEGEND_INDEX
-        assert len(sheets) == 3
+        assert kinds.count(KIND_PANEL) == len(PANELS)
+        assert len(sheets) == 2 + 1 + len(PANELS)
 
     def test_the_index_sheet_cross_references_every_room(self, cfg) -> None:
         rooms = tuple(room(f"R-{i:03d}", CNC) for i in range(61))
@@ -1648,9 +1659,11 @@ class TestScale:
 
     def test_the_sheet_set_splits_above_its_own_threshold(self, big) -> None:
         """§18a's 60 rooms -- a different constant from §9's 75."""
+        from pharma_layout.model.panels import PANELS  # noqa: PLC0415
+
         model, _ = big
         kinds = [s.kind for s in model.sheets]
-        assert kinds == ["campus", "floor_plan", "legend_index"]
+        assert kinds == ["campus", "floor_plan", *["panel"] * len(PANELS), "legend_index"]
 
     def test_no_line_crosses_anything_at_scale(self, big) -> None:
         model, _ = big

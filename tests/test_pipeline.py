@@ -900,16 +900,18 @@ class TestGatesCanFail:
     def test_sheet_set_gate_catches_a_package_short_of_its_drawings(
         self, run, ctx: RunContext
     ) -> None:
-        """Above sixty rooms §18a plans three sheets and the renderer draws one.
+        """Above sixty rooms §18a plans a set and the renderer draws one sheet.
 
         Planning the set on the model reproduces it: the summary would report
-        three sheets, one file would be written, and nothing else would notice.
+        the whole set, one file would be written, and nothing else would notice.
         """
         planner = SheetPlanner.from_config(ctx.config)
         rooms = list(run.model.rooms) * 5
         assert len(rooms) > planner.split_threshold
         broken = replace(run.model, sheets=planner.plan(rooms, buildings=1))
-        assert len(broken.sheets) == 3
+        # More than one is the whole point; the exact number is a publication
+        # decision that has already changed once and will again.
+        assert len(broken.sheets) > 1
         report = self._report(broken, run.sheets, ctx)
         assert self._status(report, "G26_SHEET_SET_DELIVERY") is GateStatus.FAIL
 
@@ -1308,10 +1310,13 @@ class TestSheetSet:
 
     def test_the_planned_set_is_the_drawn_set(self, tmp_path: Path, matrix: Path) -> None:
         """The gap G26 was written for: a plan of three, a package of one."""
+        from pharma_layout.model.panels import PANELS  # noqa: PLC0415
+
         result = self._split(tmp_path, matrix)
         assert [p.kind for p in result.model.sheets] == [
             "campus",
             "floor_plan",
+            *["panel"] * len(PANELS),
             "legend_index",
         ]
         assert [s.sheet_id for s in result.sheets] == [p.sheet_id for p in result.model.sheets]
