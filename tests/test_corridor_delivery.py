@@ -126,13 +126,16 @@ class TestItIsOnTheDrawing:
                 )
 
     def test_it_is_keyed_in_the_legend(self, drawn) -> None:
-        labels = [
-            str(e.text).casefold()
-            for s in drawn.sheets
-            for e in s.ledger
-            if e.role == "LEGEND_LABEL" and e.text
-        ]
-        assert any("corridor serving it" in text for text in labels)
+        """Joined by owner: the row is long enough that it wraps to two lines."""
+        rows: dict[str, list[str]] = {}
+        for sheet in drawn.sheets:
+            for entry in sheet.ledger:
+                if entry.role == "LEGEND_LABEL" and entry.text:
+                    rows.setdefault(f"{sheet.sheet_id}{entry.owner_id}", []).append(
+                        str(entry.text)
+                    )
+        joined = [" ".join(lines).casefold() for lines in rows.values()]
+        assert any("corridor serving it" in text for text in joined)
 
 
 class TestItAgreesWithTheOpenItem:

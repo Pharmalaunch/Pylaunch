@@ -1121,6 +1121,10 @@ class TestGatesCanFail:
             "G23_SCHEDULE_CONTAINMENT",
             "G25_HEADER_CONTAINMENT",
             "G26_SHEET_SET_DELIVERY",
+            # Failing cases live in tests/test_legend_containment.py: a label
+            # widened past the box, a section stacked onto one row, and a note
+            # pushed below the foot.
+            "G34_LEGEND_CONTAINMENT",
         }
         # Advisory reporting gates measure rather than assert, so they have no
         # failing case by construction; they are named here deliberately.

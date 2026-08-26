@@ -92,6 +92,34 @@ _ZONE_CLASS_TEXT_ROLES: Final[frozenset[str]] = frozenset(
 )
 
 
+#: Every run of type the legend sets inside its box. The sample text is here
+#: with the headings and labels: a sample is a run of type in three of the
+#: sections, and one that overruns its column is the same defect as a label
+#: that does.
+_LEGEND_TEXT: Final[frozenset[str]] = frozenset(
+    {
+        "LEGEND_HEADING",
+        "LEGEND_LABEL",
+        "LEGEND_NOTE",
+        "LEGEND_SAMPLE_TEXT",
+        "LEGEND_SUBTITLE",
+        "LEGEND_TITLE",
+    }
+)
+
+
+def _overrun(rect: Rect, right: Decimal, bottom: Decimal) -> tuple[str, ...]:
+    """Which edges this run passed, and by how much. Empty when it passed none."""
+    return tuple(
+        f"{(over).quantize(Decimal('0.1'))} {edge}"
+        for over, edge in (
+            (rect.right.value - right, "right"),
+            (rect.bottom.value - bottom, "foot"),
+        )
+        if over > _CONTAINMENT_TOLERANCE
+    )
+
+
 def _sheets(ctx: GateContext) -> tuple[RenderedSheet, ...]:
     return tuple(s for s in ctx.sheets if isinstance(s, RenderedSheet))
 
@@ -423,6 +451,76 @@ def schedule_containment(ctx: GateContext) -> Sequence[Evidence]:
 
     return (
         Evidence("cells", str(len(cells)), str(len(cells))),
+        Evidence("escaped", str(len(escaped)), "0", tuple(sorted(escaped))),
+        Evidence("collisions", str(len(collisions)), "0", tuple(sorted(collisions))),
+    )
+
+
+@gate(
+    id="G34_LEGEND_CONTAINMENT",
+    title="Legend Containment",
+    spec_ref="§16f, §16e",
+    severity=Severity.BLOCKING,
+    narrative="{runs} legend run(s) sit inside the box; {escaped} run past its edge "
+    "and {collisions} run into the run beside them.",
+)
+def legend_containment(ctx: GateContext) -> Sequence[Evidence]:
+    """No legend heading, label or sample leaves the box or reaches its neighbour.
+
+    The third table on the sheet to need this check, found the same way as the
+    card's and the schedule's and missed for the same reason: nothing looked at
+    it. Legend labels were drawn as one unwrapped run at a fixed row per entry,
+    so a description longer than its column ran out through the right-hand rule
+    -- three hundred and sixty units past the box on every tracked fixture --
+    and the section below it was drawn over the section's own last rows.
+
+    Both halves are properties of the emitted glyphs. A column count changed in
+    config, a note reworded, a convention added to the key: each is checked
+    without the check being told, which is the only way a legend that grows one
+    row at a time stays inside its own frame.
+    """
+    sheets = _sheets(ctx)
+    if not sheets:
+        return ()
+
+    total = 0
+    escaped: list[str] = []
+    collisions: list[str] = []
+    # Per sheet, not pooled. The legend is drawn on every sheet of a split set,
+    # so a pooled bound is the *widest* box in the set and a run escaping a
+    # narrower one passes; a pooled row index compares runs that are not even on
+    # the same piece of paper.
+    for sheet in sheets:
+        runs = [e for e in sheet.ledger if e.role in _LEGEND_TEXT and e.text]
+        boxes = [e.rect for e in sheet.ledger if e.role == "LEGEND_BOX"]
+        if not runs or not boxes:
+            continue
+        total += len(runs)
+        right = max(box.right.value for box in boxes)
+        bottom = max(box.bottom.value for box in boxes)
+        escaped.extend(
+            f"{sheet.sheet_id} {run.role} {(run.text or '')[:40]!r}: {edge} past the box"
+            for run in runs
+            for edge in _overrun(run.rect, right, bottom)
+        )
+
+        lines: dict[Decimal, list[Any]] = defaultdict(list)
+        for run in runs:
+            lines[run.rect.y.value.quantize(Decimal(1))].append(run)
+        for row in lines.values():
+            row.sort(key=lambda c: c.rect.x.value)
+            for left, following in pairwise(row):
+                over = left.rect.right.value - following.rect.x.value
+                if over > _CONTAINMENT_TOLERANCE:
+                    collisions.append(
+                        f"{sheet.sheet_id} {(left.text or '')[:34]!r} overruns "
+                        f"{(following.text or '')[:24]!r} by {over.quantize(Decimal('0.1'))}"
+                    )
+    if not total:
+        return ()
+
+    return (
+        Evidence("runs", str(total), str(total)),
         Evidence("escaped", str(len(escaped)), "0", tuple(sorted(escaped))),
         Evidence("collisions", str(len(collisions)), "0", tuple(sorted(collisions))),
     )

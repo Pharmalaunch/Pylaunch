@@ -57,6 +57,14 @@ DELIVERY_MARK: Final = "UNIT EXCEEDS CORRIDOR"
 
 #: A section costs its heading plus the gap before the next one, in rows.
 _SECTION_ROWS: Final = 2
+#: Clear space between a sample and the label it belongs to, and the same figure
+#: taken off the label's own limit so the two cannot disagree about the gap.
+_LABEL_GUTTER: Final = Decimal(10)
+#: Inset from the box edge to the first column, and from the last to the edge.
+_LEGEND_PAD: Final = Units(Decimal(22))
+#: Letter spacing on a section heading, set here rather than at the draw call so
+#: the width the columns are measured against is the width that gets drawn.
+_HEADING_TRACKING: Final = Decimal("1.3")
 #: How much larger a site or equipment pictogram is drawn than a plain swatch.
 _DETAILED: Final = Decimal("1.5")
 #: Width of a sample that is a band rather than a mark -- a flow line, a
@@ -65,12 +73,22 @@ _WIDE: Final = Decimal("2.4")
 
 #: Sample kinds whose width is the width of their own text. The value says
 #: whether the text sits in a pill, which adds padding either side.
+#:
+#: This is the single table both the column reserve and the drawn width read.
+#: They were two lists, and the three conventions whose sample is a run of type
+#: rather than a swatch -- the clear width, the sizing method and the delivery
+#: mark -- reached the painter without reaching the reserve. The column stayed
+#: swatch-wide and "ROLE-DERIVED SIZE" was drawn straight through its own
+#: description, which is the failure `_sample_width`'s docstring warns about.
 _MEASURED_KINDS: Final[Mapping[str, bool]] = {
     "tag": True,
     "badge": True,
     "zone": False,
     "name": False,
     "footer": False,
+    "door_width": False,
+    "sizing": False,
+    "blocked": False,
 }
 #: Sample kinds drawn at a fixed multiple of the swatch.
 _SWATCH_MULTIPLE: Final[Mapping[str, Decimal]] = {
@@ -351,14 +369,24 @@ class LegendPainter:
         )
 
         top = baseline + Units(Decimal(26))
-        for column, row, heading, entries in self._packed(drawn):
+        placed, deepest, columns = self._packed(box.width, drawn)
+        for ordinal, (column, row, heading, entries) in enumerate(placed):
             at = Point(
-                box.x + pad + self._column_width(box) * column,
+                box.x + pad + self._column_width(box.width, columns) * column,
                 top + self.row_height * row,
             )
-            self._section(canvas, heading, entries, at, style=style)
+            self._section(
+                canvas,
+                heading,
+                entries,
+                at,
+                width=box.width,
+                columns=columns,
+                ordinal=ordinal,
+                style=style,
+            )
 
-        note_y = top + self.row_height * self._deepest(drawn) + Units(Decimal(6))
+        note_y = top + self.row_height * deepest + Units(Decimal(6))
         for note in self._note_lines(box.width):
             note_y = note_y + Units(self.text_size + Decimal(5))
             canvas.text(
@@ -380,39 +408,109 @@ class LegendPainter:
         contents running out through its foot.
         """
         heading_block = Units(self.title_size) + Units(Decimal(48))
-        rows = self.row_height * self._deepest(drawn)
+        rows = self.row_height * self._packed(width, drawn)[1]
         notes = Units((self.text_size + Decimal(5)) * len(self._note_lines(width)))
         return heading_block + rows + notes + Units(Decimal(22))
 
     # ---------------------------------------------------------------- measuring
 
-    def _packed(self, drawn: Drawn) -> tuple[tuple[int, int, str, tuple[Entry, ...]], ...]:
-        """Sections placed into columns, each starting under the last.
+    def _packed(
+        self, width: Units, drawn: Drawn
+    ) -> tuple[tuple[tuple[int, int, str, tuple[Entry, ...]], ...], int, int]:
+        """Sections placed into columns, the rows the deepest takes, and how many.
 
         The sections are no longer the same length -- the watermark key has
         eight rows and the zone key five -- so a section cannot simply take the
         column with its own index. Each goes into the shallowest column so far,
         ties to the left, which is deterministic and keeps the box as shallow as
         the content allows.
+
+        A row is a *line*, not an entry: a label too long for its column wraps,
+        and a section that reserved one row per entry would have its last rows
+        printed over the next section's heading. Placing and measuring were two
+        loops with the same arithmetic written twice; they are one now, because
+        a depth that disagrees with the placement is a box its own contents run
+        out of the foot of.
         """
-        used = [0] * self.columns
+        columns = self._columns(width, drawn)
+        used = [0] * columns
         placed: list[tuple[int, int, str, tuple[Entry, ...]]] = []
         for heading, entries in self.sections(drawn):
-            column = min(range(self.columns), key=lambda c: (used[c], c))
+            column = min(range(columns), key=lambda c: (used[c], c))
             placed.append((column, used[column], heading, entries))
-            used[column] += len(entries) + _SECTION_ROWS
-        return tuple(placed)
+            used[column] += self._section_rows(entries, width, columns) + _SECTION_ROWS
+        return tuple(placed), max(used), columns
 
-    def _deepest(self, drawn: Drawn) -> int:
-        """Rows in the deepest column, which is what the box has to hold."""
-        used = [0] * self.columns
-        for _, entries in self.sections(drawn):
-            column = min(range(self.columns), key=lambda c: (used[c], c))
-            used[column] += len(entries) + _SECTION_ROWS
-        return max(used)
+    def _columns(self, width: Units, drawn: Drawn) -> int:
+        """How many columns this box can actually hold, not how many were asked for.
 
-    def _column_width(self, box: Rect) -> Units:
-        return (box.width - Units(Decimal(22)) * 2) / self.columns
+        The configured count is a preference. A box too narrow for it does not
+        get narrower columns -- it gets fewer, because a column narrower than
+        its own heading puts the heading through the section beside it, and a
+        heading has no whitespace to wrap at. Found by the containment gate on
+        `layout.max_rooms_per_row=2`, a schema-valid configuration whose legend
+        was 739 units wide against four columns that needed 230 each.
+
+        The floor is measured from the content rather than declared, so a
+        section renamed or a sample widened moves it without being told.
+        """
+        needed = self._needed_column(drawn)
+        usable = (width - _LEGEND_PAD * 2).value
+        return max(1, min(self.columns, int(usable / needed))) if needed > 0 else self.columns
+
+    def least_width(self, drawn: Drawn) -> Units:
+        """The narrowest box this legend fits in at all, at one column.
+
+        Below it there is no column count that helps, and the honest answer is a
+        wider box rather than type through the frame. `_legend_box` takes it as
+        a floor, which is §16c's rule: the canvas grows, nothing is clipped.
+        """
+        return Units(self._needed_column(drawn)) + _LEGEND_PAD * 2
+
+    def _needed_column(self, drawn: Drawn) -> Decimal:
+        """The widest column any section needs: its heading, or its widest row.
+
+        A row needs its sample, the gutter, and its longest single word -- the
+        one thing wrapping cannot make narrower.
+        """
+        return max(
+            (
+                max(
+                    self.metrics.advance(
+                        heading, self.heading_size, bold=True, letter_spacing=_HEADING_TRACKING
+                    ),
+                    (self._sample_width(entries) + Units(_LABEL_GUTTER)).value
+                    + max(
+                        (
+                            self.metrics.advance(word, self.text_size)
+                            for entry in entries
+                            for word in entry.label.split()
+                        ),
+                        default=Decimal(0),
+                    ),
+                )
+                for heading, entries in self.sections(drawn)
+            ),
+            default=Decimal(0),
+        )
+
+    def _section_rows(self, entries: tuple[Entry, ...], width: Units, columns: int) -> int:
+        limit = self._label_limit(entries, width, columns)
+        return sum(len(self._label_lines(e, limit)) for e in entries)
+
+    def _label_limit(self, entries: tuple[Entry, ...], width: Units, columns: int) -> Decimal:
+        """What a label has left after its section's sample column and gutter."""
+        return (
+            self._column_width(width, columns)
+            - self._sample_width(entries)
+            - Units(_LABEL_GUTTER)
+        ).value
+
+    def _label_lines(self, entry: Entry, limit: Decimal) -> tuple[str, ...]:
+        return tuple(self.metrics.wrap(entry.label, self.text_size, limit)) or (entry.label,)
+
+    def _column_width(self, width: Units, columns: int) -> Units:
+        return (width - _LEGEND_PAD * 2) / columns
 
     def _note_lines(self, width: Units) -> tuple[str, ...]:
         """Every note, wrapped to the box. Nothing runs out through the side."""
@@ -431,9 +529,10 @@ class LegendPainter:
         """
         widest = max(
             (
-                self.metrics.advance(e.key, self.text_size, bold=True) + Decimal(16)
+                self.metrics.advance(e.key, self.text_size, bold=True)
+                + (Decimal(16) if _MEASURED_KINDS[e.kind] else Decimal(0))
                 for e in entries
-                if e.kind in {"tag", "badge", "zone", "name", "footer"}
+                if e.kind in _MEASURED_KINDS
             ),
             default=Decimal(0),
         )
@@ -604,6 +703,9 @@ class LegendPainter:
         entries: tuple[Entry, ...],
         at: Point,
         *,
+        width: Units,
+        columns: int,
+        ordinal: int,
         style: LegendStyle,
     ) -> None:
         canvas.text(
@@ -615,31 +717,62 @@ class LegendPainter:
             fill=style.ink_muted,
             family=style.sans,
             weight="bold",
-            letter_spacing=Decimal("1.3"),
+            letter_spacing=_HEADING_TRACKING,
             advance=self.metrics.advance(
-                heading, self.heading_size, bold=True, letter_spacing=Decimal("1.3")
+                heading, self.heading_size, bold=True, letter_spacing=_HEADING_TRACKING
             ),
         )
         sample_w = self._sample_width(entries)
+        limit = self._label_limit(entries, width, columns)
+        row = 0
         for index, entry in enumerate(entries):
-            row = Point(at.x, at.y + Units(Decimal(10)) + self.row_height * index)
-            self._entry(canvas, entry, row, sample_w, style=style)
+            lines = self._label_lines(entry, limit)
+            self._entry(
+                canvas,
+                entry,
+                Point(at.x, at.y + Units(Decimal(10)) + self.row_height * row),
+                sample_w,
+                lines=lines,
+                owner_id=f"L{ordinal:02d}-{index:02d}",
+                style=style,
+            )
+            row += len(lines)
 
     def _entry(
-        self, canvas: Canvas, entry: Entry, at: Point, sample_w: Units, *, style: LegendStyle
+        self,
+        canvas: Canvas,
+        entry: Entry,
+        at: Point,
+        sample_w: Units,
+        *,
+        lines: tuple[str, ...],
+        owner_id: str,
+        style: LegendStyle,
     ) -> None:
+        """One key: its sample, and its label on as many rows as it takes.
+
+        Every run carries the entry's own id. A label that wraps is two runs
+        that mean one thing, and without the id nothing downstream -- a gate, a
+        test, a reader of the ledger -- can tell a continuation line from the
+        next key in the section: both sit one row down at the same left edge.
+        """
         box = Rect(at.x, at.y, sample_w, self.swatch)
         self._sample(canvas, entry, box, style=style)
-        canvas.text(
-            "LEGEND_LABEL",
-            Point(box.right + Units(Decimal(10)), at.y + self.swatch - Units(Decimal(4))),
-            entry.label,
-            layer="LEGEND",
-            size=self.text_size,
-            fill=style.ink,
-            family=style.sans,
-            advance=self.metrics.advance(entry.label, self.text_size),
-        )
+        for index, line in enumerate(lines):
+            canvas.text(
+                "LEGEND_LABEL",
+                Point(
+                    box.right + Units(_LABEL_GUTTER),
+                    at.y + self.swatch - Units(Decimal(4)) + self.row_height * index,
+                ),
+                line,
+                layer="LEGEND",
+                size=self.text_size,
+                fill=style.ink,
+                family=style.sans,
+                advance=self.metrics.advance(line, self.text_size),
+                owner_id=owner_id,
+            )
 
     def _spine_sample(self, canvas: Canvas, entry: Entry, box: Rect) -> None:
         """The zone spine, drawn the way the run header draws it.

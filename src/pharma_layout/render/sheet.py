@@ -696,12 +696,12 @@ def _legend_box(
     """
     below = max((e.rect.bottom for e in model.site), default=building.envelope.bottom)
     painter = LegendPainter.from_config(config, metrics)
-    return Rect(
-        building.envelope.x,
-        below + painter.gap,
-        building.envelope.width,
-        painter.depth(building.envelope.width, _conventions(model)),
-    )
+    drawn = _conventions(model)
+    # Width, like depth, is asked for rather than assumed. A building narrower
+    # than the key itself is a legend running out through its own frame, and
+    # §16c's answer to that is a wider canvas, not clipped type.
+    width = max(building.envelope.width, painter.least_width(drawn))
+    return Rect(building.envelope.x, below + painter.gap, width, painter.depth(width, drawn))
 
 
 def _shifted(rect: Rect, dy: Units) -> Rect:
@@ -1189,14 +1189,15 @@ def _corridor(
         advance=advance,
         owner_id=f"C{corridor.number}",
     )
-    _corridor_service(canvas, corridor, band, style=style, metrics=metrics, config=config)
-    _corridor_width(canvas, corridor, band, style=style, metrics=metrics, config=config)
+    free = _corridor_service(canvas, corridor, band, style=style, metrics=metrics, config=config)
+    _corridor_width(canvas, corridor, band, free, style=style, metrics=metrics, config=config)
 
 
 def _corridor_width(
     canvas: Canvas,
     corridor: Corridor,
     band: Rect,
+    free: Units,
     *,
     style: SheetStyle,
     metrics: FontMetrics,
@@ -1215,13 +1216,20 @@ def _corridor_width(
     governing transport envelope, which needs a per-segment field the model does
     not carry. Stating the one figure that is true is better than implying a
     per-corridor result that is not, and the day the field arrives this reads it.
+
+    ``free`` is the left edge of whatever the service annotation already took
+    from the right of the band. This was written as "the band's right end, where
+    the service annotation is not", which was simply untrue: the process-sequence
+    caption is anchored there too, and the two ran through each other by
+    thirty-seven units on every corridor that resolved a direction.
     """
     width = config.decimal("layout.corridor_width_m")
     text = f"{width} m clear"
     size = _CORRIDOR_WIDTH_SIZE
+    right = min(band.right, free) - Units(_CORRIDOR_WIDTH_PAD)
     canvas.text(
         "CORRIDOR_WIDTH",
-        Point(band.right - Units(_CORRIDOR_WIDTH_PAD), band.centre.y + Units(size / Decimal(3))),
+        Point(right, band.centre.y + Units(size / Decimal(3))),
         text,
         layer="LABEL",
         size=size,
@@ -1242,7 +1250,7 @@ def _corridor_service(
     style: SheetStyle,
     metrics: FontMetrics,
     config: ResolvedConfig,
-) -> None:
+) -> Units:
     """Which zones use this band, and which way the process runs along it.
 
     A corridor was a numbered strip and nothing else -- the reader could see
@@ -1259,9 +1267,12 @@ def _corridor_service(
     The arrow is drawn only where the served rooms establish a direction. A
     corridor whose rooms carry no sourced process sequence gets no arrow, which
     is the honest rendering of not knowing.
+
+    Returns the left edge of what it took from the right of the band, so the
+    clear width can be placed clear of it rather than on top of it.
     """
     if not corridor.serves:
-        return
+        return band.right
     spine = ZoneSpine.from_config(config)
     size = Decimal("8.4")
     y = band.centre.y
@@ -1312,7 +1323,7 @@ def _corridor_service(
         x = x + _CORRIDOR_CHIP + Units(Decimal(4))
 
     if corridor.flows_right is None:
-        return
+        return band.right
     flow = config.text("corridors.flow_label")
     width = Units(metrics.advance(flow, size, bold=True, letter_spacing=Decimal("1.2")))
     right = band.right - _CORRIDOR_INSET
@@ -1347,6 +1358,7 @@ def _corridor_service(
         fill="none",
         owner_id=f"C{corridor.number}",
     )
+    return tail
 
 
 def _door(

@@ -28,12 +28,26 @@ def drawn(tmp_path_factory: pytest.TempPathFactory):
 
 
 def labels(result) -> list[str]:
-    return [
-        str(e.text).casefold()
-        for s in result.sheets
-        for e in s.ledger
-        if e.role in {"LEGEND_LABEL", "LEGEND_HEADING"} and e.text
-    ]
+    """Every legend label, reassembled from the rows it was drawn on.
+
+    A label that does not fit its column wraps, so one key can be two runs in
+    the ledger. They share the key's own id, which is what makes the join exact
+    rather than a guess -- a continuation line and the next key in the section
+    both sit one row down at the same left edge.
+    """
+    joined: dict[tuple[str, str], list[str]] = {}
+    out: list[str] = []
+    for sheet in result.sheets:
+        for entry in sheet.ledger:
+            if not entry.text:
+                continue
+            if entry.role == "LEGEND_HEADING":
+                out.append(str(entry.text).casefold())
+            elif entry.role == "LEGEND_LABEL":
+                joined.setdefault((sheet.sheet_id, entry.owner_id or ""), []).append(
+                    str(entry.text)
+                )
+    return out + [" ".join(lines).casefold() for lines in joined.values()]
 
 
 def roles(result) -> set[str]:
