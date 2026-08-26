@@ -257,7 +257,7 @@ Reading and normalising the source workbook.
 | `ingest.sheet_pick.min_required_hits` | integer | yes | >= 1 | Required-field matches a candidate header row needs before its sheet is accepted as the matrix. |
 | `ingest.sheet_pick.strategy` | `header_quorum` | yes |  | Score every worksheet by how many required fields its candidate header row matches. Never sheet index zero -- the first sheet is often a basis or assumptions tab. |
 | `ingest.utility_split` | object | yes |  | How a multi-valued utility cell is split into tokens. |
-| `ingest.utility_split.delimiter` | string | yes | max length 1 | Separator between utility tokens, applied only outside parentheses when paren_aware is set. |
+| `ingest.utility_split.delimiter` | string | yes | min length 1 | The characters a multi-value cell may be split on, as a set rather than one separator. §18 fixes the set as semicolon, vertical bar and newline for every list role, with comma additionally where the role is declared one -- which the utilities role is. Applied only outside parentheses when paren_aware is set. A single character behaves as it always did; the former cap of one is what left a real cell reading 'Electrical 415 V/3-ph; WFI; clean steam' as a single token, because that cell carries no comma. |
 | `ingest.utility_split.paren_aware` | boolean | yes |  | Real values contain commas inside parentheses, so a naive split produces fragments like ' as applicable)'. |
 
 ## layout

@@ -2580,7 +2580,7 @@
     },
     "utility_split": {
       "paren_aware": true,
-      "delimiter": ","
+      "delimiter": ";|\n,"
     }
   },
   "operation_synonyms": {

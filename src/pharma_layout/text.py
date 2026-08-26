@@ -199,9 +199,20 @@ def split_tokens(text: str, delimiter: str = ",", *, paren_aware: bool = True) -
     A naive split on the comma yields five fragments from four utilities, one of
     them the string ``" as applicable)"``. Tracking bracket depth costs a few
     lines and produces the right four.
+
+    **``delimiter`` is a set of characters, not one character.** §18 fixes the
+    set as semicolon, vertical bar and newline for every list role, with comma
+    additionally where the role is declared one. A single-character value still
+    behaves exactly as it did, so this widened without breaking anything --
+    but it is why a real utilities cell reading
+    ``Electrical 415 V/3-ph; WFI; clean steam; chilled water`` came back as one
+    token: the configured set was the comma alone, and that cell has none.
     """
+    seps = set(delimiter)
     if not paren_aware:
-        return tuple(part for raw in text.split(delimiter) if (part := norm(raw)))
+        return tuple(
+            part for raw in _split_on_any(text, seps) if (part := norm(raw))
+        )
 
     tokens: list[str] = []
     depth = 0
@@ -217,7 +228,7 @@ def split_tokens(text: str, delimiter: str = ",", *, paren_aware: bool = True) -
             # bracket cannot drive the depth negative and disable splitting for
             # the rest of the string.
             depth = max(0, depth - 1)
-        if char == delimiter and depth == 0:
+        if char in seps and depth == 0:
             tokens.append("".join(current))
             current = []
         else:
@@ -225,6 +236,20 @@ def split_tokens(text: str, delimiter: str = ",", *, paren_aware: bool = True) -
     tokens.append("".join(current))
 
     return tuple(part for token in tokens if (part := norm(token)))
+
+
+def _split_on_any(text: str, seps: set[str]) -> list[str]:
+    """Split on any character in the set, in one pass."""
+    out: list[str] = []
+    current: list[str] = []
+    for char in text:
+        if char in seps:
+            out.append("".join(current))
+            current = []
+        else:
+            current.append(char)
+    out.append("".join(current))
+    return out
 
 
 def shorten(text: str, limit: int, ellipsis: str = "…") -> str:
