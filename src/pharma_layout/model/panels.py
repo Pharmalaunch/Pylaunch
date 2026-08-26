@@ -74,7 +74,7 @@ PANELS: Final[tuple[PanelView, ...]] = (
             "Every room's background classification, its local critical zone where it has "
             "one, and the change rooms between grades -- with the flow traces removed."
         ),
-        shows=frozenset({"CARD_TEXT", "LABEL", "DOOR", "LEGEND"}),
+        shows=frozenset({"CARD_TEXT", "CRITICAL", "LABEL", "DOOR", "LEGEND"}),
     ),
     PanelView(
         code="V-02",
@@ -105,9 +105,16 @@ PANELS: Final[tuple[PanelView, ...]] = (
             "where a reader checks whether what is installed can actually be brought "
             "in, so it is the one that has to show both halves at one scale."
         ),
-        shows=frozenset(
-            {"EQUIPMENT", "WATERMARK", "CARD_TEXT", "DOOR", "SHUTTER", "LABEL", "LEGEND"}
-        ),
+        shows=frozenset({
+            "EQUIPMENT",
+            "EQUIPMENT_LABEL",
+            "WATERMARK",
+            "CARD_TEXT",
+            "DOOR",
+            "SHUTTER",
+            "LABEL",
+            "LEGEND",
+        }),
     ),
     PanelView(
         code="V-05",

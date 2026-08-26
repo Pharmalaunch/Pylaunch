@@ -85,13 +85,13 @@ _MEASURED_KINDS: Final[Mapping[str, bool]] = {
     "badge": True,
     "zone": False,
     "name": False,
-    "footer": False,
     "door_width": False,
     "sizing": False,
     "blocked": False,
 }
 #: Sample kinds drawn at a fixed multiple of the swatch.
 _SWATCH_MULTIPLE: Final[Mapping[str, Decimal]] = {
+    "footer": Decimal(1),
     "icon": Decimal(1),
     "unstated": Decimal(1),
     "site": _DETAILED,
@@ -587,7 +587,7 @@ class LegendPainter:
             Entry("badge", "Grade B", "Zone Class, matching the colour key"),
             Entry("zone", "ZONE", "Process zone, in full and never abbreviated"),
             Entry("name", "Room Name", "Room Name, verbatim and never truncated"),
-            Entry("footer", "⬚", "Room L x W and pressure, foot of every card"),
+            Entry("footer", "", "Room L x W and pressure, foot of every card"),
         )
 
     def _pressure_entries(self) -> tuple[Entry, ...]:
@@ -1000,7 +1000,22 @@ class LegendPainter:
                     primary=style.ink_soft,
                     palette={"paper": style.card_paper, "ink": style.ink},
                 )
-        elif entry.kind in {"zone", "name", "footer"}:
+        elif entry.kind == "footer":
+            # The room-footprint mark, drawn as the card draws it. It was the
+            # character U+2B1A here too, and §16g allows a pictogram mark to be
+            # geometry and nothing else -- a key whose sample is a glyph the
+            # face may not carry is a key that can go blank.
+            mark = Units(self.text_size)
+            canvas.rect(
+                "LEGEND_FOOTPRINT",
+                Rect(box.x, Units(Decimal(mid)) - mark / Decimal(2), mark, mark),
+                layer="LEGEND",
+                fill="none",
+                stroke=style.ink_muted,
+                stroke_width=Decimal("0.9"),
+                dash="1.6 1.4",
+            )
+        elif entry.kind in {"zone", "name"}:
             serif = entry.kind == "name"
             canvas.text(
                 "LEGEND_TYPE_SAMPLE",

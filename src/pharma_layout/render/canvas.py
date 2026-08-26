@@ -39,6 +39,7 @@ from typing import Final, TextIO
 from pharma_layout.errors import LimitExceeded, RenderError
 from pharma_layout.model.geometry import Point, Rect
 from pharma_layout.model.units import Units
+from pharma_layout.render.ascii import fold
 
 __all__ = ["LAYER", "Canvas", "LedgerEntry", "Role", "escape"]
 
@@ -52,26 +53,40 @@ LAYER: Final[Mapping[str, int]] = {
     "CORRIDOR": 20,
     "CARD_SHADOW": 25,
     "CARD_FILL": 30,
-    "WATERMARK": 40,
-    # True-scale equipment bodies. Above the card fill so a body reads as
-    # standing in its room, below the chrome and the text so a room's own
-    # identity is never obscured by what is installed in it. Its own rank rather
-    # than the watermark's: a watermark is a pictogram sized as a fraction of its
-    # card, which §16a names three separate prohibitions for, and the two must
-    # not be able to be mistaken for one another in the ledger or in §16d's
-    # layer order.
-    "EQUIPMENT": 45,
-    "CARD_CHROME": 50,
+    "WATERMARK": 34,
+    # From here to CARD_TEXT the ranks follow §16d's sequence literally:
+    # "local critical-zone overlays and boundaries; room doors, clean-side
+    # doors, transfer openings, interlocks and shutters; true-scale equipment
+    # physical footprints at approved coordinates; installed and service
+    # envelope outlines where used; equipment pictogram marks, identifiers and
+    # physical dimension annotations; room header and footer annotation bands".
+    #
+    # They did not, until `G39_LAYER_ORDER` was written and found five
+    # inversions at once -- the critical zone over the doors, the doors over the
+    # equipment, the annotation bands under the doors, and the vehicle routes
+    # under the flows. Each rank had been chosen sensibly and locally, by
+    # somebody reasoning about what should sit above what, and none had been
+    # checked against the clause that already said.
+    "CRITICAL": 38,
+    "DOOR": 42,
+    "SHUTTER": 44,
+    "EQUIPMENT": 50,
+    # Identifiers and dimension annotations are their own step in §16d, one
+    # after the bodies. Sharing the bodies' rank made the order an accident of
+    # the painter's call sequence rather than a property of the drawing.
+    "EQUIPMENT_LABEL": 54,
+    "CARD_CHROME": 58,
     "CARD_TEXT": 60,
-    "DOOR": 70,
-    "SHUTTER": 75,
-    "ROUTE": 80,
     # The two traces sit on their own layers rather than sharing one. Not
     # decoration: §16n's panels filter by visibility alone, and a panel that
     # showed material flow and hid personnel flow would otherwise have to ask a
     # painter to draw selectively -- which is a painter that could redesign.
-    "FLOW_MATERIAL": 90,
-    "FLOW_PERSONNEL": 92,
+    "FLOW_MATERIAL": 70,
+    "FLOW_PERSONNEL": 72,
+    # §16d puts the vehicle routes after both flows: "material-flow streams
+    # including branches and convergences; personnel flow including separate
+    # ingress and egress routes; inbound and outbound vehicle routes".
+    "ROUTE": 80,
     "LABEL": 100,
     "LEGEND": 110,
     "TITLE": 120,
@@ -379,6 +394,14 @@ class Canvas:
             )
         if self.upper and not verbatim:
             content = content.upper()
+        # §16g: "Regardless of the bound face, every rendered string is first
+        # folded to the ASCII repertoire under §5e so that an accented letter, a
+        # typographic dash, a micro sign, a degree sign or a comparison glyph
+        # can never silently disappear." Here rather than at each caller, so a
+        # string cannot reach the drawing by a path that forgot -- and before
+        # the ledger records it, so a gate sees the characters a plotter will
+        # receive rather than the ones the code meant to send.
+        content = fold(content)
         attrs = [
             f'x="{fmt(at.x)}"',
             f'y="{fmt(at.y)}"',

@@ -133,6 +133,35 @@ def _overrun(rect: Rect, right: Decimal, bottom: Decimal) -> tuple[str, ...]:
     )
 
 
+#: The pairs of §16d's sequence this drawing can actually check, each named by
+#: a role rather than by a layer, so the check survives the table being
+#: renumbered. Taken in the order §16d gives them:
+#:
+#:     site boundary and context; ... external roads ...; corridors; room
+#:     envelopes and background classification; ... local critical-zone overlays
+#:     ...; room doors ... and shutters; true-scale equipment physical
+#:     footprints at approved coordinates; ... equipment ... identifiers and
+#:     physical dimension annotations; room header and footer annotation bands
+#:     ...; ... material-flow streams ...; personnel flow ...; inbound and
+#:     outbound vehicle routes; ... and finally the complete legend
+#:
+#: Adjacent pairs only. Transitivity does the rest, and listing every pair would
+#: bury the sequence in its own consequences.
+_LAYER_SEQUENCE: Final[tuple[tuple[str, str], ...]] = (
+    ("SITE_BOUNDARY", "SITE_BOX"),
+    ("SITE_BOX", "CORRIDOR_BAND"),
+    ("CORRIDOR_BAND", "CARD_FILL"),
+    ("CARD_FILL", "CRITICAL_ZONE"),
+    ("CRITICAL_ZONE", "DOOR"),
+    ("DOOR", "EQUIPMENT_BODY"),
+    ("EQUIPMENT_BODY", "EQUIPMENT_BODY_ID"),
+    ("EQUIPMENT_BODY_ID", "CARD_TEXT"),
+    ("CARD_TEXT", "FLOW_LEG"),
+    ("FLOW_LEG", "TRUCK_ROUTE"),
+    ("TRUCK_ROUTE", "LEGEND_BOX"),
+)
+
+
 def _sheets(ctx: GateContext) -> tuple[RenderedSheet, ...]:
     return tuple(s for s in ctx.sheets if isinstance(s, RenderedSheet))
 
@@ -536,6 +565,51 @@ def legend_containment(ctx: GateContext) -> Sequence[Evidence]:
         Evidence("runs", str(total), str(total)),
         Evidence("escaped", str(len(escaped)), "0", tuple(sorted(escaped))),
         Evidence("collisions", str(len(collisions)), "0", tuple(sorted(collisions))),
+    )
+
+
+@gate(
+    id="G39_LAYER_ORDER",
+    title="Deterministic Drawing Layer Order",
+    spec_ref="§16d",
+    severity=Severity.BLOCKING,
+    narrative="{pairs} layer pair(s) checked against §16d's order; {inverted} are drawn "
+    "in the wrong one.",
+)
+def layer_order(ctx: GateContext) -> Sequence[Evidence]:
+    """§16d's sequence, checked against the ranks the drawing actually used.
+
+    "Render in this deterministic order so that mandatory information cannot be
+    obscured", and the order is then given in full. The `LAYER` table has always
+    encoded it and nothing has ever asserted that it still does -- so a layer
+    inserted at a convenient number, which is how every one of them gets added,
+    could put equipment over its own room's chrome and no check would notice.
+
+    Read off the ledger rather than the table, because the table is the
+    renderer's intent and the ledger is what was drawn. Only the pairs §16d
+    actually orders are compared: it names corridors before room envelopes and
+    equipment before annotation bands, and says nothing about where a shadow
+    goes, so nothing here has an opinion about shadows either.
+    """
+    sheets = _sheets(ctx)
+    if not sheets:
+        return ()
+    drawn: dict[str, int] = {}
+    for sheet in sheets:
+        for e in sheet.ledger:
+            drawn.setdefault(e.role, e.layer)
+
+    inverted = [
+        f"{under} (layer {drawn[under]}) is not below {over} (layer {drawn[over]})"
+        for under, over in _LAYER_SEQUENCE
+        if under in drawn and over in drawn and drawn[under] >= drawn[over]
+    ]
+    checked = sum(1 for a, b in _LAYER_SEQUENCE if a in drawn and b in drawn)
+    if not checked:
+        return ()
+    return (
+        Evidence("pairs", str(checked), str(checked)),
+        Evidence("inverted", str(len(inverted)), "0", tuple(sorted(inverted))),
     )
 
 

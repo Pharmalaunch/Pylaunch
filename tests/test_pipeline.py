@@ -1152,6 +1152,11 @@ class TestGatesCanFail:
             "G36_EQUIPMENT_POSITION",
             "G37_EQUIPMENT_CONTAINED",
             "G38_EQUIPMENT_NOT_DEGENERATE",
+            # Failing case lives in tests/test_layer_order.py: the equipment
+            # bodies lifted above the annotation bands, which is §16d's
+            # "later layers may not erase or cover mandatory earlier
+            # engineering content" read backwards.
+            "G39_LAYER_ORDER",
             # Failing cases live in tests/test_legend_containment.py: a label
             # widened past the box, a section stacked onto one row, and a note
             # pushed below the foot.

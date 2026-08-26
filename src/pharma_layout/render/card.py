@@ -105,7 +105,16 @@ _SPEC_TEXT_INSET: Final = Decimal(6)
 #: The mark before the room's dimensions. The equipment bullet is
 #: :data:`~pharma_layout.layout.cells.ITEM_MARK`, which lives with the sizer
 #: because the wrap has to account for its width.
-_ROOM_MARK: Final = "⬚ "
+#: The room-footprint mark, as geometry. It was the character U+2B1A, a dotted
+#: square, and §16g does not allow that: "symbols, arrowheads, pressure icons,
+#: pictogram marks, door swings, shutters, vehicles, utility marks and site
+#: marks are drawn geometry, never font glyphs". A glyph outside the ASCII
+#: repertoire is precisely the one a face may not carry, and a mark that renders
+#: as a blank box is worse than no mark -- it looks like a defect in the data.
+#: Two figures: the square's side, and the clear space before the dimensions.
+_ROOM_MARK_SIDE: Final = Decimal(7)
+_ROOM_MARK_GAP: Final = Decimal(4)
+_ROOM_MARK_DASH: Final = "1.6 1.4"
 
 #: The mark before the corridor door's dimension on the rich card. Short for
 #: "door", kept off the ROOM_DIM run so it never reaches the register comparison.
@@ -288,7 +297,7 @@ class CardPainter:
         canvas.rect(
             "CRITICAL_ZONE",
             zone,
-            layer="CARD_CHROME",
+            layer="CRITICAL",
             fill="none",
             stroke=self._stroke(critical),
             stroke_width=Decimal("1.4"),
@@ -974,16 +983,20 @@ class CardPainter:
         # G17 compares ROOM_DIM against the Room Register character for
         # character; a decorative glyph inside that string would make the gate
         # either fail or -- worse -- have to learn to strip decoration.
-        mark = self.metrics.advance(_ROOM_MARK, size, bold=True) + Decimal(3)
-        canvas.text(
+        mark = _ROOM_MARK_SIDE + _ROOM_MARK_GAP
+        canvas.rect(
             "ROOM_DIM_MARK",
-            Point(box.x + pad, baseline),
-            _ROOM_MARK.rstrip(),
+            Rect(
+                box.x + pad,
+                baseline - Units(_ROOM_MARK_SIDE),
+                Units(_ROOM_MARK_SIDE),
+                Units(_ROOM_MARK_SIDE),
+            ),
             layer="CARD_TEXT",
-            size=size,
-            fill=self.style.ink_soft,
-            family=self.style.sans,
-            advance=self.metrics.advance(_ROOM_MARK.rstrip(), size),
+            fill="none",
+            stroke=self.style.ink_soft,
+            stroke_width=Decimal("0.9"),
+            dash=_ROOM_MARK_DASH,
             owner_id=room.room_id,
         )
         text = self.formatter.render(room.dims)
