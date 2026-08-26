@@ -1372,6 +1372,40 @@
         }
       }
     },
+    "heights": {
+      "description": "The vertical model. Every figure here is stated by \u00a718 rather than chosen, and \u00a716e(f) requires the room card to carry the clear height and the technical zone above it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "clear_classified_m",
+        "clear_technical_m",
+        "technical_zone_filtered_m",
+        "technical_zone_unfiltered_m",
+        "structural_zone_m"
+      ],
+      "properties": {
+        "clear_classified_m": {
+          "$ref": "#/$defs/positive",
+          "description": "Room clear height for classified and controlled rooms and for corridors. \u00a718 states 2.70 m."
+        },
+        "clear_technical_m": {
+          "$ref": "#/$defs/positive",
+          "description": "Room clear height for non-occupied technical enclosures. \u00a718 states 2.40 m."
+        },
+        "technical_zone_filtered_m": {
+          "$ref": "#/$defs/positive",
+          "description": "Plenum and distribution depth above a room whose supply is terminally filtered. \u00a718 states 1.20 m."
+        },
+        "technical_zone_unfiltered_m": {
+          "$ref": "#/$defs/positive",
+          "description": "Plenum and distribution depth where no terminal-filtered supply is resolved. \u00a718 states 0.60 m."
+        },
+        "structural_zone_m": {
+          "$ref": "#/$defs/positive",
+          "description": "Structural depth between the technical zone and the slab above. \u00a718 states 0.40 m, and defines slab-to-slab as clear height plus technical zone plus structural zone."
+        }
+      }
+    },
     "doors": {
       "type": "object",
       "description": "How the corridor-facing door into each room is dimensioned. The door must admit the largest piece of equipment the room holds, so a material door's opening is the widest equipment footprint plus a clearance; a room with no equipment takes the personnel door instead. One rule, read once, so the Room Register's Door Dimension cell, the rich card's door line and the drawing's door leaf are the same number -- doors under the same one-source guarantee as room and equipment dimensions.",
@@ -2512,10 +2546,11 @@
               "geometry",
               "validation",
               "decisions",
-              "ingest"
+              "ingest",
+              "raster"
             ]
           },
-          "description": "Which artifacts to write."
+          "description": "Which artifacts to write. `raster` writes a PNG beside every emitted drawing: \u00a77 names the raster as Output File 3 and the vector as its deterministic source, and \u00a716h requires it be produced in-process from the emitted bytes rather than by an external executable or a second drawing pass."
         },
         "svg_pretty": {
           "type": "boolean",

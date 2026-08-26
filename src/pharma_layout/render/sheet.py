@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Final
 
 from pharma_layout.config.resolved import ResolvedConfig
+from pharma_layout.derive.heights import prevailing
 from pharma_layout.errors import RenderError
 from pharma_layout.layout.cells import CellSizer, baseline, line_box
 from pharma_layout.layout.plan import item_dimensions
@@ -34,6 +35,7 @@ from pharma_layout.model.entities import (
     Corridor,
     Door,
     FlowLeg,
+    Room,
     SheetPlan,
     Shutter,
     SiteElement,
@@ -494,6 +496,7 @@ def _floor_plan(
         sans=style.sans,
     )
     units = EquipmentPainter.by_room(model.units)
+    tall = _exceptional_heights(model, building)
     catalogue = {item.sid: item for item in model.equipment}
     for placement in building.placements:
         card.paint(
@@ -502,6 +505,7 @@ def _floor_plan(
             _shifted(placement.rect, shift),
             item_dims,
             _shifted(placement.card, shift),
+            exceptional_height=placement.room_id in tall,
         )
         bodies.paint(
             canvas,
@@ -723,6 +727,25 @@ def _legend_box(
     # §16c's answer to that is a wider canvas, not clipped type.
     width = max(building.envelope.width, painter.least_width(drawn))
     return Rect(building.envelope.x, below + painter.gap, width, painter.depth(width, drawn))
+
+
+def _exceptional_heights(model: FacilityDataModel, building: Building) -> frozenset[str]:
+    """Rooms whose clear height is not the prevailing one in their own row.
+
+    §16e(f) marks them, and the comparison is per row rather than per building
+    on purpose: a plant room among process rooms is the exception a reader needs
+    flagged, and a row of plant rooms is not a row of exceptions.
+    """
+    rows: dict[int, list[Room]] = {}
+    for placement in building.placements:
+        rows.setdefault(placement.row, []).append(model.room(placement.room_id))
+    out: set[str] = set()
+    for members in rows.values():
+        usual = prevailing(members)
+        if usual is None:
+            continue
+        out.update(r.room_id for r in members if r.clear_height != usual)
+    return frozenset(out)
 
 
 def _shifted(rect: Rect, dy: Units) -> Rect:

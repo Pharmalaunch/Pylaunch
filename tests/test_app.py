@@ -1275,11 +1275,20 @@ class TestArtifactLabels:
     """A chip is read; a filename is retyped. They are not the same string."""
 
     def test_the_drawing_is_labelled_rather_than_numbered(self, server: int, matrix: Path) -> None:
+        """And the raster is the one called the floor plan.
+
+        §7: Module 2E writes the floor plan "as '2E - Floor-Plan.png' with its
+        deterministic vector source as '2E - Floor-Plan.svg'". The two files are
+        the deliverable and its source, so the chip a reader clicks is the
+        raster and the vector says what it is. This asserted `.svg` back when
+        the vector was the only one written.
+        """
         _, prepared = upload(server, matrix.read_bytes(), matrix.name)
         _, result = run(server, prepared["token"])
         labels = {f["name"]: f["label"] for f in result["files"]}
         by_label = {v: k for k, v in labels.items()}
-        assert by_label["Floor plan"].endswith(".svg")
+        assert by_label["Floor plan"].endswith(".png")
+        assert by_label["Floor plan (vector source)"].endswith(".svg")
         assert by_label["Model"].startswith("MODEL_")
         assert by_label["Validation"].startswith("VALIDATION_")
 
@@ -1309,6 +1318,7 @@ class TestArtifactLabels:
             "Schematic diagrams",
             "Area programme",
             "Floor plan",
+            "Floor plan (vector source)",
             "Model",
             "Validation",
         }

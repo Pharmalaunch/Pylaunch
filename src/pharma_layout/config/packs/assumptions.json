@@ -2158,6 +2158,15 @@
       "rationale": "§8n requires the structural site elements any external logistics interface implies -- a site entry and security control point, and the external circulation road that reaches it -- to be added one per resolved need. The requirement is the specification's; the two names are ours. They are emitted only where an interface actually resolved, so a facility with none draws neither, which is what keeps this a fixed role-keyed rule resolved fresh each run rather than the hardcoded list §1d forbids.",
       "evidence": null,
       "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-241",
+      "key": "heights",
+      "tag": "CONFIRMED",
+      "spec_ref": "step-5 §18, step-5 §16e",
+      "rationale": "The vertical model, stated rather than chosen. §18 fixes every value: minimum room clear height 2.70 m for classified and controlled rooms and for corridors, 2.40 m for non-occupied technical enclosures; technical zone depth 1.20 m where a terminal-filtered supply is resolved and 0.60 m otherwise; structural zone depth 0.40 m, with slab-to-slab defined as clear height plus technical zone plus structural zone. §16e(f) requires the card to carry the clear height and, where a technical zone sits above the room, its depth. Terminal filtration is read from the room's resolved classification rather than from an HVAC supply field: no input column states a supply type, and a classified room is terminally filtered by what the classification means, so a room resolving to unclassified or CNC takes the unfiltered depth. §18's third clear-height branch -- a capacity-derived storage room taking the greater of the minimum and its own tier stack -- is deliberately not implemented and not defaulted, because no room in this build resolves to a capacity basis and an unreachable branch is an untested one.",
+      "evidence": null,
+      "review_status": "spec_stated"
     }
   ]
 }

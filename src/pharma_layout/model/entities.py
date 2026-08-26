@@ -62,6 +62,13 @@ __all__ = [
 ]
 
 
+#: A vertical figure not yet resolved. Frozen dataclasses may not build their
+#: own defaults, and a module constant is the right home anyway: zero is not a
+#: height any room has, so a card printing it would be visibly wrong rather than
+#: plausibly wrong, which is the failure mode worth engineering against.
+_UNSET_HEIGHT: Final = Metres(Decimal("0"))
+
+
 @dataclass(frozen=True, slots=True)
 class SourceRecord:
     """One normalised row of the Equipment Matrix.
@@ -321,6 +328,13 @@ class Room:
     #: however wide the door is, and the answer is an exterior access opening
     #: rather than a bigger door.
     delivery_blocked: bool = False
+    #: §16e(f)'s vertical data. Clear floor-to-ceiling height, and the plenum
+    #: and distribution depth above it. Both stated by §18 and resolved in
+    #: `derive/heights.py`; slab-to-slab is those two plus the structural zone,
+    #: which stays in config rather than here because it is one constant for the
+    #: whole building and not a property of any room.
+    clear_height: Metres = _UNSET_HEIGHT
+    technical_zone: Metres = _UNSET_HEIGHT
     #: The corridor-facing door, width x height, sized from the room's equipment
     #: ingress by :class:`~pharma_layout.derive.doors.DoorSizer`. ``None`` until
     #: the derive step attaches it, and on a model built before doors existed.

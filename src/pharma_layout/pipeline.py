@@ -42,6 +42,7 @@ from pharma_layout.model.units import Scale
 from pharma_layout.naming import artifact_name
 from pharma_layout.normalize.rows import normalize_rows
 from pharma_layout.render.canvas import RenderedSheet
+from pharma_layout.render.raster import rasterise
 from pharma_layout.render.sheet import render_sheets
 from pharma_layout.report.file1 import write_file1
 from pharma_layout.report.file2 import write_file2
@@ -257,7 +258,7 @@ def _downgrades(validation: ValidationReport, ctx: RunContext) -> tuple[Provenan
 #: naming it disappears by itself -- `file1` did exactly that when the Room
 #: Register writer arrived, having been listed and quietly dropped before it.
 EMITTABLE: Final[frozenset[str]] = frozenset(
-    {"file1", "equipment", "file3", "file2", "file4", "model", "validation"}
+    {"file1", "equipment", "file3", "file2", "file4", "model", "validation", "raster"}
 )
 
 
@@ -292,11 +293,32 @@ def report(
     # One path per file, not per sheet. A split File 2 is three pages inside
     # one artifact, so three RenderedSheets name the same path and listing it
     # three times would report a package of five files that has three.
+    drawings: list[Path] = []
     for sheet in sheets:
         path = Path(sheet.path)
-        if path not in written:
-            written.append(path)
+        if path not in drawings:
+            drawings.append(path)
+    written.extend(drawings)
+
+    # §7 makes the raster the deliverable and the vector "its deterministic
+    # vector source", and this build emitted only the source. §16h fixes how:
+    # an in-process rasteriser reading the bytes that ship, never a second
+    # drawing pass and never an external executable.
+    if "raster" in emit:
+        written.extend(_raster_of(path) for path in drawings)
     return tuple(written)
+
+
+def _raster_of(vector: Path) -> Path:
+    """The PNG beside one emitted drawing, from that drawing's own bytes.
+
+    Rasterising the emitted file rather than re-rendering is what keeps the two
+    from drifting: a parallel drawing routine can fall behind the renderer, and
+    a reading of the file it wrote cannot.
+    """
+    path = vector.with_suffix(".png")
+    path.write_bytes(rasterise(vector.read_bytes()))
+    return path
 
 
 # ------------------------------------------------------------------ orchestration

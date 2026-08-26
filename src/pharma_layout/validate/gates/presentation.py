@@ -79,8 +79,21 @@ _SPEC_CARD_FIELDS: Final[frozenset[str]] = frozenset(
 #:
 #: A mark proposed for this set has to fail that test to be refused, and pass it
 #: to be admitted. "It is small" is not the test.
+#: - the vertical annotation (§16e(f)) qualifies the dimensions. The dimensions
+#:   line states two axes of a three-axis object, and a reader checking whether
+#:   a 4.2 m unit clears the ceiling reads the wrong number without it. §16e
+#:   requires it on the card by name, which is worth stating plainly: this gate
+#:   implements SPEC-v2's four-field restriction, and Step 5's §16e lists seven
+#:   items the card renders "without exception". Where the two disagree the
+#:   later script governs, and the four fields are the floor rather than the cap.
 _SPEC_CARD_QUALIFIERS: Final[frozenset[str]] = frozenset(
-    {"CRITICAL_ZONE", "CRITICAL_ZONE_LABEL", "SIZING_METHOD"}
+    {
+        "CRITICAL_ZONE",
+        "CRITICAL_ZONE_LABEL",
+        "SIZING_METHOD",
+        "ROOM_HEIGHT",
+        "HEIGHT_EXCEPTION",
+    }
 )
 
 _SPEC_CARD_ROLES: Final[frozenset[str]] = _SPEC_CARD_FIELDS | _SPEC_CARD_QUALIFIERS

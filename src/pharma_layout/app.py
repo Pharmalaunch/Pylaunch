@@ -133,6 +133,7 @@ _FONTS: Final = ("JetBrainsMono-Regular.woff2", "JetBrainsMono-Bold.woff2")
 #: the registers it points at is offering the reader half the package.
 _MEDIA = {
     ".svg": "image/svg+xml",
+    ".png": "image/png",
     ".json": "application/json",
     ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -1822,7 +1823,11 @@ def _label_for(name: str, config: ResolvedConfig) -> str:
         artifact_name(config, "equipment", ".xlsx"): "Equipment register",
         artifact_name(config, "file3", ".docx"): "Schematic diagrams",
         artifact_name(config, "file4", ".docx"): "Area programme",
-        artifact_name(config, "file2", ".svg"): "Floor plan",
+        artifact_name(config, "file2", ".svg"): "Floor plan (vector source)",
+        # §7 names the raster as Output File 3 and the vector as "its
+        # deterministic vector source", so the raster is the one called the
+        # floor plan and the SVG is labelled for what it is.
+        artifact_name(config, "file2", ".png"): "Floor plan",
         artifact_name(config, "model", ".json"): "Model",
         artifact_name(config, "validation", ".json"): "Validation",
         artifact_name(config, "options", ".docx"): "Equipment options report",

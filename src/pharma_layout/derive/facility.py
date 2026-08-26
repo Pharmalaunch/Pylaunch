@@ -29,6 +29,7 @@ from dataclasses import replace
 
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.derive.doors import attach_doors
+from pharma_layout.derive.heights import resolve_heights
 from pharma_layout.derive.numbering import Numbering
 from pharma_layout.derive.placement import place_equipment, unplaceable
 from pharma_layout.derive.provenance import assumption_notes, open_item_notes
@@ -84,6 +85,7 @@ def build_facility(
     rooms = numbering.apply(ordered)
     by_handle = _index_by_handle(rooms)
     rooms = _attach_serves(rooms, serves, by_handle)
+    rooms = resolve_heights(rooms, config)
     equipment = equipment_for(rooms, deriver.dims)
     rooms = attach_doors(rooms, equipment, config)
     placements = place_equipment(rooms, equipment)

@@ -786,6 +786,13 @@
     "flat_id_threshold": 75,
     "corridor_door_threshold": 45.0
   },
+  "heights": {
+    "clear_classified_m": 2.70,
+    "clear_technical_m": 2.40,
+    "technical_zone_filtered_m": 1.20,
+    "technical_zone_unfiltered_m": 0.60,
+    "structural_zone_m": 0.40
+  },
   "doors": {
     "clearance_m": 0.6,
     "personnel_width_m": 1.0,
@@ -2134,6 +2141,7 @@
     ],
     "artifact_name_revision_field": "project.revision",
     "emit": [
+      "raster",
       "file1",
       "equipment",
       "file3",

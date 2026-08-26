@@ -23,6 +23,7 @@ reports which layer set each value.
 - [`format`](#format) — Number and text formatting
 - [`gates`](#gates) — Per-gate severity and enablement
 - [`gmp_normalisation`](#gmp_normalisation) — Step 2 §6 -- plant-level wording rules for SIP, environmental monitoring and HVAC, read by matrix.gmp_rules
+- [`heights`](#heights) — The vertical model
 - [`icons`](#icons) — Multi-primitive vector recipes
 - [`ingest`](#ingest) — Reading and normalising the source workbook.
 - [`layout`](#layout) — Placement geometry
@@ -230,6 +231,18 @@ Step 2 §6 -- plant-level wording rules for SIP, environmental monitoring and HV
 | `gmp_normalisation.pressure` | object |  |  | §6.3 -- the label appended to a numeric differential-pressure value to mark it a design basis rather than a stated requirement, and the unit markers that identify one. A cascade direction carrying no figure is a requirement the source stated and is left alone. |
 | `gmp_normalisation.sip` | object |  |  | §6.1 -- terms that mark equipment as running a sterilisation or depyrogenation cycle, which is not the same claim as an installed process circuit being sterilised in place. |
 
+## heights
+
+The vertical model. Every figure here is stated by §18 rather than chosen, and §16e(f) requires the room card to carry the clear height and the technical zone above it.
+
+| Key | Type | Required | Constraints | Description |
+| --- | --- | :-: | --- | --- |
+| `heights.clear_classified_m` | number | yes | > 0 | Room clear height for classified and controlled rooms and for corridors. §18 states 2.70 m. |
+| `heights.clear_technical_m` | number | yes | > 0 | Room clear height for non-occupied technical enclosures. §18 states 2.40 m. |
+| `heights.structural_zone_m` | number | yes | > 0 | Structural depth between the technical zone and the slab above. §18 states 0.40 m, and defines slab-to-slab as clear height plus technical zone plus structural zone. |
+| `heights.technical_zone_filtered_m` | number | yes | > 0 | Plenum and distribution depth above a room whose supply is terminally filtered. §18 states 1.20 m. |
+| `heights.technical_zone_unfiltered_m` | number | yes | > 0 | Plenum and distribution depth where no terminal-filtered supply is resolved. §18 states 0.60 m. |
+
 ## icons
 
 Multi-primitive vector recipes. Coordinates are fractions of the parent element, so an icon scales with its card. A recipe drawing a single unstyled shape fails validation at load rather than failing a gate at the end of a run.
@@ -368,7 +381,7 @@ What is written and how. File names and the emit list; nothing here affects deri
 | `output.artifact_stem` | object | yes |  | What each artifact is called before the job details are appended. Keyed by artifact kind, so a caller cannot name a file the configuration does not know about. |
 | `output.docx_normalize_zip_timestamps` | boolean | yes |  | Rewrite archive timestamps to a fixed value. Without it the document differs byte for byte between runs even when its content is identical. |
 | `output.embed_font` | boolean | yes |  | Carry the typeface inside File 2 as a base64 @font-face. Every wrap and column boundary on the sheet is computed against JetBrains Mono's exact 600/1000 em advance, so a viewer substituting another monospace changes how wide every string is and walks text out of the boxes measured for it. Off produces a smaller file that renders correctly only where the face is installed. |
-| `output.emit` | array | yes |  | Which artifacts to write. |
+| `output.emit` | array | yes |  | Which artifacts to write. `raster` writes a PNG beside every emitted drawing: §7 names the raster as Output File 3 and the vector as its deterministic source, and §16h requires it be produced in-process from the emitted bytes rather than by an external executable or a second drawing pass. |
 | `output.file1_format` | `xlsx` | yes |  | File 1 format. The schematic-diagram spec makes the Room Register the governing document and gives it to a spreadsheet, so File 1 is written as an `xlsx` workbook -- the Word format the earlier spec asked for now carries the schematic diagrams (File 3) instead. |
 | `output.svg_pretty` | boolean | yes |  | Newline-separated elements. Costs bytes; makes a golden diff readable. |
 

@@ -74,6 +74,10 @@ _CRITICAL_DASH: Final = "4 3"
 
 #: How far the sizing-method mark sits above the footer band's own baseline.
 _SIZING_LIFT: Final = Decimal(4)
+#: What flags a room whose clear height is not its row's. Drawn rather than a
+#: font glyph, in the sense §16e(d) means it: an ASCII caret resolves in every
+#: face, where an arrow or a triangle depends on one that may be absent.
+_HEIGHT_MARK: Final = "^"
 
 #: The layers a card paints its own contents on. The containment gate reads
 #: this rather than a list of roles: a role list has to be extended by hand
@@ -210,6 +214,8 @@ class CardPainter:
         box: Rect,
         item_dims: Mapping[str, str],
         band: Rect | None = None,
+        *,
+        exceptional_height: bool = False,
     ) -> None:
         """Draw one card: shadow and shell, watermark, then every field above it.
 
@@ -233,7 +239,7 @@ class CardPainter:
         cutting it. The same scoping `G27_CARD_CONTENT_RESTRICTION` already uses.
         """
         if self.detail_level == _SPEC:
-            self._paint_spec(canvas, room, box)
+            self._paint_spec(canvas, room, box, exceptional_height)
             return
 
         box = band if band is not None else box
@@ -320,12 +326,35 @@ class CardPainter:
             owner_id=room.room_id,
         )
 
+    @staticmethod
+    def _vertical(room: Room) -> str:
+        """§16e(f)'s compact annotation: clear height, and the plenum above it.
+
+        "the room's vertical data as a compact annotation giving Room Clear
+        Height and, where a technical zone sits above the room, its depth".
+
+        The technical zone is named only where one is resolved, which is what
+        "where a technical zone sits above the room" asks for -- a card reading
+        `+0.00 m TECH` above a room with no plenum would be stating an absence
+        as a measurement. An unresolved clear height prints nothing at all
+        rather than zero: zero is not a height any room has, and a card is not
+        the place to discover that a derive step did not run.
+        """
+        if room.clear_height.value <= 0:
+            return ""
+        text = f"H {room.clear_height}"
+        if room.technical_zone.value > 0:
+            text = f"{text}  +{room.technical_zone} TECH"
+        return text
+
     def size(self, key: str) -> Decimal:
         return dict(self.sizes)[key]
 
     # -------------------------------------------------------------- spec card
 
-    def _paint_spec(self, canvas: Canvas, room: Room, box: Rect) -> None:
+    def _paint_spec(
+        self, canvas: Canvas, room: Room, box: Rect, exceptional_height: bool = False
+    ) -> None:
         """The four-field card: Room number, name, dimensions and Zone Class.
 
         Every line is centred in the card and fitted to its width; the block is
@@ -371,6 +400,24 @@ class CardPainter:
         if room.sizing_method is not SizingMethod.EQUIPMENT:
             rows.append(
                 (f"{room.sizing_method.value}-DERIVED SIZE", False, "SIZING_METHOD", False, True)
+            )
+        # §16e(f): the room's vertical data. The dimensions line above states two
+        # axes of a three-axis object, and a reader checking whether a 4.2 m
+        # lyophiliser fits reads the wrong number without this one. Verbatim, so
+        # the house capitals do not turn `2.70 m` into megametres.
+        vertical = self._vertical(room)
+        if vertical:
+            # §16e(f) also asks for "a distinct registered marker on any room
+            # whose clear height differs from the prevailing height of its row".
+            # A caret rather than a word: the height it marks is on the same
+            # line, so the mark has only to say "look at this one", and a second
+            # line of prose on a card this size would cost the room name a wrap.
+            rows.append(
+                (f"{_HEIGHT_MARK} {vertical}" if exceptional_height else vertical,
+                 False,
+                 "HEIGHT_EXCEPTION" if exceptional_height else "ROOM_HEIGHT",
+                 True,
+                 False)
             )
         top = box.y + (box.height - line * Decimal(len(rows))) / Decimal(2)
         for index, (text, bold, role, verbatim, shorten) in enumerate(rows):
