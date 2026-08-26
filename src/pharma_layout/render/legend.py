@@ -34,7 +34,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Final
+from typing import ClassVar, Final
 
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.metrics import FontMetrics
@@ -185,6 +185,10 @@ class LegendPainter:
     #: door dimension, or is a fixed schematic mark. Set from the door config so
     #: the key never claims a proportionality the drawing does not have.
     door_note: str
+    #: What the pair of leaves above §18's single-leaf maximum means, stated with
+    #: the maximum in it: a reader seeing two leaves should learn the rule, not
+    #: just that this door is different.
+    double_door_note: str
     icon_colours: tuple[tuple[str, str], ...]
     site_icons: RecipeBook
     icons: RecipeBook
@@ -240,6 +244,10 @@ class LegendPainter:
                 if config.flag("doors.proportional_leaf")
                 else "Door symbol - schematic adjacency, not a door schedule"
             ),
+            double_door_note=(
+                "Double leaf, drawn above the "
+                f"{config.decimal('doors.single_leaf_max_m')} m single-leaf maximum"
+            ),
             icon_colours=pairs("icons.colours"),
             site_icons=RecipeBook.from_config(
                 config, "icons.site_recipes", "icons.site_fallback_recipe"
@@ -268,6 +276,7 @@ class LegendPainter:
             ("HVAC / CLEANROOM ZONE CLASS", self._zone_entries()),
             ("ROOM CARD ANATOMY", self._card_entries()),
             ("ROOM DIFFERENTIAL PRESSURE REGIME", self._pressure_entries()),
+            ("LOCAL CRITICAL ZONE", self._critical_entries()),
             ("CIRCULATION, FLOW AND ACCESS", self._flow_entries()),
             ("SITE AND UTILITY PICTOGRAMS", self._site_entries(drawn)),
             ("EQUIPMENT WATERMARK ICONS", self._watermark_entries(drawn)),
@@ -521,6 +530,24 @@ class LegendPainter:
             if recipe in drawn.watermark
         )
 
+    def _critical_entries(self) -> tuple[Entry, ...]:
+        """The distinction §8a exists to keep: what a room *is* against what it holds.
+
+        Keyed unconditionally rather than only when a facility has one, for the
+        same reason the grade scale is keyed in full: a reader who sees an inner
+        boundary on one card needs to be told what it means, and a reader who
+        sees none is told that the drawing distinguishes the two -- which is
+        itself worth knowing on a sheet where Grade A appears nowhere.
+        """
+        return (
+            Entry(
+                "critical",
+                "",
+                "Local critical processing zone: the grade inside this boundary, "
+                "not the grade of the room",
+            ),
+        )
+
     def _flow_entries(self) -> tuple[Entry, ...]:
         routes = dict(self.route_key)
         return (
@@ -530,6 +557,8 @@ class LegendPainter:
             Entry("line_route", "", routes.get("outbound", "Truck route (outbound)")),
             Entry("shutter", "", "Exterior roller shutter, on the outside wall"),
             Entry("door", "", self.door_note),
+            Entry("double_door", "", self.double_door_note),
+            Entry("door_width", "1.6 m", "Approved clear width, printed beside every opening"),
             Entry("corridor", "", "Corridor, mixed material and personnel flow"),
         )
 
@@ -629,6 +658,76 @@ class LegendPainter:
                 fill="none",
             )
 
+    #: Sample kinds drawn by :meth:`_engineering_sample`. Held apart from the
+    #: main chain because that chain was already at its branch budget, and a
+    #: convention added to the drawing must be able to reach the legend without
+    #: a refactor standing in the way.
+    _ENGINEERING_KINDS: ClassVar[frozenset[str]] = frozenset(
+        {"critical", "door", "door_width", "double_door", "shutter"}
+    )
+
+    def _engineering_sample(
+        self, canvas: Canvas, entry: Entry, box: Rect, *, style: LegendStyle
+    ) -> None:
+        """The samples for conventions that state an engineering fact.
+
+        Openings and the local-zone boundary together: they are the family a
+        reader consults when checking whether something fits or where a grade
+        changes, and pulling them out of the main chain is what let the new
+        conventions reach the legend without a refactor standing in the way.
+        """
+        if entry.kind == "shutter":
+            self._shutter_sample(canvas, box, style=style)
+        elif entry.kind == "door":
+            radius = box.height.value
+            canvas.path(
+                "LEGEND_DOOR",
+                f"M{box.x.value},{box.bottom.value} L{box.x.value + radius},{box.bottom.value} "
+                f"M{box.x.value + radius},{box.bottom.value} "
+                f"A{radius},{radius} 0 0 0 {box.x.value},{box.bottom.value - radius}",
+                box,
+                layer="LEGEND",
+                stroke=style.ink,
+                stroke_width=Decimal("1.4"),
+                fill="none",
+            )
+        elif entry.kind == "critical":
+            canvas.rect(
+                "LEGEND_CRITICAL",
+                box,
+                layer="LEGEND",
+                fill="none",
+                stroke=style.ink,
+                stroke_width=Decimal("1.4"),
+                dash="4 3",
+                radius=Decimal(2),
+            )
+        elif entry.kind == "door_width":
+            canvas.text(
+                "LEGEND_SAMPLE_TEXT",
+                Point(box.x, box.bottom),
+                entry.key,
+                layer="LEGEND",
+                size=self.text_size,
+                fill=style.ink_muted,
+                family=style.sans,
+                advance=self.metrics.advance(entry.key, self.text_size),
+                verbatim=True,
+            )
+        else:
+            half = box.width.value / Decimal(2)
+            canvas.path(
+                "LEGEND_DOOR",
+                f"M{box.x.value},{box.bottom.value} L{box.x.value},{box.bottom.value - half} "
+                f"M{box.right.value},{box.bottom.value} "
+                f"L{box.right.value},{box.bottom.value - half}",
+                box,
+                layer="LEGEND",
+                stroke=style.ink,
+                stroke_width=Decimal("1.8"),
+                fill="none",
+            )
+
     def _sample(self, canvas: Canvas, entry: Entry, column: Rect, *, style: LegendStyle) -> None:
         """Draw the sample for one row, in the same terms the drawing uses.
 
@@ -638,7 +737,9 @@ class LegendPainter:
         """
         box = Rect(column.x, column.y, self._drawn_width(entry, column), column.height)
         mid = (box.y + box.height / Decimal(2)).value
-        if entry.kind == "swatch":
+        if entry.kind in self._ENGINEERING_KINDS:
+            self._engineering_sample(canvas, entry, box, style=style)
+        elif entry.kind == "swatch":
             canvas.rect(
                 "LEGEND_SWATCH",
                 box,
@@ -700,8 +801,6 @@ class LegendPainter:
                         "accent": style.ink,
                     },
                 )
-        elif entry.kind == "shutter":
-            self._shutter_sample(canvas, box, style=style)
         elif entry.kind in {"icon", "unstated"}:
             # Built from the card's own recipe book, so the sample cannot drift
             # from the glyph it explains.
@@ -749,19 +848,6 @@ class LegendPainter:
                 stroke=colour,
                 stroke_width=Decimal("2.6"),
                 dash=dash,
-                fill="none",
-            )
-        elif entry.kind == "door":
-            radius = box.height.value
-            canvas.path(
-                "LEGEND_DOOR",
-                f"M{box.x.value},{box.bottom.value} L{box.x.value + radius},{box.bottom.value} "
-                f"M{box.x.value + radius},{box.bottom.value} "
-                f"A{radius},{radius} 0 0 0 {box.x.value},{box.bottom.value - radius}",
-                box,
-                layer="LEGEND",
-                stroke=style.ink,
-                stroke_width=Decimal("1.4"),
                 fill="none",
             )
         else:

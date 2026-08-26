@@ -532,9 +532,28 @@ def legend_correspondence(ctx: GateContext) -> Sequence[Evidence]:
         note for note in keyed_watermarks if note in keyed and not watermarks
     )
 
+    # §16f, for a convention that is not a pictogram: the local critical zone is
+    # a boundary a reader meets on a card and has to be told the meaning of. It
+    # is checked one way only -- drawn implies keyed -- because the row is keyed
+    # unconditionally, on the same reasoning as the grade scale: a reader who
+    # sees none is still told that this drawing distinguishes the two.
+    critical_drawn = any(
+        e.role == "CRITICAL_ZONE" for s in sheets for e in s.ledger
+    )
+    critical_keyed = any(
+        e.role == "LEGEND_CRITICAL" for s in sheets for e in s.ledger
+    )
+    unkeyed_critical = () if critical_keyed or not critical_drawn else ("critical zone",)
+
     return (
         Evidence("keyed_conventions", str(len(keyed)), str(len(keyed))),
         Evidence("legend_samples_drawn", str(samples), str(samples)),
+        Evidence(
+            "critical_zones_drawn_without_a_key",
+            str(len(unkeyed_critical)),
+            "0",
+            unkeyed_critical,
+        ),
         Evidence(
             "site_parcels_without_a_pictogram",
             str(len(unkeyed_site)),
