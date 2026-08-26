@@ -488,6 +488,7 @@ def _floor_plan(
             model.room(placement.room_id),
             _shifted(placement.rect, shift),
             item_dims,
+            _shifted(placement.card, shift),
         )
         if placement.door is not None:
             _door(

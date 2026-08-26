@@ -236,11 +236,17 @@ class TestA4CalibrationNumbersAreStillTrue:
         cells = tuple(sizer.size(r, item_dimensions(model, config)) for r in model.rooms)
         return config, model, RowPlanner.from_config(config).plan(cells, model.roles)
 
-    def test_scaled_height_wastes_a_fifth_of_the_row_bands(self) -> None:
-        """`layout/cells.py` justifies `uniform` with this figure."""
+    def test_scaled_reserve_wastes_a_fifth_of_the_row_bands(self) -> None:
+        """`layout/cells.py` justifies `uniform` with this figure.
+
+        The figure is unchanged and what it measures is not. It was the card's
+        height against the row band; the card is the room now, so the same
+        arithmetic reads the reserve -- which is what it was always measuring,
+        back when the two were one number.
+        """
         _, _, rows = self._rows(set_overrides=['card.height_mode="scaled"'])
-        used = sum(c.height.value for r in rows for c in r.cells)
-        band = sum(max(c.height.value for c in r.cells) * len(r.cells) for r in rows)
+        used = sum(c.reserve_height.value for r in rows for c in r.cells)
+        band = sum(max(c.reserve_height.value for c in r.cells) * len(r.cells) for r in rows)
         fill = (used / band).quantize(Decimal("0.001"))
         assert fill == Decimal("0.823"), f"cells.py says 82.3%; measured {fill * 100}%"
 
@@ -314,11 +320,22 @@ class TestTheProseMatchesTheMeasurement:
         assert quoted == measured
         assert len(report.swaps_applied) == 1, "the prose says one swap"
 
-    def test_cells_quotes_the_fill_it_measures(self) -> None:
-        _, _, rows = TestA4CalibrationNumbersAreStillTrue()._rows(
-            set_overrides=['card.height_mode="scaled"']
-        )
-        used = sum(c.height.value for r in rows for c in r.cells)
-        band = sum(max(c.height.value for c in r.cells) * len(r.cells) for r in rows)
-        (quoted,) = self._numbers(cells.__doc__ or "", r"fill ([\d.]+)% of the row")
-        assert quoted == (used / band * 100).quantize(Decimal("0.1"))
+    def test_cells_quotes_the_fills_it_measures(self) -> None:
+        """Three figures now, and the docstring states all three."""
+        for mode, pattern in (
+            ("scaled", r"under ``scaled`` fill ([\d.]+)% of the row"),
+            ("uniform", r"against ``uniform``\'s\s+([\d.]+)%"),
+        ):
+            _, _, rows = TestA4CalibrationNumbersAreStillTrue()._rows(
+                set_overrides=[f'card.height_mode="{mode}"']
+            )
+            used = sum(c.reserve_height.value for r in rows for c in r.cells)
+            band = sum(max(c.reserve_height.value for c in r.cells) * len(r.cells) for r in rows)
+            (quoted,) = self._numbers(cells.__doc__ or "", pattern)
+            assert quoted == (used / band * 100).quantize(Decimal("0.1")), mode
+
+        _, _, rows = TestA4CalibrationNumbersAreStillTrue()._rows()
+        drawn = sum(c.height.value for r in rows for c in r.cells)
+        band = sum(max(c.reserve_height.value for c in r.cells) * len(r.cells) for r in rows)
+        (quoted,) = self._numbers(cells.__doc__ or "", r"drawn cards fill ([\d.]+)%")
+        assert quoted == (drawn / band * 100).quantize(Decimal("0.1"))

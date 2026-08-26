@@ -119,7 +119,21 @@ def real_model(real: Path, tmp_path_factory):
 
 
 def cell(room_id: str, width: int, *, zone: str = "Warehouse", height: int = 130) -> Cell:
-    return Cell(room=room(room_id, CNC, zone=zone), width=u(width), height=u(height))
+    """A cell whose reserve is its rectangle: these tests are about packing.
+
+    The two are separate in the model because §16a makes them separate -- the
+    rectangle is physical and the reserve is device space -- but a test about
+    row wrapping or pinning has nothing to say about annotation bands, and
+    giving it a reserve larger than the card would only make its arithmetic
+    harder to read.
+    """
+    return Cell(
+        room=room(room_id, CNC, zone=zone),
+        width=u(width),
+        height=u(height),
+        reserve_width=u(width),
+        reserve_height=u(height),
+    )
 
 
 class TestCellSizing:
@@ -128,12 +142,25 @@ class TestCellSizing:
         small = sizer.size(room("R-01", CNC), NO_DIMS)
         assert small.width.value == room("R-01", CNC).dims.length.to_units(scale).value
 
-    def test_the_floor_applies_only_below_it(self, cfg, scale) -> None:
-        """A safeguard for an exceptional room, not the usual determinant."""
+    def test_the_floor_reserves_space_and_never_widens_the_card(self, cfg, scale) -> None:
+        """The legibility floor moved off the rectangle and onto the reserve.
+
+        It was `max(length x scale, min_width)`, which is a second scale on a
+        physical object and §16a forbids it by name. A card that is not its
+        room's width is not a drawing of that room, however legible.
+
+        The floor still exists, because the reason for it does: an exceptional
+        room drawn at four units wide is a sliver nobody can read. It now
+        reserves the space rather than filling it, so the slot is legible and
+        the rectangle inside it stays true.
+        """
         sizer = CellSizer.from_config(cfg, scale)
         tiny = room("R-01", CNC)
         tiny = replace(tiny, dims=replace(tiny.dims, length=tiny.dims.length * Decimal("0.1")))
-        assert sizer.size(tiny, NO_DIMS).width == sizer.min_width
+        cell = sizer.size(tiny, NO_DIMS)
+        assert cell.width == tiny.dims.length.to_units(scale)
+        assert cell.width < sizer.min_width, "the fixture must be below the floor"
+        assert cell.reserve_width == sizer.min_width
 
     def test_a_dedicated_room_names_the_product_it_serves(self, cfg, scale) -> None:
         """The chip's whole purpose, and the case §12 actually describes."""
@@ -177,20 +204,25 @@ class TestCellSizing:
             sizer.dedication_lines(listed, sizer.width_of(base))
         )
 
-    def test_height_grows_with_the_equipment_block_and_width_does_not(self, scale) -> None:
-        """§13a extends only the height; width encodes the real footprint.
+    def test_the_equipment_block_grows_the_reserve_and_never_the_card(self, scale) -> None:
+        """§13a's growth moved off the rectangle too, for the same reason.
 
-        Under `equipment_block=on_card`, which is the clause's literal reading.
-        With the block in the Equipment Schedule the card no longer carries the
-        items, so there is nothing on it to grow -- that is the whole point of
-        moving it, and it is the next test.
+        The card used to grow downward to hold its own detail block. §16a: an
+        annotation band "does not reduce the drawing area available to equipment
+        or create a nested coordinate space" -- content is presentation and may
+        not size a physical object. So thirty items and none give one rectangle,
+        and the difference falls on the reserve, where the row planner sees it.
+
+        Both axes are checked. Width never moved, and this is what proves the
+        height stopped moving with it rather than the assertion being dropped.
         """
         config = load_config(set_overrides=["card.equipment_block=on_card"])
         sizer = CellSizer.from_config(config, scale)
         bare = room("R-01", CNC)
         loaded = replace(bare, records=_distinct_items(30))
-        assert sizer.size(loaded, NO_DIMS).height > sizer.size(bare, NO_DIMS).height
+        assert sizer.size(loaded, NO_DIMS).height == sizer.size(bare, NO_DIMS).height
         assert sizer.size(loaded, NO_DIMS).width == sizer.size(bare, NO_DIMS).width
+        assert sizer.size(loaded, NO_DIMS).reserve_height > sizer.size(bare, NO_DIMS).reserve_height
 
     def test_the_schedule_takes_the_card_back_to_one_line(self, scale) -> None:
         """A room with forty items and one with none get the same card.
@@ -475,7 +507,7 @@ class TestCorridorsAndDoors:
 
     def _cell(self, room_id: str, door_m: str) -> Cell:
         door = Dim(Metres(Decimal(door_m)), Metres(Decimal("2.4")))
-        return Cell(room(room_id, CNC, door=door), u(2000), u(200))
+        return Cell(room(room_id, CNC, door=door), u(2000), u(200), u(2000), u(200))
 
     def test_a_wider_door_draws_a_wider_leaf(self, cfg, scale) -> None:
         """Proportional leaf: the swing radius follows the room's door opening,
@@ -495,6 +527,8 @@ class TestCorridorsAndDoors:
         tight = Rect(u(0), u(0), u(200), u(200))
         boxed = Cell(
             room("R-03", CNC, door=Dim(Metres(Decimal("6.0")), Metres(Decimal("2.4")))),
+            u(200),
+            u(200),
             u(200),
             u(200),
         )
@@ -797,6 +831,8 @@ class TestPinningDisplacement:
             room=room("R-02", CNC, kind=RoomKind.CHANGE, name="Change Room"),
             width=u(200),
             height=u(130),
+            reserve_width=u(200),
+            reserve_height=u(130),
         )
         cells = (cell("R-01", 200), airlock, cell("R-03", 200))
         assert reception_jumps_a_change_room(cells, RoleTags(material_reception="R-03"))
@@ -993,11 +1029,25 @@ class TestShutters:
 
 
 class TestHeightMode:
-    def test_uniform_gives_every_card_one_height(self, cfg, scale) -> None:
+    def test_uniform_gives_one_reserve_and_never_one_card(self, cfg, scale) -> None:
+        """The mode governs the reserve now. The card is its room, always.
+
+        It used to give every card one height, and that is exactly §16a's
+        degenerate-uniformity failure: two rooms of different depth drawn at one
+        depth, each individually plausible. Seventy-five such pairs were on the
+        tracked facility and nothing could see them, because uniformity is
+        invisible precisely when it is complete.
+
+        What the setting bought -- an even row pitch -- is a device-space
+        concern, so it moved there and kept its name.
+        """
         sizer = CellSizer.from_config(cfg, scale)
         wide = room("R-01", CNC)
         narrow = replace(wide, dims=replace(wide.dims, width=wide.dims.width * Decimal("0.4")))
-        assert sizer.size(wide, NO_DIMS).height == sizer.size(narrow, NO_DIMS).height
+        assert sizer.size(wide, NO_DIMS).height != sizer.size(narrow, NO_DIMS).height
+        floor = Units(cfg.decimal("card.uniform_height_units"))
+        assert sizer.size(wide, NO_DIMS).reserve_height >= floor
+        assert sizer.size(narrow, NO_DIMS).reserve_height >= floor
 
     def test_width_stays_proportional_under_uniform(self, cfg, scale) -> None:
         """The axis a reader compares along a row keeps its meaning."""
@@ -1009,16 +1059,21 @@ class TestHeightMode:
     def test_uniform_height_is_a_floor_not_a_cap(self) -> None:
         """§13a forbids capping the equipment block, so a full card still grows.
 
-        Checked with the block on the card, which is where it can grow.
+        On the reserve, which is where growth lives now. §13a's rule is about
+        what the drawing shows -- no `+N more`, nothing dropped -- and that is
+        satisfied by reserving the room for all forty lines. What it never
+        required was that the room's own rectangle grow to hold them, and §16a
+        forbids that reading directly.
         """
         config = load_config(set_overrides=["card.equipment_block=on_card"])
         sizer = CellSizer.from_config(config, Scale(config.decimal("layout.units_per_metre")))
         bare = room("R-01", CNC)
         loaded = replace(bare, records=_distinct_items(40))
-        assert sizer.size(loaded, NO_DIMS).height > sizer.size(bare, NO_DIMS).height
-        assert sizer.size(loaded, NO_DIMS).height == sizer.content_height(
+        assert sizer.size(loaded, NO_DIMS).reserve_height > sizer.size(bare, NO_DIMS).reserve_height
+        assert sizer.size(loaded, NO_DIMS).reserve_height == sizer.content_height(
             loaded, sizer.width_of(loaded), NO_DIMS
         )
+        assert sizer.size(loaded, NO_DIMS).height == sizer.size(bare, NO_DIMS).height
 
     def test_scaled_restores_the_literal_reading(self) -> None:
         config = load_config(set_overrides=["card.height_mode=scaled"])
@@ -1027,15 +1082,26 @@ class TestHeightMode:
         short = replace(tall, dims=replace(tall.dims, width=tall.dims.width * Decimal("0.6")))
         assert sizer.size(short, NO_DIMS).height < sizer.size(tall, NO_DIMS).height
 
-    def test_the_mode_changes_the_sheet_but_not_the_rows(self) -> None:
-        """Height mode is a vertical decision; it must not re-wrap anything."""
+    def test_the_mode_moves_no_card_and_re_wraps_no_row(self) -> None:
+        """Height mode is a reserve decision, and reaches nothing physical.
+
+        It used to change the sheet's height, because it changed every card's.
+        Now it can only raise a reserve that is already below the uniform value,
+        and on this facility it binds eleven of forty-three cells without
+        changing any row's depth -- every one of them sits in a row whose
+        deepest cell reserves more.
+
+        The measured equality is the assertion, not an incidental. If a change
+        makes the mode move the envelope again, that is worth stopping on: the
+        only way it can is by reaching something physical, which is the thing
+        §16a forbids.
+        """
         uniform = placed()
         scaled = placed(set_overrides=["card.height_mode=scaled"])
         assert [r.room_ids for r in uniform.buildings[0].rows] == [
             r.room_ids for r in scaled.buildings[0].rows
         ]
-        assert uniform.buildings[0].envelope.height < scaled.buildings[0].envelope.height
-        assert uniform.buildings[0].envelope.width == scaled.buildings[0].envelope.width
+        assert uniform.buildings[0].envelope == scaled.buildings[0].envelope
 
 
 class TestFlowOverlay:

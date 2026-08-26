@@ -177,7 +177,7 @@ class GridBuilder:
             header_y = y
             depth = self._header_depth(spans, row.number)
             y = y + depth
-            height = Units(max(c.height.value for c in row.cells))
+            height = Units(max(c.reserve_height.value for c in row.cells))
             edge = door_edge(index)
             corridor = door_corridor(index)
             cards = self._row_cards(
@@ -275,10 +275,10 @@ class GridBuilder:
             if column:
                 x = x + self.gap.between(physical[column - 1], cell) + stretch
             lefts.append(x)
-            x = x + cell.width
+            x = x + cell.reserve_width
         if not reverse:
             return tuple(lefts)
-        shift = (self.margin + width) - (lefts[-1] + physical[-1].width)
+        shift = (self.margin + width) - (lefts[-1] + physical[-1].reserve_width)
         return tuple(reversed([left + shift for left in lefts]))
 
     def _row_cards(
@@ -292,18 +292,27 @@ class GridBuilder:
         corridor: int,
         height: Units,
     ) -> list[Placement]:
-        """Every card in the row, at the row's own height and justified to the width.
+        """Every card in the row, each at its own true size, fronting the corridor.
 
-        The row already occupies its tallest card's height, so a shorter card
-        leaves that space empty whether it is drawn into it or not. Drawing into
-        it costs nothing and buys the thing a reader actually uses: the footer
-        band is pinned to the foot of each card, so equal heights put every
-        room's dimensions and pressure on one line across the whole row. Ragged
-        heights put them on five.
+        The row is as deep as its deepest card *reserves*, and every card used to
+        be drawn to that depth -- which put a second scale on the drawing, and
+        one that was invisible precisely because it was uniform. Two rooms 5.4 m
+        and 6.3 m deep came out the same 197 units, seventy-five such pairs in
+        one facility, every one of them individually plausible.
+
+        The argument for it was real and is answered elsewhere: equal heights put
+        every room's dimensions on one line across the row, and ragged heights
+        put them on five. A footer band is a presentation object, so it can be
+        aligned in device space without the rectangle being stretched to meet it.
+
+        A card shorter than its row sits flush against the corridor its door
+        opens onto, which is where a room actually is: the slack falls at the
+        back wall, not between the room and the corridor serving it.
         """
         out: list[Placement] = []
         for column, (cell, x) in enumerate(zip(row.cells, columns, strict=True)):
-            rect = Rect(x, y, cell.width, height)
+            top = y if edge is Edge.TOP else y + height - cell.height
+            rect = Rect(x, top, cell.width, cell.height)
             out.append(
                 Placement(
                     room_id=cell.room_id,
@@ -311,6 +320,7 @@ class GridBuilder:
                     row=index + 1,
                     col=column + 1,
                     door=self._door(cell, rect, edge, corridor),
+                    band=Rect(x, y, cell.reserve_width, height),
                 )
             )
         return out
@@ -336,7 +346,7 @@ class GridBuilder:
             # physically contiguous either way, so the extent is well defined.
             members = range(start, index)
             left = min(columns[k] for k in members)
-            right = max(columns[k] + row.cells[k].width for k in members)
+            right = max(columns[k] + row.cells[k].reserve_width for k in members)
             zone = row.cells[start].zone
             out.append(
                 _Span(

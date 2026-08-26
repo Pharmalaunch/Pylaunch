@@ -209,6 +209,7 @@ class CardPainter:
         room: Room,
         box: Rect,
         item_dims: Mapping[str, str],
+        band: Rect | None = None,
     ) -> None:
         """Draw one card: shadow and shell, watermark, then every field above it.
 
@@ -219,12 +220,23 @@ class CardPainter:
         Under the four-field spec card the equipment block, the pressure regime,
         the watermark and the product chip are withheld -- they live in the
         registers -- so the card takes the shorter path and the flow overlay is
-        what the drawing is read for. The footprint is the same either way.
+        what the drawing is read for.
+
+        The two readings no longer share a footprint, and that is deliberate.
+        §16 governs Output File 3, which is the spec card, and §16a requires its
+        rectangle to be the room's own dimensions through the one global
+        transform -- so ``box`` is drawn exactly as given and the room is true to
+        scale. The rich card is SPEC-v1's presentation, carries an equipment
+        block §16 withholds to the registers, and is not a §16 view; it draws
+        into ``band``, the space the row actually reserved, because a block of
+        forty items cannot be laid out in a three-metre room and §13a forbids
+        cutting it. The same scoping `G27_CARD_CONTENT_RESTRICTION` already uses.
         """
         if self.detail_level == _SPEC:
             self._paint_spec(canvas, room, box)
             return
 
+        box = band if band is not None else box
         bands = self.sizer.bands(room, box.width, item_dims)
         footer = self._footer_box(box)
 

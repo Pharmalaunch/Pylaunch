@@ -29,17 +29,26 @@ its card. Everything the header needs is summed from the type scale rather than
 taken from a single header constant, so changing a type size moves the reserved
 space with it instead of quietly eating into the equipment block.
 
-**Height mode.** §7a's literal reading scales both axes. The two axes do not
-behave alike, though: widths pack end to end, so a wide card costs exactly its
-own width, while a row is as tall as its *tallest* card, so one large room
-inflates the space beside every card in its row. Measured on
-``tests/fixtures/calibration.xlsx``, cards under ``scaled`` fill 82.3% of the row
-bands they sit in -- a sixth of the grid empty for nothing. ``uniform`` height
-keeps the proportional width -- which is what carries the size comparison a
-reader actually makes, along a row -- and drops the variation that only costs
-space. ``scaled``
-restores the literal reading. Under either, a card whose detail block needs more
-room still grows: the uniform height is a floor, never a cap.
+**Height mode governs the reserve, and reaches nothing physical.** It used to
+choose the card's own height, and ``uniform`` -- the default -- gave every card
+the same one. That is §16a's degenerate-uniformity failure exactly: on the
+tracked equipment matrix, seventy-five pairs of rooms with different real depths
+were drawn at identical depths, each individually plausible, and no gate could
+see it because uniformity is invisible when it is complete.
+
+The argument for it was about packing, and it still holds -- of the reserve.
+Widths pack end to end, so a wide card costs its own width, while a row is as
+deep as its deepest *reserve*, so one demanding room costs the space beside
+every card in its row. Measured on ``tests/fixtures/calibration.xlsx``, reserves
+under ``scaled`` fill 82.3% of the row bands they sit in against ``uniform``'s
+85.9%. Under either mode the drawn cards fill 78.4%, because that residue is
+annotation space and belongs to no room.
+
+What changed is which of those the reader is shown. The card is its room on both
+axes now; the reserve absorbs everything else. A detail block that needs more
+than its room has still gets it -- §13a forbids capping the block -- but it gets
+it from the reserve, because §16a forbids an annotation band sizing the physical
+object it annotates.
 """
 
 from __future__ import annotations
@@ -137,11 +146,32 @@ def baseline(top: Units, size: Decimal, band: Units) -> Units:
 
 @dataclass(frozen=True, slots=True)
 class Cell:
-    """One room and the footprint reserved for it."""
+    """One room, at the size it is, and the space the drawing reserves for it.
+
+    Two sizes, because §16a makes them two different things and conflating them
+    is what put a second scale on the drawing.
+
+    ``width`` and ``height`` are the **physical** rectangle: the room's approved
+    dimensions through the one global transform, and nothing else. No floor, no
+    uniform mode, no growing to fit text. This is what gets drawn.
+
+    ``reserve_width`` and ``reserve_height`` are the **device** footprint the row
+    planner packs against -- the rectangle plus whatever presentation objects
+    hang off it, chiefly the annotation bands. Growing the pitch between cards so
+    two bands do not collide is legal, because a band is a presentation object
+    laid out in device space. Growing the rectangle is not.
+
+    Keeping that a type distinction rather than a comment is the point. Both
+    stretches this replaced were individually reasonable -- one grew the card to
+    fit its own text, the other squared a row off to align its footers -- and
+    together they left 43 of 43 cards untrue and no gate able to say so.
+    """
 
     room: Room
     width: Units
     height: Units
+    reserve_width: Units
+    reserve_height: Units
 
     @property
     def room_id(self) -> str:
@@ -317,16 +347,30 @@ class CellSizer:
         an optional argument is exactly how those two come to disagree.
         """
         width = self.width_of(room)
-        base = (
-            self.uniform_height
-            if self.uniform_height is not None
-            else room.dims.width.to_units(self.scale)
+        height = room.dims.width.to_units(self.scale)
+        # The reserve, and only the reserve, answers to legibility. `uniform`
+        # reserves one pitch for the whole drawing; `scaled` reserves what each
+        # room's own content needs. Neither reaches the rectangle any more.
+        base = self.uniform_height if self.uniform_height is not None else height
+        return Cell(
+            room=room,
+            width=width,
+            height=height,
+            reserve_width=max(width, self.min_width),
+            reserve_height=max(
+                base, height, self.min_height, self.bands(room, width, item_dims).height
+            ),
         )
-        height = max(base, self.min_height, self.bands(room, width, item_dims).height)
-        return Cell(room=room, width=width, height=height)
 
     def width_of(self, room: Room) -> Units:
-        return max(room.dims.length.to_units(self.scale), self.min_width)
+        """The card's drawn width: the room's length through the transform.
+
+        No floor. `card.min_size_units` is a reserve concern now -- a card
+        widened past its own room to stay legible is a second scale, which §16a
+        forbids by name, and the floor has never fired on a tracked matrix
+        anyway: every room on the equipment reference is at least 4.3 m long.
+        """
+        return room.dims.length.to_units(self.scale)
 
     def inner_width(self, width: Units) -> Units:
         return width - self.pad * 2

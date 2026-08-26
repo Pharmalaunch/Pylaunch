@@ -27,7 +27,7 @@ from pharma_layout.model.dim import Dim
 from pharma_layout.model.entities import Building, Placement, RoleTags, RoomKind
 from pharma_layout.model.enums import Edge, FlowKind, GateStatus, Severity, SiteSlot
 from pharma_layout.model.geometry import Point, Polyline, Rect, u
-from pharma_layout.model.units import Metres
+from pharma_layout.model.units import Metres, Scale
 from pharma_layout.pipeline import (
     RunContext,
     RunResult,
@@ -468,14 +468,37 @@ class TestCardPresentation:
         for room_id, text in labels.items():
             assert (text == unstated) is (room_id in silent), room_id
 
-    def test_every_card_in_a_row_shares_one_height(self, run) -> None:
-        """So the footer band lands on one baseline across the whole row."""
+    def test_every_card_in_a_row_is_its_own_room_deep(self, run) -> None:
+        """The reverse of what this asserted, and the reversal is the point.
+
+        It read "every card in a row shares one height, so the footer band lands
+        on one baseline across the whole row". That was true, and the alignment
+        was real value -- ragged feet put a row's dimensions on five baselines
+        instead of one.
+
+        It was bought by drawing every card at its row's tallest, which is a
+        second scale on a physical object, and §16a prices that trade the other
+        way in as many words: no physical object may take "a fit-to-cell
+        transform, a per-object stretch or a nested transform that alters
+        effective size". A reader comparing two rooms was being shown a
+        comparison that was not true.
+
+        So the footers are ragged now, and each sits at the foot of the room it
+        belongs to. Aligning them in device space was considered and rejected: a
+        footer floated to a common baseline sits away from its own shallow card
+        and beside a neighbour's, which is a worse reading than a ragged one.
+        """
+        rooms = {r.room_id: r for r in run.model.rooms}
+        scale = Scale(load_config().decimal("layout.units_per_metre"))
+        ragged = False
         for building in run.model.buildings:
-            rows: dict[int, set[str]] = {}
+            depths: dict[int, set[str]] = {}
             for placement in building.placements:
-                rows.setdefault(placement.row, set()).add(str(placement.rect.height.value))
-            for row, heights in rows.items():
-                assert len(heights) == 1, (row, sorted(heights))
+                depths.setdefault(placement.row, set()).add(str(placement.rect.height.value))
+                want = rooms[placement.room_id].dims.width.to_units(scale)
+                assert placement.rect.height == want, placement.room_id
+            ragged = ragged or any(len(d) > 1 for d in depths.values())
+        assert ragged, "no row holds rooms of differing depth; this cannot tell the rules apart"
 
     def test_two_identical_equipment_lines_are_told_apart(
         self, ctx: RunContext, real: Path

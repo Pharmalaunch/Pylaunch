@@ -323,7 +323,17 @@ class Shutter:
 
 @dataclass(frozen=True, slots=True)
 class Placement:
-    """Where one room sits on the sheet."""
+    """Where one room sits on the sheet, physically and on the page.
+
+    ``rect`` is the room: its approved dimensions through the one global
+    transform of §16a, and nothing else. ``band`` is the device-space footprint
+    reserved for it in the row, which is at least ``rect`` and is larger wherever
+    the card's annotation needs more room than the room has.
+
+    They share the edge the door opens onto, so a card that is shallower than its
+    row leaves its slack at the back wall rather than between itself and the
+    corridor serving it.
+    """
 
     room_id: str
     rect: Rect
@@ -331,6 +341,12 @@ class Placement:
     col: int
     door: Door | None
     shutter: Shutter | None = None
+    band: Rect | None = None
+
+    @property
+    def card(self) -> Rect:
+        """The footprint a card may draw into. ``rect`` unless a band was set."""
+        return self.band if self.band is not None else self.rect
 
 
 @dataclass(frozen=True, slots=True)

@@ -103,9 +103,9 @@ class GapRule:
     def run_width(self, cells: Sequence[Cell]) -> Units:
         if not cells:
             return Units(Decimal(0))
-        total = cells[0].width
+        total = cells[0].reserve_width
         for left, right in pairwise(cells):
-            total = total + self.between(left, right) + right.width
+            total = total + self.between(left, right) + right.reserve_width
         return total
 
 
@@ -270,18 +270,18 @@ class RowPlanner:
         return "row_width"
 
     def _check_fits_alone(self, cell: Cell) -> None:
-        if cell.width.value > self.usable_width.value:
+        if cell.reserve_width.value > self.usable_width.value:
             raise LayoutError(
                 "E-LAY-001",
-                f"Room {cell.room_id} ({cell.room.name}) is {cell.width} units wide, wider than "
-                f"the usable row width of {self.usable_width}.",
+                f"Room {cell.room_id} ({cell.room.name}) needs {cell.reserve_width} units, "
+                f"wider than the usable row width of {self.usable_width}.",
                 remediation="Lower `layout.units_per_metre` or raise "
                 "`layout.usable_row_width_units`. Placing it anyway would push the card past the "
                 "sheet edge, where nothing else sits for the overlap gate to catch it against.",
                 context={
                     "room_id": cell.room_id,
                     "room": cell.room.name,
-                    "card_width": str(cell.width),
+                    "card_width": str(cell.reserve_width),
                     "usable_row_width": str(self.usable_width),
                 },
             )
