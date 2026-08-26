@@ -107,3 +107,26 @@ class TestWideOpeningsAreDrawnAsTwoLeaves:
         rooms = {r.room_id: r for r in drawn.model.rooms}
         for entry in entries(drawn, "DOOR_MEET"):
             assert rooms[entry.owner_id].door.length.value > ceiling
+
+
+class TestTheCorridorStatesItsClearWidth:
+    """The other half of the question a door width half-answers.
+
+    A reader working out whether a machine can be brought in is asking about
+    the whole route. §16e annotates the band; ours never did.
+    """
+
+    def test_every_corridor_carries_one(self, drawn) -> None:
+        bands = entries(drawn, "CORRIDOR_BAND")
+        widths = entries(drawn, "CORRIDOR_WIDTH")
+        assert bands
+        assert {e.owner_id for e in widths} == {e.owner_id for e in bands}
+
+    def test_it_states_the_configured_clear_width(self, drawn) -> None:
+        configured = load_config().decimal("layout.corridor_width_m")
+        for entry in entries(drawn, "CORRIDOR_WIDTH"):
+            assert str(configured) in str(entry.text)
+
+    def test_it_says_clear_rather_than_leaving_the_number_bare(self, drawn) -> None:
+        """A bare figure on a band could be read as its drawn width."""
+        assert all("clear" in str(e.text) for e in entries(drawn, "CORRIDOR_WIDTH"))

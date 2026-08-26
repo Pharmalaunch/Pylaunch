@@ -119,6 +119,11 @@ _DOOR_LABEL_OFFSET = Decimal(9)
 _PROVENANCE_SIZE = Decimal("8.5")
 _PROVENANCE_LEADING = Decimal(11)
 _PROVENANCE_FOOT = Decimal(34)
+
+#: The corridor clear width, printed at the band's right end where the service
+#: annotation is not.
+_CORRIDOR_WIDTH_SIZE = Decimal("7.5")
+_CORRIDOR_WIDTH_PAD = Decimal(10)
 #: The dash the personnel trace is drawn with, against the solid material one, so
 #: the two are told apart by pattern and not by colour alone -- which they follow
 #: the same path, they must be. Matches the reference's 7-on 4-off.
@@ -1120,6 +1125,48 @@ def _corridor(
         owner_id=f"C{corridor.number}",
     )
     _corridor_service(canvas, corridor, band, style=style, metrics=metrics, config=config)
+    _corridor_width(canvas, corridor, band, style=style, metrics=metrics, config=config)
+
+
+def _corridor_width(
+    canvas: Canvas,
+    corridor: Corridor,
+    band: Rect,
+    *,
+    style: SheetStyle,
+    metrics: FontMetrics,
+    config: ResolvedConfig,
+) -> None:
+    """The corridor's clear width, printed on the band.
+
+    §16e annotates every corridor band with its approved clear width, and for
+    the same reason a door carries one: a reader working out whether a machine
+    can be brought in is asking about the whole route, and the corridor is the
+    half of it the door width does not answer.
+
+    Printed from the configured clear width rather than from a per-corridor
+    value, because that is what this build resolves -- one width for every
+    corridor. §9d makes it a minimum widened segment by segment against the
+    governing transport envelope, which needs a per-segment field the model does
+    not carry. Stating the one figure that is true is better than implying a
+    per-corridor result that is not, and the day the field arrives this reads it.
+    """
+    width = config.decimal("layout.corridor_width_m")
+    text = f"{width} m clear"
+    size = _CORRIDOR_WIDTH_SIZE
+    canvas.text(
+        "CORRIDOR_WIDTH",
+        Point(band.right - Units(_CORRIDOR_WIDTH_PAD), band.centre.y + Units(size / Decimal(3))),
+        text,
+        layer="LABEL",
+        size=size,
+        fill=style.ink_soft,
+        family=style.sans,
+        anchor="end",
+        advance=metrics.advance(text, size),
+        owner_id=f"C{corridor.number}",
+        verbatim=True,
+    )
 
 
 def _corridor_service(
