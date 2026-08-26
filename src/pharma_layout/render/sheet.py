@@ -39,7 +39,7 @@ from pharma_layout.model.entities import (
     SiteElement,
     VehicleRoute,
 )
-from pharma_layout.model.enums import Edge, FlowKind, SiteSlot
+from pharma_layout.model.enums import Confidence, Edge, FlowKind, SiteSlot
 from pharma_layout.model.fdm import FacilityDataModel
 from pharma_layout.model.geometry import Point, Polyline, Rect
 from pharma_layout.model.units import Scale, Units
@@ -112,6 +112,13 @@ _WALL_BREAK = Decimal(5)
 _DOOR_LABEL_SIZE = Decimal("7.5")
 #: How far off the wall the label sits, clear of the opening break above it.
 _DOOR_LABEL_OFFSET = Decimal(9)
+
+#: The provenance strip at the foot: small, right-aligned, out of the way of the
+#: scale bar on the left. It is a record somebody consults, not something the
+#: drawing should announce.
+_PROVENANCE_SIZE = Decimal("8.5")
+_PROVENANCE_LEADING = Decimal(11)
+_PROVENANCE_FOOT = Decimal(34)
 #: The dash the personnel trace is drawn with, against the solid material one, so
 #: the two are told apart by pattern and not by colour alone -- which they follow
 #: the same path, they must be. Matches the reference's 7-on 4-off.
@@ -271,6 +278,16 @@ def render_sheets(
         )
         _north_arrow(canvas, style=style, width=width, banner=top + banner.band.bottom)
         _scale_bar(canvas, style=style, metrics=metrics, height=top + depth, scale=scale)
+        _provenance(
+            canvas,
+            model=model,
+            config=config,
+            style=style,
+            metrics=metrics,
+            scale=scale,
+            width=width,
+            height=top + depth,
+        )
         _page_mark(canvas, plan, len(plans), style=style, metrics=metrics, width=width, top=top)
         if plan.kind == KIND_CAMPUS:
             paint_campus(
@@ -961,6 +978,74 @@ def _scale_bar(
         letter_spacing=Decimal(1),
         advance=metrics.advance(label, Decimal(10), bold=True, letter_spacing=Decimal(1)),
     )
+
+
+def _provenance(
+    canvas: Canvas,
+    *,
+    model: FacilityDataModel,
+    config: ResolvedConfig,
+    style: SheetStyle,
+    metrics: FontMetrics,
+    scale: Scale,
+    width: Units,
+    height: Units,
+) -> None:
+    """What produced this sheet, printed on the sheet.
+
+    §1f of the Step 5 script makes this a release condition rather than a
+    courtesy: a controlled engineering record has to be attributable "on its
+    face, without reference to the session that produced it". A drawing that
+    cannot say which specification it followed cannot be checked against that
+    specification afterwards, and the check is the only reason to keep the
+    specification.
+
+    Two lines, and only what this build can honestly derive.
+
+    The dimension basis is the first, because it is the one a reader acts on:
+    it says how much of the geometry rests on an assumption rather than on the
+    input. The second is identity -- option, scale, the specification, and the
+    instruction revision if one was bound on this machine.
+
+    **The engineering-integrity and design-maturity statuses of §22f are not
+    here.** Two reasons, both real. Gates run *after* rendering in this
+    pipeline, so a sheet cannot know its own result without a second pass; and
+    §22f requires two non-interchangeable status channels that this build models
+    as one. §22g makes an unqualified "all gates passed" a publication defect,
+    so printing a single conflated figure would be worse than printing none.
+    """
+    assumed = sum(1 for room in model.rooms if room.dims_confidence is Confidence.ASSUMED)
+    basis = (
+        f"DIMENSION BASIS: {assumed} of {len(model.rooms)} rooms carry assumed geometry"
+        if assumed
+        else "DIMENSION BASIS: every room dimension derives from the input"
+    )
+    revision = config.text("meta.instruction_revision")
+    identity = "  ·  ".join(
+        part
+        for part in (
+            f"Option {model.option_selected}" if model.option_selected else "",
+            str(scale),
+            config.text("meta.spec_version"),
+            f"instruction {revision}" if revision else "instruction as committed with this build",
+        )
+        if part
+    )
+
+    baseline = height - Units(_PROVENANCE_FOOT)
+    for index, line in enumerate((basis, identity)):
+        canvas.text(
+            "PROVENANCE",
+            Point(width - _PAD, baseline + Units(_PROVENANCE_LEADING * index)),
+            line,
+            layer="TITLE",
+            size=_PROVENANCE_SIZE,
+            fill=style.banner_meta,
+            family=style.sans,
+            anchor="end",
+            advance=metrics.advance(line, _PROVENANCE_SIZE),
+            verbatim=True,
+        )
 
 
 def _corridor(
