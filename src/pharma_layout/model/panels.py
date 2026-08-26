@@ -99,14 +99,15 @@ PANELS: Final[tuple[PanelView, ...]] = (
         code="V-04",
         title="Access and openings",
         question=(
-            "How equipment and people get in and out: every door with its approved clear "
-            "width, the double leaves above the single-leaf maximum, and the exterior "
-            "shutters. The equipment marks appear here only where the card carries them -- "
-            "under the four-field card they are withheld to the registers, and a panel "
-            "titled for equipment that showed none would be worse than one that does not "
-            "claim it."
+            "How equipment and people get in and out: every machine at its true "
+            "footprint, every door with its approved clear width, the double leaves "
+            "above the single-leaf maximum, and the exterior shutters. This panel is "
+            "where a reader checks whether what is installed can actually be brought "
+            "in, so it is the one that has to show both halves at one scale."
         ),
-        shows=frozenset({"WATERMARK", "CARD_TEXT", "DOOR", "SHUTTER", "LABEL", "LEGEND"}),
+        shows=frozenset(
+            {"EQUIPMENT", "WATERMARK", "CARD_TEXT", "DOOR", "SHUTTER", "LABEL", "LEGEND"}
+        ),
     ),
     PanelView(
         code="V-05",

@@ -1688,6 +1688,8 @@
         "material_flow",
         "personnel_flow",
         "shutter_fill",
+        "equipment_fill",
+        "equipment_stroke",
         "sans",
         "serif",
         "metrics"
@@ -1789,6 +1791,14 @@
         "shutter_fill": {
           "$ref": "#/$defs/colour",
           "description": "Roller shutter body."
+        },
+        "equipment_fill": {
+          "$ref": "#/$defs/colour",
+          "description": "True-scale equipment body. \u00a718's neutral equipment tone: a machine is not a zone and must not read as one, so it takes no grade colour. Its own value rather than the shutter's, because two conventions sharing a colour is what \u00a716m's redundant-encoding contract and the legend registry both exist to prevent."
+        },
+        "equipment_stroke": {
+          "$ref": "#/$defs/colour",
+          "description": "Outline of a true-scale equipment body, drawn solid at full stroke per \u00a718. Solid because a dashed body would read as the installed envelope, which is a different object and one this build has no clearance data to draw."
         },
         "sans": {
           "$ref": "#/$defs/fontStack",

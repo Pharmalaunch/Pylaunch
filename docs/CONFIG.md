@@ -389,6 +389,8 @@ Every colour and font stack the sheet draws with, in one place. §7f governs the
 | `palette.corridor_label_fill` | string | yes | pattern-constrained | Fill of the pill carrying a corridor's number. |
 | `palette.corridor_label_text` | string | yes | pattern-constrained | Text of the corridor pill. |
 | `palette.corridor_stroke` | string | yes | pattern-constrained | Corridor band border. |
+| `palette.equipment_fill` | string | yes | pattern-constrained | True-scale equipment body. §18's neutral equipment tone: a machine is not a zone and must not read as one, so it takes no grade colour. Its own value rather than the shutter's, because two conventions sharing a colour is what §16m's redundant-encoding contract and the legend registry both exist to prevent. |
+| `palette.equipment_stroke` | string | yes | pattern-constrained | Outline of a true-scale equipment body, drawn solid at full stroke per §18. Solid because a dashed body would read as the installed envelope, which is a different object and one this build has no clearance data to draw. |
 | `palette.ink` | string | yes | pattern-constrained | Body text and every hairline that has to read as drawn rather than printed. |
 | `palette.ink_muted` | string | yes | pattern-constrained | Tertiary text: the zone line and the legend's section headings, which are labels rather than content. |
 | `palette.ink_soft` | string | yes | pattern-constrained | Secondary text -- equipment dimensions, the dedication line, the rule. |

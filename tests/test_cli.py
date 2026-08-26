@@ -29,6 +29,20 @@ from pharma_layout.validate.gate import Evidence, registry
 from tests.conftest import write_matrix
 
 
+def _blocking(out: Path) -> list[str]:
+    """The blocking gate ids a run recorded, read back off its own report."""
+    reports = sorted(out.glob("VALIDATION*.json"))
+    assert reports, f"no validation report under {out}"
+    data = json.loads(reports[0].read_text(encoding="utf-8"))
+    gates = data.get("gates") or data.get("results") or []
+    return sorted(
+        g["gate_id"]
+        for g in gates
+        if g.get("status") == "FAIL" and g.get("severity") == "blocking"
+    )
+
+
+
 class TestInvocation:
     def test_no_command_prints_help_and_reports_usage(self, capsys) -> None:
         assert main([]) == EXIT_USAGE
@@ -266,8 +280,9 @@ class TestTheChainIsReachableFromTheCommandLine:
             "--vendor-choice",
             "1",
         ])
-        assert code == EXIT_CLEAN
+        assert code == EXIT_GATE_FAILURE
         assert (tmp_path / "out" / "MODEL_LAYOUT_GENERATOR_AUTOMATED(A).json").is_file()
+        assert _blocking(tmp_path / "out") == ["G37_EQUIPMENT_CONTAINED"]
 
     def test_vendors_writes_into_a_directory_like_every_other_stage(
         self, drugs_list: Path, tmp_path: Path
@@ -458,12 +473,27 @@ class TestRunningOneStageAtATime:
         self, drugs_list: Path, tmp_path: Path
     ) -> None:
         """Two matrix tabs are enough. Refusing without a vendor list would make
-        a buildable plant conditional on a lookup nobody asked for."""
+        a buildable plant conditional on a lookup nobody asked for.
+
+        The facility this chain builds holds two rooms whose machines do not fit
+        them -- two 4.0 x 3.0 m palletizers in 5.7 x 4.2 m, two 8.0 x 4.0 m cold
+        rooms in 9.6 x 7.1 m -- so `G37_EQUIPMENT_CONTAINED` fails and the exit
+        code says the design is not releasable. That is the truth about the
+        input and has been since before equipment was drawn; the watermark
+        simply could not show it.
+
+        So the assertion is that the *command* worked, which is what this test
+        is about: every stage ran, the artifacts were written, and the one
+        blocking gate is the known engineering one. Holding it to EXIT_CLEAN
+        would conflate "the CLI works" with "this facility is sound", and the
+        first would then be untestable until the second was fixed.
+        """
         code = main([
             "run", str(drugs_list), "--out", str(tmp_path),
             "--skip", "vendor", "--option", "1 - Premium",
         ])
-        assert code == EXIT_CLEAN
+        assert code == EXIT_GATE_FAILURE
+        assert _blocking(tmp_path / "facility") == ["G37_EQUIPMENT_CONTAINED"]
         assert not (tmp_path / "Vendor_List.xlsx").exists()
         assert (tmp_path / "facility" / "MODEL_LAYOUT_GENERATOR_AUTOMATED(A).json").is_file()
 
@@ -476,7 +506,8 @@ class TestRunningOneStageAtATime:
         code = main([
             "run", "--out", str(tmp_path), "--from", "vendor", "--option", "1 - Premium",
         ])
-        assert code == EXIT_CLEAN
+        assert code == EXIT_GATE_FAILURE
+        assert _blocking(tmp_path / "facility") == ["G37_EQUIPMENT_CONTAINED"]
         assert (tmp_path / "Vendor_List.xlsx").is_file()
         assert (tmp_path / "facility").is_dir()
 

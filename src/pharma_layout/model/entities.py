@@ -37,6 +37,7 @@ from pharma_layout.model.enums import (
 )
 from pharma_layout.model.geometry import Point, Polyline, Rect
 from pharma_layout.model.trace import RuleTrace
+from pharma_layout.model.units import Metres
 
 __all__ = [
     "DEDICATION_SEPARATOR",
@@ -44,6 +45,7 @@ __all__ = [
     "Corridor",
     "Door",
     "Equipment",
+    "EquipmentPlacement",
     "FlowLeg",
     "Placement",
     "ProvenanceNote",
@@ -228,6 +230,46 @@ class Equipment:
     dims_confidence: Confidence
     footprint_rule_id: str
     drug: str
+
+
+@dataclass(frozen=True, slots=True)
+class EquipmentPlacement:
+    """Where one physical unit stands inside its room, in metres.
+
+    §16a's second invariant is the position identity -- "the drawn origin of
+    every equipment group equals its approved plan coordinates carried through
+    the same transform" -- and `Equipment` carried a footprint and no
+    coordinates, so there was nothing for a drawn origin to equal.
+
+    **These coordinates are derived and not approved.** No input to this
+    pipeline states an equipment layout: §8e produces one as a by-product of its
+    contraction search, and that engine is not built here. What produced these
+    is a deterministic packing rule over true bodies, which is why `confidence`
+    is ASSUMED on every one of them and why they reach the Assumptions Appendix.
+    The identity is still worth checking against them -- it catches a renderer
+    that disagrees with the model, which is the failure it was written for -- but
+    it must not be read as agreement with an engineer.
+
+    ``origin_length`` and ``origin_width`` are measured from the room's own
+    origin along the room's own axes, so they survive the room being moved,
+    re-rowed or drawn on another sheet.
+
+    **There is deliberately no size here.** The footprint is `Equipment.dims`
+    and nowhere else, so no packer can quietly reduce a machine to make it fit.
+    §16a: a body that does not fit its room is an engineering sizing defect and
+    "is never resolved by scaling, cropping, moving or omitting".
+
+    ``rotated`` is the ninety-degree case §16a names: the equipment axes
+    exchanged, the room axes unchanged.
+    """
+
+    sid: str
+    room_id: str
+    ordinal: int
+    origin_length: Metres
+    origin_width: Metres
+    rotated: bool
+    confidence: Confidence = Confidence.ASSUMED
 
 
 @dataclass(frozen=True, slots=True)

@@ -176,32 +176,92 @@ equipment layer. The metre symbol is drawn verbatim — the house capitals had
 turned `4 m` into `4 M`, which is mega, the same trap `layout/cells.py` exempts
 its dimension line from.
 
-### D2 — equipment plan coordinates
+### D1 and D2 — landed
 
-The blocker, and genuinely `derive/` work rather than rendering.
+`27fd7f4` and `e4d0058`. Every room, corridor and door opening on every tracked
+fixture is drawn at exactly its approved size, and the scale bar measures four
+real metres.
 
-`Equipment` gains a position and an orientation within its room. That is §8e's
-packing solver — "2A tests deterministic orientations and packing using true
-equipment bodies and clearances and selects the smallest feasible room length
-and width" — which is *also* what §8e wants for room sizing, and which conflicts
-with `derive/dimensions.py`'s present area-formula-plus-buffer approach. Doing
-one without the other means doing it twice.
+### D3 — landed, and it found what it was built to find
 
-This slice needs its own plan. It is not a rendering change.
+Slice order turned out to be wrong in the plan, and cheaply so. This section
+said equipment coordinates were "the blocker" and needed §8e's room-sizing
+engine first, because §16a wants "approved plan coordinates" and nothing here
+approves any. The measurement said otherwise: **27 of 30 equipment-holding rooms
+already contain their machines** under a plain shelf pack, and §16a states what
+to do about the rest rather than leaving it open —
 
-### D3 — equipment bodies at true scale
+> If a drawn equipment body does not fit inside its drawn room, the defect is an
+> engineering sizing failure, and it is never resolved by scaling, cropping,
+> moving or omitting the equipment illustration.
 
-Only once D2 lands. Replaces the watermark with body, dashed installed/service
-envelope, rotated identifier, dimension annotation, operator-face mark.
+So the placement does not need to be *right* before the drawing can be *honest*.
+It needs to be deterministic, to never shrink anything, and to let what does not
+fit overflow where a reviewer can see it. `derive/placement.py` is that, tagged
+ASSUMED on every unit because no input approved a coordinate, and
+`G37_EQUIPMENT_CONTAINED` reports the rest.
 
-Gates: position identity, rendered containment, and the invariant-6 disproofs —
-degenerate uniformity, per-room area ratio, distinct-size cardinality.
+**Two rooms fail containment on the tracked matrix and that is the correct
+result.** `R-31` holds two 4.0 x 3.0 m palletizers in 5.7 x 4.2 m; `R-34` two
+8.0 x 4.0 m cold rooms in 9.6 x 7.1 m. Both were true before this stream and
+invisible: a watermark sized as a fraction of its card cannot be wrong about
+fit, because it never claimed anything about fit. The run now exits non-clean on
+those inputs, and still writes every artifact, which is what `errors.py` already
+specified — "a failed gate is reported, not raised... so a reviewer can see
+*why*".
 
-### D4 — retire the stamp
+**One room was my packer's fault and I nearly reported it as the facility's.**
+`R-30` holds two 3.5 x 2.0 m case packers in 5.1 x 3.8 m. Choosing orientations
+one unit at a time, neither turns, they will not share a shelf, and the pair
+comes out 4.0 m deep in a 3.8 m room. Turn both and they share one shelf with
+room to spare. Packing the room twice — once preferring each orientation — fits
+it. A note sending a reviewer to re-size a room that is the right size would
+have been worse than no note.
 
-`render/sheet.py:1004`'s `NOT TO SCALE / SCHEMATIC` is currently the **honest**
-statement and must stay until D1 and D3 both hold. Removing it earlier would be
-a publication defect of exactly the kind §22g describes.
+**And the first ranking of those two candidates was wrong too.** Scoring by
+compactness turned 34 of 49 units, which is a drawing asserting an orientation
+for two machines in three that no input ever gave, bought for tidier packing.
+Ranked by fit first and the input's orientation second, it turns 4.
+
+### D4 — §8e's room dimension engine
+
+Not a rendering change, and the thing D3's containment failures are asking for.
+
+Rooms here are sized by an area formula with an additive 12 m² personnel buffer
+and a 1.15 inflation cap applied to every room. §8e replaces that outright: pack
+true bodies with their side-specific clearances, contract each axis to the
+smallest feasible value, and record the proof that the next smaller increment
+fails. `R-31` and `R-34` are what an area formula gets wrong — enough total area,
+not enough of it in the right shape.
+
+It also supplies what D3 approximates. §8e's search produces an arrangement as a
+by-product, so the placements stop being ASSUMED and start being approved, and
+§16e's installed-envelope and functional-zone overlays get the clearance data
+they need. `derive/placement.py`'s shelf pack is explicitly a stand-in for it.
+
+This reverses shipped behaviour and wants its own plan and a decision, not a
+refactor.
+
+### D5 — the envelope and zone overlays
+
+§16e: draw the approved installed and service envelope and every functional zone
+that materially binds the room's size, "using registered non-solid outlines or
+hatches", so that every square metre of floor not under a body is attributable
+to something. Blocked on the same clearance data as D4, and drawing any of it
+before that arrives would be an invented element under §1d.
+
+### D6 — retire the caption
+
+Rewritten twice already, and both rewrites were forced by the sheet becoming
+true underneath it. It read `NOT TO SCALE / SCHEMATIC` while nothing was, then
+`EQUIPMENT SHOWN SCHEMATICALLY, NOT TO SCALE` while the rooms were true and the
+machines were watermarks, and now `EQUIPMENT ARRANGEMENT ASSUMED, NOT AN
+APPROVED LAYOUT` — because the bodies are their approved size and only their
+positions are derived.
+
+A disclaimer that goes on disclaiming something that has become true is the same
+defect as one that never applied, which is why this keeps moving rather than
+being left alone. It comes off when D4 makes the arrangement approved.
 
 ## Risks
 

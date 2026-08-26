@@ -23,6 +23,7 @@ from pharma_layout.errors import InvariantError
 from pharma_layout.model.entities import (
     Building,
     Equipment,
+    EquipmentPlacement,
     FlowLeg,
     ProvenanceNote,
     RoleTags,
@@ -73,6 +74,16 @@ class FacilityDataModel:
     records: tuple[SourceRecord, ...]
     rooms: tuple[Room, ...]
     equipment: tuple[Equipment, ...]
+    #: One entry per physical unit, giving §16a's position identity a subject.
+    #: Derived rather than approved -- nothing in either input states a plan
+    #: coordinate -- so every one is tagged ASSUMED. See `derive/placement.py`.
+    #:
+    #: Named apart from `placements()`, which answers where a *room* sits on the
+    #: sheet. Both are positions and they are positions of different things in
+    #: different spaces: a room placement is in drawing units on a sheet, a unit
+    #: placement is in metres inside a room, and §16a is a rule about not letting
+    #: those two spaces bleed into one another.
+    units: tuple[EquipmentPlacement, ...]
     buildings: tuple[Building, ...]
     site: tuple[SiteElement, ...]
     routes: tuple[VehicleRoute, ...]

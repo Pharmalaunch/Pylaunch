@@ -891,6 +891,8 @@
     "material_flow": "#1F63A8",
     "personnel_flow": "#2A8B4E",
     "shutter_fill": "#D8D2C2",
+    "equipment_fill": "#DCD6C8",
+    "equipment_stroke": "#8F887A",
     "sans": "JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
     "serif": "JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
     "metrics": "jetbrains-mono"

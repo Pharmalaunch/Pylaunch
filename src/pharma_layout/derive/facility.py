@@ -30,6 +30,7 @@ from dataclasses import replace
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.derive.doors import attach_doors
 from pharma_layout.derive.numbering import Numbering
+from pharma_layout.derive.placement import place_equipment, unplaceable
 from pharma_layout.derive.provenance import assumption_notes, open_item_notes
 from pharma_layout.derive.roles import RoleDetector
 from pharma_layout.derive.rooms import RoomDeriver, equipment_for
@@ -85,6 +86,7 @@ def build_facility(
     rooms = _attach_serves(rooms, serves, by_handle)
     equipment = equipment_for(rooms, deriver.dims)
     rooms = attach_doors(rooms, equipment, config)
+    placements = place_equipment(rooms, equipment)
 
     model = FacilityDataModel(
         spec_version=config.text("meta.spec_version"),
@@ -99,6 +101,7 @@ def build_facility(
         records=tuple(sorted(records, key=lambda r: r.sid)),
         rooms=rooms,
         equipment=equipment,
+        units=placements,
         buildings=(),
         site=(),
         routes=(),
@@ -119,6 +122,7 @@ def build_facility(
             deriver.policy.criteria,
             equipment=equipment,
             corridor_width=Metres(config.decimal("layout.corridor_width_m")),
+            over_full=unplaceable(rooms, equipment, placements),
         ),
         counts=_counts(records, rooms, equipment),
     )

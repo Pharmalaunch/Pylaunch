@@ -186,12 +186,16 @@ class TestTheScaleBarSaysSomethingTrue:
         assert widths, "the sheet draws no scale bar"
         assert widths == {scale()}
 
-    def test_the_caption_names_what_is_still_schematic(self, drawn) -> None:
+    def test_the_caption_names_what_is_still_assumed_and_nothing_else(self, drawn) -> None:
         """§22g's rule, applied to a drawing: no unqualified claim either way.
 
-        "NOT TO SCALE" over a true-scale room plan is as false as "to scale"
-        over a watermarked equipment layer. The caption names the exception
-        until D3 removes it.
+        And no stale one. This caption has been wrong in both directions: "NOT
+        TO SCALE" while the rooms were true, then "EQUIPMENT SHOWN
+        SCHEMATICALLY" while the bodies were. A disclaimer that goes on
+        disclaiming something that has become true is the same defect as one
+        that never applied.
+
+        What is still assumed is where a machine stands, never how big it is.
         """
         labels = [
             str(e.text)
@@ -201,8 +205,8 @@ class TestTheScaleBarSaysSomethingTrue:
         ]
         assert labels
         for label in labels:
-            assert "EQUIPMENT" in label, label
-            assert not label.startswith("NOT TO SCALE"), label
+            assert "ARRANGEMENT ASSUMED" in label, label
+            assert "NOT TO SCALE" not in label, label
 
     def test_the_metre_symbol_survives_the_house_capitals(self, drawn) -> None:
         """`M` is mega. The sheet is set in capitals and this run is exempt."""

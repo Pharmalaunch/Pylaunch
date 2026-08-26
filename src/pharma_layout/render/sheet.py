@@ -47,6 +47,7 @@ from pharma_layout.model.units import Scale, Units
 from pharma_layout.naming import artifact_name
 from pharma_layout.render.canvas import Canvas, RenderedSheet
 from pharma_layout.render.card import CardPainter, CardStyle
+from pharma_layout.render.equipment import EquipmentPainter, EquipmentStyle
 from pharma_layout.render.legend import DELIVERY_MARK, Drawn, LegendPainter, LegendStyle
 from pharma_layout.render.pages import (
     PageStyle,
@@ -183,6 +184,8 @@ class SheetStyle:
     material_flow: str
     personnel_flow: str
     shutter_fill: str
+    equipment_fill: str
+    equipment_stroke: str
     sans: str
     serif: str
 
@@ -482,6 +485,16 @@ def _floor_plan(
     # The same map layout measured the equipment block against, from the same
     # function, so the space reserved and the lines drawn cannot disagree.
     item_dims = item_dimensions(model, config)
+    bodies = EquipmentPainter.from_config(config, card.sizer.scale, metrics)
+    body_style = EquipmentStyle(
+        fill=style.equipment_fill,
+        stroke=style.equipment_stroke,
+        ink=style.ink,
+        ink_soft=style.ink_soft,
+        sans=style.sans,
+    )
+    units = EquipmentPainter.by_room(model.units)
+    catalogue = {item.sid: item for item in model.equipment}
     for placement in building.placements:
         card.paint(
             canvas,
@@ -489,6 +502,13 @@ def _floor_plan(
             _shifted(placement.rect, shift),
             item_dims,
             _shifted(placement.card, shift),
+        )
+        bodies.paint(
+            canvas,
+            _shifted(placement.rect, shift),
+            units.get(placement.room_id, ()),
+            catalogue,
+            style=body_style,
         )
         if placement.door is not None:
             _door(
@@ -995,12 +1015,21 @@ def _scale_bar(
     cannot be held against anything would be the one false statement left at the
     foot of a true drawing.
 
-    The caption names what is still schematic rather than dismissing the whole
-    sheet. Equipment is a watermark at a fraction of its card, which is §16a's
-    named prohibition and Stream D's next slice; until it is a body at approved
-    coordinates the drawing owes the reader that exception in writing. §22g's
-    rule applies to a drawing exactly as to a status line -- an unqualified claim
-    that covers both what holds and what does not is itself the defect.
+    The caption names what is still assumed rather than dismissing the whole
+    sheet. It has been rewritten twice as the sheet became true, which is the
+    point of having it: it read "NOT TO SCALE / SCHEMATIC" while nothing was,
+    then "EQUIPMENT SHOWN SCHEMATICALLY, NOT TO SCALE" while the rooms were and
+    the machines were watermarks. Both are false now. Every body is its approved
+    footprint through the same transform as its room.
+
+    What is still assumed is the *arrangement*. §16a asks for "approved plan
+    coordinates" and no input to this pipeline states one, so the positions come
+    from a deterministic packing rule and are tagged ASSUMED on every unit. A
+    reader may measure any body on this sheet and trust the answer; they may not
+    read where it stands as a decision anybody made. §22g's rule applies to a
+    drawing exactly as to a status line -- an unqualified claim covering both
+    what holds and what does not is itself the defect, and so is a disclaimer
+    that goes on disclaiming something that has since become true.
     """
     y = height - Units(Decimal(24))
     divisions = 4
@@ -1024,7 +1053,7 @@ def _scale_bar(
     # The rate keeps its lowercase `m` for the same reason, which is also the
     # correct SI symbol; it read "UNITS/M" before, and that was wrong the whole
     # time without mattering, because the bar it qualified measured nothing.
-    label = f"{divisions} m  ·  EQUIPMENT SHOWN SCHEMATICALLY, NOT TO SCALE  ·  {scale}"
+    label = f"{divisions} m  ·  EQUIPMENT ARRANGEMENT ASSUMED, NOT AN APPROVED LAYOUT  ·  {scale}"
     canvas.text(
         "SCALE_LABEL",
         Point(bar.right + Units(Decimal(14)), y),

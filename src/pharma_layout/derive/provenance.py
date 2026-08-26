@@ -255,13 +255,14 @@ def open_item_notes(
     *,
     equipment: Sequence[Equipment],
     corridor_width: Metres,
+    over_full: Sequence[str],
 ) -> tuple[ProvenanceNote, ...]:
     """Appendix B: everything awaiting a reviewer decision.
 
-    ``equipment`` and ``corridor_width`` are keyword-only and have no defaults.
-    A default of ``()`` would make a caller that forgot it produce a silent,
-    empty result -- which is the exact failure the first of them was added to
-    end, and the second would fail the same way.
+    ``equipment``, ``corridor_width`` and ``over_full`` are keyword-only and have
+    no defaults. A default of ``()`` would make a caller that forgot one produce
+    a silent, empty result -- which is the exact failure the first of them was
+    added to end, and the others would fail the same way.
     """
     notes: list[ProvenanceNote] = [
         ProvenanceNote(
@@ -288,6 +289,24 @@ def open_item_notes(
         )
         for criterion, subjects in presumption_notes(decisions, criteria)
     )
+
+    if over_full:
+        notes.append(
+            ProvenanceNote(
+                tag=Confidence.CONFLICT,
+                spec_ref="step-5 16a, step-5 8e",
+                text=f"{len(over_full)} room(s) cannot contain the equipment assigned to them: "
+                "the bodies alone, with no service clearance, no operator space and no "
+                "circulation, do not fit inside the approved room rectangle. The drawing shows "
+                "them overflowing rather than shrunk or omitted, because the defect is the "
+                "room's size and not the illustration -- section 16a assigns it to room sizing "
+                "and forbids resolving it by scaling, cropping, moving or omitting the "
+                "equipment. Re-size the rooms named here against their real bodies, which is "
+                "what section 8e's contraction search does and this build's area formula "
+                "does not.",
+                subjects=tuple(over_full)[:_MAX_SUBJECTS],
+            )
+        )
 
     unsourced = [room for room in rooms if not room.pressure.is_sourced]
     if unsourced:

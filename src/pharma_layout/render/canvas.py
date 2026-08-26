@@ -53,6 +53,14 @@ LAYER: Final[Mapping[str, int]] = {
     "CARD_SHADOW": 25,
     "CARD_FILL": 30,
     "WATERMARK": 40,
+    # True-scale equipment bodies. Above the card fill so a body reads as
+    # standing in its room, below the chrome and the text so a room's own
+    # identity is never obscured by what is installed in it. Its own rank rather
+    # than the watermark's: a watermark is a pictogram sized as a fraction of its
+    # card, which §16a names three separate prohibitions for, and the two must
+    # not be able to be mistaken for one another in the ledger or in §16d's
+    # layer order.
+    "EQUIPMENT": 45,
     "CARD_CHROME": 50,
     "CARD_TEXT": 60,
     "DOOR": 70,

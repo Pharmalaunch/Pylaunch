@@ -1144,6 +1144,14 @@ class TestGatesCanFail:
             "G23_SCHEDULE_CONTAINMENT",
             "G25_HEADER_CONTAINMENT",
             "G26_SHEET_SET_DELIVERY",
+            # Failing cases live in tests/test_equipment_gates.py: a shrunken
+            # body, a moved body, one convenient shape, and a body pushed out of
+            # its room. G37 also fails on the tracked matrix as shipped, which
+            # §16a assigns to room sizing rather than to the drawing.
+            "G35_EQUIPMENT_TRUE_SCALE",
+            "G36_EQUIPMENT_POSITION",
+            "G37_EQUIPMENT_CONTAINED",
+            "G38_EQUIPMENT_NOT_DEGENERATE",
             # Failing cases live in tests/test_legend_containment.py: a label
             # widened past the box, a section stacked onto one row, and a note
             # pushed below the foot.
