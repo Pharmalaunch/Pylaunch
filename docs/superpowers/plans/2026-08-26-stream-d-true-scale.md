@@ -149,6 +149,33 @@ The foundation, and self-contained.
 Acceptance: 43 of 43 rooms true-scale on both axes; no text clipped; no card
 collides with its neighbour; the drawing still releases every gate.
 
+**Found while building, not in the plan.** §16a's physical list is longer than
+the room card, and two other members of it were wrong:
+
+- **Doors.** The opening was clamped to a quarter of the room's width, which
+  silently narrowed **29 of 43** doors on the equipment matrix and 53 of 66 on
+  the supplied one. `R-34`'s 4.6 m opening was drawn at 2.4 m with "4.6 m"
+  printed against it by the same run — invariant 5's second half exactly, "a
+  wrongly drawn object cannot be legitimised by a correct label". Measured
+  before removing the clamp: no door on any tracked fixture is wider than its
+  own wall, the widest being 63% of it. The opening is physical and now takes
+  the transform; the swing arc is a drawing convention and keeps a bound, moved
+  from a quarter of the room's *width* to half its *depth*, which is the axis
+  the arc actually sweeps along.
+- **Corridors** were already exact — 2.4 m × 44 = 105.6 units — and are now
+  asserted rather than assumed.
+
+**The scale bar was measuring nothing.** Four divisions of thirty units, 0.68 m
+apiece at this scale, beside the words "NOT TO SCALE" — internally consistent
+while nothing on the sheet was true, and a false statement the moment rooms,
+corridors and doors became true. Divisions are one metre now. The caption names
+the remaining exception rather than dismissing the sheet: §22g's rule against an
+unqualified claim applies to a drawing exactly as to a status line, and "NOT TO
+SCALE" over a true-scale room plan is as wrong as "to scale" over a watermarked
+equipment layer. The metre symbol is drawn verbatim — the house capitals had
+turned `4 m` into `4 M`, which is mega, the same trap `layout/cells.py` exempts
+its dimension line from.
+
 ### D2 — equipment plan coordinates
 
 The blocker, and genuinely `derive/` work rather than rendering.

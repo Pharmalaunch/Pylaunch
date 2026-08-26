@@ -58,6 +58,13 @@ _NEVER_JUSTIFY = "sequence_end"
 #: Fraction along an edge where a door's hinge sits. A quarter in from the
 #: leading corner keeps the leaf clear of a neighbouring card's own door.
 _HINGE_AT = Decimal("0.25")
+#: How far into the room the swing arc may reach, as a fraction of the room's
+#: depth. The arc is a drawing convention -- §16a classes the *opening* as
+#: physical and the symbol over it as presentation -- so bounding it costs no
+#: engineering truth, while an unbounded one sweeps out through the back wall of
+#: a shallow room. Half the depth keeps the quarter-circle inside the room it
+#: belongs to at every aspect ratio on the tracked fixtures.
+_SWING_DEPTH = Decimal("0.5")
 
 
 def corridor_count(rows: int) -> int:
@@ -442,24 +449,41 @@ class GridBuilder:
         return slack / Decimal(len(row.cells) - 1)
 
     def _door(self, cell: Cell, rect: Rect, edge: Edge, corridor: int) -> Door:
-        """One door on the edge that borders the corridor, drawn to its opening.
+        """One door on the edge that borders the corridor, at its approved width.
 
-        The leaf follows the room's own door dimension so a wide material door
-        reads wider than a personnel door -- the reference's "width proportional
-        to the Room Door Dimension". It stays clamped to a quarter of the room
-        width, exactly the bound the fixed schematic leaf carried, so a wide door
-        in a small room cannot sweep past the wall and no overlap the layout
-        already prevented becomes possible. With `proportional_leaf` off, or a
-        room the door pass never reached, the fixed schematic leaf stands.
+        §16a lists "doors and openings" among the physical objects that take the
+        one global transform, so the opening in the wall is the room's approved
+        door dimension through that transform and nothing else.
+
+        It used to be clamped to a quarter of the room's width, and on the
+        tracked equipment matrix that silently narrowed 29 of 43 doors --
+        `R-34`'s 4.6 m opening was drawn at 2.4 m with "4.6 m" printed beside
+        it. §16a's fifth invariant is written against exactly that: a wrongly
+        drawn object must not be "legitimised by a correct label". Measured
+        before the clamp came off: no door on any tracked fixture is wider than
+        its own wall, the widest being 63% of it.
+
+        The swing arc is the presentation half and keeps a bound, because an arc
+        is a convention rather than a measurement and one that sweeps out
+        through the back wall of a shallow room states nothing true either. The
+        hinge yields where it must: a door wide enough that a quarter-width
+        offset would push its far jamb past the corner is hung back from the
+        corner instead, which moves a symbol and no geometry.
+
+        A door wider than its own wall is drawn at its width and overhangs it.
+        No tracked input produces one, and if one arrives the drawing should say
+        so: §16a's rule for a body that does not fit its room is that the defect
+        "is never resolved by scaling, cropping, moving or omitting", and a door
+        quietly narrowed to fit is all four at once.
         """
-        wall_clamp = Units(rect.width.value * _HINGE_AT)
         opening = (
             cell.room.door.length.to_units(self.scale)
             if self.proportional_leaf and cell.room.door is not None
             else self.door_leaf
         )
-        offset = Units(rect.width.value * _HINGE_AT)
-        leaf = min(opening, wall_clamp)
+        quarter = Units(rect.width.value * _HINGE_AT)
+        offset = max(Units(Decimal(0)), min(quarter, rect.width - opening))
+        swing = min(opening, Units(rect.height.value * _SWING_DEPTH))
         y = rect.y if edge is Edge.TOP else rect.bottom
         hinge = Point(rect.x + offset, y)
         return Door(
@@ -468,8 +492,8 @@ class GridBuilder:
             peer_room_id=None,
             edge=edge,
             hinge=hinge,
-            leaf_end=Point(hinge.x + leaf, y),
-            arc_radius=leaf.value,
+            leaf_end=Point(hinge.x + opening, y),
+            arc_radius=swing.value,
         )
 
     @staticmethod

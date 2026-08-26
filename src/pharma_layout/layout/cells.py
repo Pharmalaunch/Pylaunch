@@ -40,8 +40,8 @@ The argument for it was about packing, and it still holds -- of the reserve.
 Widths pack end to end, so a wide card costs its own width, while a row is as
 deep as its deepest *reserve*, so one demanding room costs the space beside
 every card in its row. Measured on ``tests/fixtures/calibration.xlsx``, reserves
-under ``scaled`` fill 82.3% of the row bands they sit in against ``uniform``'s
-85.9%. Under either mode the drawn cards fill 78.4%, because that residue is
+under ``scaled`` fill 85.6% of the row bands they sit in against ``uniform``'s
+89.0%. Under either mode the drawn cards fill 83.0%, because that residue is
 annotation space and belongs to no room.
 
 What changed is which of those the reader is shown. The card is its room on both

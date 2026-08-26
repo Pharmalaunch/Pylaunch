@@ -1244,15 +1244,28 @@ class TestP3GatesCanFail:
         column stopped 230 units short of the envelope: a truck dock in the
         middle of the facility, with the outbound route turning back inside the
         building to reach it. Pulling a card off the wall reproduces it.
+
+        Pulled off whichever wall the dock actually sits on rather than off the
+        right one specifically. It was written against a right-hand dock, and
+        both docks on this fixture moved to the left wall when the drawing scale
+        changed -- the column arithmetic decides which card reaches the edge, so
+        pinning the reproduction to one elevation made it a test of the fixture's
+        arrangement rather than of the gate.
         """
         building = run.model.buildings[0]
-        pulled = tuple(
-            replace(p, rect=Rect(p.rect.x, p.rect.y, p.rect.width - u(60), p.rect.height))
-            if p.shutter is not None and p.shutter.elevation is Edge.RIGHT
-            else p
-            for p in building.placements
-        )
-        assert pulled != building.placements, "expected a right-hand dock to pull"
+
+        def off_its_wall(p):
+            """Shrink the card away from the wall its shutter is on."""
+            if p.shutter is None:
+                return p
+            if p.shutter.elevation is Edge.RIGHT:
+                rect = Rect(p.rect.x, p.rect.y, p.rect.width - u(60), p.rect.height)
+            else:
+                rect = Rect(p.rect.x + u(60), p.rect.y, p.rect.width - u(60), p.rect.height)
+            return replace(p, rect=rect)
+
+        pulled = tuple(off_its_wall(p) for p in building.placements)
+        assert pulled != building.placements, "expected a dock to pull"
         broken = replace(run.model, buildings=(replace(building, placements=pulled),))
         report = self._report(broken, run.sheets, ctx)
         assert self._status(report, "G09_EXTERIOR_SHUTTER") is GateStatus.FAIL

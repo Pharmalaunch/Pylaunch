@@ -33,7 +33,7 @@ Read this before tuning ``layout.phase2_weights``. A swap is legal only between
 two cards of the same zone, so the sequence of zones along the row is identical
 before and after it, and :func:`_fragmentation` counts exactly that sequence --
 it is invariant under every move the spec permits. Measured on
-``tests/fixtures/calibration.xlsx``: **37 legal swaps offered, 0 of them change
+``tests/fixtures/calibration.xlsx``: **29 legal swaps offered, 0 of them change
 the term.** So ``zone_fragmentation`` at 250 contributes a constant to every
 candidate and ``material_travel`` at 1 decides all of them. Raising the 250 does
 nothing.
@@ -49,7 +49,7 @@ it means in practice is that Phase 2's ceiling is ``layout.phase2_passes``
 swaps for a facility of any size, and that Phase 1's zone clustering is what
 determines the layout. With the passes turned up on
 ``tests/fixtures/calibration.xlsx``, Phase 2 applies one swap, taking material
-travel from 9,678 units to 9,456.
+travel from 10,052 units to 9,579.
 """
 
 from __future__ import annotations

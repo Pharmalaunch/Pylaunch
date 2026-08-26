@@ -4,11 +4,11 @@
     {
       "id": "A-001",
       "key": "layout.units_per_metre",
-      "tag": "ASSUMED",
-      "spec_ref": "24",
-      "rationale": "The spec names a fixed units-per-metre room-card scale constant but supplies no value. Measured against the supplied 30-room matrix: the binding constraint is the narrowest card holding its topline after the degradation ladder has already abbreviated the zone label, which needs 156 units against a 4.3 m card. Minimum viable is 38; 42 is adopted for one step of headroom, consistent with the spec's instruction that the constant be increased once globally rather than tuned per project. An initial guess of 14 was wrong by a factor of three.",
+      "tag": "CONFIRMED",
+      "spec_ref": "step-5 18, step-5 16a",
+      "rationale": "Stated rather than chosen. Step 5 section 18 fixes the drawing scale at 44 drawing units per engineering metre, applied by the single global transform to every object without exception, and section 16a forbids any second scale, local factor, fit-to-cell transform or per-object stretch elsewhere in the composition. The value was 42 while no script supplied one: measured against the supplied 30-room matrix, the binding constraint was the narrowest card holding its topline after the degradation ladder had abbreviated the zone label, needing 156 units against a 4.3 m card, so minimum viable was 38 and 42 took one step of headroom. That measurement is now history rather than evidence - it corroborates 44 comfortably, and would not have justified overriding a stated value if it had disagreed. An initial guess of 14 was wrong by a factor of three.",
       "evidence": "spike/scale-calibration.md",
-      "review_status": "measured_pending_reviewer"
+      "review_status": "spec_stated"
     },
     {
       "id": "A-002",

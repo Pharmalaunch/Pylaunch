@@ -95,6 +95,127 @@ class TestTheAbsoluteSizeIdentity:
         assert len(sizes) > 5, "the fixture must hold rooms of materially different size"
 
 
+class TestTheOtherPhysicalObjects:
+    """§16a's physical list is longer than the room, and the rule is the same.
+
+    "Physical objects are room envelopes, corridors, transitions, doors and
+    openings, equipment bodies and installed envelopes..." -- so a corridor band
+    and a door opening take the one transform exactly as a card does.
+    """
+
+    def test_every_door_opening_is_its_approved_width(self, drawn) -> None:
+        """Invariant 5's second half: a wrongly drawn object must not be
+        legitimised by a correct label.
+
+        The opening was clamped to a quarter of the room's width, which narrowed
+        29 of these 43 doors -- `R-34`'s 4.6 m opening was drawn at 2.4 m with
+        "4.6 m" printed against it by the same run.
+        """
+        rooms = {r.room_id: r for r in drawn.model.rooms}
+        off = []
+        seen = set()
+        for sheet in drawn.sheets:
+            for e in sheet.ledger:
+                if e.role != "DOOR_OPENING" or e.owner_id not in rooms or e.owner_id in seen:
+                    continue
+                seen.add(e.owner_id)
+                door = rooms[e.owner_id].door
+                if door is None:
+                    continue
+                want = door.length.value * scale()
+                if abs(e.rect.width.value - want) > TOLERANCE:
+                    off.append(f"{e.owner_id}: {door.length} m -> {e.rect.width.value:.1f}")
+        assert seen, "the fixture draws no doors"
+        assert off == []
+
+    def test_no_opening_reaches_past_its_own_wall(self, drawn) -> None:
+        """What the clamp was protecting, asserted directly instead.
+
+        Measured before removing it: the widest door on any tracked fixture is
+        63% of its wall, so the clamp was buying nothing the geometry did not
+        already give. Asserting the property is what makes that safe to rely on.
+        """
+        walls = {}
+        for sheet in drawn.sheets:
+            for e in sheet.ledger:
+                if e.role == "CARD_FILL" and e.owner_id:
+                    walls.setdefault(e.owner_id, e.rect)
+        out = [
+            f"{e.owner_id}: {e.rect.x.value:.1f}..{e.rect.right.value:.1f} "
+            f"outside {walls[e.owner_id].x.value:.1f}..{walls[e.owner_id].right.value:.1f}"
+            for sheet in drawn.sheets
+            for e in sheet.ledger
+            if e.role == "DOOR_OPENING"
+            and e.owner_id in walls
+            and (
+                e.rect.x.value < walls[e.owner_id].x.value - TOLERANCE
+                or e.rect.right.value > walls[e.owner_id].right.value + TOLERANCE
+            )
+        ]
+        assert out == []
+
+    def test_every_corridor_band_is_its_approved_clear_width(self, drawn) -> None:
+        want = load_config().decimal("layout.corridor_width_m") * scale()
+        bands = [
+            e.rect.height.value
+            for sheet in drawn.sheets
+            for e in sheet.ledger
+            if e.role == "CORRIDOR_BAND"
+        ]
+        assert bands, "the fixture draws no corridors"
+        assert all(abs(b - want) <= TOLERANCE for b in bands), sorted(set(bands))
+
+
+class TestTheScaleBarSaysSomethingTrue:
+    """A graphic scale on a true drawing has to be holdable against it."""
+
+    def test_each_division_is_one_metre(self, drawn) -> None:
+        """It was thirty units -- 0.68 m at this scale, a round number of nothing.
+
+        Defensible while the caption read "NOT TO SCALE", because an
+        uncalibrated bar on a schematic measures nothing and says so. Not
+        defensible beside rooms, corridors and doors that all take the one
+        transform.
+        """
+        widths = {
+            e.rect.width.value
+            for sheet in drawn.sheets
+            for e in sheet.ledger
+            if e.role == "SCALE_DIVISION"
+        }
+        assert widths, "the sheet draws no scale bar"
+        assert widths == {scale()}
+
+    def test_the_caption_names_what_is_still_schematic(self, drawn) -> None:
+        """§22g's rule, applied to a drawing: no unqualified claim either way.
+
+        "NOT TO SCALE" over a true-scale room plan is as false as "to scale"
+        over a watermarked equipment layer. The caption names the exception
+        until D3 removes it.
+        """
+        labels = [
+            str(e.text)
+            for sheet in drawn.sheets
+            for e in sheet.ledger
+            if e.role == "SCALE_LABEL"
+        ]
+        assert labels
+        for label in labels:
+            assert "EQUIPMENT" in label, label
+            assert not label.startswith("NOT TO SCALE"), label
+
+    def test_the_metre_symbol_survives_the_house_capitals(self, drawn) -> None:
+        """`M` is mega. The sheet is set in capitals and this run is exempt."""
+        labels = [
+            str(e.text)
+            for sheet in drawn.sheets
+            for e in sheet.ledger
+            if e.role == "SCALE_LABEL"
+        ]
+        assert labels
+        assert all(" m " in label and " M " not in label for label in labels), labels
+
+
 class TestTheRatioIdentity:
     """Invariant 1's corroboration. Never the primary test -- §16a says why."""
 

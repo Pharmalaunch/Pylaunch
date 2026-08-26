@@ -236,7 +236,7 @@ class TestA4CalibrationNumbersAreStillTrue:
         cells = tuple(sizer.size(r, item_dimensions(model, config)) for r in model.rooms)
         return config, model, RowPlanner.from_config(config).plan(cells, model.roles)
 
-    def test_scaled_reserve_wastes_a_fifth_of_the_row_bands(self) -> None:
+    def test_scaled_reserve_leaves_a_seventh_of_the_row_bands_empty(self) -> None:
         """`layout/cells.py` justifies `uniform` with this figure.
 
         The figure is unchanged and what it measures is not. It was the card's
@@ -248,7 +248,7 @@ class TestA4CalibrationNumbersAreStillTrue:
         used = sum(c.reserve_height.value for r in rows for c in r.cells)
         band = sum(max(c.reserve_height.value for c in r.cells) * len(r.cells) for r in rows)
         fill = (used / band).quantize(Decimal("0.001"))
-        assert fill == Decimal("0.823"), f"cells.py says 82.3%; measured {fill * 100}%"
+        assert fill == Decimal("0.856"), f"cells.py says 85.6%; measured {fill * 100}%"
 
     def test_no_legal_swap_changes_the_fragmentation_term(self) -> None:
         """`layout/refine.py` says 34 offered, 0 changing. The second half is a theorem."""
@@ -264,7 +264,7 @@ class TestA4CalibrationNumbersAreStillTrue:
                     if _fragmentation(_swapped(row, i, j).cells) != _fragmentation(row.cells):
                         changed += 1
         assert changed == 0, f"{changed} swaps moved a term the module calls invariant"
-        assert offered == 37, f"refine.py says 37 legal swaps; measured {offered}"
+        assert offered == 29, f"refine.py says 29 legal swaps; measured {offered}"
 
 
 class TestTheProseMatchesTheMeasurement:

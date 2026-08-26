@@ -980,16 +980,31 @@ def _north_arrow(canvas: Canvas, *, style: SheetStyle, width: Units, banner: Uni
 def _scale_bar(
     canvas: Canvas, *, style: SheetStyle, metrics: FontMetrics, height: Units, scale: Scale
 ) -> None:
-    """Graphic scale bar, labelled not-to-scale, at the foot of the drawing area.
+    """Graphic scale bar, calibrated in metres, at the foot of the drawing area.
 
-    Alternating filled and open divisions rather than a plain outline. An empty
-    rectangle beside the words "not to scale" is ambiguous about which of the
-    two it is; a chequered bar is unmistakably a graphic scale, which is what
-    makes the disclaimer beside it worth printing.
+    Alternating filled and open divisions rather than a plain outline, because a
+    chequered bar is unmistakably a graphic scale where an empty rectangle is
+    ambiguous about what it is.
+
+    The divisions are one metre each now. They were thirty units -- 0.68 m at
+    this scale, and a round number of nothing -- which was defensible only while
+    the caption beside them read "NOT TO SCALE": an uncalibrated bar on a
+    schematic measures nothing and says so. It is not defensible now. Rooms,
+    corridors and door openings all take §16a's one transform, so a reader can
+    hold this bar against any of them and get a true answer, and a bar that
+    cannot be held against anything would be the one false statement left at the
+    foot of a true drawing.
+
+    The caption names what is still schematic rather than dismissing the whole
+    sheet. Equipment is a watermark at a fraction of its card, which is §16a's
+    named prohibition and Stream D's next slice; until it is a body at approved
+    coordinates the drawing owes the reader that exception in writing. §22g's
+    rule applies to a drawing exactly as to a status line -- an unqualified claim
+    that covers both what holds and what does not is itself the defect.
     """
     y = height - Units(Decimal(24))
     divisions = 4
-    step = Units(Decimal(30))
+    step = Units(scale.units_per_metre)
     bar = Rect(_PAD, y - Units(Decimal(8)), step * divisions, Units(Decimal(8)))
     for index in range(divisions):
         canvas.rect(
@@ -1002,7 +1017,14 @@ def _scale_bar(
     canvas.rect(
         "SCALE_BAR", bar, layer="LABEL", fill="none", stroke=style.ink, stroke_width=Decimal("0.9")
     )
-    label = f"NOT TO SCALE / SCHEMATIC  ·  {scale}"
+    # Verbatim, and already in the sheet's case. The bar now states a length, and
+    # the house uppercase turned "4 m" into "4 M" -- mega, not metres -- which is
+    # the same trap `layout/cells.py` exempts its dimension line from. A scale
+    # bar reading four megametres is worse than the uncalibrated one it replaced.
+    # The rate keeps its lowercase `m` for the same reason, which is also the
+    # correct SI symbol; it read "UNITS/M" before, and that was wrong the whole
+    # time without mattering, because the bar it qualified measured nothing.
+    label = f"{divisions} m  ·  EQUIPMENT SHOWN SCHEMATICALLY, NOT TO SCALE  ·  {scale}"
     canvas.text(
         "SCALE_LABEL",
         Point(bar.right + Units(Decimal(14)), y),
@@ -1014,6 +1036,7 @@ def _scale_bar(
         weight="bold",
         letter_spacing=Decimal(1),
         advance=metrics.advance(label, Decimal(10), bold=True, letter_spacing=Decimal(1)),
+        verbatim=True,
     )
 
 

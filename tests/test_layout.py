@@ -509,20 +509,33 @@ class TestCorridorsAndDoors:
         door = Dim(Metres(Decimal(door_m)), Metres(Decimal("2.4")))
         return Cell(room(room_id, CNC, door=door), u(2000), u(200), u(2000), u(200))
 
-    def test_a_wider_door_draws_a_wider_leaf(self, cfg, scale) -> None:
-        """Proportional leaf: the swing radius follows the room's door opening,
-        so a wide material door reads wider than a personnel one."""
+    def test_an_opening_is_its_approved_width_and_nothing_else(self, cfg, scale) -> None:
+        """§16a lists doors among the objects the one transform governs.
+
+        Asserted on the opening rather than the arc, because the opening is the
+        physical object and the arc is the convention drawn over it. The two
+        were one number while the opening was clamped, and the clamp is what
+        made 29 of 43 doors on the tracked matrix narrower than their labels.
+        """
         builder = GridBuilder.from_config(cfg, scale)
-        roomy = Rect(u(0), u(0), u(2000), u(200))  # quarter-width clamp is 500; nothing binds
+        roomy = Rect(u(0), u(0), u(2000), u(200))
         wide = builder._door(self._cell("R-01", "3.0"), roomy, Edge.TOP, 1)
         narrow = builder._door(self._cell("R-02", "1.0"), roomy, Edge.TOP, 1)
-        assert wide.arc_radius == Metres(Decimal("3.0")).to_units(scale).value
-        assert narrow.arc_radius == Metres(Decimal("1.0")).to_units(scale).value
-        assert wide.arc_radius > narrow.arc_radius
+        assert wide.leaf_end.x - wide.hinge.x == Metres(Decimal("3.0")).to_units(scale)
+        assert narrow.leaf_end.x - narrow.hinge.x == Metres(Decimal("1.0")).to_units(scale)
 
-    def test_the_leaf_never_sweeps_past_a_quarter_of_the_room(self, cfg, scale) -> None:
-        """A wide door in a small room is clamped, exactly the bound the fixed
-        schematic leaf carried, so no overlap the layout prevents becomes possible."""
+    def test_the_swing_is_bounded_and_the_opening_is_not(self, cfg, scale) -> None:
+        """The clamp moved off the physical half and onto the presentation half.
+
+        An arc that sweeps out through the back wall of a shallow room states
+        nothing true either, so the swing keeps a bound -- half the room's depth.
+        The opening keeps none: this door is 6.0 m in a 200-unit room and is
+        drawn at 6.0 m, overhanging its own wall, because §16a's rule for a body
+        that does not fit is that the defect "is never resolved by scaling,
+        cropping, moving or omitting" and a silently narrowed door is all four.
+        No tracked input produces one; this is the synthetic case that says what
+        would happen if one did.
+        """
         builder = GridBuilder.from_config(cfg, scale)
         tight = Rect(u(0), u(0), u(200), u(200))
         boxed = Cell(
@@ -533,8 +546,9 @@ class TestCorridorsAndDoors:
             u(200),
         )
         door = builder._door(boxed, tight, Edge.TOP, 1)
-        assert door.arc_radius < Metres(Decimal("6.0")).to_units(scale).value  # clamped
-        assert door.arc_radius == tight.width.value * Decimal("0.25")
+        assert door.leaf_end.x - door.hinge.x == Metres(Decimal("6.0")).to_units(scale)
+        assert door.hinge.x == tight.x, "hung at the corner rather than off the wall"
+        assert door.arc_radius == tight.height.value * Decimal("0.5")
 
     def test_the_fixed_leaf_returns_when_proportional_is_off(self, scale) -> None:
         """Off restores one schematic width for every door, from layout.door_leaf_m."""

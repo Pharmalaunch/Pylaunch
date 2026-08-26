@@ -1245,7 +1245,7 @@
       "properties": {
         "units_per_metre": {
           "$ref": "#/$defs/positive",
-          "description": "Metres to sheet units. Set globally, never per project or per room. Large enough that the narrowest room still holds its topline and every equipment line at legible size."
+          "description": "Metres to drawing units: the single global transform of \u00a716a, applied to every physical object without exception. Set globally, never per project, per room or per object -- \u00a716a forbids a second scale, a local factor, a fit-to-cell transform or a per-object stretch anywhere in the composition. \u00a718 states the value."
         },
         "usable_row_width_units": {
           "$ref": "#/$defs/positive",
