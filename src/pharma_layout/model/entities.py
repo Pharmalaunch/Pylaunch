@@ -273,6 +273,12 @@ class Room:
     boundary: tuple[ZoneClass, ZoneClass] | None = None
     serves: tuple[str, ...] = ()
     provenance: tuple[ProvenanceNote, ...] = ()
+    #: Whether this room holds a machine that cannot reach it along the corridor
+    #: serving it. Sizing the door correctly does not put the machine in the
+    #: room: a narrowest face wider than the corridor cannot travel there
+    #: however wide the door is, and the answer is an exterior access opening
+    #: rather than a bigger door.
+    delivery_blocked: bool = False
     #: The corridor-facing door, width x height, sized from the room's equipment
     #: ingress by :class:`~pharma_layout.derive.doors.DoorSizer`. ``None`` until
     #: the derive step attaches it, and on a model built before doors existed.

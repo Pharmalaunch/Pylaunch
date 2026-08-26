@@ -104,7 +104,28 @@ def attach_doors(
     equipment list stays valid against the returned rooms.
     """
     sizer = DoorSizer.from_config(config)
+    corridor = Metres(config.decimal("layout.corridor_width_m"))
     by_room: dict[str, list[Equipment]] = {}
     for item in equipment:
         by_room.setdefault(item.room_id, []).append(item)
-    return tuple(replace(room, door=sizer.dim(by_room.get(room.room_id, ()))) for room in rooms)
+    return tuple(
+        replace(
+            room,
+            door=sizer.dim(by_room.get(room.room_id, ())),
+            delivery_blocked=_undeliverable(by_room.get(room.room_id, ()), corridor),
+        )
+        for room in rooms
+    )
+
+
+def _undeliverable(items: Sequence[Equipment], corridor: Metres) -> bool:
+    """Whether anything here is too wide to travel the corridor to its own door.
+
+    The same bare-geometry test `provenance` reports as an open item, and
+    deliberately the same: two statements of one fact that could disagree are
+    worse than one. Narrow face against corridor width, with no handling
+    clearance and no turning radius, because neither is a value this project
+    has -- so a room this flags definitely has the problem, and a room it does
+    not flag has not been cleared of it.
+    """
+    return any(governing_side(item.dims) > corridor for item in items)

@@ -47,7 +47,7 @@ from pharma_layout.model.units import Scale, Units
 from pharma_layout.naming import artifact_name
 from pharma_layout.render.canvas import Canvas, RenderedSheet
 from pharma_layout.render.card import CardPainter, CardStyle
-from pharma_layout.render.legend import Drawn, LegendPainter, LegendStyle
+from pharma_layout.render.legend import DELIVERY_MARK, Drawn, LegendPainter, LegendStyle
 from pharma_layout.render.pages import (
     PageStyle,
     campus_depth,
@@ -114,6 +114,14 @@ _WALL_BREAK = Decimal(5)
 _DOOR_LABEL_SIZE = Decimal("7.5")
 #: How far off the wall the label sits, clear of the opening break above it.
 _DOOR_LABEL_OFFSET = Decimal(9)
+#: The delivery mark sits a line further out than the width it qualifies, and
+#: smaller: the width is the number a reader came for, the mark is why it does
+#: not settle the question. Its offset is derived from the width label's rather
+#: than chosen, because the two are one stack -- a door in a bottom wall draws
+#: both upward, and eighteen units cleared the label by a tenth of a unit.
+_DELIVERY_MARK_SIZE = Decimal("6.4")
+_DELIVERY_MARK_GAP = Decimal("3.5")
+_DELIVERY_MARK_OFFSET = _DOOR_LABEL_OFFSET + _DOOR_LABEL_SIZE + _DELIVERY_MARK_GAP
 
 #: The provenance strip at the foot: small, right-aligned, out of the way of the
 #: scale bar on the left. It is a record somebody consults, not something the
@@ -491,6 +499,7 @@ def _floor_plan(
                 formatter=card.formatter,
                 clear=model.room(placement.room_id).door,
                 single_leaf_max=config.decimal("doors.single_leaf_max_m"),
+                blocked=model.room(placement.room_id).delivery_blocked,
             )
         if placement.shutter is not None:
             _shutter(canvas, placement.shutter, shift, style=style)
@@ -1350,6 +1359,7 @@ def _door(
     formatter: DimFormatter,
     clear: Dim | None = None,
     single_leaf_max: Decimal | None = None,
+    blocked: bool = False,
 ) -> None:
     """The standard three-part swing symbol: opening, leaf, arc.
 
@@ -1362,7 +1372,12 @@ def _door(
     would foul its own swing and a drawing of one is a drawing of something
     that could not be built.
 
-    Both default to absent, and absent means "draw it the way it was drawn
+    ``blocked`` is the third: §9h-1 sizes the opening to the governing unit,
+    and a room whose governing unit is wider than the corridor gets an opening
+    it can never be reached through. The width alone reads as an answer, so the
+    mark is drawn beside it -- as a qualifier of the width, not of the card.
+
+    All three default to absent, and absent means "draw it the way it was drawn
     before". A model built before the door engine existed still renders.
 
     A generic adjacency convention rather than a validated door schedule, which
@@ -1475,6 +1490,54 @@ def _door(
             metrics=metrics,
             formatter=formatter,
         )
+    if blocked:
+        _delivery_mark(canvas, door, hinge=hinge, leaf=leaf, into=into,
+                       style=style, metrics=metrics)
+
+
+def _delivery_mark(
+    canvas: Canvas,
+    door: Door,
+    *,
+    hinge: Point,
+    leaf: Point,
+    into: Decimal,
+    style: SheetStyle,
+    metrics: FontMetrics,
+) -> None:
+    """The opening the corridor cannot reach.
+
+    A door is sized to the governing unit that has to pass it. When that unit is
+    wider than the corridor serving the room, the opening is correct and
+    unusable at the same time, and a drawing that prints only the width says the
+    machine can be brought in. The run already computes this -- ``provenance``
+    reports it as an open item -- so the only thing missing was saying it where
+    the question gets asked.
+
+    It goes beside the width rather than on the card. §16 restricts the card to
+    four fields, and this qualifies none of them: the room's dimensions and its
+    Zone Class are right either way. What it qualifies is the clear width, so it
+    is drawn on the door's own layer, against the door's own owner.
+    """
+    text = DELIVERY_MARK
+    size = _DELIVERY_MARK_SIZE
+    advance = metrics.advance(text, size, bold=True)
+    centre = Decimal(hinge.x.value + leaf.x.value) / Decimal(2)
+    baseline = Units(hinge.y.value - into * _DELIVERY_MARK_OFFSET)
+    canvas.text(
+        "DELIVERY_BLOCKED",
+        Point(Units(centre), baseline),
+        text,
+        layer="DOOR",
+        size=size,
+        fill=style.accent,
+        family=style.sans,
+        weight="bold",
+        anchor="middle",
+        advance=advance,
+        owner_id=door.room_id,
+        verbatim=True,
+    )
 
 
 def _door_width_label(

@@ -45,7 +45,15 @@ from pharma_layout.render.canvas import Canvas
 from pharma_layout.render.recipes import RecipeBook, emit
 from pharma_layout.render.zones import ZoneSpine
 
-__all__ = ["Drawn", "LegendPainter", "LegendStyle"]
+__all__ = ["DELIVERY_MARK", "Drawn", "LegendPainter", "LegendStyle"]
+
+#: What the corridor-delivery mark says, defined here because the legend is the
+#: one place a convention is named. The sheet imports it to draw it, so the mark
+#: on the drawing and the mark in the key are the same string and cannot drift.
+#: The measurement, not the remedy -- the run knows the governing unit is wider
+#: than the corridor, and does not know whether the answer is an exterior
+#: opening, a knock-out panel or delivery in parts.
+DELIVERY_MARK: Final = "UNIT EXCEEDS CORRIDOR"
 
 #: A section costs its heading plus the gap before the next one, in rows.
 _SECTION_ROWS: Final = 2
@@ -580,6 +588,12 @@ class LegendPainter:
             Entry("door", "", self.door_note),
             Entry("double_door", "", self.double_door_note),
             Entry("door_width", "1.6 m", "Approved clear width, printed beside every opening"),
+            Entry(
+                "blocked",
+                DELIVERY_MARK,
+                "The governing unit is wider than the corridor serving it, "
+                "so the opening cannot be reached however wide it is sized",
+            ),
             Entry("corridor", "", "Corridor, mixed material and personnel flow"),
         )
 
@@ -684,7 +698,7 @@ class LegendPainter:
     #: convention added to the drawing must be able to reach the legend without
     #: a refactor standing in the way.
     _ENGINEERING_KINDS: ClassVar[frozenset[str]] = frozenset(
-        {"critical", "door", "door_width", "double_door", "shutter", "sizing"}
+        {"blocked", "critical", "door", "door_width", "double_door", "shutter", "sizing"}
     )
 
     def _engineering_sample(
@@ -723,7 +737,7 @@ class LegendPainter:
                 dash="4 3",
                 radius=Decimal(2),
             )
-        elif entry.kind == "sizing":
+        elif entry.kind in ("sizing", "blocked"):
             if entry.key:
                 canvas.text(
                     "LEGEND_SAMPLE_TEXT",
