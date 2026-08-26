@@ -164,12 +164,62 @@ def build_layout(model: FacilityDataModel, config: ResolvedConfig, scale: Scale)
         open_items=(
             *model.open_items,
             *_displacement_note(displaced, model.roles),
+            *_residual_note(building),
             *notes,
             *flows.notes,
         ),
     )
     placed.invariants()
     return LayoutResult(model=placed, rows=rows, refinement=refinement)
+
+
+def _residual_note(building: Building) -> tuple[ProvenanceNote, ...]:
+    """How much of the drawn envelope corresponds to nothing in the model.
+
+    §16l: "Any visually substantial blank area bounded by room, corridor,
+    building or block lines must map to exactly one approved physical record or
+    to the union of smaller approved records. A region with no mapped record, no
+    purpose, a purpose stated only as provisional, or a geometry larger than its
+    approved record is a failure."
+
+    Measured and reported rather than gated, and the distinction matters. A gate
+    needs to be able to tell a facility that satisfies it from one that does
+    not, and this build has no vocabulary in which any facility could: there is
+    no wall record, no residual-area record and no §8e-2 residual space audit,
+    so *every* void is unmapped by construction. A blocking gate that can only
+    ever return one answer is a constant wearing a check's clothes, and this
+    project has an explicit rule against the mirror image of it.
+
+    So the figure is stated where a reviewer reads it, and §16l's gate waits for
+    the records that would give it a subject -- the same reasoning that left
+    §16a's nested-containment invariant unwritten while no sub-assembly exists.
+    """
+    envelope = building.envelope.width.value * building.envelope.height.value
+    if envelope <= 0:
+        return ()
+    mapped = (
+        sum(p.rect.width.value * p.rect.height.value for p in building.placements)
+        + sum(c.band.width.value * c.band.height.value for c in building.corridors)
+        + sum(z.band.width.value * z.band.height.value for z in building.zone_runs)
+    )
+    share = (envelope - mapped) * Decimal(100) / envelope
+    if share <= 0:
+        return ()
+    return (
+        ProvenanceNote(
+            tag=Confidence.ASSUMED,
+            spec_ref="step-5 §16l, step-5 §8e-2",
+            text=f"{share.quantize(Decimal('0.1'))}% of the drawn building envelope maps to no "
+            "record in the model: the space between cards in a row, the slack a row leaves at "
+            "its end, and the depth a shallow room leaves under the deepest reserve in its row. "
+            "Some of it is real circulation and wall thickness that a facility has and this "
+            "model does not name; section 16l requires every such region to map to exactly one "
+            "approved physical record, and the residual space audit of section 8e-2 is what "
+            "produces those records. Until it exists this figure is reported rather than gated, "
+            "because a check no facility could pass carries no information about any of them.",
+            subjects=(building.building_id,),
+        ),
+    )
 
 
 # ------------------------------------------------------------------ renumber
