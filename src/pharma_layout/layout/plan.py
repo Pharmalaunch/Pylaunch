@@ -25,6 +25,7 @@ from decimal import Decimal
 
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.derive.numbering import Numbering
+from pharma_layout.derive.sitecontext import resolve_site_context
 from pharma_layout.derive.utilities import resolve_utilities
 from pharma_layout.errors import LayoutError
 from pharma_layout.layout.cells import CellSizer
@@ -111,6 +112,7 @@ def build_layout(model: FacilityDataModel, config: ResolvedConfig, scale: Scale)
         above=margin,
         below=grid.envelope.bottom + site.box_gap,
         utilities=utilities.elements,
+        context=resolve_site_context(model.roles, config),
     )
     routed = RouteBuilder.from_config(config).build(
         grid.placements, model.roles, strips, grid.envelope

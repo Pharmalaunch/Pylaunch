@@ -813,15 +813,42 @@ class TestSiteAndRoutes:
         assert len([e for e in model.site if e.slot is SiteSlot.CONTEXT_STRIP]) == 4
         assert len([e for e in model.site if e.slot is SiteSlot.UTILITY_ROW]) == 3
 
-    def test_the_default_sequence_keeps_its_left_to_right_order(self, cfg) -> None:
+    def test_the_resolved_sequence_keeps_its_left_to_right_order(self, cfg) -> None:
+        """Entry, road, then the interfaces -- the order a vehicle meets them.
+
+        The row used to be `site.context_strip` verbatim. §8n resolves it from
+        the facility's own logistics role tags now, so what is asserted is the
+        order rather than the list: two runs over one facility must draw the
+        same row in the same order.
+        """
+        from pharma_layout.derive.sitecontext import resolve_site_context  # noqa: PLC0415
+
         model = placed()
         context = [e for e in model.site if e.slot is SiteSlot.CONTEXT_STRIP]
-        assert [e.name for e in context] == [str(x) for x in cfg.seq("site.context_strip")]
+        resolved = resolve_site_context(model.roles, cfg)
+        assert [e.name for e in context] == [e.name for e in resolved]
         assert [e.rect.x.value for e in context] == sorted(e.rect.x.value for e in context)
 
-    def test_site_boxes_are_tagged_assumed(self) -> None:
-        """A versioned default is not something the input stated."""
-        assert all(e.confidence is Confidence.ASSUMED for e in placed().site)
+    def test_a_site_box_says_whether_it_was_resolved_or_defaulted(self, cfg) -> None:
+        """The tag is the only thing telling a reviewer which of the two it is.
+
+        This fixture is the honest case for both answers: its role tags resolve,
+        so the context strip is DERIVED, and its records carry no utility text,
+        so the utility row falls back to the configured list and stays ASSUMED.
+        A blanket assertion either way would have been wrong about one of them.
+        """
+        from pharma_layout.derive.sitecontext import resolve_site_context  # noqa: PLC0415
+        from pharma_layout.derive.utilities import resolve_utilities  # noqa: PLC0415
+
+        model = placed()
+        expected = {
+            SiteSlot.CONTEXT_STRIP: bool(resolve_site_context(model.roles, cfg)),
+            SiteSlot.UTILITY_ROW: bool(resolve_utilities(model.rooms, cfg).elements),
+        }
+        assert model.site
+        for element in model.site:
+            want = Confidence.DERIVED if expected[element.slot] else Confidence.ASSUMED
+            assert element.confidence is want, element.name
 
     def test_the_strip_sits_above_the_building_and_utilities_below(self) -> None:
         model = placed()

@@ -27,6 +27,7 @@ from itertools import pairwise
 from typing import Final
 
 from pharma_layout.config.resolved import ResolvedConfig
+from pharma_layout.derive.sitecontext import SiteContextElement
 from pharma_layout.derive.utilities import UtilityElement
 from pharma_layout.model.entities import SiteElement
 from pharma_layout.model.enums import Confidence, SiteSlot
@@ -99,16 +100,28 @@ class SiteBuilder:
         above: Units,
         below: Units,
         utilities: Sequence[UtilityElement] = (),
+        context: Sequence[SiteContextElement] = (),
     ) -> SiteStrips:
         """Place both rows, evenly spaced across the building's width.
 
-        The utility row comes from `utilities` when the caller resolved any --
+        Both rows come from the caller's resolved elements where it resolved any --
         §8m makes it one element per class the facility's own records require,
         no fewer and no more. The configured `site.bottom_utility_row` remains
         as the fallback for a caller that resolved none, which is what a model
         built before the resolver existed produces.
         """
-        context = self._row(self.context_names, SiteSlot.CONTEXT_STRIP, envelope, above)
+        top = (
+            self._row(
+                tuple(c.name for c in context),
+                SiteSlot.CONTEXT_STRIP,
+                envelope,
+                above,
+                captions=tuple(c.caption for c in context),
+                confidence=Confidence.DERIVED,
+            )
+            if context
+            else self._row(self.context_names, SiteSlot.CONTEXT_STRIP, envelope, above)
+        )
         utility = (
             self._row(
                 tuple(u.utility_class for u in utilities),
@@ -122,9 +135,9 @@ class SiteBuilder:
             else self._row(self.utility_names, SiteSlot.UTILITY_ROW, envelope, below)
         )
         return SiteStrips(
-            context=context,
+            context=top,
             utility=utility,
-            landscaping=self._landscaping(context, envelope) + self._landscaping(utility, envelope),
+            landscaping=self._landscaping(top, envelope) + self._landscaping(utility, envelope),
         )
 
     def _landscaping(self, row: tuple[SiteElement, ...], envelope: Rect) -> tuple[Rect, ...]:

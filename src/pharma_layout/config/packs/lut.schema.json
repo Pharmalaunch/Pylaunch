@@ -1935,6 +1935,13 @@
       ],
       "additionalProperties": false,
       "properties": {
+        "context_structural": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "\u00a78n's structural site elements -- the entry and security control point, and the external circulation road that reaches it -- named in that order. Emitted only where an external logistics interface actually resolved, so a facility with none gets neither. Not hardcoding under \u00a71d: 'every facility with an external logistics interface has a way in from the road' is a fixed role-keyed rule resolved fresh each run, which \u00a71d explicitly permits, rather than a value justifiable only by one project's data."
+        },
         "context_strip": {
           "type": "array",
           "items": {

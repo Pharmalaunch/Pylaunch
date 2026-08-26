@@ -137,7 +137,14 @@ class TestTheCaption:
 
         plan = next(p for p in drawn.model.sheets if p.kind == KIND_FLOOR_PLAN)
         sheet = next(s for s in drawn.sheets if s.sheet_id == plan.sheet_id)
-        captions = [e for e in sheet.ledger if e.role == "SITE_CAPTION"]
+        # Owned by a utility-row element: the context strip carries captions of
+        # its own now, and counting both would make this test a sum of two
+        # unrelated numbers.
+        captions = [
+            e
+            for e in sheet.ledger
+            if e.role == "SITE_CAPTION" and e.owner_id.startswith(SiteSlot.UTILITY_ROW.value)
+        ]
         assert len(captions) == len(row(drawn))
 
 

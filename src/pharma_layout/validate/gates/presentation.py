@@ -55,7 +55,23 @@ _SPEC_DETAIL: Final = "spec"
 #: else on a card layer -- an equipment line, a pressure label, a watermark -- is
 #: a field §16 withholds to the registers, drawn where the spec says it must not.
 _SPEC_CARD_ROLES: Final[frozenset[str]] = frozenset(
-    {"CARD_FILL", "CARD_CHROME", "CARD_TEXT", "ROOM_DIM", "ZONE_CLASS_TEXT"}
+    {
+        "CARD_FILL",
+        "CARD_CHROME",
+        "CARD_TEXT",
+        "ROOM_DIM",
+        "ZONE_CLASS_TEXT",
+        # The local critical zone is not a fifth field withheld to the registers
+        # -- it is part of stating the fourth one correctly. §16e(c) requires
+        # "any local Critical Processing Zone as a distinct bounded overlay
+        # carrying its own label" on *every* room card, "never by recolouring
+        # the whole room to the critical grade". A card that showed Grade B and
+        # said nothing about the Grade A zone inside it would satisfy this gate
+        # while misstating the classification, which is the failure the Zone
+        # Class field exists to prevent.
+        "CRITICAL_ZONE",
+        "CRITICAL_ZONE_LABEL",
+    }
 )
 #: The roles that state a room's Zone Class in words -- the spec card's own line
 #: and the rich card's badge -- either of which satisfies the text half of §16's

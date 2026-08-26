@@ -2149,6 +2149,15 @@
       "rationale": "§8m names a fixed utility vocabulary -- air handling, purified water, water for injection, clean steam, plant steam, chilled water, compressed air, process gases, vacuum, process drain, electrical, UPS/emergency power and control/monitoring network -- and requires one Bottom Utility Row element per class the input resolves to. The thirteen classes are the specification's; the regular expressions that key a real utility token onto one of them are an interpretation, as are the order decisions where names overlap: WFI is tested before purified water because both are water, and UPS before electrical because 'UPS-backed control power' is a statement about resilience rather than about volts. Verified against the tracked reference matrix: all thirteen classes resolve and no token is left unmatched.",
       "evidence": null,
       "review_status": "pending_reviewer"
+    },
+    {
+      "id": "A-240",
+      "key": "site.context_structural",
+      "tag": "ASSUMED",
+      "spec_ref": "step-5 §8n, step-5 §1d",
+      "rationale": "§8n requires the structural site elements any external logistics interface implies -- a site entry and security control point, and the external circulation road that reaches it -- to be added one per resolved need. The requirement is the specification's; the two names are ours. They are emitted only where an interface actually resolved, so a facility with none draws neither, which is what keeps this a fixed role-keyed rule resolved fresh each run rather than the hardcoded list §1d forbids.",
+      "evidence": null,
+      "review_status": "pending_reviewer"
     }
   ]
 }

@@ -1783,6 +1783,10 @@
     }
   },
   "site": {
+    "context_structural": [
+      "Site Entry & Security",
+      "External Circulation Road"
+    ],
     "context_strip": [
       "Truck Entry / Inbound Loading Court",
       "Outbound Dispatch Court",
@@ -1892,6 +1896,8 @@
       "Outbound Dispatch Court": "truck",
       "Main Gate & Security Post": "gate",
       "Lobby & Visitor Parking": "lobby",
+      "Site Entry & Security": "gate",
+      "External Circulation Road": "car",
       "Utility Yard": "pump",
       "ETP / Waste Treatment Plant": "etp",
       "Fire Water Tank & Pump House": "fire_water",
