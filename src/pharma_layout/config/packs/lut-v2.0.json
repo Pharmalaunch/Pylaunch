@@ -2075,11 +2075,13 @@
     "split_on_containment": true,
     "name_template": "Change Room ({lower} to {upper})",
     "entry_name_template": "Entry Airlock ({lower} to {upper})",
-    "exit_name_template": "Exit Airlock ({upper} to {lower})"
+    "exit_name_template": "Exit Airlock ({upper} to {lower})",
+    "material_name_template": "Material Airlock ({lower} to {upper})"
   },
   "numbering": {
     "scheme": "auto",
     "flat_template": "R-{n:02d}",
+    "transition_template": "T-{n:03d}",
     "composite_template": "{building}-{zone_code}-{n:03d}"
   },
   "dispatch": {
@@ -3619,6 +3621,7 @@
     "occupancy": {
       "MATRIX": 2,
       "CHANGE": 2,
+      "AIRLOCK": 1,
       "DISPATCH": 1,
       "QC_SUPPORT": 3,
       "UTILITY_SUPPORT": 1

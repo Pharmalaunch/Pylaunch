@@ -653,7 +653,14 @@ class TestRenumbering:
         model = placed()
         b = model.buildings[0]
         reading = [rid for row in b.rows for rid in row.room_ids]
-        assert reading == [f"R-{i:02d}" for i in range(1, len(reading) + 1)]
+        # Transitions carry their own sequence, so the reading order is two
+        # interleaved runs rather than one. Each is still contiguous and in
+        # order, which is the guarantee -- an id says where a thing sits.
+        rooms = [r for r in reading if r.startswith("R-")]
+        crossings = [r for r in reading if r.startswith("T-")]
+        assert rooms == [f"R-{i:02d}" for i in range(1, len(rooms) + 1)]
+        assert crossings == [f"T-{i:03d}" for i in range(1, len(crossings) + 1)]
+        assert len(rooms) + len(crossings) == len(reading)
 
     def test_consecutive_ids_are_physical_neighbours(self) -> None:
         """The §8b guarantee serpentine exists for: R-k and R-(k+1) are adjacent.
@@ -705,9 +712,15 @@ class TestRenumbering:
 
 
 class TestSheetPlanning:
-    def test_a_small_facility_is_one_sheet(self, cfg) -> None:
+    def test_a_small_facility_is_one_floor_plan(self, cfg) -> None:
+        """One *geometry* sheet. §16n's panels are appended beside it whatever
+        the facility's size -- their trigger is whether the master plan can be
+        audited at the legibility floor, not how many rooms it has."""
+        from pharma_layout.layout.sheets import KIND_PANEL  # noqa: PLC0415
+
         rooms = tuple(room(f"R-{i:02d}", CNC) for i in range(10))
-        assert len(SheetPlanner.from_config(cfg).plan(rooms)) == 1
+        planned = SheetPlanner.from_config(cfg).plan(rooms)
+        assert len([p for p in planned if p.kind != KIND_PANEL]) == 1
 
     def test_crossing_the_threshold_produces_a_sheet_set(self, cfg) -> None:
         """Campus, one floor plan per building, §16n's panels, then the index.
@@ -812,10 +825,13 @@ class TestRealMatrix:
         could not do that while the workbook lived outside the repo -- the test
         skipped instead.
         """
-        assert len(real_model.rooms) == 36
+        assert len(real_model.rooms) == 31
         assert real_model.numbering_scheme == "flat"
-        assert len(real_model.sheets) == 1
-        assert sum(1 for r in real_model.rooms if len(r.drugs) > 1) == 25, (
+        # One *geometry* sheet; §16n's panels are appended beside it.
+        from pharma_layout.layout.sheets import KIND_PANEL  # noqa: PLC0415
+
+        assert len([p for p in real_model.sheets if p.kind != KIND_PANEL]) == 1
+        assert sum(1 for r in real_model.rooms if len(r.drugs) > 1) == 16, (
             "the two products must share, or the sweep stops exercising sharing"
         )
 
@@ -1761,7 +1777,13 @@ class TestScale:
         model, _ = big
         assert model.numbering_scheme == "composite"
         assert all("-" in r.room_id for r in model.rooms)
-        codes = {r.room_id.split("-")[1] for r in model.rooms}
+        # Transitions carry their own sequence in either scheme -- `T-001` is
+        # not `{building}-{zone_code}-{n}` and has no zone code to check.
+        codes = {
+            r.room_id.split("-")[1]
+            for r in model.rooms
+            if not r.room_id.startswith("T-")
+        }
         assert codes <= set(dict(model.zone_codes).values())
 
     def test_the_sheet_set_splits_above_its_own_threshold(self, big) -> None:

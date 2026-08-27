@@ -39,13 +39,16 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import Final
 
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.config.schema import validate_regex
 from pharma_layout.derive.attributes import AttributeResolver
 from pharma_layout.derive.dimensions import DimensionResolver
+from pharma_layout.derive.reconcile import Requirement, Unit, reconcile
 from pharma_layout.derive.sharing import DrugFacts, SharingPolicy
 from pharma_layout.errors import LimitExceeded
+from pharma_layout.model.dim import Dim
 from pharma_layout.model.entities import (
     DEDICATION_SEPARATOR,
     Equipment,
@@ -57,7 +60,7 @@ from pharma_layout.model.entities import (
 from pharma_layout.model.enums import Confidence, PressureRegime, RoomKind, ZoneClass
 from pharma_layout.model.sortkeys import CANDIDATE_ORDER
 from pharma_layout.model.trace import RuleTrace, merge_confidence
-from pharma_layout.normalize.grades import GradeResolver
+from pharma_layout.normalize.grades import GradeResolution, GradeResolver
 from pharma_layout.normalize.resolver import VocabularyReport
 from pharma_layout.text import norm, slug
 
@@ -166,25 +169,68 @@ class ContainmentDetector:
         return False, None
 
 
+#: What separates a stream prefix from the function in a stage value. The
+#: tracked matrix writes `Diluent - Packaging` and `Kit Assembly - Packaging`
+#: beside a bare `Packaging`, and §8b puts one room under all three: a single
+#: requirement "serves several source records, streams or products, it is
+#: installed once and its room is designed once ... with every served stream
+#: retained as a separate node and edge set". The streams live in the flow
+#: graph. They are not part of the room's identity.
+_STREAM_SEPARATOR: Final = " - "
+
+
+def room_function(record: SourceRecord) -> str:
+    """What function this row is performed under -- the room it belongs to.
+
+    §8b makes function the sharing criterion, and the matrix states it: `stage`
+    is an ingested column whose values are functional spaces -- `Lyophilisation`,
+    `Compounding`, `Sealing`, `Sterile Powder Handling`. Reading it is what
+    stops four spellings of stopper washing becoming four rooms.
+
+    **Stated, never inferred.** A synonym table mapping operations onto
+    functions would be an invented element under §1d and would need maintaining
+    against every matrix that arrives. This needs neither.
+
+    A matrix with no `stage` column falls back to the operation, which is the
+    behaviour every run had before this: one room per operation is wrong about
+    how many rooms a facility has, and it is not wrong about which rows belong
+    together, so it is the right thing to degrade to.
+    """
+    stage = norm(record.stage)
+    if not stage:
+        return record.operation
+    _stream, separator, function = stage.partition(_STREAM_SEPARATOR)
+    return function.strip() if separator and function.strip() else stage
+
+
 @dataclass(frozen=True, slots=True)
 class _Group:
     """One derivation key and every row that carries it.
 
     Two keys, deliberately. ``bucket`` is slug-based, so punctuation and casing
-    cannot split one operation into two rooms. ``operation`` and ``grade`` keep
+    cannot split one function into two rooms. ``function`` and ``grade`` keep
     the readable casefolded text, because that pair is what the explain output
     prints -- a room id is generated from packed coordinates and shifts whenever
     the room set changes, so it is no way to name a room to a reader.
     """
 
     bucket: tuple[str, str]
-    operation: str
+    function: str
     grade: str
     name: str
     records: tuple[SourceRecord, ...]
-    synonym_id: str | None
-    #: The distinct operation strings folded into this room. More than one only
-    #: where a synonym group merged them, and both are named in the appendix.
+    #: Every row's resolved grade, in `records` order. Resolved once, before
+    #: grouping, because the resolved class is now half the key -- and resolving
+    #: again inside `_classify` would report every row to the vocabulary twice.
+    resolutions: tuple[GradeResolution, ...]
+    #: The distinct grade *strings* the rows carry. More than one is the point:
+    #: `Grade D` and `Grade D / controlled secondary packaging area` are one
+    #: room because they are one class, and the strings are kept so a reviewer
+    #: can see which sentences were folded together.
+    grade_texts: tuple[str, ...]
+    #: The distinct operation strings this room performs. More than one is
+    #: ordinary under §8b -- the room is one function and the operations are
+    #: what that function covers -- and every one is named in the trace.
     merged_from: tuple[str, ...]
 
 
@@ -227,55 +273,79 @@ class RoomDeriver:
     ) -> tuple[Room, ...]:
         """Derive every matrix-linked room, in candidate order."""
         rooms = [
-            room for group in self._grouped(records) for room in self._rooms_for(group, report)
+            room
+            for group in self._grouped(records, report=report)
+            for room in self._rooms_for(group, report)
         ]
         return tuple(sorted(rooms, key=CANDIDATE_ORDER(self.attrs.zone_position)))
 
     # ----------------------------------------------------------------- private
 
-    def _grouped(self, records: Sequence[SourceRecord]) -> tuple[_Group, ...]:
-        """Bucket rows by derivation key.
+    def _grouped(
+        self, records: Sequence[SourceRecord], *, report: VocabularyReport
+    ) -> tuple[_Group, ...]:
+        """Bucket rows by derivation key: the function, and the resolved class.
+
+        **The class, not the grade string.** The key held the grade text, and
+        the reason given was that `Grade C/D (support area)` and `Grade C/D
+        (infeed) cascading to Grade A (discharge)` "resolve to different classes
+        and must not merge, which a class-keyed grouping would achieve only by
+        accident". Measured, the reasoning runs the other way: two texts that
+        resolve differently are separated by a class key *by construction*,
+        while a text key separates two rooms that resolve to one class merely
+        because the sentences differ. On the tracked matrix that was six rooms
+        -- two `Filling` at Grade C, two `Sealing` at Grade C, and `Grade D`
+        beside `Grade D / controlled secondary packaging area`.
 
         The bucket dictionary is local and never leaves this method; the result
         is sorted before it is returned, so insertion order cannot reach an
         output.
         """
-        buckets: dict[tuple[str, str], list[SourceRecord]] = {}
-        resolved: dict[tuple[str, str], tuple[str, str | None]] = {}
+        buckets: dict[tuple[str, str], list[tuple[SourceRecord, GradeResolution]]] = {}
+        named: dict[tuple[str, str], str] = {}
         originals: dict[tuple[str, str], set[str]] = {}
+        texts: dict[tuple[str, str], set[str]] = {}
         for record in sorted(records, key=lambda r: r.sid):
-            operation, group_id = self.synonyms.resolve(record.operation)
-            key = (slug(operation), slug(record.cleanroom_grade_raw))
-            buckets.setdefault(key, []).append(record)
-            resolved.setdefault(key, (operation, group_id))
+            function = room_function(record)
+            resolution = self.grades.resolve(
+                record.cleanroom_grade_raw,
+                record.hvac_classification_raw,
+                subject=function,
+                report=report,
+            )
+            key = (slug(function), resolution.zone_class.name.casefold())
+            buckets.setdefault(key, []).append((record, resolution))
+            named.setdefault(key, function)
             originals.setdefault(key, set()).add(record.operation)
+            texts.setdefault(key, set()).add(norm(record.cleanroom_grade_raw))
 
         groups: list[_Group] = []
         for key in sorted(buckets):
-            rows = tuple(sorted(buckets[key], key=lambda r: (r.process_seq, r.sid)))
-            canonical, group_id = resolved[key]
+            pairs = tuple(sorted(buckets[key], key=lambda p: (p[0].process_seq, p[0].sid)))
+            rows = tuple(record for record, _ in pairs)
+            function = named[key]
             sources = tuple(sorted(originals[key]))
-            # A group id alone does not mean a merge occurred: a bucket holding
-            # only the canonical string merged nothing.
-            merged = group_id if len(sources) > 1 else None
-            # The name is the operation text of the lowest-sequence row,
-            # verbatim -- unless a merge occurred, in which case the canonical
-            # string is what every member now means.
+            # The name is the *function*, and the operations it holds are in
+            # `merged_from`. It was the operation text of the lowest-sequence
+            # row, which was true while a room held one operation and became a
+            # falsehood the moment it held six -- a room named after one of its
+            # members claims the others are not there.
             groups.append(
                 _Group(
                     bucket=key,
-                    operation=norm(canonical).casefold(),
-                    grade=norm(rows[0].cleanroom_grade_raw).casefold(),
-                    name=canonical if merged is not None else rows[0].operation,
+                    function=norm(function).casefold(),
+                    grade=key[1],
+                    name=function,
                     records=rows,
-                    synonym_id=merged,
+                    resolutions=tuple(resolution for _, resolution in pairs),
+                    grade_texts=tuple(sorted(t for t in texts[key] if t)),
                     merged_from=sources,
                 )
             )
         return tuple(groups)
 
     def _rooms_for(self, group: _Group, report: VocabularyReport) -> tuple[Room, ...]:
-        classification = self._classify(group, report)
+        classification = self._classify(group)
 
         by_drug: dict[str, list[SourceRecord]] = {}
         for record in group.records:
@@ -313,56 +383,27 @@ class RoomDeriver:
             for members in cover
         )
 
-    def _classify(self, group: _Group, report: VocabularyReport) -> _Classification:
-        """Resolve the group's cleanliness class from its constituent rows.
+    def _classify(self, group: _Group) -> _Classification:
+        """The group's class, which grouping has already decided.
 
-        Every row in a group carries the same grade string by construction, but
+        It used to resolve here, and to quarantine a group whose rows disagreed:
+        "every row in a group carries the same grade string by construction, but
         not necessarily the same HVAC text, so the oracle can reach different
-        answers within one group. The lowest-sequence row governs, and any
-        disagreeing row makes the room a CONFLICT -- quarantined and reported,
-        never settled by read order.
-        """
-        resolutions = tuple(
-            (
-                record.sid,
-                self.grades.resolve(
-                    record.cleanroom_grade_raw,
-                    record.hvac_classification_raw,
-                    subject=group.name,
-                    report=report,
-                ),
-            )
-            for record in group.records
-        )
-        governing = resolutions[0][1]
-        divergent = sorted(
-            {sid for sid, r in resolutions if r.zone_class is not governing.zone_class}
-        )
-        if not divergent:
-            return _Classification(
-                governing.zone_class, governing.background, governing.confidence, governing.traces
-            )
+        answers within one group". That conflict cannot arise now, because the
+        resolved class *is* half the key -- rows that resolve differently are
+        different rooms rather than one contested room, which is the better
+        answer to the same input and the reason the key moved.
 
-        conflict = RuleTrace.of(
-            "grade.group_disagreement",
-            " vs ".join(sorted({r.zone_class.label for _, r in resolutions})),
-            confidence=Confidence.CONFLICT,
-            inputs={
-                "grade": group.grade,
-                "rows": ", ".join(divergent),
-                "governing": governing.zone_class.name,
-            },
-            spec_ref="12a, 21",
-            note="Rows sharing this room's derivation key resolve to different classifications, "
-            "because their HVAC text differs. The room is quarantined rather than classified "
-            "by read order.",
-            matched=False,
-        )
+        The signal is not lost. `grade_texts` carries every sentence folded into
+        this room, and a sentence appearing under two classes is visible as the
+        same text on two rooms.
+        """
+        governing = group.resolutions[0]
         return _Classification(
             governing.zone_class,
             governing.background,
-            Confidence.CONFLICT,
-            (*governing.traces, conflict),
+            governing.confidence,
+            governing.traces,
         )
 
     def _build(
@@ -386,7 +427,7 @@ class RoomDeriver:
                 context={"room": group.name},
             )
 
-        key = RoomKey(group.operation, group.grade, token)
+        key = RoomKey(group.function, group.grade, token)
         subject = key.render()
         lead = min(records, key=lambda r: (r.process_seq, r.sid))
 
@@ -399,20 +440,22 @@ class RoomDeriver:
         contained, containment_rule = self.containment.detect(records, pressure.regime)
 
         traces = [*classification.traces, zone.trace, pressure.trace, sized.trace]
-        if group.synonym_id is not None:
+        if len(group.merged_from) > 1:
             traces.append(
                 RuleTrace.of(
-                    f"synonym.{group.synonym_id}",
+                    "room.function_shared",
                     group.name,
                     confidence=Confidence.DERIVED,
                     inputs={
-                        "merged_from": " | ".join(group.merged_from),
+                        "operations": " | ".join(group.merged_from),
                         "rows": ", ".join(r.sid for r in records),
                     },
-                    spec_ref="8h, 12a",
-                    note="Declared-equivalent operations merged into one room by the synonym "
-                    "table. Merging two rooms is a facility decision rather than a text "
-                    "normalisation, so every source string is named here and in Appendix B.",
+                    spec_ref="8b",
+                    note="Several operations share this room because they share a function "
+                    "and a background classification, which is §8b's criterion. The trace "
+                    "used to credit the synonym table for this; the table canonicalises "
+                    "operation text and room grouping no longer reads operation text, so "
+                    "the claim named a mechanism that had merged nothing.",
                 )
             )
         if containment_rule is not None:
@@ -458,11 +501,27 @@ def equipment_for(rooms: Sequence[Room], dims: DimensionResolver) -> tuple[Equip
     and the cards cannot state different equipment. Support rooms contribute
     nothing here, which is the spec's coverage rule rather than an omission.
     """
-    return tuple(
-        _equipment_row(room, record, dims)
-        for room in rooms
-        for record in sorted(room.records, key=lambda r: r.sid)
-    )
+    out: list[Equipment] = []
+    for room in rooms:
+        resolved = {
+            record.sid: (record, *dims.footprint_for(record))
+            for record in sorted(room.records, key=lambda r: r.sid)
+        }
+        requirements = tuple(
+            Requirement(
+                sid=record.sid,
+                category=record.equipment_category,
+                length=footprint.length.value,
+                width=footprint.width.value,
+                qty=record.qty,
+                drug=record.drug,
+            )
+            for record, footprint, _rule in resolved.values()
+        )
+        for unit in reconcile(requirements):
+            record, footprint, rule = resolved[unit.sid]
+            out.append(_equipment_row(room, record, footprint, rule, unit))
+    return tuple(out)
 
 
 #: How much a footprint is worth, by the rule that produced it. Anything not
@@ -475,15 +534,23 @@ _FOOTPRINT_CONFIDENCE: Mapping[str, Confidence] = {
 }
 
 
-def _equipment_row(room: Room, record: SourceRecord, dims: DimensionResolver) -> Equipment:
-    footprint, rule = dims.footprint_for(record)
+def _equipment_row(
+    room: Room, record: SourceRecord, footprint: Dim, rule: str, unit: Unit
+) -> Equipment:
+    """One physical machine, from the row that leads it.
+
+    ``unit`` carries what §8e's plant-level reconciliation decided: how many of
+    this machine the facility installs, and every row it answers. The lead row
+    supplies the name, model and provenance -- it is the lowest source id, so
+    the choice is stable rather than whichever the spreadsheet listed first.
+    """
     return Equipment(
         sid=record.sid,
         room_id=room.room_id,
         name=record.equipment_name,
         model=record.equipment_model,
         category=record.equipment_category,
-        qty=record.qty,
+        qty=unit.qty,
         qty_confidence=record.qty_confidence,
         dims=footprint,
         # Three grades, because there are three ways to arrive at a footprint.
@@ -494,6 +561,8 @@ def _equipment_row(room: Room, record: SourceRecord, dims: DimensionResolver) ->
         dims_confidence=_FOOTPRINT_CONFIDENCE.get(rule, Confidence.DERIVED),
         footprint_rule_id=rule,
         drug=record.drug,
+        sids=unit.sids,
+        drugs=unit.drugs,
     )
 
 

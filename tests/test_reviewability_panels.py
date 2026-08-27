@@ -41,9 +41,19 @@ def sheet(result, code: str):
 
 
 def master(result):
-    from pharma_layout.layout.sheets import KIND_FLOOR_PLAN  # noqa: PLC0415
+    """§16n's "controlling geometric view", whichever kind carries it.
 
-    plan = next(p for p in result.model.sheets if p.kind == KIND_FLOOR_PLAN)
+    A set that splits names it `floor_plan`; a set that does not names the same
+    drawing `single`. Looking for one spelling found nothing the day panels
+    started publishing on an unsplit set -- which is a helper asserting how the
+    sheet set is *built*, when every test using it is about what the panels
+    show.
+    """
+    from pharma_layout.layout.sheets import KIND_FLOOR_PLAN, KIND_SINGLE  # noqa: PLC0415
+
+    plan = next(
+        p for p in result.model.sheets if p.kind in (KIND_FLOOR_PLAN, KIND_SINGLE)
+    )
     return next(s for s in result.sheets if s.sheet_id == plan.sheet_id)
 
 
@@ -92,12 +102,19 @@ class TestTheyArePublished:
 
 
 class TestTheyFilterAndNothingElse:
+    #: A panel's own furniture, which is not drawing content and is exempt.
+    #: `PAGE_BREAK` joined them the day panels began publishing on an unsplit
+    #: set: the master is the first page and has no rule above it, every panel
+    #: after it does, and the rule is where one page ends rather than anything
+    #: the panel claims about the facility.
+    FURNITURE = frozenset({"PANEL_HEADING", "PANEL_QUESTION", "PAGE_BREAK"})
+
     def test_no_panel_shows_anything_the_master_plan_does_not(self, drawn) -> None:
         """The property that separates a panel from a second drawing."""
         shown = roles(master(drawn))
         for view in PANELS:
             for role, count in roles(sheet(drawn, view.code)).items():
-                if role in {"PANEL_HEADING", "PANEL_QUESTION"}:
+                if role in self.FURNITURE:
                     continue
                 assert count <= shown[role], f"{view.code} shows more {role} than the plan"
 

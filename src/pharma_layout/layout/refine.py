@@ -33,7 +33,7 @@ Read this before tuning ``layout.phase2_weights``. A swap is legal only between
 two cards of the same zone, so the sequence of zones along the row is identical
 before and after it, and :func:`_fragmentation` counts exactly that sequence --
 it is invariant under every move the spec permits. Measured on
-``tests/fixtures/calibration.xlsx``: **29 legal swaps offered, 0 of them change
+``tests/fixtures/calibration.xlsx``: **17 legal swaps offered, 0 of them change
 the term.** So ``zone_fragmentation`` at 250 contributes a constant to every
 candidate and ``material_travel`` at 1 decides all of them. Raising the 250 does
 nothing.
@@ -48,8 +48,22 @@ best-improving swap per pass -- so this is documented rather than widened. What
 it means in practice is that Phase 2's ceiling is ``layout.phase2_passes``
 swaps for a facility of any size, and that Phase 1's zone clustering is what
 determines the layout. With the passes turned up on
-``tests/fixtures/calibration.xlsx``, Phase 2 applies one swap, taking material
-travel from 10,052 units to 9,579.
+``tests/fixtures/calibration.xlsx``, Phase 2 applies **no swap at all**, taking
+material travel from 7,017 units to 7,017.
+
+**That is a change worth reading, not a figure to update.** It applied one swap
+taking travel from 10,052 to 9,579, on a facility of twenty-five rooms derived
+one-per-operation. §8b's grouping made it sixteen rooms and the swap population
+fell from 29 to 22; §8d's material airlocks took it to 17. None of them improves
+travel. Phase 1's zone clustering
+already places sixteen rooms as well as an in-row exchange could -- which is the
+sentence above, that "Phase 1's zone clustering is what determines the layout",
+now true to the point of leaving Phase 2 nothing to do on this input.
+
+A refiner that never fires is a refiner that cannot be seen to work, so this is
+the figure to watch: if a larger facility also offers no improving swap, the
+question is whether the cost function still discriminates, not whether the
+layout is already optimal.
 """
 
 from __future__ import annotations

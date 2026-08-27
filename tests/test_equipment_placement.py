@@ -54,7 +54,22 @@ MULTIPLES = Path(__file__).parent / "fixtures" / "supplied_matrix_reference.xlsx
 #: chose orientations one unit at a time. Reporting a packer's limitation as the
 #: room's defect is the mistake this constant exists to keep visible, so it is
 #: named rather than counted.
-OVER_FULL = {"R-31", "R-34"}
+#: Empty, and that is the finding rather than a gap in the fixture.
+#:
+#: It held `R-31` and `R-34`: two palletizers in 5.7 x 4.2 m and two cold rooms
+#: in 9.6 x 7.1 m, rooms sized by an area formula that had enough total area and
+#: the wrong shape. §8e's first step -- "compute an analytic lower bound for each
+#: axis from the packed arrangement" -- sizes a room from the arrangement that
+#: will be drawn in it, so a room too small for its contents is no longer
+#: reachable through this path.
+#:
+#: That is a real change and it costs something: `G37_EQUIPMENT_CONTAINED`
+#: cannot fail on a facility this pipeline sized, because the sizer and the
+#: placer now share one packing rule and agree by construction. It can still
+#: fail on a model whose geometry did not come from here, which is what
+#: `tests/test_equipment_gates.py` exercises -- and that is the only remaining
+#: way to see it work.
+OVER_FULL: set[str] = set()
 
 
 @pytest.fixture(scope="module")
@@ -180,20 +195,21 @@ class TestThePackingIsSound:
         orientations one unit at a time.
         """
         placed_rooms = set(by_room(run)) - OVER_FULL
-        assert len(placed_rooms) >= 28
+        assert len(placed_rooms) >= 15
 
 
 class TestOverflowIsDrawnRatherThanHidden:
     """§16a: never "resolved by scaling, cropping, moving or omitting"."""
 
-    def test_the_over_full_rooms_still_place_every_unit(self, run) -> None:
-        for room_id in OVER_FULL:
-            placements = by_room(run).get(room_id, [])
-            assert placements, f"{room_id} placed nothing"
+    def test_every_room_places_every_unit_it_holds(self, run) -> None:
+        """The rule the over-full rooms used to demonstrate, asserted over all
+        of them: a unit is placed whether or not it fits, because omitting one
+        is what §16a forbids."""
+        for room_id, placements in by_room(run).items():
             expected = sum(
                 max(1, e.qty) for e in run.model.equipment if e.room_id == room_id
             )
-            assert len(placements) == expected
+            assert len(placements) == expected, room_id
 
     def test_no_unit_was_shrunk_to_make_it_fit(self, run) -> None:
         """The footprint drawn is the footprint in the register, always.
@@ -220,6 +236,7 @@ class TestOverflowIsDrawnRatherThanHidden:
         ]
         subjects = {s for n in notes for s in n.subjects}
         assert subjects == OVER_FULL
+        assert not subjects, "no room is over-full once §8e sizes it from its own pack"
 
 
 class TestItIsDeterministic:

@@ -20,6 +20,7 @@ import pytest
 from pharma_layout.config.loader import load_config
 from pharma_layout.errors import ConfigError
 from pharma_layout.pipeline import RunContext, generate
+from tests.helpers import master_ledger
 
 
 class TestTheSingleLeafMaximum:
@@ -41,7 +42,9 @@ def drawn(tracked_matrix: Path, tmp_path_factory: pytest.TempPathFactory):
 
 
 def entries(result, role: str):
-    return [e for sheet in result.sheets for e in sheet.ledger if e.role == role]
+    # The master plan only -- §16n's panels are filtered copies, so walking
+    # every sheet counts each door once per panel.
+    return [e for e in master_ledger(result) if e.role == role]
 
 
 class TestEveryDoorPrintsItsWidth:

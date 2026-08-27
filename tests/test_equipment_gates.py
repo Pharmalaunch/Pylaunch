@@ -96,18 +96,64 @@ class TestTheyPassOnTheDrawingAsBuilt:
         assert len({(e.rect.width.value, e.rect.height.value) for e in bodies}) > 10
 
 
-class TestContainmentIsTheOneThatAlreadyFails:
-    """And that is the correct result, not a defect in this stream.
+class TestContainmentCanStillFail:
+    """The gate no longer fails on anything this pipeline produces, and that
+    needed a deliberate answer rather than a deleted assertion.
 
-    §16a: "If a drawn equipment body does not fit inside its drawn room, the
-    defect is an engineering sizing failure, and it is never resolved by
-    scaling, cropping, moving or omitting the equipment illustration."
+    It used to fail on `R-31` and `R-34` -- two palletizers in 5.7 x 4.2 m, two
+    cold rooms in 9.6 x 7.1 m -- rooms an area formula gave enough total area
+    and the wrong shape. §8e's first step sizes a room from the packed
+    arrangement that will be drawn in it, so the sizer and the placer share one
+    rule and agree by construction.
+
+    **A gate that cannot fail is a constant wearing a check's clothes**, which
+    this repository says in as many words, so the question is whether anything
+    can still fail it. Something can: a model whose geometry did not come from
+    the sizer. Shrinking an approved room is exactly the input §16a describes --
+    "a drawn equipment body does not fit inside its drawn room" -- and the gate
+    still catches it. What has gone is the *facility* failing it, which is the
+    outcome the sizing work was for.
     """
 
-    def test_it_fails_on_the_rooms_that_cannot_hold_their_machines(
+    def test_it_passes_on_a_facility_this_pipeline_sized(
         self, run, ctx: RunContext
     ) -> None:
-        assert status(report(run.model, run.sheets, ctx), CONTAINED) is GateStatus.FAIL
+        assert status(report(run.model, run.sheets, ctx), CONTAINED) is GateStatus.PASS
+
+    def test_it_fails_on_a_room_shrunk_below_what_it_holds(
+        self, run, ctx: RunContext
+    ) -> None:
+        """The failing case, constructed rather than found: no input to this
+        pipeline produces one any more.
+
+        Broken in the *ledger*, not the model. The gate compares a drawn
+        `EQUIPMENT_BODY` against the drawn `CARD_FILL` of its room, so shrinking
+        an approved room changes nothing it reads -- which is the gate being
+        right about its own subject: it checks the drawing, not the intent.
+        """
+        from dataclasses import replace  # noqa: PLC0415
+
+        from pharma_layout.model.geometry import Rect  # noqa: PLC0415
+        from pharma_layout.model.units import Units  # noqa: PLC0415
+
+        sheet = next(
+            s for s in run.sheets if any(e.role == "EQUIPMENT_BODY" for e in s.ledger)
+        )
+        victim = next(e for e in sheet.ledger if e.role == "EQUIPMENT_BODY")
+        shoved = replace(
+            victim,
+            rect=Rect(
+                victim.rect.x + Units(Decimal(2000)),
+                victim.rect.y,
+                victim.rect.width,
+                victim.rect.height,
+            ),
+        )
+        ledger = tuple(shoved if e is victim else e for e in sheet.ledger)
+        sheets = tuple(
+            replace(s, ledger=ledger) if s is sheet else s for s in run.sheets
+        )
+        assert status(report(run.model, sheets, ctx), CONTAINED) is GateStatus.FAIL
 
     def test_it_passes_where_every_body_fits(self, supplied, ctx: RunContext) -> None:
         """Otherwise it would be a gate that reports failure unconditionally."""

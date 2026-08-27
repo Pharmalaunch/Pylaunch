@@ -49,7 +49,13 @@ __all__: list[str] = []
 #: traceability rule exempts them -- but only if they are also tagged, which is
 #: what stops "untraceable and unlabelled" from passing.
 _SUPPORT_KINDS = frozenset(
-    {RoomKind.QC_SUPPORT, RoomKind.UTILITY_SUPPORT, RoomKind.CHANGE, RoomKind.DISPATCH}
+    {
+        RoomKind.QC_SUPPORT,
+        RoomKind.UTILITY_SUPPORT,
+        RoomKind.CHANGE,
+        RoomKind.AIRLOCK,
+        RoomKind.DISPATCH,
+    }
 )
 
 #: A centimetre, and the most one rounded span can be adrift from its true

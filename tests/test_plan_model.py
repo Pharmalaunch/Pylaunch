@@ -80,15 +80,35 @@ class TestAMachineIsCountedOnce:
         third of a billion rupees.
         """
         assert len(plan.machines) <= len(plan.facility.equipment)
-        shared = [m for m in plan.machines if len(m.items) > 1]
+        # A machine answering more than one row, which is what "shared" means.
+        # It used to be a machine holding more than one register *item*: the
+        # collapse happened here. §8e's plant-level reconciliation now does it
+        # upstream, in derive, so an item already is one machine and the rows it
+        # answers are on the item. Counting items again would find nothing and
+        # conclude the fixture had no sharing.
+        shared = [m for m in plan.machines if len(m.sids) > 1]
         assert shared, "the fixture must hold at least one shared machine"
+        assert [m for m in plan.machines if len(m.drugs) > 1], (
+            "and at least one serving both products"
+        )
 
     def test_every_placed_item_belongs_to_exactly_one_machine(
         self, plan: PlanningModel
     ) -> None:
-        """No item may be dropped by the collapse, and none counted twice."""
+        """No row may be dropped by the collapse, and none counted twice.
+
+        Compared row for row rather than item for item: a register item now
+        answers several source rows after §8e's plant-level reconciliation, and
+        `machine.sids` reports all of them. Comparing against the lead sids
+        alone would have called a machine answering four rows a duplicate.
+        """
         collapsed = [sid for machine in plan.machines for sid in machine.sids]
-        assert sorted(collapsed) == sorted(item.sid for item in plan.facility.equipment)
+        rows = [
+            sid
+            for item in plan.facility.equipment
+            for sid in (item.sids or (item.sid,))
+        ]
+        assert sorted(collapsed) == sorted(rows)
 
     def test_the_group_takes_the_largest_count_not_the_sum(
         self, plan: PlanningModel

@@ -122,9 +122,22 @@ class RoleDetector:
 
 
 def _haystack(room: Room) -> str:
-    """The text a role pattern is matched against: the name, then stage text."""
+    """The text a role pattern is matched against.
+
+    The room name, its stage text, and **the operations it performs**. §8c is
+    explicit that a role comes from "input semantics rather than from literal
+    room names", and until §8b the room name *was* an operation sentence, so
+    matching the name happened to match the semantics. Once a room was named for
+    its function the two came apart, and every configured pattern -- `receipt
+    and identity verification`, `quarantine storage of incoming` -- stopped
+    matching a facility that still had exactly one goods receipt.
+
+    So the operations are searched directly. They are what the input said; the
+    name is now a summary of them.
+    """
     stages = sorted({record.stage for record in room.records if record.stage})
-    return " ; ".join((room.name, *stages))
+    operations = sorted({record.operation for record in room.records if record.operation})
+    return " ; ".join((room.name, *stages, *operations))
 
 
 def _order(room: Room, *, earliest: bool) -> tuple[object, ...]:

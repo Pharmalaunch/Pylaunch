@@ -137,6 +137,14 @@ class RoomKind(StrEnum):
 
     MATRIX = "MATRIX"
     CHANGE = "CHANGE"
+    #: A material transfer control, not a change room. §8d-9: "Personnel and
+    #: materials do not share a transition element by default; material uses a
+    #: separate validated material-transfer control." Its own kind because
+    #: `CHANGE` already means a gowning sequence, male and female compartments
+    #: and a personnel route to the contamination-control strategy, the
+    #: adjacency matrix and the room data sheets -- none of which a material
+    #: airlock has, and all of which it would have inherited silently.
+    AIRLOCK = "AIRLOCK"
     DISPATCH = "DISPATCH"
     QC_SUPPORT = "QC_SUPPORT"
     UTILITY_SUPPORT = "UTILITY_SUPPORT"

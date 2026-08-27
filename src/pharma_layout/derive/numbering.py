@@ -28,10 +28,14 @@ from dataclasses import dataclass, replace
 from pharma_layout.config.resolved import ResolvedConfig
 from pharma_layout.errors import ConfigError
 from pharma_layout.model.entities import Room
+from pharma_layout.model.enums import RoomKind
 
 __all__ = ["Numbering"]
 
 _SAMPLE: Mapping[str, object] = {"n": 1, "building": "B1", "zone_code": "WH"}
+
+#: The kinds §8d calls transition elements, numbered apart from rooms.
+_TRANSITION_KINDS = frozenset({RoomKind.CHANGE, RoomKind.AIRLOCK})
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +44,7 @@ class Numbering:
 
     scheme: str
     flat_template: str
+    transition_template: str
     composite_template: str
     flat_max_rooms: int
     zone_codes: tuple[tuple[str, str], ...]
@@ -47,10 +52,12 @@ class Numbering:
     @classmethod
     def from_config(cls, config: ResolvedConfig) -> Numbering:
         flat = _validated(config, "numbering.flat_template")
+        transition = _validated(config, "numbering.transition_template")
         composite = _validated(config, "numbering.composite_template")
         return cls(
             scheme=config.text("numbering.scheme"),
             flat_template=flat,
+            transition_template=transition,
             composite_template=composite,
             flat_max_rooms=config.integer("layout.flat_id_threshold"),
             zone_codes=tuple(
@@ -72,18 +79,33 @@ class Numbering:
         return "flat" if buildings == 1 and rooms <= self.flat_max_rooms else "composite"
 
     def apply(self, rooms: Sequence[Room], *, buildings: int = 1) -> tuple[Room, ...]:
-        """Number rooms in the order given, which is the packing order."""
+        """Number rooms in the order given, which is the packing order.
+
+        **Transitions take their own sequence.** A change room or material
+        airlock is a control rather than a space to work in, and one numbered
+        `R-04` in a register cannot be read for whether every boundary has one.
+        §8d treats them as their own class throughout -- their own adjacency
+        proofs, their own sizing rule under §8e-1, their own persisted interlock
+        status -- and the identifier is where that starts.
+
+        The two sequences are independent, so inserting a room never renumbers
+        a transition and inserting a transition never renumbers a room.
+        """
         scheme = self.resolved_scheme(buildings=buildings, rooms=len(rooms))
         codes = dict(self.zone_codes)
-        if scheme == "flat":
-            return tuple(
-                replace(room, room_id=self.flat_template.format(n=i))
-                for i, room in enumerate(rooms, start=1)
-            )
-
+        crossing = 0
         per_zone: dict[str, int] = {}
+        ordinary = 0
         out: list[Room] = []
         for room in rooms:
+            if room.kind in _TRANSITION_KINDS:
+                crossing += 1
+                out.append(replace(room, room_id=self.transition_template.format(n=crossing)))
+                continue
+            if scheme == "flat":
+                ordinary += 1
+                out.append(replace(room, room_id=self.flat_template.format(n=ordinary)))
+                continue
             per_zone[room.zone] = per_zone.get(room.zone, 0) + 1
             out.append(
                 replace(

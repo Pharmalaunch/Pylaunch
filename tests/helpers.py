@@ -129,3 +129,23 @@ def script_text(stem: str) -> str:
     body = found.packaged()
     assert body is not None, f"{stem} has no committed extraction"
     return body
+
+
+def master_ledger(result) -> tuple:
+    """The ledger of §16n's "controlling geometric view", and only that.
+
+    Panels are filtered copies of the master plan, so any test that *counts*
+    drawn objects across `result.sheets` counts each card once per panel. That
+    was invisible while panels published only on a facility large enough to
+    split -- a fixture below the threshold had one sheet and the count was the
+    truth. It stopped being invisible when §16n's trigger was corrected from a
+    room count to the congestion test the clause actually states.
+
+    Set-based assertions are unaffected and need not use this; counts do.
+    """
+    from pharma_layout.layout.sheets import KIND_FLOOR_PLAN, KIND_SINGLE  # noqa: PLC0415
+
+    plan = next(
+        p for p in result.model.sheets if p.kind in (KIND_FLOOR_PLAN, KIND_SINGLE)
+    )
+    return next(s for s in result.sheets if s.sheet_id == plan.sheet_id).ledger

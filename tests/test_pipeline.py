@@ -41,6 +41,7 @@ from pharma_layout.render.recipes import RecipeBook
 from pharma_layout.render.schedule import SchedulePainter
 from pharma_layout.validate.gate import GateContext, registry
 from pharma_layout.validate.runner import run_gates
+from tests.helpers import master_ledger
 
 
 @pytest.fixture
@@ -386,7 +387,9 @@ class TestCardPresentation:
         would have given.
         """
         building = run.model.buildings[0]
-        tabs = [e for s in run.sheets for e in s.ledger if e.role == "ZONE_RUN_ROW_TAB_TEXT"]
+        # The master plan only: §16n's panels are filtered copies of it, so
+        # walking every sheet counts each row tab once per panel.
+        tabs = [e for e in master_ledger(run) if e.role == "ZONE_RUN_ROW_TAB_TEXT"]
         assert len(tabs) == len(building.rows)
         assert {e.text for e in tabs} == {f"ROW {r.number}" for r in building.rows}
 
@@ -657,12 +660,16 @@ class TestCardPresentation:
             set_overrides=["card.detail_level=rich", "card.equipment_block=schedule"]
         )
         run = generate(matrix, RunContext.build(config, tmp_path / "sched"))
-        said = {
-            e.owner_id: e.text
-            for s in run.sheets
-            for e in s.ledger
-            if e.role == "EQUIPMENT_SUMMARY"
-        }
+        # Joined, not last-wins. The summary wraps, so a room whose text runs
+        # to two lines had a dict comprehension keep only the tail -- `SCHEDULE`
+        # for a card that says "2 EQUIPMENT ITEMS - SEE EQUIPMENT SCHEDULE".
+        # The assertion below is about what the card says, and the card says all
+        # of its runs.
+        said: dict[str, str] = {}
+        for sheet in run.sheets:
+            for e in sheet.ledger:
+                if e.role == "EQUIPMENT_SUMMARY":
+                    said[e.owner_id] = f"{said.get(e.owner_id, '')} {e.text or ''}".strip()
         assert said.keys() == {r.room_id for r in run.model.rooms}
         for room in run.model.rooms:
             text = said[room.room_id] or ""
@@ -953,8 +960,15 @@ class TestGatesCanFail:
         assert self._status(report, "G26_SHEET_SET_DELIVERY") is GateStatus.FAIL
 
     def test_sheet_set_gate_passes_the_single_sheet_it_plans(self, run, ctx: RunContext) -> None:
-        """And it is not vacuous: this model plans one sheet and one was drawn."""
-        assert len(run.model.sheets) == len(run.sheets) == 1
+        """And it is not vacuous: every sheet this model planned was drawn.
+
+        It read "one sheet and one was drawn", which held while §16n's panels
+        published only on a facility large enough to split. The gate's subject
+        was never the count -- it is that the planned set and the drawn set are
+        the same set, which is the gap G26 exists for.
+        """
+        assert len(run.model.sheets) == len(run.sheets)
+        assert {p.sheet_id for p in run.model.sheets} == {s.sheet_id for s in run.sheets}
         report = self._report(run.model, run.sheets, ctx)
         assert self._status(report, "G26_SHEET_SET_DELIVERY") is GateStatus.PASS
 
@@ -1385,8 +1399,21 @@ class TestSheetSet:
         return generate(matrix, RunContext.build(config, tmp_path / "set"))
 
     def test_below_the_threshold_it_stays_one_page(self, run) -> None:
-        assert len(run.model.sheets) == len(run.sheets) == 1
-        assert run.model.sheets[0].kind == "single"
+        """One *floor plan*, not one sheet.
+
+        §16n's panels are appended beside it whatever the facility's size --
+        their trigger is whether the master plan can be audited at the
+        legibility floor, not how many rooms it has -- so the set carries the
+        master and its filtered views. What the splitting rule decides, and all
+        this test is about, is whether the geometry is spread over more than
+        one page. It is not.
+        """
+        from pharma_layout.layout.sheets import KIND_PANEL  # noqa: PLC0415
+
+        geometry = [p for p in run.model.sheets if p.kind != KIND_PANEL]
+        assert len(geometry) == 1
+        assert geometry[0].kind == "single"
+        assert len(run.model.sheets) == len(run.sheets)
 
     def test_the_planned_set_is_the_drawn_set(self, tmp_path: Path, matrix: Path) -> None:
         """The gap G26 was written for: a plan of three, a package of one."""

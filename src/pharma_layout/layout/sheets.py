@@ -66,11 +66,7 @@ class SheetPlanner:
         sheets: tuple[SheetPlan, ...] = (
             self._set(ids, buildings)
             if self.splits(rooms, buildings=buildings)
-            else (
-                SheetPlan(
-                    sheet_id="S01", index=1, kind=KIND_SINGLE, building_id="B1", room_ids=ids
-                ),
-            )
+            else self._one_sheet(ids)
         )
 
         if len(sheets) > self.max_sheets:
@@ -82,6 +78,44 @@ class SheetPlanner:
                 observed=len(sheets),
             )
         return sheets
+
+    def _one_sheet(self, ids: tuple[str, ...]) -> tuple[SheetPlan, ...]:
+        """One floor plan, and §16n's panels beside it.
+
+        The panels used to publish only when the set split, on the reasoning
+        that reading one engineering domain through the others "is only a
+        problem on a facility large enough to have split in the first place".
+        §16n does not say that. Its trigger is whether "the complete master plan
+        cannot be independently audited at the §18 legibility floor without
+        hiding, merging or visually confusing engineering information" -- a
+        congestion test over the domains drawn on one region, and a master plan
+        carrying zoning, three flow layers, pressure, equipment and utilities at
+        once fails it at any size.
+
+        A room count was a proxy for that and a measurably wrong one: grouping
+        rooms by function took this facility from 66 spaces to 31, under the
+        split threshold, and seven panels stopped publishing without a single
+        drawn object becoming easier to audit. The supplied reference plan is a
+        30-room facility and carries seven.
+        """
+        return (
+            SheetPlan(sheet_id="S01", index=1, kind=KIND_SINGLE, building_id="B1", room_ids=ids),
+            *self._panels(ids, start=2),
+        )
+
+    def _panels(self, ids: tuple[str, ...], *, start: int) -> tuple[SheetPlan, ...]:
+        """§16n's reviewability panels, numbered from ``start``."""
+        return tuple(
+            SheetPlan(
+                sheet_id=f"S{start + offset:02d}",
+                index=start + offset,
+                kind=KIND_PANEL,
+                building_id="B1",
+                room_ids=ids,
+                panel_code=view.code,
+            )
+            for offset, view in enumerate(PANELS if self.panels else ())
+        )
 
     def _set(self, ids: tuple[str, ...], buildings: int) -> tuple[SheetPlan, ...]:
         """Campus sheet, one floor plan per building, then the index."""
@@ -113,18 +147,9 @@ class SheetPlanner:
             )
             index += 1
 
-        for view in PANELS if self.panels else ():
-            out.append(
-                SheetPlan(
-                    sheet_id=f"S{index:02d}",
-                    index=index,
-                    kind=KIND_PANEL,
-                    building_id="B1",
-                    room_ids=ids,
-                    panel_code=view.code,
-                )
-            )
-            index += 1
+        panels = self._panels(ids, start=index)
+        out.extend(panels)
+        index += len(panels)
 
         if self.legend_index_sheet:
             out.append(

@@ -64,9 +64,21 @@ def item_dimensions(model: FacilityDataModel, config: ResolvedConfig) -> Mapping
     One function so layout and the renderer cannot produce two different
     answers. Both need it: layout to reserve the equipment block's height, the
     card to print the line.
+
+    **Keyed by every row a machine answers, not by its lead row.** §8e's
+    plant-level reconciliation installs one machine where several rows describe
+    the same requirement, so `model.equipment` stopped carrying an entry per
+    record. Keying on `item.sid` alone left the collapsed rows with no
+    dimensions -- and `cells.item_lines`, which groups rows by label *and
+    rendered dimensions*, then read one row as `2.0 x 1.5 m` and its twin as
+    blank and drew the two identical entries it exists to prevent.
     """
     formatter = DimFormatter.from_config(config)
-    return {item.sid: formatter.render(item.dims) for item in model.equipment}
+    return {
+        sid: formatter.render(item.dims)
+        for item in model.equipment
+        for sid in (item.sids or (item.sid,))
+    }
 
 
 _BUILDING_ID = "B1"

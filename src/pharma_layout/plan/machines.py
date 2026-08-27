@@ -51,11 +51,30 @@ class Machine:
 
     @property
     def sids(self) -> tuple[str, ...]:
-        return tuple(item.sid for item in self.items)
+        """Every source row this machine answers.
+
+        From each item's own `sids` rather than its lead `sid`, for the reason
+        `drugs` gives: §8e's plant-level reconciliation installs one machine
+        where several rows describe the same requirement, so the rows a machine
+        answers live on the item and reading the lead alone drops the rest.
+        """
+        return tuple(
+            sid for item in self.items for sid in (item.sids or (item.sid,))
+        )
 
     @property
     def drugs(self) -> tuple[str, ...]:
-        return tuple(sorted({item.drug for item in self.items}))
+        """Every product this machine serves.
+
+        From each item's own `drugs` rather than its lead `drug`. §8e's
+        plant-level reconciliation installs one machine where several rows
+        describe the same requirement, so a machine answering rows from two
+        products is one item carrying both -- and reading the lead value alone
+        reported that the second product had no equipment.
+        """
+        return tuple(
+            sorted({d for item in self.items for d in (item.drugs or (item.drug,)) if d})
+        )
 
     @property
     def detail(self) -> EngineeringDetail:

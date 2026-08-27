@@ -30,6 +30,7 @@ from pharma_layout.config.loader import load_config
 from pharma_layout.derive.heights import prevailing
 from pharma_layout.model.enums import RoomKind, ZoneClass
 from pharma_layout.pipeline import RunContext, generate
+from tests.helpers import master_ledger
 
 FIXTURE = Path(__file__).parent / "fixtures" / "equipment_matrix_reference.xlsx"
 
@@ -43,7 +44,13 @@ def run(tmp_path_factory: pytest.TempPathFactory):
 
 
 def texts(run, role: str) -> list[str]:
-    return [str(e.text) for s in run.sheets for e in s.ledger if e.role == role]
+    """Every run of one role on the master plan.
+
+    The master plan only: §16n's panels are filtered copies of it, so walking
+    every sheet counted each card once per panel and read 154 heights for 28
+    rooms.
+    """
+    return [str(e.text) for e in master_ledger(run) if e.role == role]
 
 
 class TestEveryRoomHasAResolvedHeight:

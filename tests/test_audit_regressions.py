@@ -236,22 +236,31 @@ class TestA4CalibrationNumbersAreStillTrue:
         cells = tuple(sizer.size(r, item_dimensions(model, config)) for r in model.rooms)
         return config, model, RowPlanner.from_config(config).plan(cells, model.roles)
 
-    def test_scaled_reserve_leaves_a_seventh_of_the_row_bands_empty(self) -> None:
+    def test_scaled_reserve_leaves_a_fifth_of_the_row_bands_empty(self) -> None:
         """`layout/cells.py` justifies `uniform` with this figure.
 
-        The figure is unchanged and what it measures is not. It was the card's
-        height against the row band; the card is the room now, so the same
-        arithmetic reads the reserve -- which is what it was always measuring,
-        back when the two were one number.
+        It was a seventh at 85.6% and is closer to a quarter at 75.8%, because
+        §8b's grouping left sixteen rooms of varied depth where twenty-five of
+        similar depth packed a band more evenly. What it measures is unchanged:
+        the reserve against the row band, which is what the figure always meant
+        even when the card and the reserve were one number.
         """
         _, _, rows = self._rows(set_overrides=['card.height_mode="scaled"'])
         used = sum(c.reserve_height.value for r in rows for c in r.cells)
         band = sum(max(c.reserve_height.value for c in r.cells) * len(r.cells) for r in rows)
         fill = (used / band).quantize(Decimal("0.001"))
-        assert fill == Decimal("0.856"), f"cells.py says 85.6%; measured {fill * 100}%"
+        assert fill == Decimal("0.758"), f"cells.py says 75.8%; measured {fill * 100}%"
 
     def test_no_legal_swap_changes_the_fragmentation_term(self) -> None:
-        """`layout/refine.py` says 34 offered, 0 changing. The second half is a theorem."""
+        """`layout/refine.py` says 17 offered, 0 changing.
+
+        The second half is a theorem and is what this test is really for: a
+        legal swap is between two cards of the same zone, so the zone sequence
+        along the row is identical before and after it, and fragmentation
+        counts exactly that sequence. The population moved 29 -> 22 -> 17 as
+        §8b's grouping reduced the room set and §8d's material airlocks added
+        transitions to it; the invariant did not move, and could not.
+        """
         config, _, rows = self._rows()
         refiner = Refiner.from_config(config)
         offered = changed = 0
@@ -264,7 +273,7 @@ class TestA4CalibrationNumbersAreStillTrue:
                     if _fragmentation(_swapped(row, i, j).cells) != _fragmentation(row.cells):
                         changed += 1
         assert changed == 0, f"{changed} swaps moved a term the module calls invariant"
-        assert offered == 29, f"refine.py says 29 legal swaps; measured {offered}"
+        assert offered == 17, f"refine.py says 17 legal swaps; measured {offered}"
 
 
 class TestTheProseMatchesTheMeasurement:
@@ -318,7 +327,7 @@ class TestTheProseMatchesTheMeasurement:
             report.final_cost.quantize(Decimal(1)),
         )
         assert quoted == measured
-        assert len(report.swaps_applied) == 1, "the prose says one swap"
+        assert len(report.swaps_applied) == 0, "the prose says no swap"
 
     def test_cells_quotes_the_fills_it_measures(self) -> None:
         """Three figures now, and the docstring states all three."""

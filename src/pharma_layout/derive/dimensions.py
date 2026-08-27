@@ -31,6 +31,7 @@ from decimal import ROUND_CEILING, Decimal
 from typing import Final
 
 from pharma_layout.config.resolved import ResolvedConfig
+from pharma_layout.derive.shelves import extent, order
 from pharma_layout.errors import DeriveError, LimitExceeded
 from pharma_layout.model.dim import Dim
 from pharma_layout.model.entities import SourceRecord
@@ -114,6 +115,16 @@ class DimensionResult:
     #: decided it is right here, and a second place asking the same question is
     #: a second place that can answer it differently.
     method: SizingMethod = SizingMethod.EQUIPMENT
+
+
+def _ceil(value: Decimal) -> Decimal:
+    """One length, rounded *up* to one decimal.
+
+    Up, because these are floors a room has to clear. Rounding the usual way
+    would let a 6.04 m machine be answered with a 6.0 m room, which is the exact
+    class of defect a floor exists to prevent.
+    """
+    return value.quantize(Decimal("0.1"), rounding=ROUND_CEILING)
 
 
 def _ceil_sides(box: Dim) -> tuple[Metres, Metres]:
@@ -283,7 +294,8 @@ class DimensionResolver:
             return self._from_zone(zone)
 
         chosen = self._contributing(records)
-        box = shelf_pack(self._footprints(chosen))
+        footprints = self._footprints(chosen)
+        box = shelf_pack(footprints)
         packed = SquareMetres(Decimal(0)) if box is None else box.area
 
         extra = Decimal(0)
@@ -296,7 +308,7 @@ class DimensionResolver:
             buffer_rule = resolution.rule_id
 
         optimum = packed + SquareMetres(self.circulation) + SquareMetres(extra)
-        dims = self._as_rectangle(optimum, box)
+        dims = self._as_rectangle(optimum, box, footprints)
 
         inputs = {
             "items": str(len(chosen)),
@@ -419,7 +431,9 @@ class DimensionResolver:
         # branch above keeps one order for the method rather than two.
         return tuple(sorted(seen.values(), key=lambda r: r.sid))
 
-    def _as_rectangle(self, optimum: SquareMetres, packed: Dim | None) -> Dim:
+    def _as_rectangle(
+        self, optimum: SquareMetres, packed: Dim | None, footprints: tuple[Dim, ...] = ()
+    ) -> Dim:
         """Express an area as a rectangle under the inflation cap.
 
         Two floors, and they are not the same floor. The area floor keeps a room
@@ -453,27 +467,46 @@ class DimensionResolver:
             grow = floor.ratio_to(dims.area).sqrt()
             dims = dims.scaled(grow)
 
-        return self._contain(Dim(dims.length.quantize(1), dims.width.quantize(1)), packed)
+        return self._contain(Dim(dims.length.quantize(1), dims.width.quantize(1)), footprints)
 
-    def _contain(self, dims: Dim, packed: Dim | None) -> Dim:
-        """Widen or lengthen a room until the packed equipment actually fits.
+    def _contain(self, dims: Dim, footprints: tuple[Dim, ...]) -> Dim:
+        """Grow the room until the arrangement that will be *drawn* in it fits.
 
-        Applied after quantising, not before: rounding half-even can take a
-        side *down*, and a room rounded to one decimal below the thing it has to
-        hold would be a defect reintroduced by the tidying step. The packed
-        rectangle is rounded the other way -- up -- for the same reason, so the
-        floor can never be understated by the printed precision.
+        It used to grow the room to hold `shelf_pack`'s rectangle, which packs
+        the footprints into a free rectangle of its own choosing. The placer
+        packs them into the room's fixed length, and a pack constrained to a
+        span is deeper than one free to pick its width -- so the two agreed on
+        area and not on shape. Five rooms on the supplied matrix overflowed and
+        every one of them on depth: `R-01` sized 5.1 x 3.8 for an arrangement
+        drawn at 5.0 x 7.5.
 
-        Both rectangles are compared long-side to long-side, because neither has
-        a fixed orientation: the room is placed by the layout and the equipment
-        is placed by whoever installs it.
+        §8e names the question to ask instead -- "compute an analytic lower
+        bound for each axis from the packed arrangement" -- so the length is
+        settled first and the depth is read off the pack at that length, from
+        the same function the placer uses.
+
+        **One pass, because widening a span cannot deepen a shelf pack.** The
+        length depends only on the boxes, never on the depth, so it is final
+        before the depth is computed; the depth is then computed once at that
+        final length. Sized for the *unturned* pack, which is the orientation
+        the placer prefers and will therefore choose once it fits.
+
+        Rounding goes up on the requirement and the room is compared after
+        quantising, because rounding half-even can take a side *down* and a room
+        rounded below the thing it has to hold is a defect reintroduced by the
+        tidying step.
         """
-        if packed is None or not self.footprint_is_floor:
+        if not footprints or not self.footprint_is_floor:
             return dims
-        need_long, need_short = _ceil_sides(packed)
-        long_, short = max(dims.length, dims.width), min(dims.length, dims.width)
-        grown = Dim(max(long_, need_long), max(short, need_short))
-        return dims if grown == Dim(long_, short) else grown
+        boxes = order(tuple((f.length.value, f.width.value) for f in footprints))
+        longest = max(max(b) for b in boxes)
+        length = max(dims.length.value, dims.width.value, longest)
+        _along, depth = extent(length, boxes, turn_first=False)
+        short = min(dims.length.value, dims.width.value)
+        return Dim(
+            Metres(_ceil(length)),
+            Metres(_ceil(max(short, depth))),
+        )
 
     def _from_zone(self, zone: Zone) -> DimensionResult:
         """Fallback for a room with no equipment linkage.

@@ -134,20 +134,27 @@ DEDICATION_SEPARATOR: Final = "+"
 
 @dataclass(frozen=True, slots=True, order=True)
 class RoomKey:
-    """The room derivation key: normalised operation plus grade.
+    """The room derivation key: normalised *function* plus grade.
+
+    It held the normalised operation until §8b was read properly. §8b makes
+    function the criterion for whether two operations share a room -- "their
+    operation and equipment function, Room Background Classification,
+    containment and segregation requirements ... allow sharing" -- and keying on
+    the operation *sentence* made four rooms out of four ways of spelling
+    stopper washing. See `derive/rooms.py` for where the function comes from.
 
     ``dedication_token`` is empty for a shared room and carries the product name
     when the sharing policy splits one room per product. Including it in the
-    key -- and in the sort order -- is what lands the two dedicated copies of an
-    operation in adjacent positions rather than scattered across the sheet.
+    key -- and in the sort order -- is what lands the two dedicated copies of a
+    function in adjacent positions rather than scattered across the sheet.
     """
 
-    operation: str
+    function: str
     grade: str
     dedication_token: str = ""
 
     def render(self) -> str:
-        base = f"{self.operation}|{self.grade}"
+        base = f"{self.function}|{self.grade}"
         return f"{base}|{self.dedication_token}" if self.dedication_token else base
 
 
@@ -237,6 +244,15 @@ class Equipment:
     dims_confidence: Confidence
     footprint_rule_id: str
     drug: str
+    #: Every source row this machine answers, lead row first in `sid`. §8b
+    #: installs one machine where several rows describe the same requirement,
+    #: and a machine answering four rows while naming one would break the link
+    #: the register exists to carry.
+    sids: tuple[str, ...] = ()
+    #: Every product this machine serves, lead product first in `drug`. A
+    #: reconciled machine answers rows from more than one, and `machine.drugs`
+    #: is built from these rather than from the single lead value.
+    drugs: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

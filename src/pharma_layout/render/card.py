@@ -53,7 +53,7 @@ from pharma_layout.layout.cells import line_box as _line_box
 from pharma_layout.metrics import FontMetrics
 from pharma_layout.model.dim import DimFormatter
 from pharma_layout.model.entities import Room
-from pharma_layout.model.enums import PressureRegime, SizingMethod, ZoneClass
+from pharma_layout.model.enums import PressureRegime, RoomKind, SizingMethod, ZoneClass
 from pharma_layout.model.geometry import EPSILON, Point, Rect
 from pharma_layout.model.units import Units
 from pharma_layout.render.canvas import LAYER, Canvas, LedgerEntry
@@ -73,6 +73,10 @@ _CRITICAL_LABEL_PAD: Final = Decimal(4)
 _CRITICAL_DASH: Final = "4 3"
 
 #: How far the sizing-method mark sits above the footer band's own baseline.
+#: The kinds §8d calls transition elements. Only these have two
+#: controlled external sides, so only these carry a door control.
+_TRANSITION_KINDS = frozenset({RoomKind.CHANGE, RoomKind.AIRLOCK})
+
 _SIZING_LIFT: Final = Decimal(4)
 #: What flags a room whose clear height is not its row's. Drawn rather than a
 #: font glyph, in the sense §16e(d) means it: an ASCII caret resolves in every

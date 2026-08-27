@@ -45,6 +45,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from decimal import Decimal
 
+from pharma_layout.derive.shelves import extent, positions
 from pharma_layout.model.entities import Equipment, EquipmentPlacement, Room
 from pharma_layout.model.enums import Confidence
 from pharma_layout.model.units import Metres
@@ -75,25 +76,6 @@ def _units(items: Sequence[Equipment]) -> list[tuple[Equipment, int]]:
             pair[1],
         ),
     )
-
-
-def _oriented(
-    item: Equipment, remaining: Decimal, *, turn_first: bool
-) -> tuple[Decimal, Decimal, bool]:
-    """The unit's extent along the room's two axes, and whether it was turned.
-
-    ``turn_first`` is which orientation the room is trying; see `_shelves` for
-    why a room tries both. Within one attempt the preferred orientation is used
-    unless it will not fit the space left on the shelf and the other one will --
-    a machine has a front, and turning one that did not need turning states an
-    orientation the input never gave.
-    """
-    length, width = item.dims.length.value, item.dims.width.value
-    first = (width, length, True) if turn_first else (length, width, False)
-    second = (length, width, False) if turn_first else (width, length, True)
-    if first[0] <= remaining or second[0] > remaining:
-        return first
-    return second
 
 
 def place_equipment(
@@ -153,33 +135,33 @@ def _fits(room: Room, candidate: tuple[tuple[EquipmentPlacement, ...], Decimal, 
 def _shelves(
     room: Room, units: Sequence[tuple[Equipment, int]], *, turn_first: bool
 ) -> tuple[tuple[EquipmentPlacement, ...], Decimal, Decimal]:
-    """One shelf packing, with the extent it reached along each axis."""
+    """One shelf packing, with the extent it reached along each axis.
+
+    The walk itself lives in `derive/shelves.py`, because `derive/dimensions.py`
+    has to ask the same question when it sizes the room: a room sized by one
+    packing rule and drawn with another is a room sized for an arrangement that
+    is never drawn. Five rooms on the tracked matrix were exactly that.
+    """
     span = room.dims.length.value
-    cursor = Decimal(0)
-    shelf_top = Decimal(0)
-    shelf_depth = Decimal(0)
-    widest = Decimal(0)
-    placed: list[EquipmentPlacement] = []
-    for item, ordinal in units:
-        along, across, rotated = _oriented(item, span - cursor, turn_first=turn_first)
-        if cursor > 0 and cursor + along > span:
-            cursor, shelf_top, shelf_depth = Decimal(0), shelf_top + shelf_depth, Decimal(0)
-            along, across, rotated = _oriented(item, span, turn_first=turn_first)
-        placed.append(
+    boxes = [(item.dims.length.value, item.dims.width.value) for item, _ in units]
+    placed = positions(span, boxes, turn_first=turn_first)
+    along, depth = extent(span, boxes, turn_first=turn_first)
+    return (
+        tuple(
             EquipmentPlacement(
                 sid=item.sid,
                 room_id=room.room_id,
                 ordinal=ordinal,
-                origin_length=Metres(cursor),
-                origin_width=Metres(shelf_top),
+                origin_length=Metres(x),
+                origin_width=Metres(y),
                 rotated=rotated,
                 confidence=Confidence.ASSUMED,
             )
-        )
-        cursor = cursor + along
-        shelf_depth = max(shelf_depth, across)
-        widest = max(widest, cursor)
-    return tuple(placed), widest, shelf_top + shelf_depth
+            for (item, ordinal), (x, y, rotated) in zip(units, placed, strict=True)
+        ),
+        along,
+        depth,
+    )
 
 
 def unplaceable(

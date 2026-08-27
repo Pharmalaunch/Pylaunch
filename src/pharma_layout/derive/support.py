@@ -136,6 +136,7 @@ class ChangeRoomEngine:
     combined_template: str
     entry_template: str
     exit_template: str
+    material_template: str
     builder: _Builder
 
     @classmethod
@@ -151,6 +152,7 @@ class ChangeRoomEngine:
             combined_template=config.text("change_rooms.name_template"),
             entry_template=config.text("change_rooms.entry_name_template"),
             exit_template=config.text("change_rooms.exit_name_template"),
+            material_template=config.text("change_rooms.material_name_template"),
             builder=_Builder(attrs, dims),
         )
 
@@ -213,11 +215,38 @@ class ChangeRoomEngine:
         zone_class = boundary.lower if self.class_from_lower else boundary.upper
         labels = {"lower": boundary.lower.label, "upper": boundary.upper.label}
 
-        made = (
-            ((self.entry_template, "entry"), (self.exit_template, "exit"))
-            if boundary.contained and self.split_on_containment
-            else ((self.combined_template, "combined"),)
-        )
+        # Three cases, and the middle one was missing.
+        #
+        # A *contained* boundary splits into an entry and an exit airlock, both
+        # made here from one boundary record. A *directed* boundary is already
+        # two records -- the ascending crossing and the descending one -- and
+        # each made itself a room from the combined template, so a facility drew
+        # `Change Room (Grade C to Grade A)` twice with nothing on either saying
+        # which was the way in. §8d-12 requires the egress chain be "arranged so
+        # the egress chain cannot serve as an uncontrolled entry route", and
+        # that is a property a reviewer checks on the drawing: two rooms of one
+        # name cannot be checked at all.
+        #
+        # So a directed record takes the template for the direction it runs.
+        made: tuple[tuple[str, str], ...]
+        if boundary.contained and self.split_on_containment:
+            made = ((self.entry_template, "entry"), (self.exit_template, "exit"))
+        elif boundary.directed:
+            made = (
+                ((self.entry_template, "entry"),)
+                if boundary.ascending
+                else ((self.exit_template, "exit"),)
+            )
+        else:
+            made = ((self.combined_template, "combined"),)
+        # §8d-9: "Personnel and materials do not share a transition element by
+        # default; material uses a separate validated material-transfer
+        # control." One per boundary, beside the personnel transition rather
+        # than instead of it -- a facility that generated only change rooms sent
+        # every material crossing through a gowning room by omission, which is
+        # the combined arrangement §8d permits only where "the input explicitly
+        # establishes" it.
+        made = (*made, (self.material_template, "material"))
         return tuple(
             self._one(
                 template,
@@ -248,12 +277,19 @@ class ChangeRoomEngine:
             name,
             confidence=Confidence.ASSUMED,
             inputs={"boundary": boundary.handle, "classified_as": zone_class.name},
-            spec_ref="11, 12a",
+            spec_ref="8d, 11, 12a",
             note="Generated at a cleanliness-scale change in the ordered room sequence. One "
             "room per distinct boundary, referenced by every crossing of it."
             + (
                 " Split into entry and exit because one side of the boundary is contained."
                 if suffix in ("entry", "exit")
+                else ""
+            )
+            + (
+                " A material transfer control rather than a change room: §8d-9 forbids "
+                "personnel and materials sharing a transition element unless the input "
+                "explicitly establishes a compliant combined arrangement, and none does."
+                if suffix == "material"
                 else ""
             ),
             matched=False,
@@ -262,10 +298,19 @@ class ChangeRoomEngine:
             name=name,
             zone=self.zone,
             zone_class=zone_class,
-            kind=RoomKind.CHANGE,
-            key=RoomKey(
-                slug(name), boundary.handle.casefold(), suffix if suffix != "combined" else ""
-            ),
+            kind=RoomKind.AIRLOCK if suffix == "material" else RoomKind.CHANGE,
+            # No dedication token. It means "this room is dedicated to one
+            # product" -- `G13_SCALE_PERFORMANCE` counts rooms carrying one and
+            # asks which sharing criterion decided each -- and the suffix was
+            # riding in it as a general disambiguator. That was invisible while
+            # `entry`/`exit` appeared only at a contained boundary; the material
+            # airlock put a token on four rooms of every facility and the gate
+            # reported four dedications no criterion could explain.
+            #
+            # The name already separates them: a change room, an entry airlock
+            # and a material airlock at one boundary are three different names
+            # and therefore three different slugs.
+            key=RoomKey(slug(name), boundary.handle.casefold()),
             trace=trace,
             report=report,
             boundary=pair,

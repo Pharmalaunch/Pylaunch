@@ -280,9 +280,13 @@ class TestTheChainIsReachableFromTheCommandLine:
             "--vendor-choice",
             "1",
         ])
-        assert code == EXIT_GATE_FAILURE
+        # Clean, where it used to exit on `G37_EQUIPMENT_CONTAINED`. §8e's
+        # first step sizes a room from the arrangement drawn in it, so the two
+        # rooms an area formula had made too small are large enough and the
+        # facility releases.
+        assert code == EXIT_CLEAN
         assert (tmp_path / "out" / "MODEL_LAYOUT_GENERATOR_AUTOMATED(A).json").is_file()
-        assert _blocking(tmp_path / "out") == ["G37_EQUIPMENT_CONTAINED"]
+        assert _blocking(tmp_path / "out") == []
 
     def test_vendors_writes_into_a_directory_like_every_other_stage(
         self, drugs_list: Path, tmp_path: Path
@@ -492,8 +496,8 @@ class TestRunningOneStageAtATime:
             "run", str(drugs_list), "--out", str(tmp_path),
             "--skip", "vendor", "--option", "1 - Premium",
         ])
-        assert code == EXIT_GATE_FAILURE
-        assert _blocking(tmp_path / "facility") == ["G37_EQUIPMENT_CONTAINED"]
+        assert code == EXIT_CLEAN
+        assert _blocking(tmp_path / "facility") == []
         assert not (tmp_path / "Vendor_List.xlsx").exists()
         assert (tmp_path / "facility" / "MODEL_LAYOUT_GENERATOR_AUTOMATED(A).json").is_file()
 
@@ -506,8 +510,8 @@ class TestRunningOneStageAtATime:
         code = main([
             "run", "--out", str(tmp_path), "--from", "vendor", "--option", "1 - Premium",
         ])
-        assert code == EXIT_GATE_FAILURE
-        assert _blocking(tmp_path / "facility") == ["G37_EQUIPMENT_CONTAINED"]
+        assert code == EXIT_CLEAN
+        assert _blocking(tmp_path / "facility") == []
         assert (tmp_path / "Vendor_List.xlsx").is_file()
         assert (tmp_path / "facility").is_dir()
 

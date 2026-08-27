@@ -133,9 +133,16 @@ class TestTheCaption:
         be a multiple -- and would quietly change again the day a panel is added
         or removed.
         """
-        from pharma_layout.layout.sheets import KIND_FLOOR_PLAN  # noqa: PLC0415
+        # Whichever kind carries §16n's controlling geometric view: a set that
+        # splits names it `floor_plan`, one that does not names it `single`.
+        from pharma_layout.layout.sheets import (  # noqa: PLC0415
+            KIND_FLOOR_PLAN,
+            KIND_SINGLE,
+        )
 
-        plan = next(p for p in drawn.model.sheets if p.kind == KIND_FLOOR_PLAN)
+        plan = next(
+            p for p in drawn.model.sheets if p.kind in (KIND_FLOOR_PLAN, KIND_SINGLE)
+        )
         sheet = next(s for s in drawn.sheets if s.sheet_id == plan.sheet_id)
         # Owned by a utility-row element: the context strip carries captions of
         # its own now, and counting both would make this test a sum of two

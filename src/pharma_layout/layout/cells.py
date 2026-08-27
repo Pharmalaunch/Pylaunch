@@ -40,9 +40,17 @@ The argument for it was about packing, and it still holds -- of the reserve.
 Widths pack end to end, so a wide card costs its own width, while a row is as
 deep as its deepest *reserve*, so one demanding room costs the space beside
 every card in its row. Measured on ``tests/fixtures/calibration.xlsx``, reserves
-under ``scaled`` fill 85.6% of the row bands they sit in against ``uniform``'s
-89.0%. Under either mode the drawn cards fill 83.0%, because that residue is
+under ``scaled`` fill 75.8% of the row bands they sit in against ``uniform``'s
+80.8%. Under either mode the drawn cards fill 73.3%, because that residue is
 annotation space and belongs to no room.
+
+All three fell -- from 85.6%, 89.0% and 83.0% -- when §8b's grouping put one
+room per function rather than per operation, and the two that depend on the room
+set fell again when §8d's material airlocks arrived. Rooms of varied depth pack
+a band less evenly than a row of similar ones did, so more of each band is the
+space beside a shallower card. The figures are worse and the drawing is not: the
+residue is annotation space either way, and a row of one-operation rooms was
+tidy because the facility it described did not exist.
 
 What changed is which of those the reader is shown. The card is its room on both
 axes now; the reserve absorbs everything else. A detail block that needs more

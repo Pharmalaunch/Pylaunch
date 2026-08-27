@@ -85,22 +85,42 @@ class TestGrouping:
             record(sid="EM-0004", drug="Beta 20 mg", process_seq=120, equipment_name="Filler 2"),
         )
         model = facility(rows, sharing_policy="permissive-shared")
-        filling = [r for r in model.rooms if r.name == "Aseptic Liquid Filling"]
+        filling = [r for r in model.rooms if r.name == "Filling"]
         assert len(filling) == 1
         assert {rec.sid for rec in filling[0].records} == {"EM-0002", "EM-0004"}
 
-    def test_the_room_name_is_the_lowest_sequence_row_verbatim(self) -> None:
+    def test_the_room_is_named_for_its_function_not_for_one_of_its_operations(
+        self,
+    ) -> None:
+        """It was "the operation text of the lowest-sequence row, verbatim",
+        which was true while a room held one operation and became a falsehood
+        the moment §8b let it hold six -- a room named after one of its members
+        claims the others are not there.
+
+        The name is the function the rows share, and the operations it holds
+        stay on the records.
+        """
         rows = (
             *THREE_ROWS,
             record(sid="EM-0004", operation="aseptic liquid filling", process_seq=5),
         )
         model = facility(rows)
-        # Slug grouping merges the two casings; the name comes from the lowest
-        # sequence row, so it is the lower-cased one here.
-        assert any(r.name == "aseptic liquid filling" for r in model.rooms)
+        filling = [r for r in model.rooms if r.name == "Filling"]
+        assert len(filling) == 1
+        assert {rec.operation for rec in filling[0].records} == {
+            "Aseptic Liquid Filling",
+            "aseptic liquid filling",
+        }
 
-    def test_the_same_operation_at_two_grades_is_two_rooms(self) -> None:
-        """A class-keyed grouping would merge these only by accident."""
+    def test_the_same_function_at_two_classes_is_two_rooms(self) -> None:
+        """It read "a class-keyed grouping would merge these only by accident",
+        and the reasoning runs the other way.
+
+        These two resolve to different classes, so a class key separates them by
+        construction. What was accidental was the grade *text* key it defended:
+        it split rooms that resolve to one class merely because the sentences
+        differed, which was six rooms on the tracked matrix.
+        """
         rows = (
             *THREE_ROWS,
             record(
@@ -111,7 +131,7 @@ class TestGrouping:
             ),
         )
         model = facility(rows)
-        assert len([r for r in model.rooms if "Aseptic Liquid Filling" in r.name]) == 2
+        assert len([r for r in model.rooms if "Filling" in r.name]) == 2
 
     def test_equipment_register_covers_every_record_once(self) -> None:
         model = facility(THREE_ROWS)
@@ -129,7 +149,7 @@ class TestSplitting:
         """§12a's fallback: no compatibility column, no segregation stem, shared."""
         rows = (*THREE_ROWS, record(sid="EM-0004", drug="Beta 20 mg", process_seq=120))
         model = facility(rows)
-        filling = [r for r in model.rooms if r.name == "Aseptic Liquid Filling"]
+        filling = [r for r in model.rooms if r.name == "Filling"]
         assert len(filling) == 1
         assert filling[0].sharing is not None and filling[0].sharing.shared
         assert sorted(filling[0].drugs) == ["Alpha 10 mg", "Beta 20 mg"]
@@ -137,7 +157,7 @@ class TestSplitting:
     def test_the_dedicated_posture_splits_it_per_product(self) -> None:
         rows = (*THREE_ROWS, record(sid="EM-0004", drug="Beta 20 mg", process_seq=120))
         model = facility(rows, sharing_policy="sterile-core-dedicated")
-        filling = [r for r in model.rooms if r.name == "Aseptic Liquid Filling"]
+        filling = [r for r in model.rooms if r.name == "Filling"]
         assert len(filling) == 2
         assert sorted(r.drugs[0] for r in filling) == ["Alpha 10 mg", "Beta 20 mg"]
 
@@ -158,7 +178,14 @@ class TestChangeRooms:
         engine = ChangeRoomEngine.from_config(load_config(), *parts)
         rooms = (room("R-01", CNC), room("R-02", ZoneClass.GRADE_B))
         out, _ = engine.insert(rooms, report=report)
-        assert [r.kind for r in out] == [RoomKind.MATRIX, RoomKind.CHANGE, RoomKind.MATRIX]
+        # §8d-9 puts a material transfer control at the same boundary, so a
+        # crossing inserts two transition elements rather than one.
+        assert [r.kind for r in out] == [
+            RoomKind.MATRIX,
+            RoomKind.CHANGE,
+            RoomKind.AIRLOCK,
+            RoomKind.MATRIX,
+        ]
 
     def test_none_is_inserted_where_the_scale_does_not_change(self, parts, report) -> None:
         engine = ChangeRoomEngine.from_config(load_config(), *parts)
@@ -322,9 +349,22 @@ class TestDispatch:
 
 class TestRoles:
     def test_both_roles_resolve_on_a_well_formed_matrix(self) -> None:
+        """Asserted on the rows the role resolved *from*, not on the room name.
+
+        §8c: "Resolve logistics role tags from input semantics rather than from
+        literal room names." The name used to be an operation sentence, so
+        matching it happened to match the semantics; once a room was named for
+        its function the two came apart and every configured pattern -- `receipt
+        and identity verification`, `goods receipt` -- stopped matching a
+        facility that still had exactly one goods receipt. The room here is
+        `Raw Material Receipt`, its stage, and the operation it answers is the
+        one the pattern is written against.
+        """
         model = facility(THREE_ROWS)
-        assert model.room(model.roles.material_reception).name.startswith("Goods Receipt")
-        assert model.room(model.roles.terminus).name.startswith("Controlled Storage")
+        reception = model.room(model.roles.material_reception)
+        terminus = model.room(model.roles.terminus)
+        assert any("goods receipt" in r.operation.casefold() for r in reception.records)
+        assert any("controlled storage" in r.operation.casefold() for r in terminus.records)
 
     def test_a_missing_reception_room_is_a_refusal_not_a_guess(self) -> None:
         rows = tuple(r for r in THREE_ROWS if r.sid != "EM-0001")
@@ -354,10 +394,17 @@ class TestRoles:
 
 class TestOrderingAndNumbering:
     def test_rooms_are_numbered_in_sequence_order(self) -> None:
+        """Two sequences, interleaved. §8d numbers a transition apart from a
+        room because it is a control rather than a space to work in, so the
+        guarantee is that each run is contiguous and in order -- not that one
+        run covers every position."""
         model = facility(THREE_ROWS)
-        assert [r.room_id for r in model.rooms] == [
-            f"R-{i:02d}" for i in range(1, len(model.rooms) + 1)
-        ]
+        ids = [r.room_id for r in model.rooms]
+        rooms = [i for i in ids if i.startswith("R-")]
+        crossings = [i for i in ids if i.startswith("T-")]
+        assert rooms == [f"R-{i:02d}" for i in range(1, len(rooms) + 1)]
+        assert crossings == [f"T-{i:03d}" for i in range(1, len(crossings) + 1)]
+        assert len(rooms) + len(crossings) == len(ids)
 
     def test_utilities_come_last(self) -> None:
         """§17 packs the utility clique as the final zone."""
@@ -446,45 +493,62 @@ class TestLimits:
         assert exc.value.code == "E-LIM-004"
 
 
-class TestSynonyms:
-    def test_merging_is_off_by_default(self) -> None:
-        rows = (
-            *THREE_ROWS,
-            record(
-                sid="EM-0004",
-                operation="Container Closure Integrity Testing (CCIT)",
-                process_seq=200,
-            ),
-            record(
-                sid="EM-0005",
-                operation="Quality/Defect Inspection (Container Closure Integrity Check)",
-                process_seq=205,
-            ),
-        )
-        names = {r.name for r in facility(rows).rooms}
-        assert "Container Closure Integrity Testing (CCIT)" in names
-        assert "Quality/Defect Inspection (Container Closure Integrity Check)" in names
+class TestSynonymsNoLongerDecideRoomGrouping:
+    """The table canonicalises operation *text*, and grouping stopped reading it.
 
-    def test_enabling_it_merges_and_says_so(self) -> None:
-        rows = (
-            *THREE_ROWS,
-            record(
-                sid="EM-0004",
-                operation="Container Closure Integrity Testing (CCIT)",
-                process_seq=200,
-            ),
-            record(
-                sid="EM-0005",
-                operation="Quality/Defect Inspection (Container Closure Integrity Check)",
-                process_seq=205,
-            ),
+    §8b makes function the criterion for whether two operations share a room, and
+    the matrix states the function in its `stage` column. So two rows spelling
+    one operation two ways share a room because they share a stage, whether the
+    synonym table is on or off -- and the trace that used to credit the table for
+    merging them now names §8b, because the table had merged nothing.
+
+    The mechanism is inert for grouping. It is left in place rather than deleted
+    here because that is a decision about a configured feature, not a test fix.
+    """
+
+    ROWS = (
+        record(
+            sid="EM-0004",
+            operation="Container Closure Integrity Testing (CCIT)",
+            process_seq=200,
+        ),
+        record(
+            sid="EM-0005",
+            operation="Quality/Defect Inspection (Container Closure Integrity Check)",
+            process_seq=205,
+        ),
+    )
+
+    def test_the_two_spellings_share_a_room_with_the_table_off(self) -> None:
+        model = facility((*THREE_ROWS, *self.ROWS))
+        holding = [
+            r
+            for r in model.rooms
+            if {"EM-0004", "EM-0005"} <= {rec.sid for rec in r.records}
+        ]
+        assert len(holding) == 1
+
+    def test_and_the_same_room_with_it_on(self) -> None:
+        """The setting changes nothing, which is the finding."""
+        off = facility((*THREE_ROWS, *self.ROWS))
+        on = facility(
+            (*THREE_ROWS, *self.ROWS),
+            set_overrides=['operation_synonyms={"enabled":true}'],
         )
-        model = facility(rows, set_overrides=["operation_synonyms.enabled=true"])
-        names = [r.name for r in model.rooms]
-        assert "Quality/Defect Inspection (Container Closure Integrity Check)" not in names
-        merged = next(r for r in model.rooms if r.name.startswith("Container Closure"))
-        assert {rec.sid for rec in merged.records} == {"EM-0004", "EM-0005"}
-        assert any(t.rule_id == "synonym.syn_ccit" for t in merged.traces)
+        assert [r.key.render() for r in off.rooms] == [r.key.render() for r in on.rooms]
+
+    def test_the_room_names_every_operation_it_performs(self) -> None:
+        """Merging rooms is a facility decision, so the source strings stay
+        visible however the merge was reached."""
+        model = facility((*THREE_ROWS, *self.ROWS))
+        holding = next(
+            r for r in model.rooms if "EM-0004" in {rec.sid for rec in r.records}
+        )
+        operations = {rec.operation for rec in holding.records}
+        assert "Container Closure Integrity Testing (CCIT)" in operations
+        assert (
+            "Quality/Defect Inspection (Container Closure Integrity Check)" in operations
+        )
 
 
 class TestRealMatrix:
@@ -495,8 +559,10 @@ class TestRealMatrix:
 
         §25b requires the count entering layout be the deduplicated one; the
         difference between these two numbers is what the opt-in posture adds --
-        sixteen rooms here, and the figure moves if either engine changes,
-        which is the whole reason it is written down.
+        eleven rooms here, and the figure moves if either engine changes, which
+        is the whole reason it is written down. It was sixteen against 25 and 41
+        rooms, before grouping by function and reconciling equipment at plant
+        level moved all three.
         """
         ctx = RunContext.build(load_config(), tmp_path)
         records = normalize(extract(real, ctx), ctx)
@@ -504,9 +570,21 @@ class TestRealMatrix:
         dedicated = build_facility(
             records, load_config(sharing_policy="sterile-core-dedicated"), input_digest="t"
         )
-        assert sum(1 for r in default.rooms if r.kind is RoomKind.MATRIX) == 25
-        assert sum(1 for r in dedicated.rooms if r.kind is RoomKind.MATRIX) == 41
-        assert len(default.equipment) == len(records) == 50
+        assert sum(1 for r in default.rooms if r.kind is RoomKind.MATRIX) == 16
+        assert sum(1 for r in dedicated.rooms if r.kind is RoomKind.MATRIX) == 27
+        assert len(records) == 50
+        # Re-measured, not re-fitted. The room figures moved because §8b's
+        # grouping moved -- one room per function rather than per operation
+        # sentence -- and the equipment figure because §8e's plant-level
+        # reconciliation installs one machine where several rows describe the
+        # same requirement.
+        assert len(default.equipment) == 24
+        # What `len(equipment) == len(records)` was really protecting: no row
+        # loses its machine. It stopped being expressible as an equality the
+        # moment one machine could answer several rows, and it is the coverage
+        # that mattered, never the count.
+        covered = {sid for e in default.equipment for sid in (e.sids or (e.sid,))}
+        assert covered == {r.sid for r in records}
         assert not [r for r in default.rooms if r.key.dedication_token]
 
     def test_the_whole_facility_is_coherent(self, real, tmp_path) -> None:

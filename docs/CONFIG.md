@@ -115,6 +115,7 @@ The §11 change-room engine: walk the ordered candidate sequence, and wherever t
 | `change_rooms.enabled` | boolean | yes |  | Off produces a facility with no personnel transitions, which fails the Transition Rooms gate; provided for diagnosis, not for delivery. |
 | `change_rooms.entry_name_template` | string | yes |  | Entry airlock name, used only at a contained boundary. |
 | `change_rooms.exit_name_template` | string | yes |  | Exit airlock name, used only at a contained boundary. |
+| `change_rooms.material_name_template` | string | yes |  | Material airlock name. §8d-9 requires a separate material-transfer control at every boundary a personnel transition crosses: personnel and materials never share one unless the input explicitly establishes a compliant combined arrangement. |
 | `change_rooms.name_template` | string | yes |  | Combined change room name. `{lower}` and `{upper}` are the two zone-class labels. |
 | `change_rooms.split_on_containment` | boolean | yes |  | §11 generates separate entry and exit change rooms only where one side of the boundary is contained; every other transition uses a single combined room. |
 | `change_rooms.zone` | string | yes |  | The functional zone generated change rooms are assigned to. Must appear in `zones.sequence`. |
@@ -359,6 +360,7 @@ How a position in the packed reading order becomes a Room_ID. Assigned once at t
 | `numbering.composite_template` | string | yes |  | Multi-building room id. Substitutes `building`, `zone_code` and `n`, where `n` restarts within each zone. |
 | `numbering.flat_template` | string | yes |  | Single-building room id. Substitutes `n`, the position in the packed reading order. Attribute access and indexing are refused at load. |
 | `numbering.scheme` | `auto` \| `flat` \| `composite` | yes |  | `auto` uses flat ids for a single building and composite ids once segregation stems force a second, which is what §9 prescribes. The other two pin the scheme regardless. |
+| `numbering.transition_template` | string |  |  | Identifier for a change room or material airlock. §8d numbers transitions apart from rooms because a transition is a control, not a space to work in: a register that calls one R-04 cannot be read for whether every boundary has one. |
 
 ## operation_synonyms
 

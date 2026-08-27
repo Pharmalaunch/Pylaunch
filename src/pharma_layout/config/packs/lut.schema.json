@@ -2302,7 +2302,8 @@
         "split_on_containment",
         "name_template",
         "entry_name_template",
-        "exit_name_template"
+        "exit_name_template",
+        "material_name_template"
       ],
       "additionalProperties": false,
       "properties": {
@@ -2343,6 +2344,10 @@
         "exit_name_template": {
           "type": "string",
           "description": "Exit airlock name, used only at a contained boundary."
+        },
+        "material_name_template": {
+          "type": "string",
+          "description": "Material airlock name. \u00a78d-9 requires a separate material-transfer control at every boundary a personnel transition crosses: personnel and materials never share one unless the input explicitly establishes a compliant combined arrangement."
         }
       },
       "description": "The §11 change-room engine: walk the ordered candidate sequence, and wherever the cleanliness scale changes insert one change room, de-duplicated by boundary."
@@ -2367,6 +2372,10 @@
         "flat_template": {
           "type": "string",
           "description": "Single-building room id. Substitutes `n`, the position in the packed reading order. Attribute access and indexing are refused at load."
+        },
+        "transition_template": {
+          "type": "string",
+          "description": "Identifier for a change room or material airlock. \u00a78d numbers transitions apart from rooms because a transition is a control, not a space to work in: a register that calls one R-04 cannot be read for whether every boundary has one."
         },
         "composite_template": {
           "type": "string",
