@@ -16,7 +16,7 @@ other.
 from __future__ import annotations
 
 import base64
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from importlib import resources
@@ -49,8 +49,9 @@ from pharma_layout.model.geometry import Point, Polyline, Rect
 from pharma_layout.model.panels import PanelView, panel
 from pharma_layout.model.units import Scale, Units
 from pharma_layout.naming import artifact_name
-from pharma_layout.render.canvas import Canvas, RenderedSheet
+from pharma_layout.render.canvas import Canvas, RenderedSheet, casing_width
 from pharma_layout.render.card import CardPainter, CardStyle
+from pharma_layout.render.casing import withhold
 from pharma_layout.render.equipment import EquipmentPainter, EquipmentStyle
 from pharma_layout.render.lane import AnnotationLane, Callout, LaneStyle
 from pharma_layout.render.legend import DELIVERY_MARK, Drawn, LegendPainter, LegendStyle
@@ -170,6 +171,13 @@ _PANEL_HEADING_LEADING = Decimal(16)
 #: the two are told apart by pattern and not by colour alone -- which they follow
 #: the same path, they must be. Matches the reference's 7-on 4-off.
 _PERSONNEL_FLOW_DASH: Final = "7 4"
+
+#: Route and flow-leg pen weights. Named because the casing beneath each is
+#: derived from them: a literal repeated at the stroke and at the clearance
+#: would let the two drift, and a casing cleared for the wrong width is a
+#: casing that still covers an edge.
+_ROUTE_W: Final = Decimal("3.2")
+_FLOW_W: Final = Decimal("2.2")
 
 
 @dataclass(frozen=True, slots=True)
@@ -481,14 +489,8 @@ def _floor_plan(
 
     _site(canvas, model, building, shift, style=style, metrics=metrics, config=config)
 
-    for route in model.routes:
-        _route(canvas, route, shift, style=style, metrics=metrics)
-
     for corridor in building.corridors:
         _corridor(canvas, corridor, shift, style=style, metrics=metrics, config=config)
-
-    for leg in model.flows:
-        _flow_leg(canvas, leg, shift, style=style)
 
     # Above the cards in reading order and beneath them in the stack: the tint
     # groups the run, the cards sit on top of it, and the spine and the label
@@ -548,6 +550,18 @@ def _floor_plan(
             )
         if placement.shutter is not None:
             _shutter(canvas, placement.shutter, shift, style=style)
+
+    # Painted after the bodies rather than before them, though they are stacked
+    # above by `LAYER` either way -- the canvas sorts at write time, so the file
+    # is unchanged. What moving them buys is that the ledger now *holds* the
+    # bodies when a route asks what it may not paint over. §16i names the set:
+    # "the footprint, the mark, the identifier or the annotation".
+    obstacles = _physical_obstacles(canvas)
+    for route in model.routes:
+        _route(canvas, route, shift, style=style, metrics=metrics, clear=obstacles)
+
+    for leg in model.flows:
+        _flow_leg(canvas, leg, shift, style=style, clear=obstacles)
 
     lane.paint(
         canvas,
@@ -2030,6 +2044,7 @@ def _route(
     *,
     style: SheetStyle,
     metrics: FontMetrics,
+    clear: Sequence[Rect] = (),
 ) -> None:
     """One truck route: bold brown dotted, arrowhead at the shutter.
 
@@ -2043,13 +2058,14 @@ def _route(
         bounds,
         layer="ROUTE",
         stroke=style.route,
-        stroke_width=Decimal("3.2"),
+        stroke_width=_ROUTE_W,
         dash="9 7",
         fill="none",
         owner_id=route.endpoint_room_id,
         # Dashed, so without a casing the site fill shows through every gap and
         # the route reads as a row of marks rather than a path.
         halo=style.paper,
+        halo_d=withhold(_polyline_d(route.polyline, shift), clear, casing_width(_ROUTE_W)),
     )
     end = route.polyline.end
     tip = Point(end.x, end.y + shift)
@@ -2127,7 +2143,26 @@ def _shutter(canvas: Canvas, shutter: Shutter, shift: Units, *, style: SheetStyl
         )
 
 
-def _flow_leg(canvas: Canvas, leg: FlowLeg, shift: Units, *, style: SheetStyle) -> None:
+#: What §16i names as the thing an overlay may not occlude: "the footprint, the
+#: mark, the identifier or the annotation". Read off the ledger rather than
+#: re-derived from the model, so the strip a casing is cleared of is the
+#: rectangle the body was actually drawn in.
+_INVIOLABLE: Final = ("EQUIPMENT_BODY", "EQUIPMENT_BODY_ID", "EQUIPMENT_BODY_DIM")
+
+
+def _physical_obstacles(canvas: Canvas) -> tuple[Rect, ...]:
+    """Every drawn object a route's casing is forbidden to paint over."""
+    return tuple(e.rect for role in _INVIOLABLE for e in canvas.entries_with_role(role))
+
+
+def _flow_leg(
+    canvas: Canvas,
+    leg: FlowLeg,
+    shift: Units,
+    *,
+    style: SheetStyle,
+    clear: Sequence[Rect] = (),
+) -> None:
     """One room-to-room leg, with its own exit mark and its own arrowhead.
 
     Discrete rather than continuous, so a reader can tell which room each line
@@ -2151,7 +2186,7 @@ def _flow_leg(canvas: Canvas, leg: FlowLeg, shift: Units, *, style: SheetStyle) 
         _shifted(leg.polyline.bounds(), shift),
         layer=trace,
         stroke=colour,
-        stroke_width=Decimal("2.2"),
+        stroke_width=_FLOW_W,
         dash=_PERSONNEL_FLOW_DASH if personnel else None,
         fill="none",
         owner_id=owner,
@@ -2159,6 +2194,7 @@ def _flow_leg(canvas: Canvas, leg: FlowLeg, shift: Units, *, style: SheetStyle) 
         # them, and it is at those crossings that a reader is trying hardest to
         # follow it. The casing is what keeps it followable there.
         halo=style.paper,
+        halo_d=withhold(_polyline_d(leg.polyline, shift), clear, casing_width(_FLOW_W)),
     )
 
     start = Point(leg.exit_point.x, leg.exit_point.y + shift)

@@ -122,6 +122,17 @@ FOREGROUND_ROLES: Final[frozenset[str]] = frozenset(
 #: and needs no per-class table.
 _HALO_RATIO: Final = Decimal(2)
 
+
+def casing_width(stroke_width: Decimal) -> Decimal:
+    """How wide the casing under a route of this weight is.
+
+    A function rather than a constant read at two sites: the caller clearing the
+    casing of what it may not paint over has to grow each obstacle by half this,
+    and a caller working from a different number would clear the wrong strip.
+    """
+    return stroke_width * _HALO_RATIO
+
+
 _ESCAPES: Final = str.maketrans(
     {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;"}
 )
@@ -460,6 +471,7 @@ class Canvas:
         owner_id: str = "",
         halo: str | None = None,
         halo_width: Decimal | None = None,
+        halo_d: str | None = None,
     ) -> None:
         """Emit a stroked path, optionally over a casing of its own.
 
@@ -475,19 +487,48 @@ class Canvas:
         arrowhead: a dashed casing shows the background through its own gaps,
         and two arrowheads at one tip is a thicker arrow, not a clearer one.
 
-        The casing is decoration and leaves no ledger entry, so a gate counting
-        routes counts routes.
+        The casing is recorded under ``{role}_CASING`` rather than the route's
+        own role, so a gate counting routes still counts routes. It used to be
+        recorded nowhere, on the reasoning that it is decoration -- and the
+        reasoning held for counting and failed for everything else. A casing is
+        a stroke in the *page-ground colour*, emitted on the flow and route
+        layers, which sit above equipment bodies and above every annotation on
+        them. It does not decorate what it crosses; it erases it. Twenty-eight
+        of them were drawn on the tracked facility and no gate could see one,
+        because every gate reads the ledger.
+
+        ``halo_d`` is the casing's own geometry where the caller has cleared it
+        of something it may not paint over -- see `render/casing.py`. The casing
+        is still emitted here, because a casing the caller could emit is a
+        casing the caller could emit alone; only the geometry comes from
+        outside. Cleared to nothing, no element is written: an empty path is
+        still an element, and §16k counts elements.
         """
-        if halo:
+        cased = d if halo_d is None else halo_d
+        if halo and cased:
             casing = [
-                f'd="{escape(d)}"',
+                f'd="{escape(cased)}"',
                 'fill="none"',
                 f'stroke="{escape(halo)}"',
-                f'stroke-width="{fmt(halo_width or stroke_width * _HALO_RATIO, 2)}"',
+                f'stroke-width="{fmt(halo_width or casing_width(stroke_width), 2)}"',
                 'stroke-linejoin="round"',
                 'stroke-linecap="round"',
             ]
-            self.add(layer, f"<path {' '.join(casing)}/>")
+            ordinal = self.add(layer, f"<path {' '.join(casing)}/>")
+            self.record(
+                LedgerEntry(
+                    f"{role}_CASING",
+                    bounds,
+                    LAYER[layer],
+                    ordinal,
+                    None,
+                    None,
+                    None,
+                    1,
+                    owner_id,
+                    self.sheet_id,
+                )
+            )
         attrs = [
             f'd="{escape(d)}"',
             f'fill="{escape(fill)}"',

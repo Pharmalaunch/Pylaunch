@@ -107,3 +107,33 @@ class TestItCanFail:
         assert result.status is GateStatus.FAIL
         missing = next(e for e in result.evidence if e.metric == "structural_missing")
         assert missing.observed == "2"
+
+
+class TestTheFileAndTheLedgerAgreeOnEveryElement:
+    """§16k asks for "a deterministic element-count manifest derived from the
+    vector composition". Every gate here reads the ledger -- what the renderer
+    says it drew -- and those turned out to be two documents.
+
+    Measured when this was written: 10,092 drawable elements in the emitted
+    floor plan against 10,063 ledger primitives. The twenty-eight were route
+    casings, strokes in the page-ground colour at layers 70, 72 and 80, painted
+    over equipment bodies at layer 50. The twenty-ninth is the canvas ground,
+    which is beneath everything and can occlude nothing.
+    """
+
+    TAGS = ("rect", "path", "text", "circle", "ellipse")
+
+    def test_nothing_is_drawn_that_no_ledger_entry_claims(self, run) -> None:
+        svg = Path(run.sheets[0].path).read_text(encoding="utf-8")
+        drawn = sum(svg.count(f"<{tag}") for tag in self.TAGS)
+        claimed = sum(e.primitive_count for s in run.sheets for e in s.ledger)
+        assert drawn - 1 == claimed, "one canvas ground, and every other element claimed"
+
+    def test_the_casings_are_among_what_the_ledger_claims(self, run) -> None:
+        """Named rather than counted: a count that happened to balance without
+        them would satisfy the identity above and prove nothing about them."""
+        casings = [
+            e for s in run.sheets for e in s.ledger if e.role.endswith("_CASING")
+        ]
+        assert casings, "the tracked facility draws routes, and every route is cased"
+        assert {e.role for e in casings} <= {"FLOW_LEG_CASING", "TRUCK_ROUTE_CASING"}
