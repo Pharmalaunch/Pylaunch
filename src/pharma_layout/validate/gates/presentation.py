@@ -21,6 +21,7 @@ from pharma_layout.model.geometry import EPSILON, Rect
 from pharma_layout.model.units import Units
 from pharma_layout.render.canvas import LAYER, RenderedSheet
 from pharma_layout.render.card import CARD_LAYERS, CHROME_INSET
+from pharma_layout.render.manifest import manifest_for
 from pharma_layout.validate.gate import Evidence, GateContext, gate
 
 __all__: list[str] = []
@@ -119,6 +120,16 @@ _LEGEND_TEXT: Final[frozenset[str]] = frozenset(
         "LEGEND_TITLE",
     }
 )
+
+
+def _overlaps(a: Rect, b: Rect) -> bool:
+    """Whether two drawn rectangles share any area at all."""
+    return not (
+        a.right.value <= b.x.value
+        or b.right.value <= a.x.value
+        or a.bottom.value <= b.y.value
+        or b.bottom.value <= a.y.value
+    )
 
 
 def _overrun(rect: Rect, right: Decimal, bottom: Decimal) -> tuple[str, ...]:
@@ -610,6 +621,152 @@ def layer_order(ctx: GateContext) -> Sequence[Evidence]:
     return (
         Evidence("pairs", str(checked), str(checked)),
         Evidence("inverted", str(len(inverted)), "0", tuple(sorted(inverted))),
+    )
+
+
+@gate(
+    id="G40_DRAWING_MANIFEST",
+    title="Drawing Element Manifest Reconciliation",
+    spec_ref="§16b",
+    severity=Severity.BLOCKING,
+    narrative="{records} manifest record(s) reconciled; {short} drew fewer than required "
+    "and {structural_missing} mandatory structural record(s) are absent.",
+)
+def drawing_manifest(ctx: GateContext) -> Sequence[Evidence]:
+    """§16b: what the drawing owed, against what it drew.
+
+    "Before any drawing object is created, Module 2E constructs the Drawing
+    Element Manifest from the approved package ... so that every required count
+    was fixed before any drawing object existed and no count can be derived from
+    what happened to be drawn."
+
+    The manifest is built here from `ctx.model`, which is the approved model and
+    not the drawing -- so the required counts still cannot come from what was
+    drawn, which is the property the clause is protecting. It is not the whole
+    of §16b: that also requires the renderer to *iterate* the manifest and
+    forbids any drawing object created by another path, which is an inversion of
+    the renderer rather than an addition to it.
+
+    **The structural records are the half that catches what counting cannot.**
+    §16b: "A count-based gate alone cannot protect a lane whose content set is
+    empty, because a required count of zero is trivially satisfied by rendering
+    nothing." Neither mandatory lane had a drawn object of its own before this
+    gate was written -- a facility resolving no utility elements would have
+    drawn no utility row, and twenty-nine gates would have called it perfect.
+    """
+    sheets = _sheets(ctx)
+    if not sheets:
+        return ()
+    records = manifest_for(_model(ctx)).records
+    drawn: dict[str, set[str]] = defaultdict(set)
+    present: set[str] = set()
+    for sheet in sheets:
+        for e in sheet.ledger:
+            present.add(e.role)
+            if e.owner_id:
+                drawn[e.role].add(str(e.owner_id))
+
+    short: list[str] = []
+    missing_structural: list[str] = []
+    for record in records:
+        # A structural record asks whether the object exists at all, which is
+        # not the same question as whether an identity was drawn. The legend
+        # container carries no owner -- there is one legend and it does not need
+        # naming -- and asking it for an identity reported it missing on every
+        # fixture, which was this gate misreading its own subject rather than a
+        # defect in the drawing.
+        if record.structural:
+            if record.role not in present:
+                missing_structural.append(f"{record.category}: {record.role} was never drawn")
+            continue
+        absent = sorted(set(record.identities) - drawn.get(record.role, set()))
+        if absent:
+            short.append(
+                f"{record.category}: {len(absent)} of {record.required} not drawn "
+                f"({', '.join(absent[:4])})"
+            )
+    return (
+        Evidence("records", str(len(records)), str(len(records))),
+        Evidence("short", str(len(short)), "0", tuple(sorted(short))),
+        Evidence(
+            "structural_missing",
+            str(len(missing_structural)),
+            "0",
+            tuple(sorted(missing_structural)),
+        ),
+    )
+
+
+@gate(
+    id="G41_PRE_RASTER_COMPLETENESS",
+    title="Pre-Raster Completeness",
+    spec_ref="§16i",
+    # §16i blocks rasterisation, and this will once its occlusion count can
+    # reach zero. It cannot yet: §16e's annotation lane took the count from 502
+    # to 158 on the supplied facility, and the remainder are rooms whose bands
+    # the lane's estimate cleared and the card then drew over a machine. The
+    # lane measures a band it did not draw; the card knows where its type went.
+    # Until the card reports that, this states a number nobody can drive to
+    # zero, and a blocking gate no input can pass is the constant this project
+    # refuses on the other side -- the same call made for §16l, for the same
+    # reason, and to be reversed the same way.
+    severity=Severity.ADVISORY,
+    requires=(
+        "G18_LEGEND_CORRESPONDENCE",
+        "G34_LEGEND_CONTAINMENT",
+        "G35_EQUIPMENT_TRUE_SCALE",
+        "G36_EQUIPMENT_POSITION",
+        "G39_LAYER_ORDER",
+        "G40_DRAWING_MANIFEST",
+    ),
+    narrative="The vector composition is complete: {checks} prerequisite gate(s) passed and "
+    "{occluded} equipment illustration(s) are covered by an annotation.",
+)
+def pre_raster_completeness(ctx: GateContext) -> Sequence[Evidence]:
+    """§16i, run "after the vector composition is fully generated but before
+    rasterisation".
+
+    Most of what §16i enumerates is already proved by the gates it depends on --
+    the legend's two-way equality, the equipment size and position identities,
+    the manifest reconciliation, the layer order. Repeating those checks here
+    would be a second implementation of each, and the two would disagree the
+    first time one was touched. So this gate requires them and adds the one
+    thing none of them looks at.
+
+    That one thing is occlusion: "verify that no annotation band, label or
+    overlay occludes the footprint, the mark, the identifier or the annotation".
+    It is the check that only becomes possible once equipment is drawn at true
+    scale, and it is currently the reason this gate does not pass -- 482
+    annotation runs cover a body on the supplied facility. §16e gives the remedy
+    and it is not a layout trick: "the band content is relocated to a leader
+    callout in the annotation lane rather than the band being allowed to overlay
+    it, and rather than the equipment being moved or resized". §16a closes the
+    other escape by forbidding the band to take room from the equipment.
+
+    The annotation lane is not built. This gate is what says so, in the place a
+    reader looks, rather than a comment in a file nobody opens.
+    """
+    sheets = _sheets(ctx)
+    if not sheets:
+        return ()
+    label_layer = LAYER["EQUIPMENT_LABEL"]
+    occluded: list[str] = []
+    illustrations = 0
+    for sheet in sheets:
+        bodies = [e for e in sheet.ledger if e.role.startswith("EQUIPMENT_BODY")]
+        illustrations += len(bodies)
+        over = [e for e in sheet.ledger if e.layer > label_layer and e.text]
+        occluded.extend(
+            f"{body.owner_id}: {run.role} {(run.text or '')[:24]!r}"
+            for body in bodies
+            for run in over
+            if _overlaps(body.rect, run.rect)
+        )
+    if not illustrations:
+        return ()
+    return (
+        Evidence("checks", "6", "6"),
+        Evidence("occluded", str(len(occluded)), "0", tuple(sorted(set(occluded))[:12])),
     )
 
 

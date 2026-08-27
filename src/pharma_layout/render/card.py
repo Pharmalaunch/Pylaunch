@@ -225,6 +225,7 @@ class CardPainter:
         band: Rect | None = None,
         *,
         exceptional_height: bool = False,
+        relocated: bool = False,
     ) -> None:
         """Draw one card: shadow and shell, watermark, then every field above it.
 
@@ -248,7 +249,7 @@ class CardPainter:
         cutting it. The same scoping `G27_CARD_CONTENT_RESTRICTION` already uses.
         """
         if self.detail_level == _SPEC:
-            self._paint_spec(canvas, room, box, exceptional_height)
+            self._paint_spec(canvas, room, box, exceptional_height, relocated)
             return
 
         box = band if band is not None else box
@@ -361,31 +362,29 @@ class CardPainter:
 
     # -------------------------------------------------------------- spec card
 
-    def _paint_spec(
-        self, canvas: Canvas, room: Room, box: Rect, exceptional_height: bool = False
-    ) -> None:
-        """The four-field card: Room number, name, dimensions and Zone Class.
+    def name_lines(self, room: Room, box: Rect) -> tuple[str, ...]:
+        """The room name, wrapped to the card and bounded to the lines it has.
 
-        Every line is centred in the card and fitted to its width; the block is
-        centred in the card's height. The room name is the only field that wraps,
-        and it is bounded to the lines the card has room for after the fixed three
-        -- the card is tall enough that a real name never reaches the bound, but a
-        pathological one is cut to fit rather than run out through the border the
-        containment gate measures. Dimensions are the formatter's, the same string
-        the Room Register carries, so the drawing and File 1 cannot disagree.
+        Shared with §16e's annotation lane, which has to relocate exactly the
+        content the card would have drawn -- a callout that wrapped its name
+        differently would be a second answer to the same question.
         """
-        self._shell(canvas, room, box)
-
-        # Sized off the dimensions line, which alone may not be shortened: G17
-        # compares it to the Room Register character for character, so a truncated
-        # `8.5 x 6.3 m` would fail the gate. At this size it fits the narrowest
-        # card the floor allows, and the other lines shorten to it if they must.
         size = self.size("dims_size")
-        line = _line_box(size)
         avail = box.width - Units(_SPEC_TEXT_INSET) * 2
-        room_for_name = max(1, int(box.height.value / line.value) - _SPEC_FIXED_LINES)
-        name_lines = self.metrics.wrap(room.name, size, avail.value)[:room_for_name]
+        room_for_name = max(1, int(box.height.value / _line_box(size).value) - _SPEC_FIXED_LINES)
+        return tuple(self.metrics.wrap(room.name, size, avail.value)[:room_for_name])
 
+    def spec_rows(
+        self, room: Room, name_lines: Sequence[str], exceptional_height: bool = False
+    ) -> list[tuple[str, bool, str, bool, bool]]:
+        """Every line the four-field card owes, in the order it draws them.
+
+        Separated from the drawing so §16e's annotation lane can ask a room
+        what its band says without the card having to draw it first. A
+        relocated band and the band it replaces have to carry the same
+        content, and the only way to be sure of that is for there to be one
+        place that decides what the content is.
+        """
         # (text, bold, role, verbatim, may-shorten). The dimension is ROOM_DIM so
         # G17 finds it, verbatim so `m` is not upper-cased into mega-`M`; the Zone
         # Class carries its own role so G29 can confirm it is stated as text and
@@ -428,14 +427,98 @@ class CardPainter:
                  True,
                  False)
             )
-        top = box.y + (box.height - line * Decimal(len(rows))) / Decimal(2)
+        return rows
+
+    def _paint_spec(
+        self,
+        canvas: Canvas,
+        room: Room,
+        box: Rect,
+        exceptional_height: bool = False,
+        relocated: bool = False,
+    ) -> None:
+        """The four-field card: Room number, name, dimensions and Zone Class.
+
+        Every line is centred in the card and fitted to its width; the block is
+        centred in the card's height. The room name is the only field that wraps,
+        and it is bounded to the lines the card has room for after the fixed three
+        -- the card is tall enough that a real name never reaches the bound, but a
+        pathological one is cut to fit rather than run out through the border the
+        containment gate measures. Dimensions are the formatter's, the same string
+        the Room Register carries, so the drawing and File 1 cannot disagree.
+        """
+        self._shell(canvas, room, box)
+
+        # Sized off the dimensions line, which alone may not be shortened: G17
+        # compares it to the Room Register character for character, so a truncated
+        # `8.5 x 6.3 m` would fail the gate. At this size it fits the narrowest
+        # card the floor allows, and the other lines shorten to it if they must.
+        size = self.size("dims_size")
+        line = _line_box(size)
+        avail = box.width - Units(_SPEC_TEXT_INSET) * 2
+        name_lines = self.name_lines(room, box)
+
+        rows = self.spec_rows(room, name_lines, exceptional_height)
+        critical = self.critical_of(room)
+        # §16e: where the band would cover a machine, its content goes to a
+        # leader callout in the annotation lane -- all of it.
+        #
+        # The identity was kept here at first, on the reasoning that a leader
+        # whose far end cannot be named is one a reader has to follow to find
+        # out what it is for. That was an addition of mine and not the clause's,
+        # and it was the whole of the remaining failure: 230 occlusions, every
+        # one of them a room id sitting on a machine, because a room too full
+        # for its band is too full for one line of it as well. §16d does not
+        # grade the offence by how short the text is.
+        #
+        # So the card carries its fill, its border and its equipment, and the
+        # callout carries its name. The room is identified by the leader, which
+        # is what §16e intends by relocating a band rather than trimming one.
+        if relocated:
+            rows = []
+        # §16e(a) and (b) put the identity in "a reserved header band" and the
+        # dimensions and classification in "a reserved footer band drawn over
+        # any underlying fill" -- bands at the two edges, not one block centred
+        # in the card. That is the whole reason for this, and it is worth being
+        # exact about what it does not do.
+        #
+        # It was changed on the theory that banding would stop the card's text
+        # covering the equipment bodies. Measured, occlusions went *up*: 290 to
+        # 482 on the supplied facility, because equipment packs from the room's
+        # top-left and a header band lands squarely on the first shelf. No
+        # arrangement of text inside the card avoids this, and §16a says why in
+        # as many words -- an annotation band "does not reduce the drawing area
+        # available to equipment", so the band cannot be given room the machines
+        # would otherwise have. §16e's answer is the only one: relocate the band
+        # content to a leader callout in the annotation lane. That lane is not
+        # built, and until it is the occlusion is measured and reported rather
+        # than claimed to be solved.
+        #
+        # The header takes the identity and the name; everything else is footer.
+        # Where the two together need more than the card has they meet, and the
+        # card falls back to one centred block, which is a full card rather than
+        # a defect.
+        header = 1 + len(name_lines)
+        # Both bands sit inside the chrome line, which is the bound G19 holds
+        # every card's type to. Flush to the card edge escaped it by 3.8 units
+        # on the first row of every card.
+        inset = Units(CHROME_INSET)
+        banded = line * Decimal(len(rows)) + inset * Decimal(2) < box.height
+        foot = box.bottom - inset - line * Decimal(len(rows) - header)
         for index, (text, bold, role, verbatim, shorten) in enumerate(rows):
+            if not banded:
+                top = box.y + (box.height - line * Decimal(len(rows))) / Decimal(2)
+                top = top + line * Decimal(index)
+            elif index < header:
+                top = box.y + inset + line * Decimal(index)
+            else:
+                top = foot + line * Decimal(index - header)
             shown = self.metrics.truncate(text, size, avail.value, bold=bold) if shorten else text
             if not shown:
                 continue
             canvas.text(
                 role,
-                Point(box.centre.x, _baseline(top + line * Decimal(index), size, line)),
+                Point(box.centre.x, _baseline(top, size, line)),
                 shown,
                 layer="CARD_TEXT",
                 size=size,
@@ -448,8 +531,21 @@ class CardPainter:
                 verbatim=verbatim,
             )
 
+        # The critical-zone boundary belongs to the room and not to its band, so
+        # it stays on the card when the band is relocated -- §16e(c) calls it "a
+        # distinct bounded overlay", and a boundary drawn in a lane would be a
+        # boundary around nothing. Its label travels with the band.
+        #
+        # Which is what this said while `and rows` quietly dropped it: a
+        # relocated card drew no boundary at all, and the comment above claimed
+        # the opposite. The overlay is positioned from the card when the band
+        # that used to anchor it has gone.
         if critical is not None:
-            last = top + line * Decimal(len(rows) - 1)
+            last = (
+                top + line * Decimal(len(rows) - 1)
+                if rows
+                else box.bottom - Units(CHROME_INSET) - line
+            )
             self._critical_zone(
                 canvas,
                 room,

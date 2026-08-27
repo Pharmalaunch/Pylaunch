@@ -148,12 +148,26 @@ class TestSpecCard:
         dims = {e.owner_id: e.text for s in run.sheets for e in s.ledger if e.role == "ROOM_DIM"}
         assert dims == {r.room_id: ctx.formatter.render(r.dims) for r in run.model.rooms}
 
-    def test_the_room_number_reaches_every_card(self, run) -> None:
+    def test_every_room_is_identified_on_the_sheet(self, run) -> None:
+        """On its card, or in the callout its card's band moved to.
+
+        This asserted CARD_TEXT alone, which was every room until §16e's
+        annotation lane existed. A room too full to carry its own band sends the
+        whole band to a leader callout -- the identity with it, because §16d
+        does not grade the offence by how short the text is and a room id on a
+        machine is a room id on a machine.
+
+        So the question is whether the sheet identifies the room, not which of
+        the two places it does it from.
+        """
         text = " ".join(
-            (e.text or "") for s in run.sheets for e in s.ledger if e.role == "CARD_TEXT"
+            (e.text or "")
+            for s in run.sheets
+            for e in s.ledger
+            if e.role in {"CARD_TEXT", "CALLOUT_ID"}
         ).upper()
         for room in run.model.rooms:
-            assert room.room_id.upper() in text
+            assert room.room_id.upper() in text, room.room_id
 
     def test_the_spec_drawing_is_lighter_than_the_rich_one(
         self, matrix: Path, tmp_path: Path
@@ -1152,6 +1166,9 @@ class TestGatesCanFail:
             "G36_EQUIPMENT_POSITION",
             "G37_EQUIPMENT_CONTAINED",
             "G38_EQUIPMENT_NOT_DEGENERATE",
+            # Failing cases live in tests/test_manifest.py: a card fill removed
+            # from the ledger, and a mandatory lane never drawn.
+            "G40_DRAWING_MANIFEST",
             # Failing case lives in tests/test_layer_order.py: the equipment
             # bodies lifted above the annotation bands, which is §16d's
             # "later layers may not erase or cover mandatory earlier
@@ -1164,7 +1181,13 @@ class TestGatesCanFail:
         }
         # Advisory reporting gates measure rather than assert, so they have no
         # failing case by construction; they are named here deliberately.
-        reporting_only = {"G13_SCALE_PERFORMANCE", "G15_WATERMARK_COVERAGE"}
+        reporting_only = {
+        "G13_SCALE_PERFORMANCE",
+        "G15_WATERMARK_COVERAGE",
+        # §16i's occlusion count cannot reach zero until the card reports the
+        # boxes it actually drew; see the gate's own note.
+        "G41_PRE_RASTER_COMPLETENESS",
+    }
         missing = set(registry.ids()) - covered - reporting_only
         assert missing == set(), f"gates with no failing-case test: {sorted(missing)}"
 

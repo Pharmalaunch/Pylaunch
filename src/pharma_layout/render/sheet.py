@@ -16,6 +16,7 @@ other.
 from __future__ import annotations
 
 import base64
+from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 from importlib import resources
@@ -34,6 +35,7 @@ from pharma_layout.model.entities import (
     Building,
     Corridor,
     Door,
+    EquipmentPlacement,
     FlowLeg,
     Room,
     SheetPlan,
@@ -48,8 +50,9 @@ from pharma_layout.model.panels import PanelView, panel
 from pharma_layout.model.units import Scale, Units
 from pharma_layout.naming import artifact_name
 from pharma_layout.render.canvas import Canvas, RenderedSheet
-from pharma_layout.render.card import CardPainter, CardStyle
+from pharma_layout.render.card import CHROME_INSET, CardPainter, CardStyle
 from pharma_layout.render.equipment import EquipmentPainter, EquipmentStyle
+from pharma_layout.render.lane import AnnotationLane, Callout, LaneStyle
 from pharma_layout.render.legend import DELIVERY_MARK, Drawn, LegendPainter, LegendStyle
 from pharma_layout.render.pages import (
     PageStyle,
@@ -126,6 +129,11 @@ _DELIVERY_MARK_SIZE = Decimal("6.4")
 _DELIVERY_MARK_GAP = Decimal("3.5")
 _DELIVERY_MARK_OFFSET = _DOOR_LABEL_OFFSET + _DOOR_LABEL_SIZE + _DELIVERY_MARK_GAP
 
+#: Type size in the annotation lane. Smaller than a card's, because a callout
+#: is read once when a reader follows its leader rather than scanned across the
+#: plan, and because the lane's width is charged to the canvas.
+_CALLOUT_SIZE: Final = Decimal("8.2")
+
 #: The provenance strip at the foot: small, right-aligned, out of the way of the
 #: scale bar on the left. It is a record somebody consults, not something the
 #: drawing should announce.
@@ -137,6 +145,18 @@ _PROVENANCE_FOOT = Decimal(34)
 #: annotation is not.
 _CORRIDOR_WIDTH_SIZE = Decimal("7.5")
 _CORRIDOR_WIDTH_PAD = Decimal(10)
+
+#: How deep a lane is drawn when it resolved no children, and how far it sits
+#: from the building. A lane with nothing in it still has to be somewhere: §16
+#: forbids dropping it, so what a reader sees is an empty band rather than an
+#: absence they have to notice.
+_EMPTY_LANE_DEPTH: Final = Decimal(56)
+_EMPTY_LANE_GAP: Final = Decimal(24)
+#: Dashed, and lighter than a site parcel's own outline. §16a classes the lane
+#: backing as presentation with zero physical area, so it must not read as a
+#: wall or a boundary -- §16l fails a "non-physical grouping frame that appears
+#: as building area".
+_LANE_DASH: Final = "3 4"
 
 #: The line under a utility element: smaller than its name, because the name is
 #: what a reader looks for and the counts are what they check.
@@ -459,11 +479,7 @@ def _floor_plan(
     if model.site_boundary is not None:
         _boundary(canvas, model.site_boundary, shift, style=style, metrics=metrics)
 
-    site_icons = RecipeBook.from_config(config, "icons.site_recipes", "icons.site_fallback_recipe")
-    for slot in model.landscaping:
-        _landscaping(canvas, slot, shift, style=style, icons=site_icons, config=config)
-    for element in model.site:
-        _site_box(canvas, element, shift, style=style, metrics=metrics, icons=site_icons)
+    _site(canvas, model, building, shift, style=style, metrics=metrics, config=config)
 
     for route in model.routes:
         _route(canvas, route, shift, style=style, metrics=metrics)
@@ -497,6 +513,9 @@ def _floor_plan(
     )
     units = EquipmentPainter.by_room(model.units)
     tall = _exceptional_heights(model, building)
+    lane = AnnotationLane(metrics, _CALLOUT_SIZE)
+    callouts = _callouts(model, building, card=card, bodies=bodies, units=units, tall=tall)
+    relocated = frozenset(c.room_id for c in callouts)
     catalogue = {item.sid: item for item in model.equipment}
     for placement in building.placements:
         card.paint(
@@ -506,6 +525,7 @@ def _floor_plan(
             item_dims,
             _shifted(placement.card, shift),
             exceptional_height=placement.room_id in tall,
+            relocated=placement.room_id in relocated,
         )
         bodies.paint(
             canvas,
@@ -528,6 +548,20 @@ def _floor_plan(
             )
         if placement.shutter is not None:
             _shutter(canvas, placement.shutter, shift, style=style)
+
+    lane.paint(
+        canvas,
+        building.envelope,
+        callouts,
+        shift,
+        style=LaneStyle(
+            ink=style.ink,
+            ink_soft=style.ink_soft,
+            ink_muted=style.ink_muted,
+            rule=style.corridor_stroke,
+            sans=style.sans,
+        ),
+    )
 
     if _show_schedule(config):
         box = _schedule_box(model, building, config, metrics)
@@ -727,6 +761,87 @@ def _legend_box(
     # §16c's answer to that is a wider canvas, not clipped type.
     width = max(building.envelope.width, painter.least_width(drawn))
     return Rect(building.envelope.x, below + painter.gap, width, painter.depth(width, drawn))
+
+
+def _callouts(
+    model: FacilityDataModel,
+    building: Building,
+    *,
+    card: CardPainter,
+    bodies: EquipmentPainter,
+    units: Mapping[str, tuple[EquipmentPlacement, ...]],
+    tall: frozenset[str],
+) -> tuple[Callout, ...]:
+    """The rooms whose annotation cannot stay on the card, and what it says.
+
+    Decided before anything is drawn, from geometry the model already carries:
+    a room's band overlaps a body or it does not, and the answer cannot depend
+    on the order the two happen to be painted in.
+
+    A relocated room keeps its identity on the card. §16e sends "the band
+    content" to the callout, and a card that kept nothing would leave a reader
+    tracing a leader to discover which room they were looking at -- the identity
+    is what makes a leader followable, not what it carries.
+    """
+    catalogue = {item.sid: item for item in model.equipment}
+    out: list[Callout] = []
+    for placement in building.placements:
+        placed = units.get(placement.room_id, ())
+        if not placed:
+            continue
+        room = model.room(placement.room_id)
+        drawn = [
+            bodies.body_rect(placement.rect, unit, catalogue[unit.sid])
+            for unit in placed
+            if unit.sid in catalogue
+        ]
+        names = card.name_lines(room, placement.card)
+        rows = card.spec_rows(room, names, placement.room_id in tall)
+        if not any(
+            _overlaps(band, body)
+            for band in _band_boxes(placement.card, len(rows), 1 + len(names), card)
+            for body in drawn
+        ):
+            continue
+        out.append(
+            Callout(
+                room_id=room.room_id,
+                lines=(
+                    ("CALLOUT_ID", room.room_id),
+                    *((role, text) for text, _, role, _, _ in rows[1:] if text),
+                ),
+                anchor=Point(placement.rect.right, placement.rect.centre.y),
+            )
+        )
+    return tuple(out)
+
+
+def _band_boxes(
+    card_box: Rect, rows: int, header_rows: int, card: CardPainter
+) -> tuple[Rect, ...]:
+    """The header and footer bands, at the depth the card would draw them.
+
+    ``header_rows`` comes from the card's own wrap rather than being assumed to
+    be two. It was assumed, and a room whose name wraps to three lines has a
+    four-row header -- so the estimate cleared rooms whose bands then landed on
+    a machine, which is 230 of the occlusions the lane was built to remove.
+    """
+    line = line_box(card.size("dims_size"))
+    header = line * Decimal(header_rows) + Units(CHROME_INSET)
+    footer = line * Decimal(max(0, rows - header_rows)) + Units(CHROME_INSET)
+    return (
+        Rect(card_box.x, card_box.y, card_box.width, header),
+        Rect(card_box.x, card_box.bottom - footer, card_box.width, footer),
+    )
+
+
+def _overlaps(a: Rect, b: Rect) -> bool:
+    return not (
+        a.right.value <= b.x.value
+        or b.right.value <= a.x.value
+        or a.bottom.value <= b.y.value
+        or b.bottom.value <= a.y.value
+    )
 
 
 def _exceptional_heights(model: FacilityDataModel, building: Building) -> frozenset[str]:
@@ -1710,6 +1825,86 @@ def _boundary(
         weight="bold",
         letter_spacing=Decimal("1.2"),
         advance=metrics.advance(label, Decimal(10), bold=True, letter_spacing=Decimal("1.2")),
+    )
+
+
+def _site(
+    canvas: Canvas,
+    model: FacilityDataModel,
+    building: Building,
+    shift: Units,
+    *,
+    style: SheetStyle,
+    metrics: FontMetrics,
+    config: ResolvedConfig,
+) -> None:
+    """Both mandatory lanes, their contents, and the planting between them.
+
+    The lanes are drawn before their children so a backing never covers what it
+    contains, which is §16d's rule read at this scale.
+    """
+    icons = RecipeBook.from_config(config, "icons.site_recipes", "icons.site_fallback_recipe")
+    for slot in model.landscaping:
+        _landscaping(canvas, slot, shift, style=style, icons=icons, config=config)
+    for lane in (SiteSlot.CONTEXT_STRIP, SiteSlot.UTILITY_ROW):
+        _site_lane(canvas, model, building, lane, shift, style=style)
+    for element in model.site:
+        _site_box(canvas, element, shift, style=style, metrics=metrics, icons=icons)
+
+
+def _site_lane(
+    canvas: Canvas,
+    model: FacilityDataModel,
+    building: Building,
+    slot: SiteSlot,
+    shift: Units,
+    *,
+    style: SheetStyle,
+) -> None:
+    """The backing of one mandatory lane, drawn whether or not it has content.
+
+    §16b makes the lane a manifest record in its own right, and says why in as
+    many words: "A count-based gate alone cannot protect a lane whose content
+    set is empty, because a required count of zero is trivially satisfied by
+    rendering nothing; the structural record makes the lane itself the object
+    being counted, so a mandatory lane can never disappear by arithmetic."
+
+    Neither lane had a drawn object before this. Both existed only as their
+    children, so a facility that resolved no utility elements would have drawn
+    no utility row and no gate could have noticed -- while §16 holds that
+    neither row "may be reduced, clipped or dropped because of canvas pressure;
+    the canvas grows instead".
+
+    A presentation object under §16a: laid out in device space, carrying zero
+    physical area, and explicitly excluded from every area and plot derivation.
+    Its depth comes from its children where it has any and from the configured
+    band where it has none, because an empty lane still has to be somewhere for
+    a reader to see that it is empty.
+    """
+    members = [e for e in model.site if e.slot is slot]
+    if members:
+        top = min(e.rect.y.value for e in members)
+        bottom = max(e.rect.bottom.value for e in members)
+    elif slot is SiteSlot.CONTEXT_STRIP:
+        top = building.envelope.y.value - _EMPTY_LANE_DEPTH - _EMPTY_LANE_GAP
+        bottom = top + _EMPTY_LANE_DEPTH
+    else:
+        top = building.envelope.bottom.value + _EMPTY_LANE_GAP
+        bottom = top + _EMPTY_LANE_DEPTH
+    canvas.rect(
+        "SITE_LANE",
+        Rect(
+            building.envelope.x,
+            Units(top) + shift,
+            building.envelope.width,
+            Units(bottom - top),
+        ),
+        layer="SITE",
+        fill="none",
+        stroke=style.site_stroke,
+        stroke_width=Decimal("0.7"),
+        dash=_LANE_DASH,
+        owner_id=str(slot),
     )
 
 
