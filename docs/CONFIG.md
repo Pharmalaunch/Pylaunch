@@ -391,7 +391,7 @@ Every colour and font stack the sheet draws with, in one place. §7f governs the
 
 | Key | Type | Required | Constraints | Description |
 | --- | --- | :-: | --- | --- |
-| `palette.accent` | string | yes | pattern-constrained | The not-to-scale stamp. Deliberately the only saturated colour outside the flow overlay, so it cannot be missed. |
+| `palette.accent` | string | yes | pattern-constrained | The title-block stamp naming what the sheet is and what is still assumed about it. Deliberately the only saturated colour outside the flow overlay, so it cannot be missed. |
 | `palette.banner` | string | yes | pattern-constrained | Title band at the head of the sheet. |
 | `palette.banner_meta` | string | yes | pattern-constrained | Sheet, revision and status line, on the banner. |
 | `palette.banner_sub` | string | yes | pattern-constrained | Product line, on the banner. |

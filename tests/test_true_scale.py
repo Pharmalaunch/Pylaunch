@@ -220,6 +220,59 @@ class TestTheScaleBarSaysSomethingTrue:
         assert all(" m " in label and " M " not in label for label in labels), labels
 
 
+class TestNothingElseOnTheSheetContradictsTheBar:
+    """The caption was checked, and the title block said the opposite.
+
+    `test_the_caption_names_what_is_still_assumed_and_nothing_else` scoped
+    itself to `SCALE_LABEL`, so it enforced §22g on one object while the pill in
+    the banner read "ILLUSTRATIVE / NOT-TO-SCALE" on all eight pages of the same
+    drawing -- in larger type, at the head, above a bar calibrated to four real
+    metres at a stated 44.0 units/m.
+
+    A reader does not read one text run. They read the sheet, and a sheet that
+    says both things has told them nothing. So the rule is the sheet's, not the
+    caption's: where the drawing states a rate, nothing drawn on it may deny
+    that it has one.
+    """
+
+    #: Both spellings. The stamp hyphenated it and the caption did not, which is
+    #: how a search for one of them missed the other for as long as it did.
+    DENIALS = ("NOT TO SCALE", "NOT-TO-SCALE")
+
+    def _runs(self, drawn) -> list[tuple[str, str]]:
+        return [
+            (str(e.role), str(e.text))
+            for sheet in drawn.sheets
+            for e in sheet.ledger
+            if e.text
+        ]
+
+    def test_the_sheet_states_a_rate(self, drawn) -> None:
+        """The premise the rule rests on. Without it there is nothing to deny."""
+        rates = [text for _role, text in self._runs(drawn) if "units/m" in text]
+        assert rates, "the scale bar states no rate, so §22g has no claim to check"
+
+    def test_no_text_run_anywhere_denies_it(self, drawn) -> None:
+        offending = [
+            (role, text)
+            for role, text in self._runs(drawn)
+            for denial in self.DENIALS
+            if denial in text.upper()
+        ]
+        assert offending == []
+
+    def test_the_title_block_names_what_the_caption_names(self, drawn) -> None:
+        """Not the same words -- a pill is not a sentence -- but the same fact.
+
+        Asserted against the emitted stamp rather than against a literal, so a
+        stamp rewritten to say something else has to say this much.
+        """
+        stamps = {text for role, text in self._runs(drawn) if role == "BANNER_STAMP"}
+        assert stamps, "the banner draws no stamp"
+        for stamp in stamps:
+            assert "ARRANGEMENT ASSUMED" in stamp.upper(), stamp
+
+
 class TestTheRatioIdentity:
     """Invariant 1's corroboration. Never the primary test -- §16a says why."""
 

@@ -1772,7 +1772,7 @@
         },
         "accent": {
           "$ref": "#/$defs/colour",
-          "description": "The not-to-scale stamp. Deliberately the only saturated colour outside the flow overlay, so it cannot be missed."
+          "description": "The title-block stamp naming what the sheet is and what is still assumed about it. Deliberately the only saturated colour outside the flow overlay, so it cannot be missed."
         },
         "corridor_fill": {
           "$ref": "#/$defs/colour",

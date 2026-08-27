@@ -89,14 +89,30 @@ _BANNER_TITLE_SIZE: Final = Decimal(20)
 _BANNER_SUB_SIZE: Final = Decimal(11)
 _BANNER_SUB_TRACKING: Final = Decimal("0.4")
 _BANNER_NOTE_SIZE: Final = Decimal("9.5")
-#: The not-to-scale stamp, and the pill around it.
-_BANNER_STAMP: Final = "ILLUSTRATIVE / NOT-TO-SCALE"
+#: What the title block says the sheet is, and the pill around it.
+#:
+#: It read `ILLUSTRATIVE / NOT-TO-SCALE` on all eight pages of a drawing whose
+#: own scale bar, at the foot of each of them, measured four real metres and
+#: printed the rate. Both statements were about the same sheet and one of them
+#: was false -- the §22g defect the scale-bar caption three hundred lines below
+#: was rewritten twice to avoid, while this said the opposite in larger type at
+#: the head of the page.
+#:
+#: The two say one thing now, and they say it in their own registers: this is a
+#: pill and that is a sentence, so sharing a literal would make one of them
+#: read wrongly. What binds them is
+#: `TestNothingElseOnTheSheetContradictsTheBar`, which asks the whole sheet
+#: rather than one role -- scoping the old rule to `SCALE_LABEL` is exactly how
+#: this survived.
+_BANNER_STAMP: Final = "TO SCALE / ARRANGEMENT ASSUMED"
 _BANNER_STAMP_SIZE: Final = Decimal(10)
 _BANNER_STAMP_TRACKING: Final = Decimal("1.1")
 _BANNER_STAMP_PAD_X: Final = Decimal(14)
 _BANNER_STAMP_PAD_Y: Final = Decimal(18)
-#: Width kept clear on the right of the banner for the not-to-scale stamp and
-#: the revision line, so the product run wraps before it reaches them.
+#: Width kept clear on the right of the banner for the stamp and the revision
+#: line, so the product run wraps before it reaches them. The stamp measures
+#: 240 units in the pill against this; it was 219 before and the wording that
+#: replaced it is the longest that still clears the run.
 _BANNER_STAMP_RESERVE = Units(Decimal(300))
 #: Margin from a corridor band's ends to its service annotations, the side of
 #: the chip that keys a zone it serves, and the length of the flow arrow.
