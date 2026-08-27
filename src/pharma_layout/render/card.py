@@ -374,6 +374,58 @@ class CardPainter:
         room_for_name = max(1, int(box.height.value / _line_box(size).value) - _SPEC_FIXED_LINES)
         return tuple(self.metrics.wrap(room.name, size, avail.value)[:room_for_name])
 
+    def spec_layout(
+        self, box: Rect, rows: Sequence[tuple[str, bool, str, bool, bool]], names: int
+    ) -> tuple[tuple[Rect, str, bool, str, bool], ...]:
+        """Where every spec-card row lands, and the text it will carry there.
+
+        One computation, two readers: `_paint_spec` draws from it, and §16e's
+        annotation lane asks it whether a room's band would cover a machine.
+        They were two -- the lane estimated a band from a row count while the
+        card drew from measured type -- and the two disagreed on 158 rooms,
+        which is the whole of §16i's remaining occlusion. A band the lane
+        measures and the card does not draw is not the band.
+
+        The rectangle is the glyph's own, not the row's: centred on the card,
+        as wide as the text after shortening, and one line deep. A row band
+        spanning the card would report a collision wherever a machine passed
+        under the card's margin, which is most of them.
+        """
+        size = self.size("dims_size")
+        line = _line_box(size)
+        avail = box.width - Units(_SPEC_TEXT_INSET) * 2
+        header = 1 + names
+        # Both bands sit inside the chrome line, which is the bound G19 holds
+        # every card's type to. Flush to the card edge escaped it by 3.8 units
+        # on the first row of every card.
+        inset = Units(CHROME_INSET)
+        banded = line * Decimal(len(rows)) + inset * Decimal(2) < box.height
+        foot = box.bottom - inset - line * Decimal(len(rows) - header)
+        centred = box.y + (box.height - line * Decimal(len(rows))) / Decimal(2)
+
+        out: list[tuple[Rect, str, bool, str, bool]] = []
+        for index, (text, bold, role, verbatim, shorten) in enumerate(rows):
+            if not banded:
+                top = centred + line * Decimal(index)
+            elif index < header:
+                top = box.y + inset + line * Decimal(index)
+            else:
+                top = foot + line * Decimal(index - header)
+            shown = self.metrics.truncate(text, size, avail.value, bold=bold) if shorten else text
+            if not shown:
+                continue
+            width = Units(self.metrics.advance(shown, size, bold=bold))
+            out.append(
+                (
+                    Rect(box.centre.x - width / Decimal(2), top, width, line),
+                    shown,
+                    bold,
+                    role,
+                    verbatim,
+                )
+            )
+        return tuple(out)
+
     def spec_rows(
         self, room: Room, name_lines: Sequence[str], exceptional_height: bool = False
     ) -> list[tuple[str, bool, str, bool, bool]]:
@@ -455,7 +507,6 @@ class CardPainter:
         # card the floor allows, and the other lines shorten to it if they must.
         size = self.size("dims_size")
         line = _line_box(size)
-        avail = box.width - Units(_SPEC_TEXT_INSET) * 2
         name_lines = self.name_lines(room, box)
 
         rows = self.spec_rows(room, name_lines, exceptional_height)
@@ -498,27 +549,11 @@ class CardPainter:
         # Where the two together need more than the card has they meet, and the
         # card falls back to one centred block, which is a full card rather than
         # a defect.
-        header = 1 + len(name_lines)
-        # Both bands sit inside the chrome line, which is the bound G19 holds
-        # every card's type to. Flush to the card edge escaped it by 3.8 units
-        # on the first row of every card.
-        inset = Units(CHROME_INSET)
-        banded = line * Decimal(len(rows)) + inset * Decimal(2) < box.height
-        foot = box.bottom - inset - line * Decimal(len(rows) - header)
-        for index, (text, bold, role, verbatim, shorten) in enumerate(rows):
-            if not banded:
-                top = box.y + (box.height - line * Decimal(len(rows))) / Decimal(2)
-                top = top + line * Decimal(index)
-            elif index < header:
-                top = box.y + inset + line * Decimal(index)
-            else:
-                top = foot + line * Decimal(index - header)
-            shown = self.metrics.truncate(text, size, avail.value, bold=bold) if shorten else text
-            if not shown:
-                continue
+        placed = self.spec_layout(box, rows, len(name_lines))
+        for rect, shown, bold, role, verbatim in placed:
             canvas.text(
                 role,
-                Point(box.centre.x, _baseline(top, size, line)),
+                Point(box.centre.x, _baseline(rect.y, size, line)),
                 shown,
                 layer="CARD_TEXT",
                 size=size,
@@ -526,7 +561,7 @@ class CardPainter:
                 family=self.style.sans,
                 weight="bold" if bold else "normal",
                 anchor="middle",
-                advance=self.metrics.advance(shown, size, bold=bold),
+                advance=rect.width.value,
                 owner_id=room.room_id,
                 verbatim=verbatim,
             )
@@ -541,11 +576,7 @@ class CardPainter:
         # the opposite. The overlay is positioned from the card when the band
         # that used to anchor it has gone.
         if critical is not None:
-            last = (
-                top + line * Decimal(len(rows) - 1)
-                if rows
-                else box.bottom - Units(CHROME_INSET) - line
-            )
+            last = placed[-1][0].y if placed else box.bottom - Units(CHROME_INSET) - line
             self._critical_zone(
                 canvas,
                 room,

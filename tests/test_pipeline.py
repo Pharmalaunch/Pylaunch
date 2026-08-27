@@ -1169,6 +1169,9 @@ class TestGatesCanFail:
             # Failing cases live in tests/test_manifest.py: a card fill removed
             # from the ledger, and a mandatory lane never drawn.
             "G40_DRAWING_MANIFEST",
+            # Failing case lives in tests/test_annotation_lane.py: a card's band
+            # forced back on top of its own equipment.
+            "G41_PRE_RASTER_COMPLETENESS",
             # Failing case lives in tests/test_layer_order.py: the equipment
             # bodies lifted above the annotation bands, which is §16d's
             # "later layers may not erase or cover mandatory earlier
@@ -1184,9 +1187,6 @@ class TestGatesCanFail:
         reporting_only = {
         "G13_SCALE_PERFORMANCE",
         "G15_WATERMARK_COVERAGE",
-        # §16i's occlusion count cannot reach zero until the card reports the
-        # boxes it actually drew; see the gate's own note.
-        "G41_PRE_RASTER_COMPLETENESS",
     }
         missing = set(registry.ids()) - covered - reporting_only
         assert missing == set(), f"gates with no failing-case test: {sorted(missing)}"

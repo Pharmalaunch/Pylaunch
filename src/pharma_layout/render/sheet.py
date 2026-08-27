@@ -50,7 +50,7 @@ from pharma_layout.model.panels import PanelView, panel
 from pharma_layout.model.units import Scale, Units
 from pharma_layout.naming import artifact_name
 from pharma_layout.render.canvas import Canvas, RenderedSheet
-from pharma_layout.render.card import CHROME_INSET, CardPainter, CardStyle
+from pharma_layout.render.card import CardPainter, CardStyle
 from pharma_layout.render.equipment import EquipmentPainter, EquipmentStyle
 from pharma_layout.render.lane import AnnotationLane, Callout, LaneStyle
 from pharma_layout.render.legend import DELIVERY_MARK, Drawn, LegendPainter, LegendStyle
@@ -795,11 +795,18 @@ def _callouts(
             for unit in placed
             if unit.sid in catalogue
         ]
-        names = card.name_lines(room, placement.card)
+        # `placement.rect`, which is what `CardPainter.paint` gives the spec
+        # card, and never `placement.card`. The two are different rectangles --
+        # one is the room at true scale, the other the device band reserved for
+        # it in the row -- and measuring against the wrong one cleared 158 rooms
+        # whose type the card then drew over a machine. That was §16i's whole
+        # remaining occlusion, and it was not the estimate that caused it: the
+        # estimate was replaced first, on a guess, and the number did not move.
+        names = card.name_lines(room, placement.rect)
         rows = card.spec_rows(room, names, placement.room_id in tall)
         if not any(
-            _overlaps(band, body)
-            for band in _band_boxes(placement.card, len(rows), 1 + len(names), card)
+            _overlaps(glyph, body)
+            for glyph, *_ in card.spec_layout(placement.rect, rows, len(names))
             for body in drawn
         ):
             continue
@@ -814,25 +821,6 @@ def _callouts(
             )
         )
     return tuple(out)
-
-
-def _band_boxes(
-    card_box: Rect, rows: int, header_rows: int, card: CardPainter
-) -> tuple[Rect, ...]:
-    """The header and footer bands, at the depth the card would draw them.
-
-    ``header_rows`` comes from the card's own wrap rather than being assumed to
-    be two. It was assumed, and a room whose name wraps to three lines has a
-    four-row header -- so the estimate cleared rooms whose bands then landed on
-    a machine, which is 230 of the occlusions the lane was built to remove.
-    """
-    line = line_box(card.size("dims_size"))
-    header = line * Decimal(header_rows) + Units(CHROME_INSET)
-    footer = line * Decimal(max(0, rows - header_rows)) + Units(CHROME_INSET)
-    return (
-        Rect(card_box.x, card_box.y, card_box.width, header),
-        Rect(card_box.x, card_box.bottom - footer, card_box.width, footer),
-    )
 
 
 def _overlaps(a: Rect, b: Rect) -> bool:

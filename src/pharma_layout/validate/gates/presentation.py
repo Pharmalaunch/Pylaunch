@@ -701,16 +701,7 @@ def drawing_manifest(ctx: GateContext) -> Sequence[Evidence]:
     id="G41_PRE_RASTER_COMPLETENESS",
     title="Pre-Raster Completeness",
     spec_ref="§16i",
-    # §16i blocks rasterisation, and this will once its occlusion count can
-    # reach zero. It cannot yet: §16e's annotation lane took the count from 502
-    # to 158 on the supplied facility, and the remainder are rooms whose bands
-    # the lane's estimate cleared and the card then drew over a machine. The
-    # lane measures a band it did not draw; the card knows where its type went.
-    # Until the card reports that, this states a number nobody can drive to
-    # zero, and a blocking gate no input can pass is the constant this project
-    # refuses on the other side -- the same call made for §16l, for the same
-    # reason, and to be reversed the same way.
-    severity=Severity.ADVISORY,
+    severity=Severity.BLOCKING,
     requires=(
         "G18_LEGEND_CORRESPONDENCE",
         "G34_LEGEND_CONTAINMENT",
@@ -736,15 +727,17 @@ def pre_raster_completeness(ctx: GateContext) -> Sequence[Evidence]:
     That one thing is occlusion: "verify that no annotation band, label or
     overlay occludes the footprint, the mark, the identifier or the annotation".
     It is the check that only becomes possible once equipment is drawn at true
-    scale, and it is currently the reason this gate does not pass -- 482
-    annotation runs cover a body on the supplied facility. §16e gives the remedy
-    and it is not a layout trick: "the band content is relocated to a leader
-    callout in the annotation lane rather than the band being allowed to overlay
-    it, and rather than the equipment being moved or resized". §16a closes the
-    other escape by forbidding the band to take room from the equipment.
+    scale, and it read 502 on the supplied facility the day it was written.
+    §16e's remedy is not a layout trick: "the band content is relocated to a
+    leader callout in the annotation lane rather than the band being allowed to
+    overlay it, and rather than the equipment being moved or resized", and §16a
+    closes the other escape by forbidding the band to take room from the
+    equipment. The lane took it to zero.
 
-    The annotation lane is not built. This gate is what says so, in the place a
-    reader looks, rather than a comment in a file nobody opens.
+    **It spent one commit advisory and that was the right severity at the time.**
+    A blocking gate no input can pass is a constant rather than a check, which is
+    the reasoning §16l still sits under. What made this one different was that
+    the remedy was reachable, and reaching it is what earns the severity back.
     """
     sheets = _sheets(ctx)
     if not sheets:
