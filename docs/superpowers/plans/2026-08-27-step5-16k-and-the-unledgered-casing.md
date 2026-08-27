@@ -156,6 +156,28 @@ gains what was written.
 - nothing mandatory falls outside the canvas: each structural record of `§16b` —
   the two lanes and the legend container — maps to a pixel rectangle inside it.
 
+**Landed.** `render/release.py` writes the raster, closes it, reopens it and
+decodes what came back — §16h's sentence verbatim, and the reason a record is
+built from the file rather than from the bytes about to become it: a record
+filled in before the write says the same thing after a short write, a full disk
+or a truncating filesystem, which are the failures a release gate is for.
+
+Measured before the gate was written, on both tracked fixtures: the raster's
+pixel height matches its `viewBox` **exactly**, not merely closely — 30,059 for
+the supplied facility and 3,695 for the equipment matrix. The gate allows one
+pixel because that is the rounding of one integer, and a tolerance larger than
+that would stop distinguishing a rounded edge from a cropped drawing.
+
+**And building it found one more thing.** `run_gates` rebuilt the gate context
+field by field on each iteration, so `rasters` was dropped the moment it was
+added: every gate reading it saw an empty tuple and reported NOT_APPLICABLE — a
+check that never ran, recorded as one that did not apply, which is the failure
+this whole layer exists to prevent. Six tests caught it at once. The rebuild is
+`replace(ctx, results=...)` now, which cannot be forgotten the next time the
+context grows.
+
+The supplied facility releases with **33 gates passing and 2 not applicable**.
+
 **What `G42` will not claim.** `§16k`'s closing sentence asks for a blank-area
 scan over every building envelope. That is `§16l`'s unmapped-void figure, which
 this build reports at 35.6% and cannot gate, for the reason `b26b065` gives: no

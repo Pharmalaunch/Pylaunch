@@ -127,6 +127,10 @@ class GateContext:
     #: re-render a register value and compare it to what the card shows,
     #: rather than trusting that the two agree.
     formatter: object = None
+    #: What was rasterised before the gates ran, one record per drawing. §16k's
+    #: release check runs "after rasterisation", so it needs the file rather
+    #: than the intention to write one. Empty when the run emits no raster.
+    rasters: tuple[object, ...] = ()
     results: Mapping[str, GateResult] = field(default_factory=dict)
 
     def result(self, gate_id: str) -> GateResult | None:

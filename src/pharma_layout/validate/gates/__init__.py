@@ -11,6 +11,6 @@ layer exists to escape.
 
 from __future__ import annotations
 
-from pharma_layout.validate.gates import equipment, presentation, structure
+from pharma_layout.validate.gates import equipment, presentation, raster, structure
 
-__all__ = ["equipment", "presentation", "structure"]
+__all__ = ["equipment", "presentation", "raster", "structure"]

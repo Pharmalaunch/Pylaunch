@@ -1181,6 +1181,10 @@ class TestGatesCanFail:
             # widened past the box, a section stacked onto one row, and a note
             # pushed below the foot.
             "G34_LEGEND_CONTAINMENT",
+            # Failing cases live in tests/test_raster_release.py: a raster
+            # holding half the sheet, an empty one, a mandatory lane off the
+            # canvas, and an element in the file that no ledger entry claims.
+            "G42_RASTER_RELEASE",
         }
         # Advisory reporting gates measure rather than assert, so they have no
         # failing case by construction; they are named here deliberately.

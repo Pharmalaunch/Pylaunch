@@ -12,6 +12,7 @@ places that can drift.
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 
 from pharma_layout.model.enums import Severity
 from pharma_layout.validate import gates as _gates  # noqa: F401 - registers the gate set
@@ -37,13 +38,14 @@ def run_gates(
             continue
         # Rebuild the context each time so a gate sees every prior result but
         # cannot mutate what an earlier one recorded.
-        step = GateContext(
-            model=ctx.model,
-            sheets=ctx.sheets,
-            config=ctx.config,
-            formatter=ctx.formatter,
-            results=dict(results),
-        )
+        #
+        # `replace` rather than a field-by-field copy: the list left `rasters`
+        # behind on the day it was added, and every gate reading it saw an
+        # empty tuple and reported NOT_APPLICABLE -- a check that never ran,
+        # recorded as one that did not apply, which is the failure this layer
+        # exists to prevent. A copy that names its fields has to be edited
+        # every time the context grows; this one cannot be forgotten.
+        step = replace(ctx, results=dict(results))
         results[check.gate_id] = check.run(step, severity)
 
     return ValidationReport(results=tuple(results[k] for k in sorted(results)))

@@ -5,6 +5,7 @@
     derive    -> facility model      (rooms, equipment, dimensions, flows)
     layout    -> facility model      (+ placements, doors, routes, sheets)
     render    -> rendered sheets     (svg bytes + geometry ledger)
+    rasterise -> written rasters     (the png beside each drawing, read back)
     validate  -> validation report   (computed gates)
     report    -> written artifacts
 
@@ -42,7 +43,7 @@ from pharma_layout.model.units import Scale
 from pharma_layout.naming import artifact_name
 from pharma_layout.normalize.rows import normalize_rows
 from pharma_layout.render.canvas import RenderedSheet
-from pharma_layout.render.raster import rasterise
+from pharma_layout.render.release import RasterSheet, write_raster
 from pharma_layout.render.sheet import render_sheets
 from pharma_layout.report.file1 import write_file1
 from pharma_layout.report.file2 import write_file2
@@ -128,6 +129,9 @@ class RunResult:
     sheets: tuple[RenderedSheet, ...]
     validation: ValidationReport
     artifacts: tuple[Path, ...]
+    #: What was rasterised before the gates ran. Empty when `output.emit` does
+    #: not ask for a raster, which is a legitimate run rather than a failure.
+    rasters: tuple[RasterSheet, ...] = ()
 
 
 # --------------------------------------------------------------------- stages
@@ -210,12 +214,68 @@ def render(model: FacilityDataModel, ctx: RunContext) -> tuple[RenderedSheet, ..
     return render_sheets(model, ctx.config, ctx.formatter, ctx.scale, ctx.out_dir)
 
 
+#: The `output.emit` targets this build can actually write. Named here so the
+#: gap between what configuration asks for and what the code produces is a set
+#: difference rather than a sentence somebody has to remember to update. A
+#: target moves into this set on the day its writer lands, and the disclosure
+#: naming it disappears by itself -- `file1` did exactly that when the Room
+#: Register writer arrived, having been listed and quietly dropped before it.
+EMITTABLE: Final[frozenset[str]] = frozenset(
+    {"file1", "equipment", "file3", "file2", "file4", "model", "validation", "raster"}
+)
+
+
+def _emit(ctx: RunContext) -> set[str]:
+    """What this run is asked for, intersected with what this build can write."""
+    return {str(x) for x in ctx.config.seq("output.emit")} & EMITTABLE
+
+
+def _drawings(sheets: Sequence[RenderedSheet]) -> tuple[Path, ...]:
+    """One path per file, not per sheet.
+
+    A split File 2 is three pages inside one artifact, so three RenderedSheets
+    name the same path and listing it three times would report a package of
+    five files that has three.
+    """
+    seen: list[Path] = []
+    for sheet in sheets:
+        path = Path(sheet.path)
+        if path not in seen:
+            seen.append(path)
+    return tuple(seen)
+
+
+def rasterise(sheets: tuple[RenderedSheet, ...], ctx: RunContext) -> tuple[RasterSheet, ...]:
+    """Write the raster beside each drawing, and read each one back.
+
+    A step of its own, ahead of ``validate``, because §16k's release gate runs
+    "after rasterisation" and §16j wants a pass "before rasterisation, and again
+    after". While this happened inside ``report()`` there was no moment at which
+    either could execute.
+
+    One raster per *drawing*, not per sheet: eight pages of a split File 2 are
+    one artifact, and eight RenderedSheets name the same path.
+    """
+    if "raster" not in _emit(ctx):
+        return ()
+    return tuple(write_raster(path) for path in _drawings(sheets))
+
+
 def validate(
-    model: FacilityDataModel, sheets: tuple[RenderedSheet, ...], ctx: RunContext
+    model: FacilityDataModel,
+    sheets: tuple[RenderedSheet, ...],
+    ctx: RunContext,
+    rasters: tuple[RasterSheet, ...] = (),
 ) -> ValidationReport:
     """Run every enabled gate against the model and what was actually emitted."""
     return run_gates(
-        GateContext(model=model, sheets=sheets, config=ctx.config, formatter=ctx.formatter),
+        GateContext(
+            model=model,
+            sheets=sheets,
+            config=ctx.config,
+            formatter=ctx.formatter,
+            rasters=rasters,
+        ),
         severity_for=ctx.severity_for,
     )
 
@@ -251,17 +311,6 @@ def _downgrades(validation: ValidationReport, ctx: RunContext) -> tuple[Provenan
     )
 
 
-#: The `output.emit` targets this build can actually write. Named here so the
-#: gap between what configuration asks for and what the code produces is a set
-#: difference rather than a sentence somebody has to remember to update. A
-#: target moves into this set on the day its writer lands, and the disclosure
-#: naming it disappears by itself -- `file1` did exactly that when the Room
-#: Register writer arrived, having been listed and quietly dropped before it.
-EMITTABLE: Final[frozenset[str]] = frozenset(
-    {"file1", "equipment", "file3", "file2", "file4", "model", "validation", "raster"}
-)
-
-
 def report(
     model: FacilityDataModel,
     sheets: tuple[RenderedSheet, ...],
@@ -269,7 +318,7 @@ def report(
     ctx: RunContext,
 ) -> tuple[Path, ...]:
     """Write the machine artifacts. The governing document arrives in P6."""
-    emit = {str(x) for x in ctx.config.seq("output.emit")} & EMITTABLE
+    emit = _emit(ctx)
     written: list[Path] = []
     ctx.out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -290,35 +339,16 @@ def report(
         path.write_text(canonical_json(validation.summary(), indent=2) + "\n", encoding="utf-8")
         written.append(path)
 
-    # One path per file, not per sheet. A split File 2 is three pages inside
-    # one artifact, so three RenderedSheets name the same path and listing it
-    # three times would report a package of five files that has three.
-    drawings: list[Path] = []
-    for sheet in sheets:
-        path = Path(sheet.path)
-        if path not in drawings:
-            drawings.append(path)
+    drawings = _drawings(sheets)
     written.extend(drawings)
 
     # §7 makes the raster the deliverable and the vector "its deterministic
-    # vector source", and this build emitted only the source. §16h fixes how:
-    # an in-process rasteriser reading the bytes that ship, never a second
-    # drawing pass and never an external executable.
+    # vector source". It is already written -- the `rasterise` step put it there
+    # before the gates ran, because §16k's release check has to be able to read
+    # it -- so this lists it rather than producing it a second time.
     if "raster" in emit:
-        written.extend(_raster_of(path) for path in drawings)
+        written.extend(path.with_suffix(".png") for path in drawings)
     return tuple(written)
-
-
-def _raster_of(vector: Path) -> Path:
-    """The PNG beside one emitted drawing, from that drawing's own bytes.
-
-    Rasterising the emitted file rather than re-rendering is what keeps the two
-    from drifting: a parallel drawing routine can fall behind the renderer, and
-    a reading of the file it wrote cannot.
-    """
-    path = vector.with_suffix(".png")
-    path.write_bytes(rasterise(vector.read_bytes()))
-    return path
 
 
 # ------------------------------------------------------------------ orchestration
@@ -360,7 +390,8 @@ def generate(matrix: Path, ctx: RunContext) -> RunResult:
     model.invariants()
 
     sheets = render(model, ctx)
-    validation = validate(model, sheets, ctx)
+    rasters = rasterise(sheets, ctx)
+    validation = validate(model, sheets, ctx, rasters)
     model = replace(model, open_items=(*model.open_items, *_downgrades(validation, ctx)))
 
     artifacts = (
@@ -369,7 +400,13 @@ def generate(matrix: Path, ctx: RunContext) -> RunResult:
         else report(model, (), validation, ctx)
     )
 
-    return RunResult(model=model, sheets=sheets, validation=validation, artifacts=artifacts)
+    return RunResult(
+        model=model,
+        sheets=sheets,
+        validation=validation,
+        artifacts=artifacts,
+        rasters=rasters,
+    )
 
 
 def gate_status_counts(validation: ValidationReport) -> dict[str, int]:
